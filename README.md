@@ -8,6 +8,23 @@ Native and tiny (no Electron, no runtime): `sidebar.exe` draws the bar, `setting
 
 ---
 
+## Screenshots
+
+**The bar** — apps with the active window's name (left), quick settings, tray chevron and clock (right):
+
+![Bar, apps side](screenshots/bar-left.png)
+![Bar, quick settings side](screenshots/bar-right.png)
+
+| Right-click an app or its title | Sound panel with device picker | Tray apps |
+|---|---|---|
+| ![App menu](screenshots/app-menu.png) | ![Sound devices](screenshots/sound-devices.png) | ![Tray apps](screenshots/tray-apps.png) |
+
+**Activity glow, progress style** — the fill length follows the real percentage (a simulated copy from 0 to 100%):
+
+![Activity glow progress](screenshots/activity-glow-progress.png)
+
+---
+
 ## Quick start
 
 1. Download this repo (**Code → Download ZIP**) or the zip from [Releases](../../releases).

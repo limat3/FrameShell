@@ -1,0 +1,6231 @@
+// ==WindhawkMod==
+// @id              yasbelestia-sidebar
+// @name            Sidebar Frame
+// @description     Left sidebar with a thin screen frame, rounded inner corners, pinned/running/minimized apps, mic, volume, caffeine, clock and a Task View hot corner
+// @version         0.9.0
+// @author          itamilselvan7 (Instagram @itamilselvan7)
+// @include         windhawk.exe
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh
+// ==/WindhawkMod==
+
+// ==WindhawkModReadme==
+/*
+# Sidebar Frame (phase 3)
+A tool mod that draws a Caelestia/yasbelestia-style frame on the primary monitor: a left sidebar plus thin top, right
+and bottom borders with rounded inner corners. All sizes are pixels and live in the settings.
+
+**Turn on "Automatically hide the taskbar"** in Windows settings, as the frame takes its place.
+
+## Sidebar
+- **Apps (top)**: pinned apps first, then running ones, one icon per window (windows of one app are not grouped). A dot marks a running app, a pill the focused one, a dimmed
+  icon a minimized one. Left click launches / focuses / restores / minimizes, middle click opens a new instance.
+- **Scroll wheel over the app icons**: each notch focuses the next or previous window (apps in sidebar order, an app's windows together), like the "Cycle taskbar buttons with mouse wheel" mod. The highlight pill glides to the new app and icons slide when apps open or close. Skip-minimized, wrap-around and reverse are in the settings.
+- **Mic, volume, brightness, caffeine, Wi-Fi, Bluetooth, battery, clock**: click opens a flyout beside the sidebar (sliders, switches, network and device lists, caffeine timers). Scroll over mic, volume or brightness changes the level; right click opens the Settings page.
+- **Caffeine**: the flyout keeps the PC and display awake, for 30 min, 1 h, 2 h or until turned off.
+- **Clock**: HH over MM, with the day and date under it (each can be turned off, and the date format chosen, in the settings). Click for the full date and seconds.
+- **Active app**: its name runs vertically in the free middle of the sidebar with a neon glow whose colour slowly drifts.
+- **Battery** (only with a battery): percentage under the icon. Click for power draw, health, cycle count and time left.
+- **Wi-Fi, Bluetooth** (only with an adapter): lit when connected / on. Click opens Windows' quick settings (Win+A),
+  right click the matching Settings page.
+- **Brightness** (laptop panel, or monitors with DDC/CI): scroll to change.
+
+## Hot corners
+Hold the pointer in a corner pixel for the delay set. Each corner can run: Activities overview (animated window grid, type to filter, arrows and Enter or click to pick), Spotlight search (apps, windows, pinned files, maths; also Alt+Space), Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot (Win+Shift+S), or a list of pinned apps or pinned files and folders.
+
+## Limits
+- Primary monitor only. Hidden while a full-screen app or game is running.
+- Packaged (UWP) apps show one icon per window.
+- Bluetooth stays visible once seen, even if Windows removes the radio while it is off.
+- Pinned files and folders are kept in the mod's storage, not in the settings page.
+
+## Files and folders
+Drop a file or folder on the sidebar to pin it: it appears under the apps, after a divider. Click opens it, middle
+click shows it in Explorer, right click unpins. An .exe dropped here is pinned as a file (it launches on click); to
+pin it as an app, add its path to "Pinned apps" in the settings.
+*/
+// ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- barSide: left
+  $name: Bar side
+  $options:
+  - left: Left
+  - right: Right
+  - top: Top
+  - bottom: Bottom
+- barWidth: 56
+  $name: Sidebar width (px)
+- fontName: "SF Pro Display, Inter, Segoe UI"
+  $name: Font (the first installed one in this comma separated list is used)
+- showMedia: true
+  $name: Show the now-playing button (click for controls, middle click play/pause)
+- showPomodoro: true
+  $name: Show the focus timer button
+- pomodoroWork: 25
+  $name: Focus timer - focus minutes
+- pomodoroBreak: 5
+  $name: Focus timer - break minutes
+- pomodoroDnd: false
+  $name: Focus timer - turn Do Not Disturb on while focusing
+- showDoNotDisturb: true
+  $name: Show the Do Not Disturb button
+- calendarFeeds: ""
+  $name: Calendar links (private ICS / iCal URLs from Google or Outlook, separated by spaces)
+- showTray: true
+  $name: Show the tray apps button (running apps that keep a tray icon)
+- iconStyle: line
+  $name: Bar icon style (line = thin macOS-style, bold = heavier macOS-style, glyph = Windows glyphs)
+  $options:
+  - line: Thin line (macOS)
+  - bold: Bold line (macOS)
+  - glyph: Windows glyphs
+- accentButtons: true
+  $name: Accent buttons behind the bar icons (filled when on)
+- activeBarStyle: particles
+  $name: Activity glow behind the quick-settings icons (shown while charging, downloading, copying or a program runs)
+  $options:
+  - off: Off
+  - particles: Glow and particles
+  - progress: Progress fill with sparks
+  - pulse: Pulse only
+- activeFillMotion: glow
+  $name: Progress fill motion (progress style only; the fill length is the real percentage when known - charge level, Explorer copies, terminal output)
+  $options:
+  - simple: Simple solid fill
+  - liquid: Liquid wave with bubbles
+  - glow: Glow with particles
+- activeCharge: true
+  $name: Activity glow - battery charging (green)
+- activeDownload: true
+  $name: Activity glow - downloads (blue)
+- activeCopy: true
+  $name: Activity glow - file copy and heavy disk use (amber)
+- activeBusy: true
+  $name: Activity glow - a terminal, editor or server is working hard (violet)
+- activeChargeColor: "#a6e3a1"
+  $name: Glow colour - charging
+- activeDownloadColor: "#89b4fa"
+  $name: Glow colour - downloads
+- activeCopyColor: "#f9e2af"
+  $name: Glow colour - file copy
+- activeBusyColor: "#cba6f7"
+  $name: Glow colour - busy terminal / editor / server
+- activeBusyApps: "WindowsTerminal.exe,cmd.exe,powershell.exe,pwsh.exe,Code.exe,node.exe,python.exe,claude.exe"
+  $name: Programs that count for the busy glow (exe names, commas)
+- nameGlow: true
+  $name: Neon glow on the active app name
+- autoHide: false
+  $name: Auto-hide the bar (it slides back in when the pointer touches its screen edge)
+- nameSlideMs: 250
+  $name: Slide time of the app name beside the active icon, in milliseconds (0 = instant)
+- hideOnDesktop: false
+  $name: Hide the bar on the empty desktop (no app windows); it comes back as soon as an app window is open, or when the pointer touches its edge
+- smartHide: false
+  $name: Smart hide - show the bar only on the empty desktop (all apps minimized); the pointer at its edge still reveals it
+- buttonOrder: "battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"
+  $name: Button order, from the start of the bar to the clock (leave a name out to hide it; Shift+drag a button on the bar to reorder)
+- buttonSize: 36
+  $name: Button size in pixels (24 for a macOS-style menu bar)
+- barOpacity: 100
+  $name: Bar opacity in percent (lower = see-through)
+- barBlur: false
+  $name: Blur what is behind a see-through bar (best effort)
+- showClock: true
+  $name: Show the clock
+- showCaffeine: true
+  $name: Show the caffeine button
+- showMic: true
+  $name: Show the microphone button
+- showVolume: true
+  $name: Show the volume button
+- showBrightness: true
+  $name: Show the brightness button
+- showBluetooth: true
+  $name: Show the Bluetooth button
+- showWifi: true
+  $name: Show the Wi-Fi button
+- showBattery: true
+  $name: Show the battery button
+- theme: custom
+  $name: Colour theme
+  $description: A preset overrides the three colours below. Custom uses them as typed.
+  $options:
+  - custom: Custom (use the colours below)
+  - catppuccin: Catppuccin Mocha
+  - nord: Nord
+  - gruvbox: Gruvbox
+  - dracula: Dracula
+  - tokyonight: Tokyo Night
+  - rosepine: Rose Pine
+  - light: Light
+- frameWidth: 10
+  $name: Top, right and bottom border thickness (px)
+- cornerRadius: 18
+  $name: Inner corner radius (px)
+- iconSize: 30
+  $name: App icon size (px)
+- backgroundColor: "#11111b"
+  $name: Frame colour (#RRGGBB)
+- accentColor: "#89b4fa"
+  $name: Accent colour (#RRGGBB)
+- textColor: "#cdd6f4"
+  $name: Text and glyph colour (#RRGGBB)
+- clock24h: true
+  $name: 24-hour clock
+- hideTaskbar: true
+  $name: Hide the Windows taskbar while this mod runs
+  $description: >-
+    Keeps it hidden, so it no longer pops up at the screen edge. It comes back when the mod is disabled.
+- wheelCycle: true
+  $name: Scroll over the app icons to cycle windows
+  $description: >-
+    Each notch focuses the next or previous window: the running apps in sidebar order, an app's windows together.
+- wheelSkipMinimized: true
+  $name: Wheel - skip minimized windows
+- wheelWrapAround: true
+  $name: Wheel - wrap around at the ends
+- wheelBrowserTabs: true
+  $name: Wheel - step through browser tabs
+  $description: >-
+    In a browser listed below the wheel goes through its tabs first, then on to the next window.
+- wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
+  $name: Wheel - browser executables (comma separated)
+- wheelReverse: false
+  $name: Wheel - reverse the scrolling direction
+- clockShowDay: true
+  $name: Clock - show the day of the week (THU)
+- clockShowDate: true
+  $name: Clock - show the date
+- clockDateFormat: d_mmm
+  $name: Clock - date format
+  $options:
+  - d_mmm: 3 Dec
+  - mmm_d: Dec 3
+  - dd_mm: 03/12
+  - mm_dd: 12/03
+- hotCornerDelayMs: 150
+  $name: Hot corner dwell time (ms)
+- hotCornerTopLeft: activities
+  $name: Top-left hot corner
+  $options:
+  - none: Nothing
+  - activities: Activities overview (animated window grid)
+  - spotlight: Spotlight search
+  - taskview: Task View
+  - desktop: Show desktop
+  - start: Start menu
+  - lock: Lock the PC
+  - displayoff: Turn the display off
+  - prevapp: Switch to the previous app
+  - screenshot: Screenshot / snipping (Win+Shift+S)
+  - pinnedapps: Pinned apps list
+  - pinnedfiles: Pinned files and folders list
+- hotCornerTopRight: spotlight
+  $name: Top-right hot corner
+  $options:
+  - none: Nothing
+  - activities: Activities overview (animated window grid)
+  - spotlight: Spotlight search
+  - taskview: Task View
+  - desktop: Show desktop
+  - start: Start menu
+  - lock: Lock the PC
+  - displayoff: Turn the display off
+  - prevapp: Switch to the previous app
+  - screenshot: Screenshot / snipping (Win+Shift+S)
+  - pinnedapps: Pinned apps list
+  - pinnedfiles: Pinned files and folders list
+- hotCornerBottomLeft: pinnedapps
+  $name: Bottom-left hot corner
+  $options:
+  - none: Nothing
+  - activities: Activities overview (animated window grid)
+  - spotlight: Spotlight search
+  - taskview: Task View
+  - desktop: Show desktop
+  - start: Start menu
+  - lock: Lock the PC
+  - displayoff: Turn the display off
+  - prevapp: Switch to the previous app
+  - screenshot: Screenshot / snipping (Win+Shift+S)
+  - pinnedapps: Pinned apps list
+  - pinnedfiles: Pinned files and folders list
+- hotCornerBottomRight: taskview
+  $name: Bottom-right hot corner
+  $options:
+  - none: Nothing
+  - activities: Activities overview (animated window grid)
+  - spotlight: Spotlight search
+  - taskview: Task View
+  - desktop: Show desktop
+  - start: Start menu
+  - lock: Lock the PC
+  - displayoff: Turn the display off
+  - prevapp: Switch to the previous app
+  - screenshot: Screenshot / snipping (Win+Shift+S)
+  - pinnedapps: Pinned apps list
+  - pinnedfiles: Pinned files and folders list
+- overviewBackground: wallpaper
+  $name: Activities overview backdrop
+  $options:
+  - wallpaper: Blurred wallpaper (sharp to blurred as windows glide)
+  - acrylic: Blurred live desktop (experimental, drawn by Windows)
+  - solid: Flat frame colour
+- spotlightEverything: true
+  $name: Spotlight lists files from the Everything app
+  $description: Needs the voidtools Everything app running in the tray; adds its top matches after apps and windows.
+- spotlightEngine: builtin
+  $name: Spotlight search engine
+  $description: >-
+    Built-in is this mod's own window. Start-menu search hands off to the "Everything & Power Tools in the Start Menu" mod (Win+S).
+  $options:
+  - startmenu: Hand off to the Start-menu search mod (Win+S)
+  - builtin: Built-in search window
+- spotlightHotkey: true
+  $name: Alt+Space opens Spotlight search
+- pinnedApps: [""]
+  $name: Pinned apps (full .exe paths)
+*/
+// ==/WindhawkModSettings==
+
+#include <windows.h>
+#include <setupapi.h>
+#include <wlanapi.h>
+#include <bluetoothapis.h>
+#include <roapi.h>
+#include <winstring.h>
+#include <windows.devices.radios.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Media.Control.h>
+#include <winhttp.h>
+#include <wbemidl.h>
+#include <highlevelmonitorconfigurationapi.h>
+#include <physicalmonitorenumerationapi.h>
+#include <shlwapi.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <propsys.h>
+#include <commoncontrols.h>
+#include <dwmapi.h>
+#include <d2d1.h>
+#include <dwrite.h>
+#include <wincodec.h>
+#include <tlhelp32.h>
+#include <pdh.h>
+#include <psapi.h>
+#include <uiautomation.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <optional>
+#include <map>
+#include <string>
+#include <vector>
+
+// ---------------------------------------------------------------- settings
+struct Settings {
+    int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameSlideMs;
+    int barSide = 0;  // 0 left 1 top 2 right 3 bottom
+    bool barHz = false;
+    bool autoHide, smartHide, hideOnDesktop, barBlur, iconBold, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
+    std::wstring calFeeds;
+    int actStyle = 1;  // 0 off 1 particles 2 progress 3 pulse
+    int actMotion = 2;  // progress fill: 0 simple 1 liquid 2 glow
+    D2D1_COLOR_F actCol[5];  // glow colour per activity: [1] charge [2] download [3] copy [4] busy
+    bool actCharge, actDownload, actCopy, actBusy;
+    std::wstring actApps;
+    int pomoWork = 25, pomoBreak = 5;
+    bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
+    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles;
+    std::wstring browsers;  // exe names whose tabs the wheel steps through
+    int ovMode;  // overview backdrop: 0 blurred wallpaper, 1 acrylic, 2 flat
+    std::wstring datePattern;
+    D2D1_COLOR_F bg, accent, text;
+    std::wstring corner[4];  // TL, TR, BL, BR
+    std::vector<std::wstring> pinned;
+} g_s;
+
+static D2D1_COLOR_F ParseColor(PCWSTR s, D2D1_COLOR_F fallback) {
+    if (*s == L'#') s++;
+    if (wcslen(s) != 6) return fallback;
+    wchar_t* end;
+    unsigned long v = wcstoul(s, &end, 16);
+    if (*end) return fallback;
+    return D2D1::ColorF((v >> 16 & 255) / 255.f, (v >> 8 & 255) / 255.f, (v & 255) / 255.f, 1.f);
+}
+
+static std::wstring StrSetting(PCWSTR name) {
+    PCWSTR v = Wh_GetStringSetting(name);
+    std::wstring r = v;
+    Wh_FreeStringSetting(v);
+    return r;
+}
+
+// Pinned files and folders live in the mod's storage (settings can't be written by a mod), one path per line.
+// Drop a file or folder on the sidebar to pin it, right-click to unpin.
+static std::vector<std::wstring> g_files;
+
+static void LoadFiles() {
+    g_files.clear();
+    std::vector<WCHAR> buf(32768);
+    Wh_GetStringValue(L"pinnedFiles", buf.data(), buf.size());
+    std::wstring all = buf.data(), line;
+    for (WCHAR c : all + L"\n") {
+        if (c != L'\n') { line += c; continue; }
+        if (!line.empty()) g_files.push_back(line);
+        line.clear();
+    }
+}
+
+static void SaveFiles() {
+    std::wstring all;
+    for (auto& f : g_files) all += f + L"\n";
+    Wh_SetStringValue(L"pinnedFiles", all.c_str());
+}
+
+// Tray apps pinned to the bar (their icon sits beside the quick-settings buttons), one exe path per line.
+static std::vector<std::wstring> g_trayPins;
+
+static void LoadTrayPins() {
+    g_trayPins.clear();
+    std::vector<WCHAR> buf(8192);
+    Wh_GetStringValue(L"trayPins", buf.data(), buf.size());
+    std::wstring line;
+    for (WCHAR c : std::wstring(buf.data()) + L"\n") {
+        if (c != L'\n') { line += c; continue; }
+        if (!line.empty()) g_trayPins.push_back(line);
+        line.clear();
+    }
+}
+
+static void SaveTrayPins() {
+    std::wstring all;
+    for (auto& f : g_trayPins) all += f + L"\n";
+    Wh_SetStringValue(L"trayPins", all.c_str());
+}
+
+// Pins made from the right-click menu live in the mod's storage on top of the "Pinned apps" setting:
+// paths added and paths removed, one per line.
+static std::vector<std::wstring> g_pinAdd, g_pinDel;
+
+static std::vector<std::wstring> LoadList(PCWSTR key) {
+    std::vector<std::wstring> v;
+    std::vector<WCHAR> buf(32768);
+    Wh_GetStringValue(key, buf.data(), buf.size());
+    std::wstring line;
+    for (WCHAR c : std::wstring(buf.data()) + L"\n") {
+        if (c != L'\n') { line += c; continue; }
+        if (!line.empty()) v.push_back(line);
+        line.clear();
+    }
+    return v;
+}
+
+static void SaveList(PCWSTR key, const std::vector<std::wstring>& v) {
+    std::wstring all;
+    for (auto& s : v) all += s + L"\n";
+    Wh_SetStringValue(key, all.c_str());
+}
+
+static int FindPath(const std::vector<std::wstring>& v, const std::wstring& p) {
+    for (size_t i = 0; i < v.size(); i++) if (_wcsicmp(v[i].c_str(), p.c_str()) == 0) return (int)i;
+    return -1;
+}
+
+static void ApplyPinStore() {
+    g_pinAdd = LoadList(L"pinsAdd");
+    g_pinDel = LoadList(L"pinsDel");
+    for (auto& p : g_pinAdd) if (FindPath(g_s.pinned, p) < 0) g_s.pinned.push_back(p);
+    for (auto& p : g_pinDel) if (int i = FindPath(g_s.pinned, p); i >= 0) g_s.pinned.erase(g_s.pinned.begin() + i);
+}
+
+static void TogglePin(const std::wstring& exe) {
+    int i = FindPath(g_s.pinned, exe), j;
+    if (i >= 0) {
+        g_s.pinned.erase(g_s.pinned.begin() + i);
+        if ((j = FindPath(g_pinAdd, exe)) >= 0) g_pinAdd.erase(g_pinAdd.begin() + j);
+        g_pinDel.push_back(exe);
+    } else {
+        g_s.pinned.push_back(exe);
+        g_pinAdd.push_back(exe);
+        if ((j = FindPath(g_pinDel, exe)) >= 0) g_pinDel.erase(g_pinDel.begin() + j);
+    }
+    SaveList(L"pinsAdd", g_pinAdd);
+    SaveList(L"pinsDel", g_pinDel);
+}
+
+// The program a .lnk shortcut points to ("" if it can't be read, e.g. a Store app).
+static std::wstring LnkTarget(PCWSTR lnk) {
+    std::wstring r;
+    IShellLinkW* sl = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) {
+        IPersistFile* pf = nullptr;
+        if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf)))) {
+            WCHAR t[MAX_PATH * 2];
+            if (SUCCEEDED(pf->Load(lnk, STGM_READ)) && SUCCEEDED(sl->Resolve(nullptr, SLR_NO_UI | SLR_NOSEARCH)) &&
+                SUCCEEDED(sl->GetPath(t, ARRAYSIZE(t), nullptr, 0)))
+                r = t;
+            pf->Release();
+        }
+        sl->Release();
+    }
+    return r;
+}
+
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN };
+
+// Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
+// Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
+static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
+    {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
+    {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
+};
+static std::vector<Kind> g_btnOrder;
+static std::wstring g_btnOrderBase;
+
+static std::wstring OrderToString() {
+    std::wstring s;
+    for (Kind k : g_btnOrder)
+        for (auto& n : kBtnNames)
+            if (n.k == k) s += (s.empty() ? L"" : L",") + std::wstring(n.name);
+    return s;
+}
+
+static void LoadOrder() {
+    g_btnOrderBase = StrSetting(L"buttonOrder");
+    std::vector<WCHAR> buf(512, 0), base(512, 0);
+    Wh_GetStringValue(L"orderOver", buf.data(), buf.size());
+    Wh_GetStringValue(L"orderBase", base.data(), base.size());
+    std::wstring src = buf[0] && g_btnOrderBase == base.data() ? buf.data() : g_btnOrderBase.c_str(), name;
+    g_btnOrder.clear();
+    for (WCHAR c : src + L",") {
+        if (c != L',' && c != L' ') { name += (WCHAR)towlower(c); continue; }
+        for (auto& n : kBtnNames)
+            if (name == n.name && std::find(g_btnOrder.begin(), g_btnOrder.end(), n.k) == g_btnOrder.end()) g_btnOrder.push_back(n.k);
+        name.clear();
+    }
+}
+
+static void SaveOrder() {
+    Wh_SetStringValue(L"orderOver", OrderToString().c_str());
+    Wh_SetStringValue(L"orderBase", g_btnOrderBase.c_str());
+}
+
+static void LoadSettings() {
+    {
+        std::wstring bs = StrSetting(L"barSide");
+        g_s.barSide = bs == L"right" ? 2 : bs == L"top" ? 1 : bs == L"bottom" ? 3 : 0;
+        g_s.barRight = g_s.barSide == 2;
+        g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
+    }
+    g_s.autoHide = Wh_GetIntSetting(L"autoHide") != 0;
+    g_s.smartHide = Wh_GetIntSetting(L"smartHide") != 0;
+    g_s.hideOnDesktop = Wh_GetIntSetting(L"hideOnDesktop") != 0;
+    g_s.nameSlideMs = std::clamp((int)Wh_GetIntSetting(L"nameSlideMs"), 0, 2000);
+    g_s.barBlur = Wh_GetIntSetting(L"barBlur") != 0;
+    g_s.buttonSize = std::clamp((int)Wh_GetIntSetting(L"buttonSize"), 16, 48);
+    g_s.barOpacity = std::clamp((int)Wh_GetIntSetting(L"barOpacity"), 10, 100);
+    LoadOrder();
+    {
+        std::wstring is = StrSetting(L"iconStyle");
+        g_s.macIcons = is != L"glyph";
+        g_s.iconBold = is == L"bold";
+    }
+    g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
+    g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
+    {
+        std::wstring as = StrSetting(L"activeBarStyle");
+        g_s.actStyle = as == L"off" ? 0 : as == L"progress" ? 2 : as == L"pulse" ? 3 : 1;
+        std::wstring am = StrSetting(L"activeFillMotion");
+        g_s.actMotion = am == L"simple" ? 0 : am == L"liquid" ? 1 : 2;
+        g_s.actCol[1] = ParseColor(StrSetting(L"activeChargeColor").c_str(), D2D1::ColorF(0xa6e3a1));
+        g_s.actCol[2] = ParseColor(StrSetting(L"activeDownloadColor").c_str(), D2D1::ColorF(0x89b4fa));
+        g_s.actCol[3] = ParseColor(StrSetting(L"activeCopyColor").c_str(), D2D1::ColorF(0xf9e2af));
+        g_s.actCol[4] = ParseColor(StrSetting(L"activeBusyColor").c_str(), D2D1::ColorF(0xcba6f7));
+        g_s.actCharge = Wh_GetIntSetting(L"activeCharge") != 0;
+        g_s.actDownload = Wh_GetIntSetting(L"activeDownload") != 0;
+        g_s.actCopy = Wh_GetIntSetting(L"activeCopy") != 0;
+        g_s.actBusy = Wh_GetIntSetting(L"activeBusy") != 0;
+        g_s.actApps = StrSetting(L"activeBusyApps");
+    }
+    g_s.showMedia = Wh_GetIntSetting(L"showMedia") != 0;
+    g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
+    g_s.calFeeds = StrSetting(L"calendarFeeds");
+    g_s.showPomo = Wh_GetIntSetting(L"showPomodoro") != 0;
+    g_s.showDnd = Wh_GetIntSetting(L"showDoNotDisturb") != 0;
+    g_s.pomoDnd = Wh_GetIntSetting(L"pomodoroDnd") != 0;
+    g_s.pomoWork = std::clamp(Wh_GetIntSetting(L"pomodoroWork"), 1, 180);
+    g_s.pomoBreak = std::clamp(Wh_GetIntSetting(L"pomodoroBreak"), 1, 60);
+    g_s.showClock = Wh_GetIntSetting(L"showClock") != 0;
+    g_s.showCaf = Wh_GetIntSetting(L"showCaffeine") != 0;
+    g_s.showMic = Wh_GetIntSetting(L"showMic") != 0;
+    g_s.showVol = Wh_GetIntSetting(L"showVolume") != 0;
+    g_s.showBri = Wh_GetIntSetting(L"showBrightness") != 0;
+    g_s.showBt = Wh_GetIntSetting(L"showBluetooth") != 0;
+    g_s.showWifi = Wh_GetIntSetting(L"showWifi") != 0;
+    g_s.showBat = Wh_GetIntSetting(L"showBattery") != 0;
+    g_s.barWidth = std::clamp((int)Wh_GetIntSetting(L"barWidth"), 20, 200);
+    g_s.frameWidth = std::clamp((int)Wh_GetIntSetting(L"frameWidth"), 1, 100);
+    g_s.cornerRadius = std::clamp((int)Wh_GetIntSetting(L"cornerRadius"), 0, 80);
+    g_s.iconSize = std::clamp((int)Wh_GetIntSetting(L"iconSize"), 12, g_s.barWidth - 8);
+    g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
+    g_s.clock24h = Wh_GetIntSetting(L"clock24h") != 0;
+    g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
+    g_s.spotEverything = StrSetting(L"spotlightEngine") == L"startmenu";
+    g_s.spotFiles = Wh_GetIntSetting(L"spotlightEverything") != 0;
+    g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
+    g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
+    g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
+    g_s.wheelWrap = Wh_GetIntSetting(L"wheelWrapAround") != 0;
+    g_s.wheelReverse = Wh_GetIntSetting(L"wheelReverse") != 0;
+    g_s.wheelTabs = Wh_GetIntSetting(L"wheelBrowserTabs") != 0;
+    g_s.browsers = StrSetting(L"wheelBrowsers");
+    g_s.showDay = Wh_GetIntSetting(L"clockShowDay") != 0;
+    g_s.showDate = Wh_GetIntSetting(L"clockShowDate") != 0;
+    std::wstring ob = StrSetting(L"overviewBackground");
+    g_s.ovMode = ob == L"acrylic" ? 1 : ob == L"solid" ? 2 : 0;
+    std::wstring df = StrSetting(L"clockDateFormat");
+    g_s.datePattern = df == L"mmm_d" ? L"MMM d" : df == L"dd_mm" ? L"dd/MM" : df == L"mm_dd" ? L"MM/dd" : L"d MMM";
+    g_s.bg = ParseColor(StrSetting(L"backgroundColor").c_str(), D2D1::ColorF(0x11111b));
+    g_s.accent = ParseColor(StrSetting(L"accentColor").c_str(), D2D1::ColorF(0x89b4fa));
+    g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
+    {
+        struct Theme { PCWSTR id; UINT bg, accent, text; };
+        static const Theme themes[] = {
+            {L"catppuccin", 0x11111b, 0x89b4fa, 0xcdd6f4}, {L"nord", 0x2e3440, 0x88c0d0, 0xeceff4},
+            {L"gruvbox", 0x282828, 0xfabd2f, 0xebdbb2}, {L"dracula", 0x282a36, 0xbd93f9, 0xf8f8f2},
+            {L"tokyonight", 0x1a1b26, 0x7aa2f7, 0xc0caf5}, {L"rosepine", 0x191724, 0xc4a7e7, 0xe0def4},
+            {L"light", 0xeff1f5, 0x1e66f5, 0x4c4f69}};
+        std::wstring th = StrSetting(L"theme");
+        for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
+    }
+    g_s.corner[0] = StrSetting(L"hotCornerTopLeft");
+    g_s.corner[1] = StrSetting(L"hotCornerTopRight");
+    g_s.corner[2] = StrSetting(L"hotCornerBottomLeft");
+    g_s.corner[3] = StrSetting(L"hotCornerBottomRight");
+    LoadFiles();
+    LoadTrayPins();
+    g_s.pinned.clear();
+    for (int i = 0; i < 64; i++) {
+        PCWSTR v = Wh_GetStringSetting(L"pinnedApps[%d]", i);
+        std::wstring p = v;
+        Wh_FreeStringSetting(v);
+        if (p.empty()) break;
+        g_s.pinned.push_back(p);
+    }
+    ApplyPinStore();
+}
+
+// ---------------------------------------------------------------- globals
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9 };
+
+struct Hit { RECT r; Kind kind; int idx; };
+struct App {
+    std::wstring key, exe, ikey;  // ikey: what its cached icon is filed under, when not key
+    bool pinned = false;
+    std::vector<HWND> wins;  // top of z-order first
+    bool active = false, minimized = false;
+    HICON winIcon = nullptr;  // the window's own icon (shared, never destroyed); used when there is no exe path
+    std::wstring profDir, profile, label;  // browser profile folder and name; label: a web app's own name
+    bool pwa = false;                      // an installed web app (WhatsApp Web...), not the browser itself
+};
+
+struct Strip {
+    int edge = 0;  // 0 the bar, 1-3 the thin frame windows (4 flyout, 5 spotlight)
+    int side = 0;  // the screen edge: 0 left 1 top 2 right 3 bottom
+    HWND hwnd = nullptr;
+    RECT rc{};  // window rect, screen coordinates
+    HDC mdc = nullptr;
+    HBITMAP dib = nullptr, old = nullptr;
+    ID2D1DCRenderTarget* rt = nullptr;
+};
+
+static HANDLE g_thread;
+static DWORD g_threadId;
+static Strip g_strips[4];
+static RECT g_mon;
+static bool g_shown = true, g_caffeine = false;
+static int g_hover = -1;
+static std::vector<Hit> g_hits;
+static std::vector<App> g_apps;
+static std::vector<std::wstring> g_order;           // stable order of running, unpinned apps
+static std::map<std::wstring, ID2D1Bitmap*> g_bmp;  // icon cache of the left strip's render target
+static std::map<std::wstring, D2D1_COLOR_F> g_iconCol;  // the main colour of each cached icon, by the same key
+static std::map<std::wstring, ID2D1Bitmap*> g_panelBmp;  // icons shown in flyout rows (tray apps)
+static ID2D1Factory* g_d2d;
+static IDWriteFactory* g_dw;
+static IWICImagingFactory* g_wic;
+static IDWriteTextFormat *g_glyphFmt, *g_clockFmt, *g_symFmt, *g_smallFmt, *g_panelFmt, *g_panelTitleFmt,
+    *g_panelRightFmt, *g_panelSmallFmt, *g_spotFmt, *g_nameFmt;
+static Strip g_panel;          // the flyout beside the sidebar (edge 4)
+static Strip g_spot;           // the Spotlight search box (edge 5)
+static Strip g_tip;            // the small "42%" label shown while the wheel changes a level (edge 6)
+static HWND g_ov;              // the Activities overview window
+static int g_panelKind = -1;   // K_BAT, K_CLOCK or -1
+static POINT g_menuOrigin;     // where an app's right-click menu was opened
+static DWORD g_menuAway;       // since when the pointer has been away from that menu (it closes after 100 ms)
+static DWORD g_panelAway;      // since when the pointer has been away from the sidebar and the flyout
+static int g_tick;
+static float g_barT = 1, g_barTarget = 1;  // auto-hide: 1 shown, 0 hidden
+static bool g_briOk;           // brightness can be read and set
+static float g_vol[2] = {-1, -1};  // render, capture
+static bool g_mute[2];
+static UINT g_msgReload;
+static DWORD g_hotSince;
+static int g_hotActive = -1;
+
+template <class T> static void Rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
+
+static void ClearIcons() {
+    for (auto& [k, b] : g_bmp) b->Release();
+    g_bmp.clear();
+    g_iconCol.clear();
+}
+
+// ---------------------------------------------------------------- audio
+static IAudioEndpointVolume* Endpoint(EDataFlow flow) {
+    IMMDeviceEnumerator* en = nullptr;
+    IMMDevice* dev = nullptr;
+    IAudioEndpointVolume* vol = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en)))) {
+        if (SUCCEEDED(en->GetDefaultAudioEndpoint(flow, eConsole, &dev)))
+            dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&vol);
+        Rel(dev);
+        Rel(en);
+    }
+    return vol;  // null when there is no device
+}
+
+static void ReadAudio() {
+    for (int i = 0; i < 2; i++) {
+        IAudioEndpointVolume* v = Endpoint(i ? eCapture : eRender);
+        g_vol[i] = -1;
+        if (v) {
+            float l = 0; BOOL m = FALSE;
+            v->GetMasterVolumeLevelScalar(&l);
+            v->GetMute(&m);
+            g_vol[i] = l; g_mute[i] = m;
+            v->Release();
+        }
+    }
+}
+
+// Sound devices for the panels: every active output (flow 0) and input (flow 1), the default one marked.
+struct AudioDev { std::wstring id, name; bool def; };
+static std::vector<AudioDev> g_aud[2];
+
+static void ReadAudioDevs(int flow) {
+    std::vector<AudioDev> out;
+    IMMDeviceEnumerator* en = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en)))) {
+        std::wstring defId;
+        IMMDevice* d = nullptr;
+        if (SUCCEEDED(en->GetDefaultAudioEndpoint(flow ? eCapture : eRender, eConsole, &d))) {
+            PWSTR id = nullptr;
+            if (SUCCEEDED(d->GetId(&id))) { defId = id; CoTaskMemFree(id); }
+            Rel(d);
+        }
+        IMMDeviceCollection* col = nullptr;
+        UINT n = 0;
+        if (SUCCEEDED(en->EnumAudioEndpoints(flow ? eCapture : eRender, DEVICE_STATE_ACTIVE, &col)) && SUCCEEDED(col->GetCount(&n))) {
+            static const PROPERTYKEY kName = {{0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};  // PKEY_Device_FriendlyName
+            for (UINT i = 0; i < n; i++) {
+                IMMDevice* dev = nullptr;
+                if (FAILED(col->Item(i, &dev))) continue;
+                PWSTR id = nullptr;
+                IPropertyStore* ps = nullptr;
+                PROPVARIANT v;
+                PropVariantInit(&v);
+                if (SUCCEEDED(dev->GetId(&id)) && SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &ps)) && SUCCEEDED(ps->GetValue(kName, &v)) && v.vt == VT_LPWSTR)
+                    out.push_back({id, v.pwszVal, defId == id});
+                PropVariantClear(&v);
+                if (id) CoTaskMemFree(id);
+                Rel(ps);
+                Rel(dev);
+            }
+            Rel(col);
+        }
+        Rel(en);
+    }
+    g_aud[flow].swap(out);
+}
+
+// The undocumented but long-stable interface the Windows Sound settings use to change the default device.
+struct __declspec(uuid("f8679f50-850a-41cf-9c72-430f290290c8")) IPolicyConfig : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetMixFormat(PCWSTR, void**) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetDeviceFormat(PCWSTR, INT, void**) = 0;
+    virtual HRESULT STDMETHODCALLTYPE ResetDeviceFormat(PCWSTR) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDeviceFormat(PCWSTR, void*, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetProcessingPeriod(PCWSTR, INT, void*, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetProcessingPeriod(PCWSTR, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetShareMode(PCWSTR, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetShareMode(PCWSTR, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetPropertyValue(PCWSTR, BOOL, const PROPERTYKEY&, PROPVARIANT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetPropertyValue(PCWSTR, BOOL, const PROPERTYKEY&, PROPVARIANT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDefaultEndpoint(PCWSTR, ERole) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetEndpointVisibility(PCWSTR, INT) = 0;
+};
+
+static void SetDefaultDevice(const std::wstring& id) {
+    static const GUID kIid = {0xf8679f50, 0x850a, 0x41cf, {0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8}};
+    static const GUID kClsid = {0x870af99c, 0x171d, 0x4f9e, {0xaf, 0x0d, 0xe6, 0x3d, 0xf4, 0x0c, 0x2b, 0xc9}};
+    IPolicyConfig* pc = nullptr;
+    if (SUCCEEDED(CoCreateInstance(kClsid, nullptr, CLSCTX_ALL, kIid, (void**)&pc)) && pc) {
+        for (ERole r : {eConsole, eMultimedia, eCommunications}) pc->SetDefaultEndpoint(id.c_str(), r);
+        pc->Release();
+    }
+}
+
+// wheel 0 toggles mute, otherwise steps the level by 5 %
+static void AudioAct(int i, int wheel) {
+    IAudioEndpointVolume* v = Endpoint(i ? eCapture : eRender);
+    if (!v) return;
+    if (wheel == 0) {
+        BOOL m = FALSE;
+        v->GetMute(&m);
+        v->SetMute(!m, nullptr);
+    } else {
+        float l = 0;
+        v->GetMasterVolumeLevelScalar(&l);
+        v->SetMasterVolumeLevelScalar(std::clamp(l + 0.05f * wheel, 0.f, 1.f), nullptr);
+    }
+    v->Release();
+}
+
+// A power request is process-wide and does not depend on which thread asked, unlike SetThreadExecutionState
+static HANDLE g_powerReq;
+
+static void ApplyCaffeine() {
+    if (!g_powerReq) {
+        REASON_CONTEXT rc{};
+        rc.Version = POWER_REQUEST_CONTEXT_VERSION;
+        rc.Flags = POWER_REQUEST_CONTEXT_SIMPLE_STRING;
+        rc.Reason.SimpleReasonString = (LPWSTR)L"Sidebar caffeine";
+        g_powerReq = PowerCreateRequest(&rc);
+        if (g_powerReq == INVALID_HANDLE_VALUE) { g_powerReq = nullptr; Wh_Log(L"PowerCreateRequest failed"); return; }
+    }
+    for (POWER_REQUEST_TYPE t : {PowerRequestDisplayRequired, PowerRequestSystemRequired})
+        g_caffeine ? PowerSetRequest(g_powerReq, t) : PowerClearRequest(g_powerReq, t);
+    Wh_Log(L"Caffeine %s", g_caffeine ? L"on" : L"off");
+}
+
+// ---------------------------------------------------------------- battery
+// batclass.h is a driver header: the few IOCTLs and structs needed are declared here.
+#define WH_IOCTL_BATTERY_QUERY_TAG CTL_CODE(0x29, 0x10, METHOD_BUFFERED, FILE_READ_ACCESS)
+#define WH_IOCTL_BATTERY_QUERY_INFORMATION CTL_CODE(0x29, 0x11, METHOD_BUFFERED, FILE_READ_ACCESS)
+#define WH_IOCTL_BATTERY_QUERY_STATUS CTL_CODE(0x29, 0x13, METHOD_BUFFERED, FILE_READ_ACCESS)
+struct WhBatQuery { ULONG tag; ULONG level; ULONG atRate; };  // level 0 = BatteryInformation
+struct WhBatInfo {
+    ULONG caps; UCHAR tech; UCHAR reserved[3]; UCHAR chem[4];
+    ULONG design, full, alert1, alert2, critBias, cycles;
+};
+struct WhBatWait { ULONG tag, timeout, powerState, low, high; };
+struct WhBatStatus { ULONG powerState, capacity, voltage; LONG rate; };
+
+struct Bat {
+    bool present = false, charging = false, ac = false, detail = false;
+    int pct = 0, mins = -1;
+    double rateW = 0, fullWh = 0, designWh = 0;
+    ULONG cycles = 0;
+} g_bat;
+static HANDLE g_batDev = INVALID_HANDLE_VALUE;
+
+static void OpenBatteryDevice() {
+    if (g_batDev != INVALID_HANDLE_VALUE) return;
+    static const GUID kBattery = {0x72631e54, 0x78a4, 0x11d0, {0xbc, 0xf7, 0x00, 0xaa, 0x00, 0xb7, 0xb3, 0x2a}};
+    HDEVINFO set = SetupDiGetClassDevsW(&kBattery, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (set == INVALID_HANDLE_VALUE) return;
+    SP_DEVICE_INTERFACE_DATA di{sizeof(di)};
+    if (SetupDiEnumDeviceInterfaces(set, nullptr, &kBattery, 0, &di)) {
+        DWORD need = 0;
+        SetupDiGetDeviceInterfaceDetailW(set, &di, nullptr, 0, &need, nullptr);
+        std::vector<BYTE> buf(need);
+        auto* d = (SP_DEVICE_INTERFACE_DETAIL_DATA_W*)buf.data();
+        d->cbSize = sizeof(*d);
+        if (need && SetupDiGetDeviceInterfaceDetailW(set, &di, d, need, nullptr, nullptr))
+            g_batDev = CreateFileW(d->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+    SetupDiDestroyDeviceInfoList(set);
+}
+
+// The cheap fields always; power draw, health and cycles (an IOCTL to the battery driver) only with detail
+static void ReadBattery(bool detail) {
+    SYSTEM_POWER_STATUS sps;
+    if (!GetSystemPowerStatus(&sps) || (sps.BatteryFlag & 128) || sps.BatteryFlag == 255) {
+        g_bat.present = false;
+        return;
+    }
+    g_bat.present = true;
+    g_bat.pct = sps.BatteryLifePercent == 255 ? 0 : sps.BatteryLifePercent;
+    g_bat.ac = sps.ACLineStatus == 1;
+    g_bat.charging = (sps.BatteryFlag & 8) != 0 && g_bat.pct < 100;  // strict: a charge limit or a full battery on AC is not charging
+    g_bat.mins = sps.BatteryLifeTime == (DWORD)-1 ? -1 : (int)(sps.BatteryLifeTime / 60);
+    if (!detail) return;
+    OpenBatteryDevice();
+    if (g_batDev == INVALID_HANDLE_VALUE) return;
+    ULONG wait = 0, tag = 0;
+    DWORD got = 0;
+    if (!DeviceIoControl(g_batDev, WH_IOCTL_BATTERY_QUERY_TAG, &wait, sizeof(wait), &tag, sizeof(tag), &got, nullptr) ||
+        !tag)
+        return;
+    WhBatQuery q{tag, 0, 0};
+    WhBatInfo info{};
+    if (DeviceIoControl(g_batDev, WH_IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof(q), &info, sizeof(info), &got,
+                        nullptr)) {
+        g_bat.designWh = info.design / 1000.0;
+        g_bat.fullWh = info.full / 1000.0;
+        g_bat.cycles = info.cycles;
+    }
+    WhBatWait bw{tag, 0, 0, 0, 0};
+    WhBatStatus bs{};
+    if (DeviceIoControl(g_batDev, WH_IOCTL_BATTERY_QUERY_STATUS, &bw, sizeof(bw), &bs, sizeof(bs), &got, nullptr))
+        g_bat.rateW = bs.rate == (LONG)0x80000000 ? 0 : bs.rate / 1000.0;  // negative while discharging
+    g_bat.detail = true;
+}
+
+// ---------------------------------------------------------------- Wi-Fi, Bluetooth
+static HANDLE g_wlan;
+static bool g_wifiHas, g_wifiOn, g_wifiRadio, g_btSeen, g_btOn;
+static GUID g_wlanGuid;  // the first Wi-Fi adapter
+static bool g_wlanGuidOk;
+
+// Switches the first Wi-Fi adapter's software radio on or off
+static void ToggleWifi() {
+    if (!g_wlan) return;
+    WLAN_INTERFACE_INFO_LIST* list = nullptr;
+    if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
+    if (list->dwNumberOfItems) {
+        GUID guid = list->InterfaceInfo[0].InterfaceGuid;
+        WLAN_RADIO_STATE* rs = nullptr;
+        DWORD sz = 0;
+        if (WlanQueryInterface(g_wlan, &guid, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) ==
+            ERROR_SUCCESS) {
+            bool wasOn = rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on;
+            for (DWORD i = 0; i < rs->dwNumberOfPhys; i++) {
+                WLAN_PHY_RADIO_STATE s{i, wasOn ? dot11_radio_state_off : dot11_radio_state_on, dot11_radio_state_unknown};
+                DWORD err = WlanSetInterface(g_wlan, &guid, wlan_intf_opcode_radio_state, sizeof(s), &s, nullptr);
+                Wh_Log(L"Wi-Fi radio %s: %lu", wasOn ? L"off" : L"on", err);
+            }
+            WlanFreeMemory(rs);
+        }
+    }
+    WlanFreeMemory(list);
+}
+
+static void ReadWifi() {
+    if (!g_wlan) {
+        DWORD ver;
+        if (WlanOpenHandle(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; }
+    }
+    g_wifiHas = g_wifiOn = g_wlanGuidOk = false;
+    WLAN_INTERFACE_INFO_LIST* list = nullptr;
+    if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
+    if (list->dwNumberOfItems) {
+        g_wifiHas = g_wlanGuidOk = true;
+        g_wlanGuid = list->InterfaceInfo[0].InterfaceGuid;
+        WLAN_CONNECTION_ATTRIBUTES* attr = nullptr;
+        DWORD sz = 0;
+        if (WlanQueryInterface(g_wlan, &g_wlanGuid, wlan_intf_opcode_current_connection, nullptr, &sz, (void**)&attr,
+                               nullptr) == ERROR_SUCCESS) {
+            g_wifiOn = attr->isState == wlan_interface_state_connected;
+            WlanFreeMemory(attr);
+        }
+        WLAN_RADIO_STATE* rs = nullptr;
+        g_wifiRadio = true;
+        if (WlanQueryInterface(g_wlan, &g_wlanGuid, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs,
+                               nullptr) == ERROR_SUCCESS) {
+            g_wifiRadio = rs->dwNumberOfPhys && rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on &&
+                          rs->PhyRadioState[0].dot11HardwareRadioState == dot11_radio_state_on;
+            WlanFreeMemory(rs);
+        }
+    }
+    WlanFreeMemory(list);
+}
+
+static void ReadBluetooth() {
+    BLUETOOTH_FIND_RADIO_PARAMS p{sizeof(p)};
+    HANDLE radio = nullptr;
+    HBLUETOOTH_RADIO_FIND f = BluetoothFindFirstRadio(&p, &radio);
+    g_btOn = f != nullptr;
+    if (f) {
+        g_btSeen = true;
+        BluetoothFindRadioClose(f);
+        CloseHandle(radio);
+    }
+}
+
+// Flip the Bluetooth radio through WinRT Windows.Devices.Radios, on its own thread (the calls are async)
+static DWORD WINAPI ToggleBluetoothThread(void*) {
+    using namespace ABI::Windows::Devices::Radios;
+    using namespace ABI::Windows::Foundation;
+    using namespace ABI::Windows::Foundation::Collections;
+    if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return 0;
+    auto wait = [](IUnknown* op) {  // poll an async operation until it leaves "started"
+        IAsyncInfo* ai = nullptr;
+        if (FAILED(op->QueryInterface(__uuidof(IAsyncInfo), (void**)&ai))) return;
+        AsyncStatus st = AsyncStatus::Started;
+        for (int i = 0; i < 150 && SUCCEEDED(ai->get_Status(&st)) && st == AsyncStatus::Started; i++) Sleep(20);
+        ai->Release();
+    };
+    HSTRING cls = nullptr;
+    WindowsCreateString(RuntimeClass_Windows_Devices_Radios_Radio, (UINT32)wcslen(RuntimeClass_Windows_Devices_Radios_Radio), &cls);
+    IRadioStatics* statics = nullptr;
+    if (SUCCEEDED(RoGetActivationFactory(cls, __uuidof(IRadioStatics), (void**)&statics))) {
+        IAsyncOperation<IVectorView<Radio*>*>* op = nullptr;
+        if (SUCCEEDED(statics->GetRadiosAsync(&op))) {
+            wait(op);
+            IVectorView<Radio*>* radios = nullptr;
+            unsigned n = 0;
+            if (SUCCEEDED(op->GetResults(&radios))) {
+                radios->get_Size(&n);
+                for (unsigned i = 0; i < n; i++) {
+                    IRadio* r = nullptr;
+                    RadioKind kind;
+                    RadioState state;
+                    if (FAILED(radios->GetAt(i, &r))) continue;
+                    if (SUCCEEDED(r->get_Kind(&kind)) && kind == RadioKind_Bluetooth && SUCCEEDED(r->get_State((RadioState**)&state))) {
+                        IAsyncOperation<RadioAccessStatus>* set = nullptr;
+                        if (SUCCEEDED(r->SetStateAsync(state == RadioState_On ? RadioState_Off : RadioState_On, &set))) {
+                            wait(set);
+                            set->Release();
+                        }
+                    }
+                    r->Release();
+                }
+                radios->Release();
+            }
+            op->Release();
+        }
+        statics->Release();
+    }
+    WindowsDeleteString(cls);
+    RoUninitialize();
+    return 0;
+}
+static void ToggleBluetooth() {
+    if (HANDLE t = CreateThread(nullptr, 0, ToggleBluetoothThread, nullptr, 0, nullptr)) CloseHandle(t);
+}
+
+
+// ---------------------------------------------------------------- now playing (Windows media session)
+// One worker thread owns every WinRT call; the UI reads the strings under g_mCs and sends commands through g_mCmd.
+namespace wmc = winrt::Windows::Media::Control;
+static CRITICAL_SECTION g_mCs;
+static HANDLE g_mEv, g_mThread;
+static bool g_mStop, g_mHas, g_mPlaying;
+static std::wstring g_mTitle, g_mArtist;
+static LONG g_mCmd;  // 1 previous, 2 play/pause, 3 next
+static CRITICAL_SECTION g_calCs;  // the calendar events, below
+
+// After a play/pause press the button flips at once (the app takes a moment to confirm); the worker keeps that
+// guess until the session reports the new state or this deadline passes.
+static ULONGLONG g_mHoldUntil;
+static bool g_mHoldVal;
+static void MediaChanged() {  // asks the sidebar to redraw: from any thread, without waiting for its half-second tick
+    if (g_strips[0].hwnd) PostMessage(g_strips[0].hwnd, WM_APP + 8, 0, 0);
+}
+
+static DWORD WINAPI MediaThread(void*) {
+    try {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        std::optional<wmc::GlobalSystemMediaTransportControlsSessionManager> mgr;
+        std::optional<wmc::GlobalSystemMediaTransportControlsSession> cur;  // the session whose events we follow
+        winrt::event_token tPlay{}, tProps{};
+        ULONGLONG fastUntil = 0;
+        for (;;) {
+            bool stop;
+            EnterCriticalSection(&g_mCs);
+            stop = g_mStop;
+            LeaveCriticalSection(&g_mCs);
+            if (stop) break;
+            try {
+                if (!g_s.showMedia) {  // asked for nothing: stay idle and holding no session
+                    EnterCriticalSection(&g_mCs);
+                    g_mHas = false;
+                    LeaveCriticalSection(&g_mCs);
+                } else {
+                    if (!mgr) {
+                        mgr = wmc::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+                        mgr->CurrentSessionChanged([](auto&&, auto&&) { SetEvent(g_mEv); });
+                    }
+                    auto s = mgr->GetCurrentSession();
+                    // Follow the current session's own change events, so a pause from the keyboard shows at once
+                    if (s && (!cur || cur->SourceAppUserModelId() != s.SourceAppUserModelId())) {
+                        if (cur) { cur->PlaybackInfoChanged(tPlay); cur->MediaPropertiesChanged(tProps); }
+                        cur = s;
+                        tPlay = s.PlaybackInfoChanged([](auto&&, auto&&) { SetEvent(g_mEv); });
+                        tProps = s.MediaPropertiesChanged([](auto&&, auto&&) { SetEvent(g_mEv); });
+                    } else if (!s) {
+                        cur.reset();
+                    }
+                    LONG cmd = InterlockedExchange(&g_mCmd, 0);
+                    if (s && cmd) {
+                        if (cmd == 1) s.TrySkipPreviousAsync().get();
+                        else if (cmd == 2) s.TryTogglePlayPauseAsync().get();
+                        else if (cmd == 3) s.TrySkipNextAsync().get();
+                        fastUntil = GetTickCount64() + 2500;  // the app confirms a moment later: look again soon
+                    }
+                    std::wstring t, a;
+                    bool playing = false;
+                    if (s) {
+                        auto p = s.TryGetMediaPropertiesAsync().get();
+                        t = p.Title().c_str();
+                        a = p.Artist().c_str();
+                        playing = s.GetPlaybackInfo().PlaybackStatus() ==
+                                  wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                    }
+                    EnterCriticalSection(&g_mCs);
+                    bool was = g_mHas, wasPlaying = g_mPlaying;
+                    std::wstring wasT = g_mTitle;
+                    if (GetTickCount64() < g_mHoldUntil && playing != g_mHoldVal) playing = g_mHoldVal;  // not confirmed yet
+                    else g_mHoldUntil = 0;
+                    g_mHas = (bool)s;
+                    g_mPlaying = playing;
+                    g_mTitle = t;
+                    g_mArtist = a;
+                    bool changed = was != g_mHas || wasPlaying != playing || wasT != t;
+                    LeaveCriticalSection(&g_mCs);
+                    if (changed) MediaChanged();
+                }
+            } catch (...) {}
+            // events and commands wake it at once; right after a press it also looks every 250 ms until the app has confirmed
+            WaitForSingleObject(g_mEv, !g_s.showMedia ? 5000 : GetTickCount64() < fastUntil || GetTickCount64() < g_mHoldUntil ? 250 : 5000);
+        }
+    } catch (...) {}
+    return 0;
+}
+static void StartMedia() {
+    InitializeCriticalSection(&g_mCs);
+    InitializeCriticalSection(&g_calCs);
+    g_mEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_mThread = CreateThread(nullptr, 0, MediaThread, nullptr, 0, nullptr);
+}
+static void StopMedia() {
+    if (!g_mThread) return;
+    EnterCriticalSection(&g_mCs);
+    g_mStop = true;
+    LeaveCriticalSection(&g_mCs);
+    SetEvent(g_mEv);
+    WaitForSingleObject(g_mThread, 5000);
+    CloseHandle(g_mThread);
+    CloseHandle(g_mEv);
+    g_mThread = nullptr;
+}
+static void MediaCmd(LONG c) {
+    if (c == 2) {  // flip the button now; the session confirms (or corrects it) within a moment
+        EnterCriticalSection(&g_mCs);
+        g_mHoldVal = !g_mPlaying;
+        g_mPlaying = g_mHoldVal;
+        g_mHoldUntil = GetTickCount64() + 1500;
+        LeaveCriticalSection(&g_mCs);
+        MediaChanged();
+    }
+    InterlockedExchange(&g_mCmd, c);
+    SetEvent(g_mEv);
+}
+
+
+// ---------------------------------------------------------------- Do Not Disturb and the focus timer
+// Do Not Disturb is the switch Settings itself flips: banners off for every app, toasts still reach the Action Center.
+static bool g_dnd;
+static const WCHAR kNotifKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
+static void ReadDnd() {
+    DWORD v = 1, n = sizeof(v);
+    if (RegGetValueW(HKEY_CURRENT_USER, kNotifKey, L"NOC_GLOBAL_SETTING_TOASTS_ENABLED", RRF_RT_REG_DWORD, nullptr, &v, &n) != ERROR_SUCCESS)
+        v = 1;  // never set: banners are on
+    g_dnd = v == 0;
+}
+static void SetDnd(bool on) {
+    DWORD v = on ? 0 : 1;
+    RegSetKeyValueW(HKEY_CURRENT_USER, kNotifKey, L"NOC_GLOBAL_SETTING_TOASTS_ENABLED", REG_DWORD, &v, sizeof(v));
+    g_dnd = on;
+}
+
+// The lengths picked in the clock flyout, in seconds: focus, break, timer. Stored in the mod's storage; until the
+// first change the "Focus minutes" / "Break minutes" settings give the first two.
+static int& Pick(int i) {
+    static int v[3];
+    static bool loaded;
+    if (!loaded) {
+        loaded = true;
+        WCHAR b[64] = L"";
+        Wh_GetStringValue(L"clockPick", b, ARRAYSIZE(b));
+        if (swscanf(b, L"%d,%d,%d", &v[0], &v[1], &v[2]) != 3) v[0] = v[1] = v[2] = 0;
+        if (v[0] <= 0) v[0] = g_s.pomoWork * 60;
+        if (v[1] <= 0) v[1] = g_s.pomoBreak * 60;
+        if (v[2] <= 0) v[2] = 300;
+    }
+    return v[i];
+}
+static void SavePicks() {
+    WCHAR b[64];
+    swprintf_s(b, L"%d,%d,%d", Pick(0), Pick(1), Pick(2));
+    Wh_SetStringValue(L"clockPick", b);
+}
+enum { PH_IDLE, PH_WORK, PH_BREAK };
+static int g_phase = PH_IDLE;
+static bool g_pRun, g_pDndBefore;
+static ULONGLONG g_pEnd, g_pLeft;  // while running: the tick it ends at; while paused: milliseconds left
+static int& Pick(int i);
+static ULONGLONG PomoLen(int ph) { return (ULONGLONG)Pick(ph == PH_WORK ? 0 : 1) * 1000; }
+static ULONGLONG PomoLeft() {
+    ULONGLONG now = GetTickCount64();
+    return g_pRun ? (g_pEnd > now ? g_pEnd - now : 0) : g_pLeft;
+}
+static void PomoEnter(int ph) {
+    int prev = g_phase;
+    g_phase = ph;
+    g_pRun = ph != PH_IDLE;
+    g_pLeft = ph == PH_IDLE ? 0 : PomoLen(ph);
+    g_pEnd = GetTickCount64() + g_pLeft;
+    if (!g_s.pomoDnd) return;
+    if (ph == PH_WORK) {
+        if (prev == PH_IDLE) g_pDndBefore = g_dnd;  // what to put back when the whole session ends
+        SetDnd(true);
+    } else if (ph == PH_BREAK) SetDnd(false);
+    else if (prev != PH_IDLE) SetDnd(g_pDndBefore);
+}
+static void PomoToggle() {
+    if (g_phase == PH_IDLE) PomoEnter(PH_WORK);
+    else if (g_pRun) { g_pLeft = PomoLeft(); g_pRun = false; }
+    else { g_pEnd = GetTickCount64() + g_pLeft; g_pRun = true; }
+}
+static void PomoSkip() { PomoEnter(g_phase == PH_WORK ? PH_BREAK : PH_WORK); }
+
+// Plain countdown timer and stopwatch of the clock flyout
+static int g_tmState;  // 0 idle, 1 running, 2 paused
+static ULONGLONG g_tmEnd, g_tmLeft, g_tmLen;
+static bool g_swRun;
+static ULONGLONG g_swStart, g_swAcc;  // ms
+static ULONGLONG TimerLeft() {
+    ULONGLONG now = GetTickCount64();
+    return g_tmState == 1 ? (g_tmEnd > now ? g_tmEnd - now : 0) : g_tmLeft;
+}
+static ULONGLONG StopwatchMs() { return g_swAcc + (g_swRun ? GetTickCount64() - g_swStart : 0); }
+static void TimerAction(int what) {  // 0 start / pause / resume, 1 cancel
+    if (what == 1) { g_tmState = 0; return; }
+    if (g_tmState == 0) { g_tmLen = g_tmLeft = (ULONGLONG)Pick(2) * 1000; g_tmEnd = GetTickCount64() + g_tmLeft; g_tmState = 1; }
+    else if (g_tmState == 1) { g_tmLeft = TimerLeft(); g_tmState = 2; }
+    else { g_tmEnd = GetTickCount64() + g_tmLeft; g_tmState = 1; }
+}
+static void TimerTick() {
+    if (g_tmState == 1 && TimerLeft() == 0) { MessageBeep(MB_ICONASTERISK); g_tmState = 0; }
+}
+static void PomoTick() {  // a finished phase rolls into the next one
+    TimerTick();
+    if (g_pRun && PomoLeft() == 0) {
+        MessageBeep(MB_ICONASTERISK);
+        PomoSkip();
+    }
+}
+
+
+// ---------------------------------------------------------------- calendar (private ICS links: Google, Outlook, ...)
+// Fetched only while the clock flyout is open (at most every 10 minutes), on a short-lived thread. Recurring events
+// are expanded for -2..+12 months. shortcut: a TZID other than the PC's is read as local time, BYDAY with an
+// ordinal ("2nd Tuesday") repeats on the same date instead; upgrade with a tz database if that ever matters.
+struct CalEv { long long s, e; bool allDay; std::wstring title; };  // minutes since 1601, local time
+static std::vector<CalEv> g_evs;
+static volatile LONG g_calBusy;
+static ULONGLONG g_calLast;
+static bool g_calLoaded;
+static int g_calFail;
+static int g_calY, g_calM, g_calSel;  // month on show, selected day (0 none)
+
+static long long MinOf(const SYSTEMTIME& st) {
+    FILETIME ft;
+    if (!SystemTimeToFileTime(&st, &ft)) return -1;
+    return (((long long)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 600000000LL;
+}
+static SYSTEMTIME StOf(long long min) {
+    long long t = min * 600000000LL;
+    FILETIME ft;
+    ft.dwLowDateTime = (DWORD)t;
+    ft.dwHighDateTime = (DWORD)(t >> 32);
+    SYSTEMTIME st{};
+    FileTimeToSystemTime(&ft, &st);
+    return st;
+}
+static long long DayMin(int y, int m, int d) {
+    SYSTEMTIME st{};
+    st.wYear = (WORD)y; st.wMonth = (WORD)m; st.wDay = (WORD)d;
+    return MinOf(st);
+}
+
+// 20261203T101500Z, 20261203T101500 or 20261203 -> local minutes
+static bool ParseDt(const std::wstring& v, bool& allDay, long long& out) {
+    if (v.size() < 8) return false;
+    auto num = [&](size_t p, size_t n) { return _wtoi(v.substr(p, n).c_str()); };
+    SYSTEMTIME st{};
+    st.wYear = (WORD)num(0, 4); st.wMonth = (WORD)num(4, 2); st.wDay = (WORD)num(6, 2);
+    allDay = v.size() < 15;
+    if (!allDay) { st.wHour = (WORD)num(9, 2); st.wMinute = (WORD)num(11, 2); st.wSecond = (WORD)num(13, 2); }
+    if (!allDay && v.back() == L'Z') {
+        SYSTEMTIME loc;
+        if (SystemTimeToTzSpecificLocalTime(nullptr, &st, &loc)) st = loc;
+    }
+    out = MinOf(st);
+    return out >= 0;
+}
+
+struct RawEv {
+    std::wstring uid, title, rrule;
+    long long s = 0, e = 0, recId = -1;
+    bool has = false, allDay = false, cancelled = false, hasEnd = false;
+    std::vector<long long> ex;
+};
+
+static std::wstring IcsUnescape(const std::wstring& v) {
+    std::wstring r;
+    for (size_t i = 0; i < v.size(); i++) {
+        if (v[i] == L'\\' && i + 1 < v.size()) {
+            i++;
+            r += (v[i] == L'n' || v[i] == L'N') ? L' ' : v[i];
+        } else r += v[i];
+    }
+    return r;
+}
+
+static void ParseIcs(const std::wstring& text, std::vector<RawEv>& raw) {
+    // unfold: a line starting with a space or tab continues the previous one
+    std::vector<std::wstring> lines;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t e = text.find(L'\n', i);
+        if (e == std::wstring::npos) e = text.size();
+        std::wstring ln = text.substr(i, e - i);
+        if (!ln.empty() && ln.back() == L'\r') ln.pop_back();
+        if (!ln.empty() && (ln[0] == L' ' || ln[0] == L'\t') && !lines.empty()) lines.back() += ln.substr(1);
+        else lines.push_back(ln);
+        i = e + 1;
+    }
+    RawEv cur;
+    bool in = false;
+    for (auto& ln : lines) {
+        if (ln == L"BEGIN:VEVENT") { cur = RawEv(); in = true; continue; }
+        if (ln == L"END:VEVENT") {
+            if (in && cur.has) raw.push_back(cur);
+            in = false;
+            continue;
+        }
+        if (!in) continue;
+        size_t colon = ln.find(L':');
+        if (colon == std::wstring::npos) continue;
+        std::wstring key = ln.substr(0, colon), val = ln.substr(colon + 1);
+        size_t semi = key.find(L';');
+        if (semi != std::wstring::npos) key = key.substr(0, semi);
+        bool ad;
+        long long t;
+        if (key == L"DTSTART") { if (ParseDt(val, ad, t)) { cur.s = t; cur.allDay = ad; cur.has = true; } }
+        else if (key == L"DTEND") { if (ParseDt(val, ad, t)) { cur.e = t; cur.hasEnd = true; } }
+        else if (key == L"SUMMARY") cur.title = IcsUnescape(val);
+        else if (key == L"UID") cur.uid = val;
+        else if (key == L"RRULE") cur.rrule = val;
+        else if (key == L"STATUS") cur.cancelled = val == L"CANCELLED";
+        else if (key == L"RECURRENCE-ID") { if (ParseDt(val, ad, t)) cur.recId = t; }
+        else if (key == L"EXDATE") {
+            size_t p = 0;
+            while (p <= val.size()) {
+                size_t c = val.find(L',', p);
+                if (c == std::wstring::npos) c = val.size();
+                if (ParseDt(val.substr(p, c - p), ad, t)) cur.ex.push_back(t);
+                p = c + 1;
+            }
+        }
+    }
+}
+
+static void ExpandEv(const RawEv& r, long long w0, long long w1, std::vector<CalEv>& out,
+                     const std::vector<std::pair<std::wstring, long long>>& overridden) {
+    long long len = r.hasEnd ? std::max(0LL, r.e - r.s) : (r.allDay ? 1440 : 0);
+    auto emit = [&](long long occ) {
+        if (occ + len < w0 || occ >= w1) return;
+        for (long long x : r.ex) if (x == occ || (r.allDay && x / 1440 == occ / 1440)) return;
+        for (auto& o : overridden) if (o.second == occ && o.first == r.uid) return;
+        out.push_back({occ, occ + len, r.allDay, r.title});
+    };
+    if (r.rrule.empty()) { emit(r.s); return; }
+    std::wstring freq;
+    int interval = 1, count = 0, mask = 0;
+    long long until = -1;
+    size_t p = 0;
+    while (p <= r.rrule.size()) {
+        size_t sc = r.rrule.find(L';', p);
+        if (sc == std::wstring::npos) sc = r.rrule.size();
+        std::wstring kv = r.rrule.substr(p, sc - p);
+        size_t eq = kv.find(L'=');
+        if (eq != std::wstring::npos) {
+            std::wstring k = kv.substr(0, eq), v = kv.substr(eq + 1);
+            bool ad;
+            long long t;
+            if (k == L"FREQ") freq = v;
+            else if (k == L"INTERVAL") interval = std::max(1, _wtoi(v.c_str()));
+            else if (k == L"COUNT") count = _wtoi(v.c_str());
+            else if (k == L"UNTIL") { if (ParseDt(v, ad, t)) until = ad ? t + 1439 : t; }
+            else if (k == L"BYDAY") {
+                static const WCHAR* names[7] = {L"MO", L"TU", L"WE", L"TH", L"FR", L"SA", L"SU"};
+                for (int d = 0; d < 7; d++) if (v.find(names[d]) != std::wstring::npos) mask |= 1 << d;
+            }
+        }
+        p = sc + 1;
+    }
+    long long startDay = r.s / 1440, tod = r.s % 1440;
+    int n = 0;
+    auto take = [&](long long day) {  // false once the rule is exhausted
+        long long occ = day * 1440 + tod;
+        if ((count && ++n > count) || (until >= 0 && occ > until)) return false;
+        emit(occ);
+        return true;
+    };
+    if (freq == L"DAILY") {
+        for (long long d = startDay; d * 1440 < w1; d += interval) if (!take(d)) break;
+    } else if (freq == L"WEEKLY") {
+        if (!mask) mask = 1 << (startDay % 7);  // days since 1601-01-01 count from a Monday
+        for (long long d = startDay; d * 1440 < w1; d++)
+            if ((mask >> (d % 7) & 1) && ((d / 7 - startDay / 7) % interval == 0) && !take(d)) break;
+    } else if (freq == L"MONTHLY" || freq == L"YEARLY") {
+        SYSTEMTIME ss = StOf(r.s);
+        bool yearly = freq == L"YEARLY";
+        for (int k = 0; k < 4000; k += interval) {
+            int y = ss.wYear, m = ss.wMonth - 1;
+            if (yearly) y += k; else { m += k; y += m / 12; m %= 12; }
+            long long dm = DayMin(y, m + 1, ss.wDay);
+            if (dm < 0) continue;  // the 31st in a short month: skipped
+            if (dm >= w1) break;
+            if (!take(dm / 1440)) break;
+        }
+    } else emit(r.s);
+}
+
+static std::string HttpGet(std::wstring url) {
+    std::string body;
+    if (url.rfind(L"webcal://", 0) == 0) url = L"https://" + url.substr(9);
+    URL_COMPONENTSW uc{};
+    uc.dwStructSize = sizeof(uc);
+    uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc) || !uc.lpszHostName) return body;
+    std::wstring host(uc.lpszHostName, uc.dwHostNameLength), path(uc.lpszUrlPath, uc.dwUrlPathLength + uc.dwExtraInfoLength);
+    HINTERNET s = WinHttpOpen(L"Mozilla/5.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    if (!s) return body;
+    WinHttpSetTimeouts(s, 5000, 5000, 10000, 20000);
+    if (HINTERNET c = WinHttpConnect(s, host.c_str(), uc.nPort, 0)) {
+        DWORD fl = uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
+        if (HINTERNET rq = WinHttpOpenRequest(c, L"GET", path.c_str(), nullptr, nullptr, nullptr, fl)) {
+            DWORD status = 0, sz = sizeof(status);
+            if (WinHttpSendRequest(rq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(rq, nullptr) &&
+                WinHttpQueryHeaders(rq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr) &&
+                status == 200) {
+                char buf[8192];
+                DWORD got;
+                while (WinHttpReadData(rq, buf, sizeof(buf), &got) && got && body.size() < (16u << 20)) body.append(buf, got);
+            }
+            WinHttpCloseHandle(rq);
+        }
+        WinHttpCloseHandle(c);
+    }
+    WinHttpCloseHandle(s);
+    return body;
+}
+
+static DWORD WINAPI CalThread(void* arg) {
+    std::wstring* feeds = (std::wstring*)arg;
+    std::vector<RawEv> raw;
+    int fail = 0;
+    size_t p = 0;
+    while (p < feeds->size()) {  // links are split on whitespace, commas and semicolons
+        size_t e = feeds->find_first_of(L" \t\r\n,;", p);
+        if (e == std::wstring::npos) e = feeds->size();
+        std::wstring url = feeds->substr(p, e - p);
+        p = e + 1;
+        if (url.empty()) continue;
+        std::string body = HttpGet(url);
+        if (body.find("BEGIN:VCALENDAR") == std::string::npos) { fail++; continue; }
+        int n = MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), nullptr, 0);
+        std::wstring w(n, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), w.data(), n);
+        ParseIcs(w, raw);
+    }
+    delete feeds;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    long long m = MinOf(now), w0 = m - 62 * 1440, w1 = m + 366 * 1440;
+    std::vector<std::pair<std::wstring, long long>> overridden;  // single instances moved or edited: hide the rule's own
+    for (auto& r : raw) if (r.recId >= 0) overridden.push_back({r.uid, r.recId});
+    std::vector<CalEv> out;
+    for (auto& r : raw) if (!r.cancelled) ExpandEv(r, w0, w1, out, overridden);
+    std::sort(out.begin(), out.end(), [](const CalEv& a, const CalEv& b) { return a.s < b.s; });
+    EnterCriticalSection(&g_calCs);
+    g_evs.swap(out);
+    g_calFail = fail;
+    g_calLoaded = true;
+    g_calLast = GetTickCount64();
+    LeaveCriticalSection(&g_calCs);
+    InterlockedExchange(&g_calBusy, 0);
+    return 0;
+}
+
+static void CalRefresh() {
+    if (g_s.calFeeds.empty() || g_calBusy) return;
+    if (g_calLoaded && GetTickCount64() - g_calLast < 600000) return;
+    if (InterlockedCompareExchange(&g_calBusy, 1, 0)) return;
+    HANDLE t = CreateThread(nullptr, 0, CalThread, new std::wstring(g_s.calFeeds), 0, nullptr);
+    if (t) CloseHandle(t);
+    else InterlockedExchange(&g_calBusy, 0);
+}
+
+static void CalReset() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    g_calY = t.wYear; g_calM = t.wMonth; g_calSel = t.wDay;
+}
+
+// 0 = Monday ... 6 = Sunday, the first column of the grid
+static int CalFirstDay() {
+    DWORD v = 0;
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK | LOCALE_RETURN_NUMBER, (LPWSTR)&v, 2);
+    return (int)(v % 7);
+}
+
+static const float kCalH = 244, kCalHead = 36, kCalWk = 24, kCalRow = 30;
+
+// which days of the month on show have events
+static void CalDays(bool has[32]) {
+    memset(has, 0, 32);
+    long long a = DayMin(g_calY, g_calM, 1), b = DayMin(g_calM == 12 ? g_calY + 1 : g_calY, g_calM == 12 ? 1 : g_calM + 1, 1);
+    EnterCriticalSection(&g_calCs);
+    for (auto& e : g_evs) {
+        if (e.e < a && e.s < a) continue;
+        if (e.s >= b) break;
+        long long lastMin = e.allDay || e.e > e.s ? e.e - 1 : e.s;
+        for (long long d = std::max(e.s, a) / 1440; d <= std::min(lastMin, b - 1) / 1440; d++) has[d - a / 1440 + 1] = true;
+    }
+    LeaveCriticalSection(&g_calCs);
+}
+
+static void CalClick(float x, float y, float W) {
+    if (y < kCalHead) {
+        int dir = x > W - 16 - 30 ? 1 : x > W - 16 - 62 ? -1 : 0;
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        if (dir) {
+            g_calM += dir;
+            if (g_calM < 1) { g_calM = 12; g_calY--; }
+            if (g_calM > 12) { g_calM = 1; g_calY++; }
+        } else { g_calY = t.wYear; g_calM = t.wMonth; }
+        g_calSel = g_calY == t.wYear && g_calM == t.wMonth ? t.wDay : 1;
+        return;
+    }
+    float cw = (W - 32) / 7;
+    int row = (int)((y - kCalHead - kCalWk) / kCalRow), col = (int)((x - 16) / cw);
+    if (row < 0 || row > 5 || col < 0 || col > 6) return;
+    int first = (int)((DayMin(g_calY, g_calM, 1) / 1440 % 7 - CalFirstDay() + 7) % 7);
+    int day = row * 7 + col - first + 1;
+    if (day >= 1 && DayMin(g_calY, g_calM, day) >= 0) g_calSel = day;
+}
+
+// ---------------------------------------------------------------- brightness
+// Laptop panel through the video driver, otherwise DDC/CI on the primary monitor
+#define WH_IOCTL_VIDEO_QUERY_SUPPORTED_BRIGHTNESS 0x230496
+#define WH_IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS 0x230498
+#define WH_IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS 0x23049C
+struct WhDisplayBrightness { UCHAR policy, ac, dc; };
+
+static HANDLE OpenLcd() {
+    return CreateFileW(L"\\\\.\\LCD", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                       OPEN_EXISTING, 0, nullptr);
+}
+
+// WMI (root\WMI, WmiMonitorBrightness): how Snapdragon / OLED laptops expose their panel, where the video-driver
+// IOCTL above is not available. Returns the percentage, or -1; sets it first when absPct >= 0.
+static IWbemServices* g_wbem;
+
+static IWbemServices* Wbem() {
+    if (g_wbem) return g_wbem;
+    IWbemLocator* loc = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_IWbemLocator, (void**)&loc)))
+        return nullptr;
+    BSTR ns = SysAllocString(L"ROOT\\WMI");
+    HRESULT hr = loc->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &g_wbem);
+    SysFreeString(ns);
+    loc->Release();
+    if (FAILED(hr)) { g_wbem = nullptr; return nullptr; }
+    CoSetProxyBlanket(g_wbem, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL,
+                      RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+    return g_wbem;
+}
+
+// The first active instance of a class, or null
+static IWbemClassObject* WbemFirst(IWbemServices* s, PCWSTR query) {
+    BSTR lang = SysAllocString(L"WQL"), q = SysAllocString(query);
+    IEnumWbemClassObject* en = nullptr;
+    IWbemClassObject* o = nullptr;
+    if (SUCCEEDED(s->ExecQuery(lang, q, WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &en)) && en) {
+        ULONG n = 0;
+        if (en->Next(2000, 1, &o, &n) != S_OK) o = nullptr;
+        en->Release();
+    }
+    SysFreeString(lang);
+    SysFreeString(q);
+    return o;
+}
+
+static int WmiBrightness(int absPct) {
+    IWbemServices* s = Wbem();
+    if (!s) return -1;
+    int cur = -1;
+    if (IWbemClassObject* o = WbemFirst(s, L"SELECT * FROM WmiMonitorBrightness WHERE Active=TRUE")) {
+        VARIANT v;
+        VariantInit(&v);
+        if (SUCCEEDED(o->Get(L"CurrentBrightness", 0, &v, nullptr, nullptr)) && v.vt != VT_NULL) cur = v.bVal;
+        VariantClear(&v);
+        o->Release();
+    }
+    if (cur < 0 || absPct < 0 || absPct == cur) return cur;
+
+    int result = cur;
+    IWbemClassObject* inst = WbemFirst(s, L"SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE");
+    BSTR cls = SysAllocString(L"WmiMonitorBrightnessMethods"), method = SysAllocString(L"WmiSetBrightness");
+    IWbemClassObject *def = nullptr, *inDef = nullptr, *in = nullptr;
+    if (inst && SUCCEEDED(s->GetObject(cls, 0, nullptr, &def, nullptr)) &&
+        SUCCEEDED(def->GetMethod(L"WmiSetBrightness", 0, &inDef, nullptr)) &&
+        SUCCEEDED(inDef->SpawnInstance(0, &in))) {
+        VARIANT t, b, path;
+        VariantInit(&t); VariantInit(&b); VariantInit(&path);
+        t.vt = VT_I4; t.lVal = 1;
+        b.vt = VT_I4; b.lVal = std::clamp(absPct, 0, 100);
+        in->Put(L"Timeout", 0, &t, 0);
+        in->Put(L"Brightness", 0, &b, 0);
+        if (SUCCEEDED(inst->Get(L"__PATH", 0, &path, nullptr, nullptr)) && path.vt == VT_BSTR) {
+            HRESULT hr = s->ExecMethod(path.bstrVal, method, 0, nullptr, in, nullptr, nullptr);
+            if (SUCCEEDED(hr)) result = b.lVal;
+            else Wh_Log(L"WmiSetBrightness failed: 0x%08lX", (ULONG)hr);
+        }
+        VariantClear(&path);
+    }
+    Rel(in); Rel(inDef); Rel(def); Rel(inst);
+    SysFreeString(cls);
+    SysFreeString(method);
+    return result;
+}
+
+// step: 0 reads only; +1/-1 moves one notch. Returns the percentage, or -1 when unsupported.
+static int Brightness(int step, int absPct = -1) {
+    if (HANDLE h = OpenLcd(); h != INVALID_HANDLE_VALUE) {
+        UCHAR lv[256];
+        DWORD n = 0;
+        WhDisplayBrightness cur{};
+        int res = -1;
+        if (DeviceIoControl(h, WH_IOCTL_VIDEO_QUERY_SUPPORTED_BRIGHTNESS, nullptr, 0, lv, sizeof(lv), &n, nullptr) &&
+            n && DeviceIoControl(h, WH_IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS, nullptr, 0, &cur, sizeof(cur), &n,
+                                 nullptr)) {
+            std::vector<int> levels(lv, lv + std::min<DWORD>(n, 256));
+            std::sort(levels.begin(), levels.end());
+            int now = g_bat.present && !g_bat.ac ? cur.dc : cur.ac, to = now;
+            if (step > 0) { for (int v : levels) if (v > now) { to = v; break; } }
+            if (step < 0) { for (int v : levels) if (v < now) to = v; }
+            if (absPct >= 0) {  // the supported level nearest the request
+                to = levels[0];
+                for (int v : levels) if (abs(v - absPct) < abs(to - absPct)) to = v;
+            }
+            if (to != now) {
+                WhDisplayBrightness set{3, (UCHAR)to, (UCHAR)to};  // 3 = apply to both AC and battery
+                DeviceIoControl(h, WH_IOCTL_VIDEO_SET_DISPLAY_BRIGHTNESS, &set, sizeof(set), nullptr, 0, &n, nullptr);
+            }
+            res = to;
+        }
+        CloseHandle(h);
+        if (res >= 0) return res;
+    }
+    {
+        int now = WmiBrightness(-1);
+        if (now >= 0) return step || absPct >= 0 ? WmiBrightness(absPct >= 0 ? absPct : std::clamp(now + 5 * step, 0, 100)) : now;
+    }
+    int res = -1;
+    HMONITOR mon = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    DWORD count = 0;
+    if (GetNumberOfPhysicalMonitorsFromHMONITOR(mon, &count) && count) {
+        std::vector<PHYSICAL_MONITOR> pm(count);
+        if (GetPhysicalMonitorsFromHMONITOR(mon, count, pm.data())) {
+            DWORD lo, cur, hi;
+            if (GetMonitorBrightness(pm[0].hPhysicalMonitor, &lo, &cur, &hi) && hi > lo) {
+                int pct = (int)((cur - lo) * 100 / (hi - lo));
+                if (step || absPct >= 0) {
+                    pct = absPct >= 0 ? std::clamp(absPct, 0, 100) : std::clamp(pct + 5 * step, 0, 100);
+                    SetMonitorBrightness(pm[0].hPhysicalMonitor, lo + (hi - lo) * pct / 100);
+                }
+                res = pct;
+            }
+            DestroyPhysicalMonitors(count, pm.data());
+        }
+    }
+    return res;
+}
+
+// ---------------------------------------------------------------- windows / apps
+static std::wstring ExeOf(HWND h) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return L"";
+    WCHAR buf[MAX_PATH * 2];
+    DWORD n = ARRAYSIZE(buf);
+    std::wstring r;
+    if (QueryFullProcessImageNameW(p, 0, buf, &n)) r = buf;
+    CloseHandle(p);
+    return r;
+}
+
+static std::wstring Lower(std::wstring s) {
+    for (auto& c : s) c = towlower(c);
+    return s;
+}
+
+static bool IsTaskbarWindow(HWND h) {
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return false;
+    LONG ex = GetWindowLong(h, GWL_EXSTYLE);
+    if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW)) return false;
+    if (GetWindowTextLengthW(h) == 0) return false;
+    BOOL cloaked = FALSE;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    if (cloaked) return false;
+    for (auto& s : g_strips) if (s.hwnd == h) return false;
+    if (h == g_panel.hwnd || h == g_spot.hwnd || h == g_tip.hwnd || h == g_ov) return false;
+    return true;
+}
+
+static HICON WindowIcon(HWND h) {
+    DWORD_PTR r = 0;
+    for (WPARAM w : {(WPARAM)ICON_BIG, (WPARAM)ICON_SMALL2}) {
+        SendMessageTimeoutW(h, WM_GETICON, w, 0, SMTO_ABORTIFHUNG, 50, &r);
+        if (r) return (HICON)r;
+    }
+    return (HICON)GetClassLongPtrW(h, GCLP_HICON);
+}
+
+// The name a person knows an app by: the exe's FileDescription, else its file name; a window title without a path
+static std::map<std::wstring, std::wstring> g_nameCache;
+static std::wstring g_fgName;
+static HWND g_wheelTarget;     // the window the last wheel notch switched to
+static ULONGLONG g_wheelUntil; // how long to trust it
+
+static std::wstring AppDisplayName(const std::wstring& exe, HWND w) {
+    if (exe.empty()) {
+        WCHAR b[128] = L"";
+        if (w) GetWindowTextW(w, b, ARRAYSIZE(b));
+        return b;
+    }
+    auto it = g_nameCache.find(exe);
+    if (it != g_nameCache.end()) return it->second;
+    std::wstring name;
+    DWORD ignored = 0, sz = GetFileVersionInfoSizeW(exe.c_str(), &ignored);
+    if (sz) {
+        std::vector<BYTE> buf(sz);
+        struct Lang { WORD lang, page; }* tr = nullptr;
+        UINT len = 0;
+        if (GetFileVersionInfoW(exe.c_str(), 0, sz, buf.data()) &&
+            VerQueryValueW(buf.data(), L"\\VarFileInfo\\Translation", (void**)&tr, &len) && len >= sizeof(Lang)) {
+            WCHAR q[80];
+            swprintf_s(q, L"\\StringFileInfo\\%04x%04x\\FileDescription", tr[0].lang, tr[0].page);
+            PWSTR v = nullptr;
+            UINT vl = 0;
+            if (VerQueryValueW(buf.data(), q, (void**)&v, &vl) && vl) name = v;
+        }
+    }
+    if (name.empty()) {
+        name = PathFindFileNameW(exe.c_str());
+        if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) name.resize(name.size() - 4);
+    }
+    return g_nameCache[exe] = name;
+}
+
+// 48 px shell icon of a file; null on failure. Caller destroys.
+// *generic is set when the shell had no icon of its own for an .exe and gave the stock application icon (packaged
+// apps under WindowsApps are not readable, so they land there); the caller then looks for a better one.
+static HICON ShellIcon(const std::wstring& path, bool* generic = nullptr) {
+    SHFILEINFOW fi{};
+    if (!SHGetFileInfoW(path.c_str(), 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX)) return nullptr;
+    static int genericExe = -2;
+    if (genericExe == -2) {
+        SHFILEINFOW g{};
+        genericExe = SHGetFileInfoW(L"x.exe", FILE_ATTRIBUTE_NORMAL, &g, sizeof(g), SHGFI_USEFILEATTRIBUTES | SHGFI_SYSICONINDEX) ? g.iIcon : -1;
+    }
+    if (generic) *generic = fi.iIcon == genericExe;
+    IImageList* il = nullptr;
+    HICON ic = nullptr;
+    if (SUCCEEDED(SHGetImageList(SHIL_EXTRALARGE, IID_PPV_ARGS(&il)))) {
+        il->GetIcon(fi.iIcon, ILD_TRANSPARENT, &ic);
+        il->Release();
+    }
+    return ic;
+}
+
+// The icon Windows shows for an app in its Start menu, found through the window's app id (AppUserModelID). This is
+// the only way to the icon of a packaged (Store) app, whose exe is unreadable and whose window is a host's frame.
+// Returns a 64 px 32-bit bitmap the caller deletes, or null.
+static HBITMAP AumidBitmap(HWND h) {
+    static const PROPERTYKEY kAumid = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+    IPropertyStore* ps = nullptr;
+    std::wstring id;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(&ps)))) {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        if (SUCCEEDED(ps->GetValue(kAumid, &v)) && v.vt == VT_LPWSTR && v.pwszVal) id = v.pwszVal;
+        PropVariantClear(&v);
+        ps->Release();
+    }
+    if (id.empty()) return nullptr;
+    HBITMAP hb = nullptr;
+    IShellItemImageFactory* f = nullptr;
+    if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + id).c_str(), nullptr, IID_PPV_ARGS(&f)))) {
+        if (FAILED(f->GetImage({64, 64}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hb))) hb = nullptr;
+        f->Release();
+    }
+    return hb;
+}
+
+// ---------------------------------------------------------------- browser profiles and installed web apps
+// Chromium browsers put the profile name in the window title ("Page - Personal - Microsoft Edge") and installed web
+// apps in windows whose title has no browser name at all ("WhatsApp Web - WhatsApp"). The profile names come from
+// the browser's own "Local State" file. shortcut: Edge, Chrome and Brave only; a profile shows only when the
+// browser has more than one.
+struct Prof { std::wstring dir, name; };
+struct BrowserDef { PCWSTR exe, suffix, dataDir; std::vector<Prof> profs; ULONGLONG read; };
+static BrowserDef g_browsers[] = {
+    {L"msedge.exe", L"Microsoft Edge", L"Microsoft\\Edge\\User Data"},
+    {L"chrome.exe", L"Google Chrome", L"Google\\Chrome\\User Data"},
+    {L"brave.exe", L"Brave", L"BraveSoftware\\Brave-Browser\\User Data"},
+};
+
+static std::wstring JsonStr(const std::string& s, size_t& i) {  // i at the opening quote; leaves i after the closing one
+    std::string o;
+    for (i++; i < s.size() && s[i] != '"'; i++) {
+        if (s[i] == '\\' && i + 1 < s.size()) {
+            i++;
+            if (s[i] == 'u' && i + 4 < s.size()) {
+                unsigned cp = (unsigned)strtoul(s.substr(i + 1, 4).c_str(), nullptr, 16);
+                i += 4;
+                if (cp < 0x80) o += (char)cp;
+                else if (cp < 0x800) { o += (char)(0xC0 | cp >> 6); o += (char)(0x80 | (cp & 63)); }
+                else { o += (char)(0xE0 | cp >> 12); o += (char)(0x80 | ((cp >> 6) & 63)); o += (char)(0x80 | (cp & 63)); }
+            } else o += s[i];
+        } else o += s[i];
+    }
+    i++;
+    int n = MultiByteToWideChar(CP_UTF8, 0, o.data(), (int)o.size(), nullptr, 0);
+    std::wstring w(n, 0);
+    MultiByteToWideChar(CP_UTF8, 0, o.data(), (int)o.size(), w.data(), n);
+    return w;
+}
+
+static std::vector<Prof> ParseProfiles(const std::string& js) {
+    std::vector<Prof> v;
+    size_t p = js.find("\"info_cache\"");
+    if (p == std::string::npos || (p = js.find('{', p)) == std::string::npos) return v;
+    p++;
+    auto ws = [&] { while (p < js.size() && (js[p] == ' ' || js[p] == ',' || js[p] == '\n' || js[p] == '\r' || js[p] == '\t' || js[p] == ':')) p++; };
+    for (;;) {
+        ws();
+        if (p >= js.size() || js[p] != '"') break;
+        Prof pr;
+        pr.dir = JsonStr(js, p);
+        ws();
+        if (p >= js.size() || js[p] != '{') break;
+        int depth = 0;
+        for (; p < js.size(); ) {
+            char c = js[p];
+            if (c == '"') {
+                std::wstring s = JsonStr(js, p);
+                size_t q = p;
+                while (q < js.size() && js[q] == ' ') q++;
+                if (depth == 1 && s == L"name" && q < js.size() && js[q] == ':') {
+                    q++;
+                    while (q < js.size() && js[q] == ' ') q++;
+                    if (q < js.size() && js[q] == '"') { pr.name = JsonStr(js, q); p = q; }
+                }
+                continue;
+            }
+            p++;
+            if (c == '{' || c == '[') depth++;
+            else if ((c == '}' || c == ']') && --depth == 0) break;
+        }
+        v.push_back(pr);
+    }
+    return v;
+}
+
+static BrowserDef* BrowserOf(const std::wstring& exe) {
+    PCWSTR fn = PathFindFileNameW(exe.c_str());
+    for (auto& b : g_browsers) if (_wcsicmp(fn, b.exe) == 0) return &b;
+    return nullptr;
+}
+
+static const std::vector<Prof>& ProfilesOf(BrowserDef& b) {
+    if (!b.read || GetTickCount64() - b.read > 60000) {
+        b.read = GetTickCount64();
+        b.profs.clear();
+        WCHAR base[MAX_PATH];
+        if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+            std::wstring path = std::wstring(base) + L"\\" + b.dataDir + L"\\Local State";
+            if (HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); h != INVALID_HANDLE_VALUE) {
+                DWORD sz = GetFileSize(h, nullptr), got = 0;
+                std::string js(sz, 0);
+                if (sz < (8u << 20) && ReadFile(h, js.data(), sz, &got, nullptr)) b.profs = ParseProfiles(js);
+                CloseHandle(h);
+            }
+        }
+    }
+    return b.profs;
+}
+
+// What a window of a browser is: an installed web app (pwa, label), or a window of a profile (dir, name)
+struct WinId { bool pwa = false; std::wstring dir, name, label; };
+
+// The command a browser window relaunches with (the taskbar's "pin" command line); it names the profile folder
+static std::wstring RelaunchOf(HWND h) {
+    static const PROPERTYKEY kRelaunch = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 2};
+    std::wstring r;
+    IPropertyStore* ps = nullptr;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(&ps)))) {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        if (SUCCEEDED(ps->GetValue(kRelaunch, &v)) && v.vt == VT_LPWSTR) r = v.pwszVal;
+        PropVariantClear(&v);
+        ps->Release();
+    }
+    return r;
+}
+
+static WinId ClassifyWindow(const std::wstring& exe, HWND h) {
+    WinId id;
+    BrowserDef* b = BrowserOf(exe);
+    if (!b) return id;
+    WCHAR t[256] = L"";
+    GetWindowTextW(h, t, ARRAYSIZE(t));
+    std::wstring s, rl = RelaunchOf(h);
+    for (WCHAR* c = t; *c; c++) if (!(*c >= 0x200B && *c <= 0x200F) && *c != 0xFEFF) s += *c;  // Edge hides a zero-width space in "Microsoft Edge"
+    size_t cut = s.rfind(L" - ");
+    bool own = s.size() >= wcslen(b->suffix) && s.compare(s.size() - wcslen(b->suffix), std::wstring::npos, b->suffix) == 0;
+    if (!own || rl.find(L"--app-id=") != std::wstring::npos) {  // an installed web app (or a popup), named by the end of its title
+        if (!t[0]) return id;
+        id.pwa = true;
+        id.label = cut == std::wstring::npos ? s : s.substr(cut + 3);
+        return id;
+    }
+    size_t p = rl.find(L"--profile-directory=");
+    if (p == std::wstring::npos) return id;
+    p += 20;
+    bool quoted = p < rl.size() && rl[p] == L'"';
+    if (quoted) p++;
+    size_t e = rl.find(quoted ? L'"' : L' ', p);
+    std::wstring dir = rl.substr(p, e == std::wstring::npos ? e : e - p);
+    auto& profs = ProfilesOf(*b);
+    if (profs.size() > 1)
+        for (auto& pr : profs) if (pr.dir == dir) { id.dir = dir; id.name = pr.name; }
+    return id;
+}
+
+static std::wstring PinEntry(const std::wstring& exe, const std::wstring& dir) { return dir.empty() ? exe : exe + L"::" + dir; }
+
+static void SplitPin(const std::wstring& entry, std::wstring& exe, std::wstring& dir) {
+    size_t c = entry.rfind(L"::");
+    exe = c == std::wstring::npos ? entry : entry.substr(0, c);
+    dir = c == std::wstring::npos ? L"" : entry.substr(c + 2);
+}
+
+static BOOL CALLBACK EnumProc(HWND h, LPARAM lp) {
+    if (!IsTaskbarWindow(h)) return TRUE;
+    auto* running = (std::vector<std::pair<std::wstring, HWND>>*)lp;
+    std::wstring key = Lower(ExeOf(h));
+    // Packaged apps all live in ApplicationFrameHost, and elevated ones give no path: one entry per window
+    if (key.empty() || key.ends_with(L"\\applicationframehost.exe")) key = L"hwnd:" + std::to_wstring((UINT_PTR)h);
+    running->push_back({key, h});
+    return TRUE;
+}
+
+// Rebuilds g_apps. Returns true when anything visible changed.
+static bool RefreshApps() {
+    std::vector<std::pair<std::wstring, HWND>> running;
+    EnumWindows(EnumProc, (LPARAM)&running);
+    // Just after a wheel switch Windows has not moved the foreground yet: trust the window we asked for
+    HWND fg = g_wheelTarget && GetTickCount64() < g_wheelUntil ? g_wheelTarget : GetForegroundWindow();
+
+    std::vector<App> apps;
+    for (auto& p : g_s.pinned) {
+        App a; a.key = Lower(p); a.pinned = true;
+        SplitPin(p, a.exe, a.profDir);
+        apps.push_back(a);
+    }
+    // A pinned app takes the first window of its exe (and profile); an installed web app is never taken
+    auto find = [&](const std::wstring& k, const WinId& id) -> App* {
+        for (auto& a : apps)
+            if (a.pinned && a.wins.empty() && Lower(a.exe) == k && a.profDir == id.dir) return &a;
+        if (!id.dir.empty())  // a plain browser pin takes a profile's window when that profile is not pinned itself
+            for (auto& a : apps)
+                if (a.pinned && a.wins.empty() && Lower(a.exe) == k && a.profDir.empty()) return &a;
+        return nullptr;
+    };
+    // One icon per window: a pinned app's icon takes the first window of its exe, every other window gets an icon
+    // of its own (key "w:<hwnd>"), in first-seen order
+    std::map<std::wstring, std::pair<std::wstring, HWND>> loose;  // window key -> exe key, window
+    for (auto& [k, h] : running) {
+        WinId id = ClassifyWindow(k, h);
+        App* p = id.pwa ? nullptr : find(k, id);
+        if (p) { p->wins.push_back(h); continue; }
+        std::wstring wk = L"w:" + std::to_wstring((UINT_PTR)h);
+        loose[wk] = {k, h};
+        if (std::find(g_order.begin(), g_order.end(), wk) == g_order.end()) g_order.push_back(wk);
+    }
+    std::vector<std::wstring> still;
+    for (auto& wk : g_order) {
+        auto it = loose.find(wk);
+        if (it == loose.end()) continue;
+        still.push_back(wk);
+        App a;
+        a.key = wk;
+        a.ikey = it->second.first;  // windows of one exe share a cached icon
+        a.wins.push_back(it->second.second);
+        if (!a.ikey.starts_with(L"hwnd:")) a.exe = ExeOf(a.wins[0]);
+        apps.push_back(a);
+    }
+    g_order = still;
+
+    for (auto& a : apps) {
+        a.minimized = !a.wins.empty() && std::all_of(a.wins.begin(), a.wins.end(), [](HWND h) { return IsIconic(h); });
+        a.active = std::find(a.wins.begin(), a.wins.end(), fg) != a.wins.end();
+        if (!a.wins.empty()) {
+            WinId id = ClassifyWindow(Lower(ExeOf(a.wins[0])), a.wins[0]);
+            a.pwa = id.pwa;
+            a.label = id.label;
+            if (a.profDir.empty()) a.profDir = id.dir;
+            a.profile = id.name;
+            if (a.pwa) a.ikey.clear();  // its own icon, not the browser's
+        }
+        else if (!a.profDir.empty())
+            if (BrowserDef* bd = BrowserOf(a.exe))
+                for (auto& pr : ProfilesOf(*bd)) if (pr.dir == a.profDir) a.profile = pr.name;
+        if ((a.exe.empty() || a.pwa) && !a.wins.empty()) a.winIcon = WindowIcon(a.wins[0]);
+    }
+    for (auto& a : apps)
+        if (a.active) {
+            g_fgName = !a.label.empty() ? a.label : AppDisplayName(a.exe, a.wins.empty() ? nullptr : a.wins[0]);
+            if (!a.profile.empty()) g_fgName += L" \x00B7 " + a.profile;
+            break;
+        }
+    // Drop cached icons of apps that are gone
+    for (auto it = g_bmp.begin(); it != g_bmp.end();) {
+        bool keep = std::any_of(apps.begin(), apps.end(), [&](const App& a) { return a.key == it->first || a.ikey == it->first; }) ||
+                    (it->first.starts_with(L"file:") &&
+                     std::find(g_files.begin(), g_files.end(), it->first.substr(5)) != g_files.end());
+        if (keep) ++it;
+        else { it->second->Release(); it = g_bmp.erase(it); }
+    }
+
+    bool changed = apps.size() != g_apps.size();
+    for (size_t i = 0; !changed && i < apps.size(); i++)
+        changed = apps[i].key != g_apps[i].key || apps[i].wins.size() != g_apps[i].wins.size() ||
+                  apps[i].active != g_apps[i].active || apps[i].minimized != g_apps[i].minimized;
+    g_apps = std::move(apps);
+    return changed;
+}
+
+static void Focus(HWND h) {
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    keybd_event(VK_MENU, 0, 0, 0);  // lets SetForegroundWindow through
+    keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+    SetForegroundWindow(h);
+}
+
+static void SendChord(std::initializer_list<WORD> keys);
+
+// Wheel notches are handled on a worker thread: reading a browser's tab strip over UI Automation can take a while
+// and must not stall the sidebar. The UI thread snapshots the window sequence; the worker owns the stepping.
+struct WheelJob { std::vector<HWND> seq; std::vector<char> browser; int dir; bool wrap; };
+static std::vector<WheelJob> g_jobs;
+static CRITICAL_SECTION g_jobCs;
+static HANDLE g_jobEv, g_worker;
+static bool g_workerStop;
+
+// Tab count and selected tab of a browser window; false when UI Automation shows no tab strip (then it is a plain window)
+static bool BrowserTabs(IUIAutomation* ua, HWND h, int& cnt, int& sel) {
+    IUIAutomationElement* root = nullptr;
+    IUIAutomationCondition* cond = nullptr;
+    IUIAutomationElementArray* arr = nullptr;
+    VARIANT v{};
+    v.vt = VT_I4;
+    v.lVal = UIA_TabItemControlTypeId;
+    cnt = 0; sel = -1;
+    if (SUCCEEDED(ua->ElementFromHandle(h, &root)) && root &&
+        SUCCEEDED(ua->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &cond)) &&
+        SUCCEEDED(root->FindAll(TreeScope_Descendants, cond, &arr)) && arr) {
+        arr->get_Length(&cnt);
+        for (int i = 0; i < cnt && sel < 0; i++) {
+            IUIAutomationElement* e = nullptr;
+            IUIAutomationSelectionItemPattern* p = nullptr;
+            if (SUCCEEDED(arr->GetElement(i, &e)) && e) {
+                if (SUCCEEDED(e->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&p))) && p) {
+                    BOOL s = FALSE;
+                    if (SUCCEEDED(p->get_CurrentIsSelected(&s)) && s) sel = i;
+                    p->Release();
+                }
+                e->Release();
+            }
+        }
+    }
+    if (arr) arr->Release();
+    if (cond) cond->Release();
+    if (root) root->Release();
+    return cnt > 0 && sel >= 0;
+}
+
+static void RunWheelJob(IUIAutomation* ua, const WheelJob& j) {
+    ULONGLONG now = GetTickCount64();
+    HWND current = g_wheelTarget && now < g_wheelUntil ? g_wheelTarget : GetForegroundWindow();
+    auto it = std::find(j.seq.begin(), j.seq.end(), current);
+    int n = (int)j.seq.size(), cur = it == j.seq.end() ? -1 : (int)(it - j.seq.begin()), next;
+    if (cur >= 0 && j.browser[cur] && ua) {
+        int cnt, sel;
+        if (BrowserTabs(ua, current, cnt, sel)) {
+            int t = sel + j.dir;
+            // Another tab that way, or the only window, where the browser's own tab switch wraps
+            if ((t >= 0 && t < cnt) || (n == 1 && j.wrap && cnt > 1)) {
+                Focus(current);
+                SendChord({VK_CONTROL, j.dir > 0 ? (WORD)VK_NEXT : (WORD)VK_PRIOR});
+                g_wheelTarget = current;
+                g_wheelUntil = GetTickCount64() + 500;
+                return;
+            }
+        }
+    }
+    if (cur < 0) next = j.dir > 0 ? 0 : n - 1;
+    else {
+        next = cur + j.dir;
+        if (next < 0 || next >= n) {
+            if (!j.wrap) return;
+            next = (next + n) % n;
+        }
+    }
+    g_wheelTarget = j.seq[next];
+    g_wheelUntil = GetTickCount64() + 500;
+    Focus(g_wheelTarget);
+    // Land on the first tab going forward and the last going back, so the tabs continue the same run
+    if (next != cur && j.browser[next]) {
+        Sleep(120);
+        SendChord({VK_CONTROL, j.dir > 0 ? (WORD)'1' : (WORD)'9'});
+    }
+}
+
+static DWORD WINAPI WheelWorker(void*) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IUIAutomation* ua = nullptr;
+    CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua));
+    bool stop = false;
+    while (!stop) {
+        WaitForSingleObject(g_jobEv, INFINITE);
+        for (;;) {
+            WheelJob j;
+            EnterCriticalSection(&g_jobCs);
+            stop = g_workerStop;
+            bool have = !stop && !g_jobs.empty();
+            if (have) { j = std::move(g_jobs.front()); g_jobs.erase(g_jobs.begin()); }
+            LeaveCriticalSection(&g_jobCs);
+            if (!have) break;
+            RunWheelJob(ua, j);
+            if (g_strips[0].hwnd) PostMessage(g_strips[0].hwnd, WM_APP + 7, 0, 0);
+        }
+    }
+    if (ua) ua->Release();
+    CoUninitialize();
+    return 0;
+}
+
+static void StartWheelWorker() {
+    InitializeCriticalSection(&g_jobCs);
+    g_workerStop = false;
+    g_jobEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_worker = CreateThread(nullptr, 0, WheelWorker, nullptr, 0, nullptr);
+}
+
+static void StopWheelWorker() {
+    if (!g_worker) return;
+    EnterCriticalSection(&g_jobCs);
+    g_workerStop = true;
+    LeaveCriticalSection(&g_jobCs);
+    SetEvent(g_jobEv);
+    WaitForSingleObject(g_worker, 5000);
+    CloseHandle(g_worker);
+    CloseHandle(g_jobEv);
+    DeleteCriticalSection(&g_jobCs);
+    g_worker = nullptr;
+}
+
+static bool IsBrowserExe(const std::wstring& exe) {
+    if (exe.empty() || g_s.browsers.empty()) return false;
+    std::wstring n = PathFindFileNameW(exe.c_str());
+    for (auto& c : n) c = (wchar_t)towlower(c);
+    size_t p = 0;
+    while (p <= g_s.browsers.size()) {
+        size_t q = g_s.browsers.find(L',', p);
+        if (q == std::wstring::npos) q = g_s.browsers.size();
+        std::wstring b = g_s.browsers.substr(p, q - p);
+        while (!b.empty() && b.front() == L' ') b.erase(b.begin());
+        while (!b.empty() && b.back() == L' ') b.pop_back();
+        for (auto& c : b) c = (wchar_t)towlower(c);
+        if (!b.empty() && b == n) return true;
+        p = q + 1;
+    }
+    return false;
+}
+
+// One wheel notch over the app list: the next (dir +1) or previous window. The sequence is the running apps in
+// sidebar order, each app's windows together in a stable order; browsers step through their tabs first.
+static void CycleWindows(int dir) {
+    WheelJob j;
+    for (auto& a : g_apps) {
+        std::vector<HWND> ws = a.wins;
+        std::sort(ws.begin(), ws.end());
+        bool br = g_s.wheelTabs && IsBrowserExe(a.exe);
+        for (HWND h : ws)
+            if (!(g_s.wheelSkipMin && IsIconic(h))) { j.seq.push_back(h); j.browser.push_back(br); }
+    }
+    if (j.seq.empty() || !g_worker) return;
+    j.dir = g_s.wheelReverse ? -dir : dir;
+    j.wrap = g_s.wheelWrap;
+    EnterCriticalSection(&g_jobCs);
+    g_jobs.push_back(std::move(j));
+    LeaveCriticalSection(&g_jobCs);
+    SetEvent(g_jobEv);
+}
+
+static void ClickApp(const App& a, bool middle) {
+    if (a.wins.empty() || middle) {
+        if (!a.exe.empty()) {
+            std::wstring args = a.profDir.empty() ? L"" : L"--profile-directory=\"" + a.profDir + L"\"";  // that browser profile
+            ShellExecuteW(nullptr, L"open", a.exe.c_str(), args.empty() ? nullptr : args.c_str(), nullptr, SW_SHOWNORMAL);
+        }
+        return;
+    }
+    HWND top = a.wins[0];
+    if (a.active && !IsIconic(top)) ShowWindow(GetForegroundWindow(), SW_MINIMIZE);
+    else Focus(top);
+}
+
+// ---------------------------------------------------------------- drawing
+static ID2D1Bitmap* IconBitmap(ID2D1RenderTarget* rt, const App& a,
+                               std::map<std::wstring, ID2D1Bitmap*>& cache = g_bmp) {
+    const std::wstring& ck = a.ikey.empty() ? a.key : a.ikey;
+    auto it = cache.find(ck);
+    if (it != cache.end()) return it->second;
+    bool generic = false;
+    HICON ic = a.exe.empty() || a.pwa ? nullptr : ShellIcon(a.exe, &generic);
+    bool own = ic != nullptr;
+    // The exe's own icon is best. A stock icon (or an unreadable packaged exe, or a Store app's frame window) means the
+    // real one is the app's Start-menu icon, else the window's own icon.
+    HBITMAP hb = nullptr;
+    bool packaged = Lower(a.exe).find(L"\\windowsapps\\") != std::wstring::npos;
+    if ((!ic || generic || packaged) && !a.pwa && !a.wins.empty()) hb = AumidBitmap(a.wins[0]);
+    if (!hb && (generic || packaged) && !a.pwa && !a.wins.empty())
+        if (HICON w = a.winIcon ? a.winIcon : WindowIcon(a.wins[0])) { if (own) DestroyIcon(ic); ic = w; own = false; }
+    if (!hb && !ic) ic = a.winIcon;
+    ID2D1Bitmap* bmp = nullptr;
+    if (hb || ic) {
+        IWICBitmap* wb = nullptr;
+        IWICFormatConverter* conv = nullptr;
+        HRESULT hr = hb ? g_wic->CreateBitmapFromHBITMAP(hb, nullptr, WICBitmapUseAlpha, &wb) : g_wic->CreateBitmapFromHICON(ic, &wb);
+        if (SUCCEEDED(hr) && SUCCEEDED(g_wic->CreateFormatConverter(&conv)) &&
+            SUCCEEDED(conv->Initialize(wb, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
+                                       WICBitmapPaletteTypeCustom))) {
+            rt->CreateBitmapFromWicBitmap(conv, &bmp);
+            // The icon's own colour, for the active app's pill: vivid pixels count most, white, black and grey little
+            UINT w = 0, h = 0;
+            conv->GetSize(&w, &h);
+            if (bmp && w && h && w * h <= 1 << 20) {
+                std::vector<DWORD> px((size_t)w * h);
+                if (SUCCEEDED(conv->CopyPixels(nullptr, w * 4, (UINT)(px.size() * 4), (BYTE*)px.data()))) {
+                    double sr = 0, sg = 0, sb = 0, sw = 0;
+                    for (DWORD p : px) {
+                        float al = (p >> 24) / 255.f;
+                        if (al < 0.5f) continue;
+                        float r = ((p >> 16) & 255) / 255.f / al, g = ((p >> 8) & 255) / 255.f / al, b = (p & 255) / 255.f / al;
+                        r = std::min(r, 1.f); g = std::min(g, 1.f); b = std::min(b, 1.f);
+                        float mx = std::max({r, g, b}), mn = std::min({r, g, b}), sat = mx > 0 ? (mx - mn) / mx : 0;
+                        float wt = sat * sat * mx + 0.002f;
+                        sr += r * wt; sg += g * wt; sb += b * wt; sw += wt;
+                    }
+                    if (sw > 0) g_iconCol[ck] = D2D1::ColorF((float)(sr / sw), (float)(sg / sw), (float)(sb / sw));
+                }
+            }
+        }
+        Rel(conv);
+        Rel(wb);
+        if (own) DestroyIcon(ic);
+    }
+    if (hb) DeleteObject(hb);
+    if (bmp) cache[ck] = bmp;
+    return bmp;
+}
+
+static void Text(ID2D1RenderTarget* rt, IDWriteTextFormat* f, PCWSTR s, D2D1_RECT_F r, ID2D1Brush* b) {
+    rt->DrawText(s, (UINT32)wcslen(s), f, r, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
+}
+
+// The sliver between the corner of a square of side r and a circle of radius r centred (cx, cy).
+// sx, sy point from the centre toward the square's outer corner.
+static void FillCorner(ID2D1RenderTarget* rt, ID2D1Brush* br, float cx, float cy, float r, float sx, float sy,
+                       bool cw) {
+    if (r <= 0) return;
+    ID2D1PathGeometry* g = nullptr;
+    ID2D1GeometrySink* s = nullptr;
+    g_d2d->CreatePathGeometry(&g);
+    g->Open(&s);
+    s->BeginFigure(D2D1::Point2F(cx + sx * r, cy + sy * r), D2D1_FIGURE_BEGIN_FILLED);
+    s->AddLine(D2D1::Point2F(cx, cy + sy * r));
+    s->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx + sx * r, cy), D2D1::SizeF(r, r), 0,
+                               cw ? D2D1_SWEEP_DIRECTION_CLOCKWISE : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+                               D2D1_ARC_SIZE_SMALL));
+    s->EndFigure(D2D1_FIGURE_END_CLOSED);
+    s->Close();
+    rt->FillGeometry(g, br);
+    Rel(s);
+    Rel(g);
+}
+
+// ---------------------------------------------------------------- activity glow
+// A soft glow behind the quick-settings icons while something is going on. Everything is a cheap heuristic:
+// charging from the battery state, downloads from partial files in Downloads, copies from disk throughput,
+// "busy" from the CPU time of a list of programs. Detection runs from the 500 ms refresh tick, throttled.
+enum Activity { ACT_NONE, ACT_CHARGE, ACT_DOWNLOAD, ACT_COPY, ACT_BUSY };  // a higher value wins
+static Activity g_act = ACT_NONE;
+static float g_actA;  // eased opacity 0..1
+static bool g_actTimer, g_dlOn, g_dlPaused, g_cpOn, g_cpWin, g_busyOn;
+static ULONGLONG g_actTick;
+static std::wstring g_dlPath;  // the newest partial download
+static float g_copyPct = -1;   // real progress of an Explorer copy window, -1 unknown
+static volatile LONG g_termPctBits, g_termBusy;  // terminal percentage (float bits) written by TermThread
+static volatile bool g_termErr;  // the terminal text looked like a failure
+// What the glow is doing: running, stalled (yellow, breathing), failed (red, shaking), finished (flash and check), canceled (drains)
+enum ActState { AS_RUN, AS_PAUSED, AS_ERROR, AS_DONE, AS_CANCEL };
+static ActState g_as = AS_RUN;
+static ULONGLONG g_asT0, g_runSince;
+static Activity g_prevAct = ACT_NONE, g_endAct = ACT_NONE;
+static float g_pct = -1, g_lastPct = -1, g_fill;  // real progress now / last seen in this run / the eased fill that is drawn
+static D2D1_COLOR_F g_actCol = {0.65f, 0.89f, 0.63f, 1};
+
+static bool ActAnimated() { return !g_bat.present || g_bat.ac; }  // on battery: a static glow, no particles, no timer
+
+static void DownloadScan() {
+    static WCHAR dir[MAX_PATH];
+    if (!dir[0]) {
+        PWSTR p = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) return;
+        wcsncpy_s(dir, p, _TRUNCATE);
+        CoTaskMemFree(p);
+    }
+    static const PCWSTR pats[] = {L"*.crdownload", L"*.part", L"*.opdownload", L"*.download", L"*.partial"};
+    FILETIME nf;
+    GetSystemTimeAsFileTime(&nf);
+    ULONGLONG now = ((ULONGLONG)nf.dwHighDateTime << 32) | nf.dwLowDateTime;
+    // The newest partial file decides: written within 5 s = downloading, 5-60 s ago = stalled (paused), older = ignored.
+    ULONGLONG best = ~0ULL;
+    std::wstring bestPath;
+    for (PCWSTR p : pats) {
+        WCHAR q[MAX_PATH + 16];
+        swprintf_s(q, L"%ls\\%ls", dir, p);
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileExW(q, FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            ULONGLONG w = ((ULONGLONG)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime;
+            ULONGLONG age = now >= w ? now - w : 0;
+            if (age < best) { best = age; bestPath = std::wstring(dir) + L"\\" + fd.cFileName; }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    g_dlOn = best < 50000000ULL;
+    g_dlPaused = !g_dlOn && best < 600000000ULL;
+    if (g_dlOn || g_dlPaused) g_dlPath = bestPath;
+}
+
+// A partial download that vanished was either finished (renamed to the name without the extension) or canceled.
+static bool DownloadFinished() {
+    std::wstring f = g_dlPath;
+    size_t dot = f.rfind(L'.');
+    return dot != std::wstring::npos && GetFileAttributesW(f.substr(0, dot).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+// Explorer's copy/move/delete progress window is titled "NN% complete": a real percentage, no hooks needed.
+// Phone (MTP) and network copies keep the title "Copying...", so the dialog's own progress bar is read through UI Automation
+// on a worker thread (Explorer can be busy and a blocked call must not freeze the bar).
+static volatile LONG g_cpUiaBits = 0x80000000, g_cpUiaBusy;  // float bits, a negative value means unknown
+static HWND g_cpHwnd;
+static DWORD WINAPI CopyUiaThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    float pct = -1;
+    IUIAutomation* ua = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua))) && ua) {
+        IUIAutomationElement *root = nullptr, *bar = nullptr;
+        if (SUCCEEDED(ua->ElementFromHandle(g_cpHwnd, &root)) && root) {
+            IUIAutomationCondition* cond = nullptr;
+            VARIANT cv;
+            VariantInit(&cv);
+            cv.vt = VT_I4;
+            cv.lVal = UIA_ProgressBarControlTypeId;
+            ua->CreatePropertyCondition(UIA_ControlTypePropertyId, cv, &cond);
+            if (cond) { root->FindFirst(TreeScope_Descendants, cond, &bar); cond->Release(); }
+            IUIAutomationRangeValuePattern* rv = nullptr;
+            if (bar && SUCCEEDED(bar->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_PPV_ARGS(&rv))) && rv) {
+                double v = -1, lo = 0, hi = 100;
+                rv->get_CurrentValue(&v); rv->get_CurrentMinimum(&lo); rv->get_CurrentMaximum(&hi);
+                if (v >= 0 && hi > lo) pct = (float)std::clamp((v - lo) / (hi - lo), 0.0, 1.0);
+                rv->Release();
+            }
+            if (bar) bar->Release();
+            root->Release();
+        }
+        ua->Release();
+    }
+    g_cpUiaBits = *(volatile LONG*)&pct;
+    InterlockedExchange(&g_cpUiaBusy, 0);
+    CoUninitialize();
+    return 0;
+}
+
+static BOOL CALLBACK CopyWinProc(HWND w, LPARAM out) {
+    if (!IsWindowVisible(w)) return TRUE;
+    WCHAR c[64], t[128];
+    GetClassNameW(w, c, ARRAYSIZE(c));
+    GetWindowTextW(w, t, ARRAYSIZE(t));
+    bool match = !wcscmp(c, L"OperationStatusWindow") || wcsstr(t, L"% complete") ||
+                 (!wcsncmp(t, L"Copying", 7) || !wcsncmp(t, L"Moving", 6) || !wcsncmp(t, L"Deleting", 8) || !wcsncmp(t, L"Preparing", 9));
+    if (!match) return TRUE;
+    std::wstring e = ExeOf(w);
+    size_t sl = e.rfind(L'\\');
+    if (_wcsicmp(e.c_str() + (sl == std::wstring::npos ? 0 : sl + 1), L"explorer.exe")) return TRUE;
+    *(HWND*)out = w;
+    return FALSE;
+}
+
+static void CopyScan() {
+    g_cpWin = false;
+    g_copyPct = -1;
+    HWND w = nullptr;
+    EnumWindows(CopyWinProc, (LPARAM)&w);
+    if (!w) { g_cpHwnd = nullptr; return; }
+    g_cpWin = true;
+    WCHAR t[128];
+    if (GetWindowTextW(w, t, ARRAYSIZE(t)))
+        for (WCHAR* p = wcschr(t, L'%'); p; p = nullptr) {
+            WCHAR* s = p;
+            while (s > t && iswdigit(s[-1])) s--;
+            if (s < p) g_copyPct = std::clamp(_wtoi(s) / 100.f, 0.f, 1.f);
+        }
+    if (g_copyPct < 0) {  // title has no number: ask the progress bar
+        if (w != g_cpHwnd) { g_cpHwnd = w; g_cpUiaBits = 0x80000000; }
+        float f = *(volatile float*)&g_cpUiaBits;
+        if (f >= 0) g_copyPct = f;
+        if (InterlockedCompareExchange(&g_cpUiaBusy, 1, 0) == 0) {
+            HANDLE h = CreateThread(nullptr, 0, CopyUiaThread, nullptr, 0, nullptr);
+            if (h) CloseHandle(h); else InterlockedExchange(&g_cpUiaBusy, 0);
+        }
+    }
+}
+
+// Terminal output: the last "NN%" on screen of a Windows Terminal / console window (pytest prints "[ 55%]").
+// UI Automation can be slow, so it runs on its own short-lived thread, at most one at a time.
+static DWORD WINAPI TermThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IUIAutomation* ua = nullptr;
+    float pct = -1;
+    bool err = false;
+    if (SUCCEEDED(CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua))) && ua) {
+        HWND fg = GetForegroundWindow();
+        for (PCWSTR cls : {L"CASCADIA_HOSTING_WINDOW_CLASS", L"ConsoleWindowClass"}) {
+            for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, cls, nullptr));) {
+                if (!IsWindowVisible(w) || IsIconic(w) || (pct >= 0 && w != fg)) continue;
+                IUIAutomationElement *root = nullptr, *tc = nullptr;
+                if (FAILED(ua->ElementFromHandle(w, &root)) || !root) continue;
+                IUIAutomationElement* target = root;
+                if (cls[0] == L'C' && cls[1] == L'A') {  // Windows Terminal: the text lives in a TermControl
+                    IUIAutomationCondition* cond = nullptr;
+                    VARIANT v;
+                    VariantInit(&v);
+                    v.vt = VT_BSTR;
+                    v.bstrVal = SysAllocString(L"TermControl");
+                    ua->CreatePropertyCondition(UIA_ClassNamePropertyId, v, &cond);
+                    VariantClear(&v);
+                    if (cond) { root->FindFirst(TreeScope_Descendants, cond, &tc); cond->Release(); }
+                    if (tc) target = tc;
+                }
+                IUIAutomationTextPattern* tp = nullptr;
+                if (SUCCEEDED(target->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&tp))) && tp) {
+                    IUIAutomationTextRangeArray* rs = nullptr;
+                    if (SUCCEEDED(tp->GetVisibleRanges(&rs)) && rs) {
+                        int n = 0;
+                        rs->get_Length(&n);
+                        for (int i = 0; i < n; i++) {
+                            IUIAutomationTextRange* r = nullptr;
+                            BSTR txt = nullptr;
+                            if (SUCCEEDED(rs->GetElement(i, &r)) && r && SUCCEEDED(r->GetText(20000, &txt)) && txt) {
+                                std::wstring s(txt, SysStringLen(txt));
+                                for (size_t k = s.rfind(L'%'); k != std::wstring::npos && k > 0; k = k ? s.rfind(L'%', k - 1) : std::wstring::npos) {
+                                    size_t b = k;
+                                    while (b > 0 && iswdigit(s[b - 1])) b--;
+                                    if (b < k && k - b <= 3) { pct = std::min(_wtoi(s.substr(b, k - b).c_str()), 100) / 100.f; break; }
+                                    if (k == 0) break;
+                                }
+                                std::wstring low = s;
+                                for (auto& c : low) c = towlower(c);
+                                err = low.find(L" failed") != std::wstring::npos || low.find(L" error") != std::wstring::npos ||
+                                      low.find(L"traceback") != std::wstring::npos;
+                            }
+                            if (txt) SysFreeString(txt);
+                            if (r) r->Release();
+                        }
+                        rs->Release();
+                    }
+                    tp->Release();
+                }
+                if (tc) tc->Release();
+                root->Release();
+            }
+        }
+        ua->Release();
+    }
+    g_termPctBits = *(volatile LONG*)&pct;  // a float in a LONG, so the UI thread reads it atomically
+    g_termErr = err;
+    InterlockedExchange(&g_termBusy, 0);
+    CoUninitialize();
+    return 0;
+}
+
+static void TermScan() {
+    if (InterlockedCompareExchange(&g_termBusy, 1, 0) != 0) return;
+    HANDLE t = CreateThread(nullptr, 0, TermThread, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+    else InterlockedExchange(&g_termBusy, 0);
+}
+
+// shortcut: the PDH query handle is never closed (one handle until the process exits); fine for a bar that lives with the session.
+static void DiskSample() {
+    static PDH_HQUERY q;
+    static PDH_HCOUNTER c;
+    static bool tried;
+    static int streak, hold;
+    if (!tried) {
+        tried = true;
+        if (PdhOpenQueryW(nullptr, 0, &q) == ERROR_SUCCESS &&
+            PdhAddEnglishCounterW(q, L"\\PhysicalDisk(_Total)\\Disk Bytes/sec", 0, &c) == ERROR_SUCCESS)
+            PdhCollectQueryData(q);
+        else
+            q = nullptr;
+        return;
+    }
+    PDH_FMT_COUNTERVALUE v;
+    if (!q || PdhCollectQueryData(q) != ERROR_SUCCESS || PdhGetFormattedCounterValue(c, PDH_FMT_DOUBLE, nullptr, &v) != ERROR_SUCCESS)
+        return;
+    streak = v.doubleValue > 40e6 ? streak + 1 : 0;  // two hot seconds in a row start it, three quiet ones end it
+    if (streak >= 2) hold = 3;
+    else if (hold) hold--;
+    g_cpOn = hold > 0;
+}
+
+static void BusyScan() {
+    static std::map<DWORD, ULONGLONG> prev;  // pid -> CPU time (100 ns units) at the last scan
+    static ULONGLONG at;
+    static int hold;
+    std::vector<std::wstring> names;
+    for (size_t i = 0, j; i < g_s.actApps.size(); i = j + 1) {
+        j = g_s.actApps.find_first_of(L",;|\n ", i);
+        if (j == std::wstring::npos) j = g_s.actApps.size();
+        if (j > i) names.push_back(g_s.actApps.substr(i, j - i));
+    }
+    ULONGLONG nowT = GetTickCount64(), elapsed = (nowT - at) * 10000;
+    std::map<DWORD, ULONGLONG> cur;
+    ULONGLONG used = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W pe{sizeof(pe)};
+    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
+        bool hit = false;
+        for (auto& n : names) if (!_wcsicmp(n.c_str(), pe.szExeFile)) { hit = true; break; }
+        if (!hit) continue;
+        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!p) continue;
+        FILETIME c, e, k, u;
+        if (GetProcessTimes(p, &c, &e, &k, &u)) {
+            ULONGLONG tot = (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime);
+            cur[pe.th32ProcessID] = tot;
+            auto it = prev.find(pe.th32ProcessID);
+            if (it != prev.end() && tot >= it->second) used += tot - it->second;
+        }
+        CloseHandle(p);
+    }
+    CloseHandle(snap);
+    prev.swap(cur);
+    bool first = at == 0;
+    at = nowT;
+    if (first || !elapsed) return;
+    if ((double)used / (double)elapsed > 0.30) hold = 2;  // over 30% of one core; stays on for one more scan
+    else if (hold) hold--;
+    g_busyOn = hold > 0;
+}
+
+// The glow lives in the rectangle (m0..m1 along the bar, c0..c1 across) behind the quick-settings icons.
+static float g_fillTarget = -1;  // the real progress to fill to, or -1 when unknown (a sweeping segment is drawn instead)
+
+static void DrawActivity(ID2D1RenderTarget* rt, bool hz, float m0, float m1, float c0, float c1) {
+    if (g_actA <= 0.01f || !g_s.actStyle || m1 <= m0) return;
+    ULONGLONG nowT = GetTickCount64();
+    float t = (float)(nowT % 600000) / 1000.f, a = g_actA, len = m1 - m0, rad = (c1 - c0) / 2;
+    float el = g_as == AS_RUN || g_as == AS_PAUSED ? 0.f : (float)(nowT - g_asT0) / 1000.f;  // seconds into an end state
+    bool anim = ActAnimated();
+    if (g_as == AS_ERROR) {  // shakes across the bar, settling down
+        float sh = sinf(t * 45) * 2.5f * std::max(0.f, 1 - el / 1.8f);
+        c0 += sh;
+        c1 += sh;
+    }
+    float cc = (c0 + c1) / 2;
+    if (g_as == AS_PAUSED) a *= 0.45f + 0.55f * (anim ? 0.5f + 0.5f * sinf(t * 1.8f) : 0.5f);  // breathes
+    auto Rc = [&](float a0, float b0, float a1, float b1) { return hz ? D2D1::RectF(a0, b0, a1, b1) : D2D1::RectF(b0, a0, b1, a1); };
+    auto Pt = [&](float m, float c) { return hz ? D2D1::Point2F(m, c) : D2D1::Point2F(c, m); };
+    ID2D1SolidColorBrush *br = nullptr, *wh = nullptr;
+    rt->CreateSolidColorBrush(g_actCol, &br);
+    rt->CreateSolidColorBrush(D2D1::ColorF(0xffffff), &wh);
+    if (!br || !wh) { Rel(br); Rel(wh); return; }
+    auto Fill = [&](D2D1_RECT_F r, float al, float rd) {
+        br->SetOpacity(std::clamp(al, 0.f, 1.f));
+        rt->FillRoundedRectangle(D2D1::RoundedRect(r, rd, rd), br);
+    };
+    auto Dot = [&](ID2D1SolidColorBrush* b, float m, float c, float r, float al) {
+        b->SetOpacity(std::clamp(al, 0.f, 1.f));
+        rt->FillEllipse(D2D1::Ellipse(Pt(m, c), r, r), b);
+    };
+    float pulse = anim ? 0.5f + 0.5f * sinf(t * 2.6f) : 0.5f;
+    if (g_s.actStyle == 3) {
+        Fill(Rc(m0, c0, m1, c1), (0.10f + 0.26f * pulse) * a, rad);
+    } else if (g_s.actStyle == 1) {
+        for (int k = 3; k >= 1; k--) Fill(Rc(m0 - k * 2, c0 - k * 2, m1 + k * 2, c1 + k * 2), 0.05f * (1 + 0.6f * pulse) * a, rad + k * 2);
+        Fill(Rc(m0, c0, m1, c1), (0.16f + 0.10f * pulse) * a, rad);
+        if (anim)
+            for (int i = 0; i < 12; i++) {  // stateless: every particle is a function of time alone
+                float ph = fmodf(t * (0.18f + 0.12f * fmodf(i * 0.37f, 1.f)) + i * 0.618f, 1.f);
+                float c = cc + sinf(t * (1.3f + 0.2f * i) + i * 1.7f) * (c1 - c0) * 0.28f;
+                Dot(br, m1 - ph * len, c, 1.1f + 0.9f * fmodf(i * 0.73f, 1.f), sinf(ph * 3.14159f) * 0.9f * a);
+            }
+    } else {  // progress: the fill's length is the real percentage; unknown progress sweeps a short segment instead
+        Fill(Rc(m0, c0, m1, c1), 0.04f * a, rad);  // the unfilled part stays dark: only an outline marks the whole length
+        br->SetOpacity(0.28f * a);
+        rt->DrawRoundedRectangle(D2D1::RoundedRect(Rc(m0 + 0.5f, c0 + 0.5f, m1 - 0.5f, c1 - 0.5f), rad, rad), br, 1.f);
+        float f0 = m0, f1;
+        if (g_fillTarget >= 0) f1 = m0 + len * std::clamp(g_fill, 0.f, 1.f);
+        else {
+            float w = len * 0.35f, pos = anim ? (0.5f + 0.5f * sinf(t * 1.6f)) * (len - w) : 0;
+            f0 = m0 + pos;
+            f1 = f0 + w;
+        }
+        if (f1 - f0 > 1.5f) {
+            int mo = g_s.actMotion;
+            if (mo == 2)  // glow: a halo around the filled part only
+                for (int k = 3; k >= 1; k--) Fill(Rc(f0 - k * 2, c0 - k * 2, f1 + k * 2, c1 + k * 2), 0.05f * (1 + 0.6f * pulse) * a, rad + k * 2);
+            if (mo == 1) {  // liquid: a wavy surface (thin strips across the bar) and bubbles, clipped to the capsule
+                ID2D1Factory* fac = nullptr;
+                rt->GetFactory(&fac);
+                ID2D1RoundedRectangleGeometry* geo = nullptr;
+                ID2D1Layer* lay = nullptr;
+                if (fac) fac->CreateRoundedRectangleGeometry(D2D1::RoundedRect(Rc(m0, c0, m1, c1), rad, rad), &geo);
+                rt->CreateLayer(nullptr, &lay);
+                bool pushed = geo && lay;
+                if (pushed) rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), geo), lay);
+                float ph0 = anim ? t : 0.f;
+                for (int pass = 0; pass < 2; pass++)  // a pale wave behind the main one
+                    for (float c = c0; c < c1; c += 2) {
+                        float e = f1 + (pass ? 4.f : 0.f) + 2.5f * sinf(c * 0.45f + ph0 * (pass ? 2.1f : 3.2f)) + 1.5f * sinf(c * 0.9f - ph0 * 2.1f);
+                        br->SetOpacity((pass ? 0.35f : 0.85f) * a);
+                        rt->FillRectangle(Rc(f0 - 2, c, std::min(e, m1), c + 2), br);
+                    }
+                if (anim)
+                    for (int i = 0; i < 4; i++) {
+                        float ph = fmodf(t * 0.35f + i * 0.27f, 1.f);
+                        Dot(wh, f0 + ph * (f1 - f0 - 3), c0 + (i + 0.5f) / 4 * (c1 - c0) + sinf(t * 2 + i) * 2, 1.2f + (i & 1), 0.5f * (1 - ph * 0.6f) * a);
+                    }
+                if (pushed) rt->PopLayer();
+                Rel(lay);
+                Rel(geo);
+                if (fac) fac->Release();
+            } else
+                Fill(Rc(f0, c0, f1, c1), 0.85f * a, rad);  // solid, so its edge shows exactly how far along it is
+            if (anim && mo == 2)
+                for (int i = 0; i < 5; i++) {  // sparks at the tip
+                    float ph = fmodf(t * 1.1f + i * 0.2f, 1.f);
+                    Dot(br, f1 - 2 - ph * 7, cc + sinf(i * 2.1f + t * 9) * (c1 - c0) * 0.3f, 1.4f * (1 - ph) + 0.3f, (1 - ph) * a);
+                }
+            if (anim && mo == 2)
+                for (int i = 0; i < 6; i++) {  // particles drifting up the filled part
+                    float ph = fmodf(t * (0.2f + 0.1f * fmodf(i * 0.37f, 1.f)) + i * 0.618f, 1.f);
+                    Dot(wh, f0 + ph * (f1 - f0), cc + sinf(t * (1.1f + 0.2f * i) + i * 1.9f) * (c1 - c0) * 0.25f, 1.f, sinf(ph * 3.14159f) * 0.55f * a);
+                }
+        }
+    }
+    if (g_as == AS_DONE) {  // finished: a flash and a check mark
+        float fl = std::max(0.f, 1 - el / 0.9f);
+        Fill(Rc(m0, c0, m1, c1), 0.45f * fl * a, rad);
+        float ck = std::clamp((el - 0.1f) * 6, 0.f, 1.f) * std::clamp((1.5f - el) * 4, 0.f, 1.f);
+        if (ck > 0) {
+            D2D1_POINT_2F o = Pt((m0 + m1) / 2, cc);
+            float s = std::min(1.f, (c1 - c0) / 24.f) * 2.4f;  // large: the icons are drawn over it
+            wh->SetColor(D2D1::ColorF(0x11111b));
+            wh->SetOpacity(0.6f * ck);
+            rt->DrawLine(D2D1::Point2F(o.x - 5 * s, o.y), D2D1::Point2F(o.x - 1.5f * s, o.y + 4 * s), wh, 4.5f);
+            rt->DrawLine(D2D1::Point2F(o.x - 1.5f * s, o.y + 4 * s), D2D1::Point2F(o.x + 6 * s, o.y - 5 * s), wh, 4.5f);
+        }
+    }
+    Rel(br);
+    Rel(wh);
+}
+
+static void Tint(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F c, float alpha, float radius) {
+    ID2D1SolidColorBrush* b = nullptr;
+    c.a = alpha;
+    rt->CreateSolidColorBrush(c, &b);
+    rt->FillRoundedRectangle(D2D1::RoundedRect(rf, radius, radius), b);
+    Rel(b);
+}
+
+// ---- font: the first family of the "fontName" list that is installed (DirectWrite would silently substitute otherwise)
+static WCHAR g_font[64] = L"Segoe UI";
+static void PickFont() {
+    IDWriteFontCollection* fc = nullptr;
+    g_dw->GetSystemFontCollection(&fc, FALSE);
+    std::wstring list = StrSetting(L"fontName"), name;
+    for (size_t i = 0; i <= list.size() && fc; i++) {
+        if (i < list.size() && list[i] != L',') { name += list[i]; continue; }
+        size_t a = name.find_first_not_of(L' '), b = name.find_last_not_of(L' ');
+        name = a == std::wstring::npos ? L"" : name.substr(a, b - a + 1);
+        UINT32 idx;
+        BOOL ok = FALSE;
+        if (!name.empty() && name.size() < 64 && SUCCEEDED(fc->FindFamilyName(name.c_str(), &idx, &ok)) && ok) {
+            wcscpy_s(g_font, name.c_str());
+            break;
+        }
+        name.clear();
+    }
+    Rel(fc);
+}
+
+// small bold digits for inside icons
+static IDWriteTextFormat* NumFmt() {
+    static IDWriteTextFormat* tf;
+    if (!tf && SUCCEEDED(g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                                DWRITE_FONT_STRETCH_NORMAL, 10, L"", &tf))) {
+        tf->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        tf->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        tf->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    }
+    return tf;
+}
+
+// ---- macOS-style thin line icons (SF Symbols look), drawn as vectors around the centre of rf
+static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging) {
+    static ID2D1StrokeStyle* ss;
+    if (!ss) {
+        D2D1_STROKE_STYLE_PROPERTIES p = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                                      D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
+        g_d2d->CreateStrokeStyle(p, nullptr, 0, &ss);
+    }
+    const float w = g_s.iconBold ? 2.5f : 1.7f, cx = (rf.left + rf.right) / 2, cy = (rf.top + rf.bottom) / 2;
+    auto P = [&](float x, float y) { return D2D1::Point2F(cx + x, cy + y); };
+    auto line = [&](float x0, float y0, float x1, float y1) { rt->DrawLine(P(x0, y0), P(x1, y1), br, w, ss); };
+    auto arc = [&](float ox, float oy, float r, float a0, float a1) {  // degrees, 0 = right, 90 = down
+        ID2D1PathGeometry* g = nullptr;
+        ID2D1GeometrySink* sk = nullptr;
+        if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
+        g->Open(&sk);
+        const float d = 3.14159265f / 180;
+        sk->BeginFigure(P(ox + r * cosf(a0 * d), oy + r * sinf(a0 * d)), D2D1_FIGURE_BEGIN_HOLLOW);
+        sk->AddArc(D2D1::ArcSegment(P(ox + r * cosf(a1 * d), oy + r * sinf(a1 * d)), D2D1::SizeF(r, r), 0,
+                                    D2D1_SWEEP_DIRECTION_CLOCKWISE, a1 - a0 > 180 ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+        sk->EndFigure(D2D1_FIGURE_END_OPEN);
+        sk->Close();
+        rt->DrawGeometry(g, br, w, ss);
+        Rel(sk);
+        Rel(g);
+    };
+    switch (k) {
+        case K_WIFI:
+            rt->FillEllipse(D2D1::Ellipse(P(0, 6.5f), 1.7f, 1.7f), br);
+            for (float r : {5.f, 9.f, 13.f}) arc(0, 7, r, 225, 315);
+            break;
+        case K_BAT: {  // iOS look: a rounded body filled to the charge, the percentage inside
+            IDWriteTextFormat* tf = NumFmt();
+            D2D1_RECT_F body = D2D1::RectF(cx - 14, cy - 7, cx + 11, cy + 7);
+            auto rr = D2D1::RoundedRect(body, 4.2f, 4.2f);
+            br->SetOpacity(0.35f);
+            rt->FillRoundedRectangle(rr, br);
+            br->SetOpacity(1);
+            if (pct > 0)
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(body.left, body.top, body.left + std::max(8.5f, 25.f * std::min(pct, 100) / 100), body.bottom), 4.2f, 4.2f), br);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 12.5f, cy - 2.5f, cx + 14.5f, cy + 2.5f), 1, 1), br);
+            ID2D1SolidColorBrush* dark = nullptr;
+            rt->CreateSolidColorBrush(g_s.bg, &dark);
+            WCHAR t[8];
+            swprintf_s(t, L"%d", pct);
+            if (tf && dark) rt->DrawText(t, (UINT32)wcslen(t), tf, body, dark);
+            Rel(dark);
+            break;
+        }
+        case K_VOL: {
+            ID2D1PathGeometry* g = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g))) {
+                g->Open(&sk);
+                sk->BeginFigure(P(-9, -3), D2D1_FIGURE_BEGIN_FILLED);
+                for (auto q : {P(-5, -3), P(0, -7.5f), P(0, 7.5f), P(-5, 3), P(-9, 3)}) sk->AddLine(q);
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                rt->FillGeometry(g, br);
+                Rel(sk);
+                Rel(g);
+            }
+            if (muted) { line(4, -3.5f, 11, 3.5f); line(11, -3.5f, 4, 3.5f); }
+            else { arc(1, 0, 5, -45, 45); arc(1, 0, 9.5f, -45, 45); }
+            break;
+        }
+        case K_BRI:
+            rt->DrawEllipse(D2D1::Ellipse(P(0, 0), 4, 4), br, w, ss);
+            for (int i = 0; i < 8; i++) {
+                float a = i * 0.7853982f, c = cosf(a), s = sinf(a);
+                line(7 * c, 7 * s, 9.5f * c, 9.5f * s);
+            }
+            break;
+        case K_BT:
+            line(-4.5f, -4.5f, 4.5f, 4.5f); line(4.5f, 4.5f, 0, 9); line(0, 9, 0, -9);
+            line(0, -9, 4.5f, -4.5f); line(4.5f, -4.5f, -4.5f, 4.5f);
+            break;
+        case K_MIC:
+            rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 3.5f, cy - 10, cx + 3.5f, cy + 2), 3.5f, 3.5f), br, w, ss);
+            arc(0, -1, 7, 0, 180);
+            line(0, 6, 0, 10);
+            if (muted) line(-8, -9, 8, 9);
+            break;
+        case K_TRAY:  // a chevron over a row of dots: the overflow
+            line(-7, 2, 0, -4); line(0, -4, 7, 2);
+            rt->FillEllipse(D2D1::Ellipse(P(-5, 8), 1.4f, 1.4f), br);
+            rt->FillEllipse(D2D1::Ellipse(P(0, 8), 1.4f, 1.4f), br);
+            rt->FillEllipse(D2D1::Ellipse(P(5, 8), 1.4f, 1.4f), br);
+            break;
+        case K_POMO: {  // a ring that empties as the phase runs, the minutes left inside
+            auto circle = D2D1::Ellipse(P(0, 0), 9.5f, 9.5f);
+            float frac = g_phase == PH_IDLE ? 0.f : std::min(1.f, (float)PomoLeft() / (float)PomoLen(g_phase));
+            br->SetOpacity(0.35f);
+            rt->DrawEllipse(circle, br, w, ss);
+            br->SetOpacity(1);
+            line(-2, -12.5f, 2, -12.5f);
+            if (g_phase == PH_IDLE) { line(0, 0, 0, -5); line(0, 0, 3.5f, 2); break; }
+            if (frac >= 0.995f) rt->DrawEllipse(circle, br, w, ss);
+            else if (frac > 0.005f) arc(0, 0, 9.5f, -90, -90 + 360 * frac);
+            WCHAR t[8];
+            swprintf_s(t, L"%llu", (PomoLeft() + 59999) / 60000);
+            if (IDWriteTextFormat* tf = NumFmt()) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 9, cy - 8, cx + 9, cy + 8), br);
+            break;
+        }
+        case K_DND: {  // a crescent moon
+            ID2D1PathGeometry* g = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g))) {
+                g->Open(&sk);
+                sk->BeginFigure(P(2, -9), D2D1_FIGURE_BEGIN_FILLED);
+                sk->AddArc(D2D1::ArcSegment(P(2, 9), D2D1::SizeF(9, 9), 0, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+                sk->AddArc(D2D1::ArcSegment(P(2, -9), D2D1::SizeF(12, 12), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                rt->FillGeometry(g, br);
+                Rel(sk);
+                Rel(g);
+            }
+            break;
+        }
+        case K_MEDIA:
+            if (g_mPlaying) {  // pause bars while playing, a play triangle when paused
+                line(-3, -7, -3, 7); line(3, -7, 3, 7);
+            } else {
+                line(-4, -7, -4, 7); line(-4, -7, 6, 0); line(6, 0, -4, 7);
+            }
+            break;
+        case K_MEDPREV:
+            line(-6, -6, -6, 6); line(6, -6, -3, 0); line(-3, 0, 6, 6); line(6, 6, 6, -6);
+            break;
+        case K_MEDNEXT:
+            line(6, -6, 6, 6); line(-6, -6, 3, 0); line(3, 0, -6, 6); line(-6, 6, -6, -6);
+            break;
+        case K_CAF:
+            rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 8, cy - 2, cx + 4, cy + 8), 3, 3), br, w, ss);
+            arc(3, 3, 4, -90, 90);
+            line(-4, -9, -4, -5); line(0, -9, 0, -5);
+            break;
+        default: break;
+    }
+}
+
+// ---- animated positions: damped springs, so icons and the highlight pill glide instead of jumping
+struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
+static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key
+static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
+static Anim g_nameLen;                     // the room the name takes beside the active icon
+static std::wstring g_nameCur, g_namePrev;
+static float g_nameW, g_namePrevW;
+static ULONGLONG g_nameT0;
+static bool g_nameSliding;
+static RECT g_listRect;                    // where the wheel cycles apps
+static bool g_animOn;                      // the animation timer is running
+static ULONGLONG g_animLast;
+
+static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
+    IDWriteTextLayout* l = nullptr;
+    if (FAILED(g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f, 1000, 40, &l))) return 100;
+    DWRITE_TEXT_METRICS m{};
+    l->GetMetrics(&m);
+    Rel(l);
+    return m.widthIncludingTrailingWhitespace;
+}
+
+static float Track(Anim& a, float target) {
+    a.t = target;
+    if (!a.init) { a.init = true; a.x = target; }  // a new item starts in place
+    return a.x;
+}
+
+static bool SpringAnim(Anim& a, float dt) {
+    const float k = 520.f, c = 2 * sqrtf(k) * 0.92f;
+    int n = std::max(1, (int)ceilf(dt / 0.004f));
+    float h = dt / n;
+    for (int i = 0; i < n; i++) { a.v += (-k * (a.x - a.t) - c * a.v) * h; a.x += a.v * h; }
+    if (fabsf(a.x - a.t) < 0.25f && fabsf(a.v) < 3.f) { a.x = a.t; a.v = 0; return false; }
+    return true;
+}
+
+static bool StepAnims(float dt) {
+    bool moving = false;
+    for (auto& [key, a] : g_ay) moving |= SpringAnim(a, dt);
+    moving |= SpringAnim(g_pillY, dt);
+    moving |= SpringAnim(g_pillOp, dt);
+    moving |= SpringAnim(g_nameLen, dt) | g_nameSliding;
+    return moving;
+}
+
+static bool AnimsUnsettled() {
+    auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
+    for (auto& [key, a] : g_ay) if (un(a)) return true;
+    return un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
+}
+
+static void DrawStrip(Strip& st) {
+    ID2D1DCRenderTarget* rt = st.rt;
+    int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
+    RECT r{0, 0, W, H};
+    rt->BindDC(st.mdc, &r);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *ac = nullptr;
+    rt->CreateSolidColorBrush(g_s.bg, &bg);
+    if (bg) bg->SetOpacity(g_s.barOpacity / 100.f);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(g_s.accent, &ac);
+
+    const float B = (float)g_s.barWidth, F = (float)g_s.frameWidth, R = (float)g_s.cornerRadius;
+    const int side = st.side;  // the screen edge this window sits on: 0 left, 1 top, 2 right, 3 bottom
+    const bool bar = st.edge == 0, hz = bar && (side == 1 || side == 3);
+    float th[4] = {F, F, F, F};  // thickness of each edge
+    th[g_s.barSide] = B;
+    const float ox = bar && side == 2 ? R : 0;  // a right-hand bar draws its content after the corner area
+    // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
+    if (side == 1 || side == 3) {
+        rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), bg);
+    } else if (side == 2) {
+        rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), bg);
+        FillCorner(rt, bg, 0, th[1] + R, R, 1, -1, true);
+        FillCorner(rt, bg, 0, H - th[3] - R, R, 1, 1, false);
+    } else {
+        rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), bg);
+        FillCorner(rt, bg, th[0] + R, th[1] + R, R, -1, -1, false);
+        FillCorner(rt, bg, th[0] + R, H - th[3] - R, R, -1, 1, true);
+    }
+    if (bar) {
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+        g_hits.clear();
+        const float cx = B / 2, isz = (float)g_s.iconSize, item = isz + 10, gap = 4, btn = (float)g_s.buttonSize;
+        const bool oneLine = hz && B < 40;  // a menu-bar-thin bar has no room for a second line: "Thu 3 Dec 11:54 PM"
+        // The layout runs along a main axis (down a vertical bar, across a horizontal one); Rc and Pt turn
+        // (main, cross) coordinates into screen ones so one body serves every side.
+        const float M = hz ? (float)W : (float)H;
+        const float startM = hz ? th[0] : th[1], endM = hz ? th[2] : th[3];
+        auto Rc = [&](float m0, float c0, float m1, float c1) {
+            return hz ? D2D1::RectF(m0, c0, m1, c1) : D2D1::RectF(c0, m0, c1, m1);
+        };
+        auto Pt = [&](float m, float c) { return hz ? D2D1::Point2F(m, c) : D2D1::Point2F(c, m); };
+        auto AddHit = [&](D2D1_RECT_F rf, Kind k, int idx) {
+            int id = (int)g_hits.size();
+            g_hits.push_back({{(LONG)(rf.left + ox), (LONG)rf.top, (LONG)(rf.right + ox), (LONG)rf.bottom}, k, idx});
+            return id;
+        };
+
+        // The stack at the far end, built backwards: clock, then caffeine, mic, volume, brightness, Bluetooth, Wi-Fi, battery
+        float clockLen = !g_s.showClock ? 0 : oneLine ? 150 : hz ? 64 : 44 + (g_s.showDay ? 15 : 0) + (g_s.showDate ? 15 : 0);
+        float y = M - endM - 8 - clockLen;
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        int hr = t.wHour;
+        if (!g_s.clock24h) hr = hr % 12 ? hr % 12 : 12;
+        WCHAR clk[16];
+        if (hz) swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
+        else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
+        if (g_s.showClock) {
+            D2D1_RECT_F rf = Rc(y, 4, y + clockLen, B - 4);
+            int id = AddHit(rf, K_CLOCK, 0);
+            float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
+            if (g_s.accentButtons) Tint(rt, rf, g_s.accent, 0.24f, crad);  // same tint as the music capsule
+            if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, crad);
+            WCHAR day[32] = L"", date[32] = L"";
+            if (g_s.showDay) {  // THU
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, L"ddd", day, ARRAYSIZE(day), nullptr);
+                for (WCHAR* c = day; *c; c++) *c = towupper(*c);
+            }
+            if (g_s.showDate)
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, g_s.datePattern.c_str(), date, ARRAYSIZE(date), nullptr);
+            if (oneLine) {
+                WCHAR d1[32], t1[32];
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, L"ddd d MMM", d1, ARRAYSIZE(d1), nullptr);
+                GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &t, g_s.clock24h ? L"HH:mm" : L"h:mm tt", t1, ARRAYSIZE(t1));
+                WCHAR one[80];
+                swprintf_s(one, L"%s%s%s", g_s.showDay || g_s.showDate ? d1 : L"", g_s.showDay || g_s.showDate ? L"  " : L"", t1);
+                Text(rt, g_clockFmt, one, rf, tx);
+            } else if (hz) {
+                bool sub = g_s.showDay || g_s.showDate;
+                Text(rt, g_clockFmt, clk, sub ? D2D1::RectF(y, cx - 19, y + clockLen, cx + 1) : rf, tx);
+                WCHAR both[64];
+                swprintf_s(both, L"%s%s%s", day, day[0] && date[0] ? L" " : L"", date);
+                if (sub) Text(rt, g_smallFmt, both, D2D1::RectF(y, cx + 1, y + clockLen, cx + 17), g_s.showDay ? ac : tx);
+            } else {
+                Text(rt, g_clockFmt, clk, D2D1::RectF(4, y, B - 4, y + 44), tx);
+                float ly = y + 44;
+                if (g_s.showDay) {
+                    Text(rt, g_smallFmt, day, D2D1::RectF(0, ly, B, ly + 15), ac);
+                    ly += 15;
+                }
+                if (g_s.showDate) Text(rt, g_smallFmt, date, D2D1::RectF(0, ly, B, ly + 15), tx);
+            }
+        }
+
+        ID2D1SolidColorBrush* warn = nullptr;
+        rt->CreateSolidColorBrush(D2D1::ColorF(0xf38ba8), &warn);
+        ID2D1SolidColorBrush* green = nullptr;
+        rt->CreateSolidColorBrush(D2D1::ColorF(0xa6e3a1), &green);
+        WCHAR batLabel[8] = L"";
+        if (g_bat.present) swprintf_s(batLabel, L"%d", g_bat.pct);
+        bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
+        struct Btn {
+            Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
+            ID2D1Brush* onBrush;
+        } btns[] = {
+            {K_TRAY, 0, L"\xE70E", g_glyphFmt, false, false, g_s.showTray, nullptr, ac},
+            {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
+            {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_mHas && g_s.showMedia, nullptr, ac},
+            {K_MEDPREV, 0, L"\xE892", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
+            {K_POMO, 0, L"\xE916", g_glyphFmt, g_phase != PH_IDLE && g_pRun, false, g_s.showPomo, nullptr, ac},
+            {K_DND, 0, L"\xE708", g_glyphFmt, g_dnd, false, g_s.showDnd, nullptr, ac},
+            {K_CAF, 0, L"\x2615", g_symFmt, g_caffeine, false, g_s.showCaf, nullptr, ac},
+            {K_MIC, 1, L"\xE720", g_glyphFmt, g_vol[1] >= 0 && !g_mute[1], g_mute[1], g_s.showMic, nullptr, ac},
+            {K_VOL, 0, g_mute[0] ? L"\xE74F" : L"\xE767", g_glyphFmt, g_vol[0] >= 0 && !g_mute[0], false, g_s.showVol,
+             nullptr, ac},
+            {K_BRI, 0, L"\xE706", g_glyphFmt, true, false, g_briOk && g_s.showBri, nullptr, ac},
+            {K_BT, 0, L"\xE702", g_glyphFmt, g_btOn, false, g_btSeen && g_s.showBt, nullptr, ac},
+            {K_WIFI, 0, L"\xE701", g_glyphFmt, g_wifiOn, false, g_wifiHas && g_s.showWifi, nullptr, ac},
+            {K_BAT, 0, g_bat.charging ? L"\xE83E" : L"\xE83F", g_glyphFmt, true, false,
+             g_bat.present && g_s.showBat, batLabel, g_bat.charging ? (ID2D1Brush*)green : lowBat ? (ID2D1Brush*)warn : (ID2D1Brush*)ac},
+        };
+        for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
+            y -= btn + gap;
+            D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
+            int id = AddHit(rf, K_TRAYPIN, (int)i);
+            if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
+            App ta;
+            ta.key = L"tray:" + g_trayPins[i];
+            ta.exe = g_trayPins[i];
+            float ts = std::min(isz, btn - 6.f);
+            if (ID2D1Bitmap* bmp = IconBitmap(rt, ta))
+                rt->DrawBitmap(bmp, Rc(y + (btn - ts) / 2, cx - ts / 2, y + (btn + ts) / 2, cx + ts / 2));
+        }
+        if (g_actA > 0.01f && g_s.actStyle) {  // activity glow: only behind the icon group, drawn before the icons
+            float tot = 0;
+            for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
+                if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
+                tot += (b.label && !g_s.macIcons ? 46.f : btn) + gap;
+            }
+            float half = std::min(btn / 2 + 2, B / 2 - 1);
+            if (tot > 0) DrawActivity(rt, hz, y - tot - 2, y - gap + 2, cx - half, cx + half);
+        }
+        for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
+            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
+            if (!b.show) continue;
+            if (g_s.macIcons) b.label = nullptr;  // the percentage is inside the battery icon
+            float bh = b.label ? 46.f : btn;
+            y -= bh + gap;
+            D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
+            int id = AddHit(rf, b.k, b.idx);
+            // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
+            // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
+            bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND ||
+                          b.k == K_POMO || b.k == K_MEDIA;
+            bool filled = g_s.accentButtons && toggle && b.on;
+            if (g_s.accentButtons) {
+                float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
+                D2D1_RECT_F dr = b.label ? rf : Rc(dcy - ds / 2, cx - ds / 2, dcy + ds / 2, cx + ds / 2);
+                float rad = std::min(dr.right - dr.left, dr.bottom - dr.top) / 2;
+                bool media3 = b.k == K_MEDPREV || b.k == K_MEDIA || b.k == K_MEDNEXT;
+                if (b.k == K_MEDNEXT) {  // previous, play and next share one capsule (this is the first of the three built)
+                    D2D1_RECT_F cap = Rc(y - 2 * (btn + gap), cx - ds / 2, y + btn, cx + ds / 2);
+                    Tint(rt, cap, g_s.accent, 0.24f, rad);  // clearly visible, like the clock pill
+                }
+                if (filled) Tint(rt, dr, g_s.accent, 0.95f, rad);
+                else if (!toggle && !media3) Tint(rt, dr, g_s.text, 0.08f, rad);
+                if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
+            } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
+            else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
+            ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.on ? b.onBrush : tx;  // dark icon on the filled disc
+            bool mac = g_s.macIcons;
+            auto icon = [&](D2D1_RECT_F r) {
+                bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
+                D2D1_MATRIX_3X2_F old;
+                rt->GetTransform(&old);
+                float s = std::min(1.f, btn / 28.f);  // small buttons (menu-bar size) shrink the icon around its centre
+                rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s, D2D1::Point2F((r.left + r.right) / 2, (r.top + r.bottom) / 2)) * old);
+                MacIcon(rt, b.k, r, col, muted, g_bat.pct, g_bat.charging);
+                rt->SetTransform(old);
+            };
+            if (b.label) {
+                if (mac) icon(Rc(y, cx - btn / 2, y + 30, cx + btn / 2));
+                else Text(rt, b.fmt, b.glyph, Rc(y, cx - btn / 2, y + 30, cx + btn / 2), col);
+                Text(rt, g_smallFmt, b.label, Rc(y + 28, cx - btn / 2, y + bh, cx + btn / 2), col);
+            } else {
+                if (mac) icon(rf);
+                else Text(rt, b.fmt, b.glyph, rf, col);
+            }
+            if (b.slash && !mac)
+                rt->DrawLine(D2D1::Point2F(rf.left + 9, rf.top + 9), D2D1::Point2F(rf.right - 9, rf.bottom - 9), tx, 2);
+        }
+        Rel(warn);
+        Rel(green);
+        float stackTop = y;
+
+        // apps, from the start of the bar, clipped before the stack
+        // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
+        // open, close or reorder, and one highlight pill glides from the old active app to the new one.
+        float ay = startM + 8, listTop = ay;
+        if (hz) g_listRect = {(LONG)startM, 0, (LONG)(stackTop - 4), (LONG)B};
+        else g_listRect = {(LONG)ox, (LONG)startM, (LONG)(B + ox), (LONG)(stackTop - 4)};
+        rt->PushAxisAlignedClip(Rc(startM, 0, stackTop - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
+        int ai = -1;  // the active app: its name opens a gap after its icon
+        for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
+        if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
+            g_namePrev = g_nameCur;
+            g_namePrevW = g_nameW;
+            g_nameCur = g_fgName;
+            g_nameW = std::min(TextWidth(g_nameFmt, g_nameCur), 160.f);
+            g_nameT0 = GetTickCount64();
+        }
+        float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
+        float activeY = -1, tys[256];
+        for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
+            tys[i] = listTop + i * (item + gap) + (ai >= 0 && (int)i > ai ? extra : 0);
+            if (g_apps[i].active) activeY = tys[i];
+        }
+        for (auto it = g_ay.begin(); it != g_ay.end();) {  // forget items that are gone
+            bool live = std::any_of(g_apps.begin(), g_apps.end(), [&](const App& a) { return a.key == it->first; }) ||
+                        (it->first.starts_with(L"file:") &&
+                         std::find(g_files.begin(), g_files.end(), it->first.substr(5)) != g_files.end());
+            it = live ? std::next(it) : g_ay.erase(it);
+        }
+        if (activeY >= 0) Track(g_pillY, activeY);
+        float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
+        // The pill takes the active app's icon colour (the accent when it has none), easing from one app's colour to the next
+        static D2D1_COLOR_F pillCol = g_s.accent;
+        D2D1_COLOR_F want = g_s.accent;
+        if (ai >= 0) {
+            auto ic = g_iconCol.find(g_apps[ai].ikey.empty() ? g_apps[ai].key : g_apps[ai].ikey);
+            if (ic != g_iconCol.end()) want = ic->second;
+        }
+        pillCol = D2D1::ColorF(pillCol.r + (want.r - pillCol.r) * 0.2f, pillCol.g + (want.g - pillCol.g) * 0.2f, pillCol.b + (want.b - pillCol.b) * 0.2f);
+        if (pillOp > 0.01f) {
+            // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
+            float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
+            D2D1_RECT_F pr = Rc(g_pillY.x, cx - item / 2, g_pillY.x + pl, cx + item / 2);
+            Tint(rt, pr, pillCol, 0.34f * pillOp, item / 2);
+        }
+        const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
+        for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
+            App& a = g_apps[i];
+            float y0 = Track(g_ay[a.key], tys[i]);
+            D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
+            int id = AddHit(rf, K_APP, (int)i);
+            if (!a.active && g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
+            if (ID2D1Bitmap* bmp = IconBitmap(rt, a)) {
+                float op = a.wins.empty() ? 0.75f : a.minimized ? 0.4f : 1.f;
+                rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), op);
+            }
+            if (!a.profile.empty()) {  // a profile badge: a coloured disc with the profile's initial, at the icon's corner
+                static const UINT kCols[] = {0xf38ba8, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0xcba6f7};
+                UINT hsh = 0;
+                for (WCHAR c : a.profDir) hsh = hsh * 31 + c;
+                float br = std::max(5.f, isz * 0.24f);
+                D2D1_POINT_2F bc = Pt(y0 + 5 + isz - br + 1, cx + isz / 2 - br + 1);
+                ID2D1SolidColorBrush *fill = nullptr, *ring = nullptr;
+                rt->CreateSolidColorBrush(D2D1::ColorF(kCols[hsh % 6]), &fill);
+                rt->CreateSolidColorBrush(g_s.bg, &ring);
+                rt->FillEllipse(D2D1::Ellipse(bc, br + 1.2f, br + 1.2f), ring);
+                rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
+                if (br >= 6.5f) {
+                    WCHAR ini[2] = {(WCHAR)towupper(a.profile[0]), 0};
+                    ring->SetColor(D2D1::ColorF(0x11111b));
+                    Text(rt, g_smallFmt, ini, D2D1::RectF(bc.x - br, bc.y - br, bc.x + br, bc.y + br), ring);
+                }
+                Rel(fill);
+                Rel(ring);
+            }
+            if (!a.wins.empty()) rt->FillEllipse(D2D1::Ellipse(Pt(y0 + item / 2, dotC), 2, 2), a.active ? ac : tx);
+            if ((int)i == ai) nameY = y0;
+            ay = tys[i] + item + gap + ((int)i == ai && ai == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
+        }
+        // pinned files and folders, after a divider
+        if (!g_files.empty()) {
+            if (!g_apps.empty()) {
+                ay += 4;
+                rt->DrawLine(Pt(ay, cx - 12), Pt(ay, cx + 12), tx, 1);
+                ay += 10;
+            }
+            for (size_t i = 0; i < g_files.size(); i++) {
+                App fa;
+                fa.key = L"file:" + g_files[i];
+                fa.exe = g_files[i];
+                float y0 = Track(g_ay[fa.key], ay);
+                D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
+                int id = AddHit(rf, K_FILE, (int)i);
+                if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
+                if (ID2D1Bitmap* bmp = IconBitmap(rt, fa))
+                    rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), 0.9f);
+                ay += item + gap;
+            }
+        }
+        // The active app's name sits beside its icon (icons after it make room) and slides when the app changes:
+        // the new name comes in from the icon's side while the old one leaves the other way. Neon halo as before.
+        if (ai >= 0 && extra > 6 && g_nameFmt) {
+            float ns = nameY + item + 2;
+            AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, ai);  // the title is a target too: right-click opens the app menu
+            float p = g_s.nameSlideMs > 0 ? std::clamp((GetTickCount64() - g_nameT0) / (float)g_s.nameSlideMs, 0.f, 1.f) : 1.f;
+            g_nameSliding = p < 1;
+            float e = 1 - (1 - p) * (1 - p);
+            float phase = (GetTickCount64() % 7000) / 7000.f;
+            float mix = g_s.nameGlow ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
+            D2D1_COLOR_F a = pillCol, b = D2D1::ColorF(a.b, a.r, a.g);
+            D2D1_COLOR_F c = D2D1::ColorF(a.r + (b.r - a.r) * mix, a.g + (b.g - a.g) * mix, a.b + (b.b - a.b) * mix);
+            ID2D1SolidColorBrush* glow = nullptr;
+            rt->CreateSolidColorBrush(c, &glow);
+            rt->PushAxisAlignedClip(Rc(ns, 0, ns + extra - 2, B), D2D1_ANTIALIAS_MODE_ALIASED);
+            auto one = [&](const std::wstring& s, float w, float off, float alpha) {
+                float a0 = ns + off;
+                D2D1_RECT_F nr;
+                if (hz) {
+                    nr = D2D1::RectF(a0, cx - 16, a0 + w, cx + 16);
+                } else {
+                    float mid = a0 + w / 2;
+                    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(cx, mid)) * D2D1::Matrix3x2F::Translation(ox, 0));  // reads bottom to top
+                    nr = D2D1::RectF(cx - w / 2, mid - 16, cx + w / 2, mid + 16);
+                }
+                for (int ring = g_s.nameGlow ? 4 : 0; ring >= 1; ring--) {
+                    float rr = ring * 1.5f;
+                    glow->SetColor(c);
+                    glow->SetOpacity((0.16f / ring + 0.02f) * alpha);
+                    for (int k = 0; k < 8; k++) {
+                        float ang = k * 0.7854f, dx = cosf(ang) * rr, dy = sinf(ang) * rr;
+                        Text(rt, g_nameFmt, s.c_str(), D2D1::RectF(nr.left + dx, nr.top + dy, nr.right + dx, nr.bottom + dy), glow);
+                    }
+                }
+                glow->SetColor(D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
+                glow->SetOpacity(alpha);
+                Text(rt, g_nameFmt, s.c_str(), nr, glow);
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+            };
+            one(g_nameCur, g_nameW + 14, (e - 1) * 24, e);
+            if (p < 1 && !g_namePrev.empty()) one(g_namePrev, g_namePrevW + 14, e * 24, 1 - e);
+            rt->PopAxisAlignedClip();
+            Rel(glow);
+        } else {
+            g_nameSliding = false;
+        }
+        rt->PopAxisAlignedClip();
+
+    }
+    Rel(bg); Rel(tx); Rel(ac);
+    rt->SetTransform(D2D1::Matrix3x2F::Identity());
+    if (FAILED(rt->EndDraw())) Wh_Log(L"EndDraw failed");
+
+    // Auto-hide slides the bar window off its edge
+    int slide = bar ? (int)((1 - g_barT) * (hz ? H : W) + 0.5f) : 0;
+    int dx = side == 0 ? -slide : side == 2 ? slide : 0, dy = side == 1 ? -slide : side == 3 ? slide : 0;
+    POINT pos{st.rc.left + dx, st.rc.top + dy}, src{0, 0};
+    SIZE sz{W, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+
+static void Redraw() {
+    if (!g_shown || !g_strips[0].hwnd) return;
+    DrawStrip(g_strips[0]);  // only the sidebar changes at runtime
+    // Targets moved: run the frame timer until every spring has settled
+    if (!g_animOn && AnimsUnsettled()) {
+        g_animOn = true;
+        g_animLast = GetTickCount64();
+        SetTimer(g_strips[0].hwnd, ID_ANIM, 8, nullptr);
+    }
+}
+
+// Called from the refresh tick: pick the strongest activity, and run the 30 fps timer only while a glow is visible.
+static void ActUpdate(int tick) {
+    ULONGLONG now = GetTickCount64();
+    if (!g_s.actStyle) g_dlOn = g_dlPaused = g_cpOn = g_cpWin = g_busyOn = false;
+    else {
+        if (tick % 4 == 0) {
+            if (g_s.actDownload) DownloadScan(); else g_dlOn = g_dlPaused = false;
+            if (g_s.actBusy) BusyScan(); else g_busyOn = false;
+        }
+        if (g_s.actCopy) { CopyScan(); if (tick % 2 == 0) DiskSample(); } else { g_cpOn = g_cpWin = false; g_copyPct = -1; }
+        if (g_busyOn && tick % 4 == 2) TermScan();
+    }
+    float noPct = -1;
+    if (!g_busyOn) memcpy((void*)&g_termPctBits, &noPct, sizeof(LONG));
+#ifdef SIDEBAR_FAKE  // test build: a pretend copy that climbs 0..100% over 20 s, then waits 6 s and repeats
+    { ULONGLONG ph = now % 26000; g_cpWin = ph < 20500; g_copyPct = g_cpWin ? std::min(1.f, ph / 20000.f) : -1; }
+#endif
+    Activity a = !g_s.actStyle ? ACT_NONE : g_busyOn ? ACT_BUSY : g_cpOn || g_cpWin ? ACT_COPY : g_dlOn || g_dlPaused ? ACT_DOWNLOAD
+            : g_s.actCharge && g_bat.present && g_bat.charging ? ACT_CHARGE : ACT_NONE;
+    // Anti-flicker: a detector that misses for a tick or two (Explorer busy, a CPU dip, a title without a number) must not
+    // restart the fill or fire a finished flash, so the last activity and percentage are held for a short grace period.
+    static int lost, lostPct;
+    if (a == ACT_NONE && g_prevAct != ACT_NONE && g_prevAct != ACT_CHARGE && g_as == AS_RUN && ++lost <= 3) a = g_prevAct;
+    else if (a != ACT_NONE) lost = 0;
+    // The real progress, where something reports it: the charge level, an Explorer copy window, the percentage on a terminal screen
+    float pct = -1;
+    if (a == ACT_CHARGE) pct = g_bat.pct / 100.f;
+    else if (a == ACT_COPY) pct = g_copyPct;
+    else if (a == ACT_BUSY) { LONG b = g_termPctBits; memcpy(&pct, &b, sizeof(pct)); }
+    if (pct < 0 && a == g_prevAct && a != ACT_DOWNLOAD && g_lastPct >= 0 && g_lastPct < 1 && ++lostPct <= 6) pct = g_lastPct;
+    else if (pct >= 0) lostPct = 0;
+    bool ending = g_as == AS_DONE || g_as == AS_ERROR || g_as == AS_CANCEL;
+    if (a != ACT_NONE) {
+        if (a != g_prevAct) { g_runSince = now; g_lastPct = -1; lostPct = 0; if (g_prevAct == ACT_NONE) g_fill = 0; }
+        if (pct >= 0) g_lastPct = pct;
+        g_as = a == ACT_DOWNLOAD && !g_dlOn ? AS_PAUSED : AS_RUN;  // a stalled download breathes yellow
+        g_endAct = a;
+        ending = false;
+    } else if (g_prevAct != ACT_NONE && !ending && g_prevAct != ACT_CHARGE && now - g_runSince >= 2500) {
+        // a run that lasted a while is over: finished, failed or canceled (a copy closed early, a partial download that was deleted)
+        bool canceled = (g_prevAct == ACT_COPY && g_lastPct >= 0 && g_lastPct < 0.9f) || (g_prevAct == ACT_DOWNLOAD && !DownloadFinished());
+        g_as = g_prevAct == ACT_BUSY && g_termErr ? AS_ERROR : canceled ? AS_CANCEL : AS_DONE;
+        g_asT0 = now;
+        ending = true;
+    } else if (!ending) g_as = AS_RUN;
+    if (a == ACT_NONE && ending && now - g_asT0 >= (g_as == AS_DONE ? 1500u : g_as == AS_ERROR ? 1800u : 900u)) {
+        g_as = AS_RUN;
+        ending = false;
+    }
+    g_prevAct = a;
+    g_fillTarget = g_as == AS_DONE ? 1.f : g_as == AS_CANCEL ? 0.f : pct;
+    if (a == ACT_NONE && !ending) g_fillTarget = -1;
+    Activity show = a != ACT_NONE ? a : ending ? g_endAct : ACT_NONE;
+    g_act = show;
+    if (show != ACT_NONE) g_actCol = g_as == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_as == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[show];
+    // Charging can last for hours, so it animates at 15 fps; short-lived activities get 30 (each frame repaints the whole strip).
+    UINT iv = show == ACT_CHARGE ? 66 : 33;
+    static UINT cur;
+    if ((show != ACT_NONE || g_actA > 0.f) && (!g_actTimer || iv != cur) && g_strips[0].hwnd) {
+        if (!g_actTimer) g_actTick = GetTickCount64();
+        g_actTimer = true;
+        cur = iv;
+        SetTimer(g_strips[0].hwnd, ID_ACT, iv, nullptr);
+    }
+}
+
+static void ActStep() {
+    ULONGLONG now = GetTickCount64();
+    float dt = std::min((now - g_actTick) / 1000.f, 0.1f), target = g_act != ACT_NONE ? 1.f : 0.f;
+    g_actTick = now;
+    g_actA += (target - g_actA) * std::min(1.f, dt * 6);
+    if (fabsf(target - g_actA) < 0.01f) g_actA = target;
+    bool filling = g_fillTarget >= 0 && fabsf(g_fillTarget - g_fill) > 0.004f;
+    if (g_fillTarget >= 0) g_fill += (g_fillTarget - g_fill) * std::min(1.f, dt * (g_as == AS_CANCEL ? 5.f : 8.f));  // the fill glides to the real value
+    if (g_shown) DrawStrip(g_strips[0]);
+    if (g_actA == target && !filling && (target == 0 || !ActAnimated())) {
+        KillTimer(g_strips[0].hwnd, ID_ACT);
+        g_actTimer = false;
+    }
+}
+
+// ---------------------------------------------------------------- strips
+static void CreateBuffers(Strip& st) {
+    int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
+    HDC sdc = GetDC(nullptr);
+    st.mdc = CreateCompatibleDC(sdc);
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = W;
+    bi.bmiHeader.biHeight = -H;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits;
+    st.dib = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    st.old = (HBITMAP)SelectObject(st.mdc, st.dib);
+    ReleaseDC(nullptr, sdc);
+    D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        0, 0, D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE);
+    g_d2d->CreateDCRenderTarget(&p, &st.rt);
+}
+
+static void FreeBuffers(Strip& st) {
+    if (st.edge == 0) ClearIcons();  // bitmaps belong to this render target
+    if (st.edge == 4) { for (auto& [k, b] : g_panelBmp) b->Release(); g_panelBmp.clear(); }
+    Rel(st.rt);
+    if (st.mdc) { SelectObject(st.mdc, st.old); DeleteDC(st.mdc); st.mdc = nullptr; }
+    if (st.dib) { DeleteObject(st.dib); st.dib = nullptr; }
+}
+
+
+// ---------------------------------------------------------------- tray apps
+// Windows 11 keeps tray icons inside its own XAML taskbar, which is not readable while that taskbar is hidden. What
+// is available is Windows' own list of apps that ever put an icon in the tray (HKCU\Control Panel\NotifyIconSettings).
+// Filtered to the ones running now, it is the list shown here; a click brings the app forward (or starts it).
+// shortcut: no live tooltip, state or tray menu; the app's own window stands in for them.
+struct TrayApp { std::wstring exe, name; };
+static std::vector<TrayApp> g_tray;
+
+static std::wstring ResolveKnownPath(const std::wstring& p) {  // "{FOLDERID}\rest" -> a real path
+    if (p.empty() || p[0] != L'{') return p;
+    size_t e = p.find(L'}');
+    GUID g;
+    PWSTR dir = nullptr;
+    if (e == std::wstring::npos || FAILED(CLSIDFromString(p.substr(0, e + 1).c_str(), &g)) ||
+        FAILED(SHGetKnownFolderPath(g, 0, nullptr, &dir)))
+        return L"";
+    std::wstring r = std::wstring(dir) + p.substr(e + 1);
+    CoTaskMemFree(dir);
+    return r;
+}
+
+static std::wstring FileNameLower(std::wstring p) {
+    size_t s = p.find_last_of(L"\\/");
+    if (s != std::wstring::npos) p = p.substr(s + 1);
+    for (auto& c : p) c = towlower(c);
+    return p;
+}
+
+static void ReadTray() {
+    std::vector<std::wstring> running;
+    if (HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) running.push_back(FileNameLower(pe.szExeFile));
+        CloseHandle(snap);
+    }
+    std::vector<TrayApp> out;
+    HKEY key;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\NotifyIconSettings", 0, KEY_READ, &key) == ERROR_SUCCESS) {
+        WCHAR sub[64];
+        for (DWORD i = 0; RegEnumKeyW(key, i, sub, ARRAYSIZE(sub)) == ERROR_SUCCESS; i++) {
+            WCHAR path[MAX_PATH] = L"";
+            DWORD n = sizeof(path);
+            if (RegGetValueW(key, sub, L"ExecutablePath", RRF_RT_REG_SZ, nullptr, path, &n) != ERROR_SUCCESS) continue;
+            std::wstring exe = ResolveKnownPath(path), fn = FileNameLower(exe);
+            if (exe.empty() || fn == L"explorer.exe" || fn == L"sidebar.exe") continue;
+            if (std::find(running.begin(), running.end(), fn) == running.end()) continue;
+            bool dup = false;
+            for (auto& t : out) if (FileNameLower(t.exe) == fn) dup = true;  // several entries per app are normal
+            if (!dup) out.push_back({exe, AppDisplayName(exe, nullptr)});
+        }
+        RegCloseKey(key);
+    }
+    std::sort(out.begin(), out.end(), [](const TrayApp& a, const TrayApp& b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+    g_tray.swap(out);
+}
+
+static void OpenTrayApp(const std::wstring& exe) {
+    std::wstring fn = FileNameLower(exe);
+    for (auto& a : g_apps)
+        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
+    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);  // no window: let the app show itself
+}
+
+// Right-click menu of a tray app (a tray row or its pinned icon on the bar).
+// shortcut: this is the bar's own menu; the app's real tray menu cannot be reached, Windows 11 keeps tray icons inside Explorer.
+static void TrayMenu(HWND owner, std::wstring exe) {  // by value: the list it came from may be rebuilt while the menu is open
+    HMENU m = CreatePopupMenu();
+    auto pin = std::find(g_trayPins.begin(), g_trayPins.end(), exe);
+    AppendMenuW(m, MF_STRING, 1, L"Open");
+    AppendMenuW(m, MF_STRING, 2, pin == g_trayPins.end() ? L"Pin to bar" : L"Unpin from bar");
+    AppendMenuW(m, MF_STRING, 3, L"Open file location");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 4, L"End task");
+    POINT p;
+    GetCursorPos(&p);
+    SetForegroundWindow(owner);
+    int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, owner, nullptr);
+    DestroyMenu(m);
+    if (c == 1) OpenTrayApp(exe);
+    else if (c == 2) {
+        if (pin == g_trayPins.end()) g_trayPins.push_back(exe); else g_trayPins.erase(pin);
+        SaveTrayPins();
+        Redraw();
+    } else if (c == 3) {
+        std::wstring arg = L"/select,\"" + exe + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+    } else if (c == 4) {
+        std::wstring arg = L"/f /im \"" + std::wstring(PathFindFileNameW(exe.c_str())) + L"\"";
+        ShellExecuteW(nullptr, L"open", L"taskkill", arg.c_str(), nullptr, SW_HIDE);
+    }
+}
+
+// ---------------------------------------------------------------- flyout: macOS-style control panels
+// A panel is a list of rows (title, slider, switch, item, label) rebuilt from live state on every draw.
+static void SendWinKey(WORD vk);
+
+enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK };
+enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
+          A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV };
+struct Row {
+    RowType type = R_LABEL;
+    std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
+    PCWSTR glyph = nullptr;
+    float val = 0;
+    bool on = false;
+    Act act = A_NONE;
+    int arg = 0;
+    float y = 0, h = 0;
+};
+struct Net { std::wstring ssid, profile; int quality; bool secured, connected, known; };
+struct BtDev { std::wstring name; bool connected; };
+
+static std::vector<Row> g_rows;
+static std::vector<Net> g_nets;
+static std::vector<BtDev> g_btDevs;
+static int g_drag = -1, g_rowHover = -1, g_bri = -1;
+static int g_medHot;  // the media button under the pointer: -1 previous, 0 play, 1 next
+static ULONGLONG g_cafEnd;  // when a timed caffeine ends, 0 = until turned off
+static int g_cafMin;        // the duration picked, 0 = until turned off
+static const float kPanelW = 300, kTrackL = 52, kTrackPad = 22;
+
+static void SetCaffeine(bool on, int minutes) {
+    g_caffeine = on;
+    g_cafMin = minutes;
+    g_cafEnd = on && minutes ? GetTickCount64() + (ULONGLONG)minutes * 60000 : 0;
+    ApplyCaffeine();
+}
+
+static void AudioSetLevel(int i, float v) {
+    if (IAudioEndpointVolume* e = Endpoint(i ? eCapture : eRender)) {
+        e->SetMasterVolumeLevelScalar(std::clamp(v, 0.f, 1.f), nullptr);
+        e->Release();
+    }
+}
+
+static std::wstring Utf8(const UCHAR* s, ULONG n) {
+    if (!n) return L"";
+    int len = MultiByteToWideChar(CP_UTF8, 0, (PCSTR)s, (int)n, nullptr, 0);
+    std::wstring w(len, 0);
+    MultiByteToWideChar(CP_UTF8, 0, (PCSTR)s, (int)n, w.data(), len);
+    return w;
+}
+
+static void ReadNetworks() {
+    g_nets.clear();
+    if (!g_wlan || !g_wlanGuidOk) return;
+    WLAN_AVAILABLE_NETWORK_LIST* list = nullptr;
+    if (WlanGetAvailableNetworkList(g_wlan, &g_wlanGuid, 0, nullptr, &list) != ERROR_SUCCESS) return;
+    for (DWORD i = 0; i < list->dwNumberOfItems; i++) {
+        const WLAN_AVAILABLE_NETWORK& n = list->Network[i];
+        Net x{Utf8(n.dot11Ssid.ucSSID, n.dot11Ssid.uSSIDLength), n.strProfileName, (int)n.wlanSignalQuality,
+              n.bSecurityEnabled != 0, (n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED) != 0,
+              (n.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE) != 0};
+        if (x.ssid.empty()) continue;
+        auto dup = std::find_if(g_nets.begin(), g_nets.end(), [&](const Net& o) { return o.ssid == x.ssid; });
+        if (dup == g_nets.end()) g_nets.push_back(x);
+        else if (x.quality > dup->quality || x.connected) *dup = x;
+    }
+    WlanFreeMemory(list);
+    std::sort(g_nets.begin(), g_nets.end(), [](const Net& a, const Net& b) {
+        return a.connected != b.connected ? a.connected : a.quality > b.quality;
+    });
+    if (g_nets.size() > 7) g_nets.resize(7);
+}
+
+static void ReadBtDevices() {
+    g_btDevs.clear();
+    BLUETOOTH_DEVICE_SEARCH_PARAMS sp{sizeof(sp)};
+    sp.fReturnAuthenticated = TRUE;
+    sp.fReturnConnected = TRUE;
+    BLUETOOTH_DEVICE_INFO di{sizeof(di)};
+    HBLUETOOTH_DEVICE_FIND f = BluetoothFindFirstDevice(&sp, &di);
+    if (!f) return;
+    do {
+        if (di.szName[0]) g_btDevs.push_back({di.szName, di.fConnected != 0});
+    } while (BluetoothFindNextDevice(f, &di));
+    BluetoothFindDeviceClose(f);
+    std::stable_sort(g_btDevs.begin(), g_btDevs.end(), [](const BtDev& a, const BtDev& b) { return a.connected > b.connected; });
+    if (g_btDevs.size() > 7) g_btDevs.resize(7);
+}
+
+// ---- right-click menu of a running app: its processes, memory and CPU
+static std::wstring g_menuKey;  // the app the menu is open for
+static double g_stMb, g_stCpu = -1;
+static int g_stN;
+static ULONGLONG g_stPrevProc, g_stPrevWall;
+
+static std::wstring ImageOf(DWORD pid) {
+    std::wstring r;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        WCHAR b[MAX_PATH * 2];
+        DWORD n = ARRAYSIZE(b);
+        if (QueryFullProcessImageNameW(h, 0, b, &n)) r = b;
+        CloseHandle(h);
+    }
+    return r;
+}
+
+// Every process of an app: those running its exe, plus its windows' owners (never the UWP frame host, which is shared)
+static std::vector<DWORD> AppPids(const App& a) {
+    std::vector<DWORD> v;
+    auto add = [&](DWORD p) { if (p && std::find(v.begin(), v.end(), p) == v.end()) v.push_back(p); };
+    for (HWND w : a.wins) {
+        DWORD p = 0;
+        GetWindowThreadProcessId(w, &p);
+        std::wstring img = ImageOf(p);
+        if (!img.empty() && _wcsicmp(PathFindFileNameW(img.c_str()), L"ApplicationFrameHost.exe") != 0) add(p);
+    }
+    if (!a.exe.empty()) {
+        HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        PROCESSENTRY32W e{sizeof(e)};
+        std::wstring base = PathFindFileNameW(a.exe.c_str());
+        if (s != INVALID_HANDLE_VALUE) {
+            for (bool ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e))
+                if (_wcsicmp(e.szExeFile, base.c_str()) == 0 && _wcsicmp(ImageOf(e.th32ProcessID).c_str(), a.exe.c_str()) == 0)
+                    add(e.th32ProcessID);
+            CloseHandle(s);
+        }
+    }
+    return v;
+}
+
+static const App* MenuApp() {
+    for (auto& x : g_apps) if (x.key == g_menuKey) return &x;
+    return nullptr;
+}
+
+// Working set and CPU share (since the last sample) of the menu's app
+static void SampleApp(bool first) {
+    const App* a = MenuApp();
+    if (first) { g_stCpu = -1; g_stPrevProc = 0; g_stPrevWall = 0; }
+    g_stMb = 0; g_stN = 0;
+    if (!a || a->wins.empty()) return;
+    ULONGLONG total = 0;
+    for (DWORD pid : AppPids(*a)) {
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!h) continue;
+        PROCESS_MEMORY_COUNTERS pmc{sizeof(pmc)};
+        if (GetProcessMemoryInfo(h, &pmc, sizeof(pmc))) g_stMb += pmc.WorkingSetSize / 1048576.0;
+        FILETIME c, e, k, u;
+        if (GetProcessTimes(h, &c, &e, &k, &u))
+            total += (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime);
+        CloseHandle(h);
+        g_stN++;
+    }
+    ULONGLONG wall = GetTickCount64();
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    if (g_stPrevWall && wall > g_stPrevWall && total >= g_stPrevProc)
+        g_stCpu = std::min(100.0, (total - g_stPrevProc) / 10000.0 / (wall - g_stPrevWall) / si.dwNumberOfProcessors * 100);
+    g_stPrevProc = total;
+    g_stPrevWall = wall;
+}
+
+static void KillApp(const App& a) {
+    for (DWORD pid : AppPids(a))
+        if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 1); CloseHandle(h); }
+}
+
+static std::vector<Row> BuildRows() {
+    std::vector<Row> R;
+    auto add = [&](RowType t, std::wstring text, std::wstring sub = L"") -> Row& {
+        R.emplace_back();
+        Row& r = R.back();
+        r.type = t; r.text = std::move(text); r.sub = std::move(sub);
+        return r;
+    };
+    auto link = [&](PCWSTR text, PCWSTR url) {
+        Row& r = add(R_ITEM, text);
+        r.act = A_URL; r.url = url;
+    };
+    // the device picker, as in the macOS sound menu: the current device is ticked, a click makes another the default
+    auto devs = [&](int flow) {
+        if (g_aud[flow].empty()) return;
+        add(R_LABEL, flow ? L"Input" : L"Output");
+        for (size_t i = 0; i < g_aud[flow].size(); i++) {
+            const std::wstring& nm = g_aud[flow][i].name;
+            Row& r = add(R_ITEM, nm.size() > 34 ? nm.substr(0, 33) + L"\x2026" : nm);
+            r.on = g_aud[flow][i].def; r.act = A_AUDDEV; r.arg = flow * 100 + (int)i;
+        }
+    };
+    WCHAR b[96];
+    switch (g_panelKind) {
+        case K_VOL: {
+            swprintf_s(b, L"%d%%", (int)(std::max(g_vol[0], 0.f) * 100 + .5f));
+            add(R_TITLE, L"Sound", g_vol[0] < 0 ? L"No output device" : b);
+            Row& s = add(R_SLIDER, L"");
+            s.glyph = g_mute[0] ? L"\xE74F" : L"\xE767"; s.val = std::max(g_vol[0], 0.f); s.act = A_VOL;
+            Row& m = add(R_TOGGLE, L"Mute");
+            m.on = g_mute[0]; m.act = A_VOLMUTE;
+            devs(0);
+            link(L"Sound settings\x2026", L"ms-settings:sound");
+            break;
+        }
+        case K_MIC: {
+            swprintf_s(b, L"%d%%", (int)(std::max(g_vol[1], 0.f) * 100 + .5f));
+            add(R_TITLE, L"Microphone", g_vol[1] < 0 ? L"No input device" : b);
+            Row& s = add(R_SLIDER, L"");
+            s.glyph = L"\xE720"; s.val = std::max(g_vol[1], 0.f); s.act = A_MIC;
+            Row& m = add(R_TOGGLE, L"Mute");
+            m.on = g_mute[1]; m.act = A_MICMUTE;
+            devs(1);
+            link(L"Sound input settings\x2026", L"ms-settings:sound");
+            break;
+        }
+        case K_BRI: {
+            swprintf_s(b, L"%d%%", std::max(g_bri, 0));
+            add(R_TITLE, L"Display", b);
+            Row& s = add(R_SLIDER, L"");
+            s.glyph = L"\xE706"; s.val = std::max(g_bri, 0) / 100.f; s.act = A_BRI;
+            link(L"Display settings\x2026", L"ms-settings:display");
+            break;
+        }
+        case K_POMO: {
+            add(R_CLOCK, L"");
+            break;
+        }
+        case K_DND: {
+            add(R_TITLE, L"Do Not Disturb", g_dnd ? L"On" : L"Off");
+            Row& t = add(R_TOGGLE, L"Silence notification banners");
+            t.on = g_dnd; t.act = A_DNDTOG;
+            link(L"Notification settings\x2026", L"ms-settings:notifications");
+            break;
+        }
+        case K_TRAY: {
+            swprintf_s(b, L"%d", (int)g_tray.size());
+            add(R_TITLE, L"Tray apps", b);
+            if (g_tray.empty()) add(R_LABEL, L"No tray apps are running");
+            for (size_t i = 0; i < g_tray.size() && i < 14; i++) {
+                Row& r = add(R_ITEM, g_tray[i].name);
+                r.act = A_TRAYOPEN; r.arg = (int)i; r.exe = g_tray[i].exe;
+            }
+            break;
+        }
+        case K_MEDIA: {
+            EnterCriticalSection(&g_mCs);
+            std::wstring t = g_mTitle, a = g_mArtist;
+            bool playing = g_mPlaying;
+            LeaveCriticalSection(&g_mCs);
+            auto cut = [](std::wstring s) { return s.size() > 34 ? s.substr(0, 33) + L"\x2026" : s; };
+            add(R_TITLE, L"Now playing", playing ? L"Playing" : L"Paused");
+            Row& card = add(R_MEDIA, cut(t.empty() ? L"Unknown title" : t), cut(a));
+            card.on = playing;
+            card.act = A_MEDPLAY;
+            break;
+        }
+        case K_CAF: {
+            if (!g_caffeine) wcscpy_s(b, L"Off");
+            else if (g_cafEnd) swprintf_s(b, L"%llu min left", (g_cafEnd - GetTickCount64()) / 60000 + 1);
+            else wcscpy_s(b, L"On");
+            add(R_TITLE, L"Caffeine", b);
+            Row& t = add(R_TOGGLE, L"Keep this PC awake");
+            t.on = g_caffeine; t.act = A_CAFTOG;
+            add(R_LABEL, L"Stay awake for");
+            const std::pair<PCWSTR, int> durs[] = {{L"30 minutes", 30}, {L"1 hour", 60}, {L"2 hours", 120}, {L"Until turned off", 0}};
+            for (auto& [name, mins] : durs) {
+                Row& d = add(R_ITEM, name);
+                d.act = A_CAFDUR; d.arg = mins;
+                d.on = g_caffeine && g_cafMin == mins;
+            }
+            break;
+        }
+        case K_WIFI: {
+            std::wstring ssid;
+            for (auto& n : g_nets) if (n.connected) ssid = n.ssid;
+            add(R_TITLE, L"Wi-Fi", !g_wifiRadio ? L"Off" : ssid.empty() ? L"Not connected" : ssid);
+            Row& t = add(R_TOGGLE, L"Wi-Fi");
+            t.on = g_wifiRadio; t.act = A_WIFITOG;
+            if (g_wifiRadio) {
+                add(R_LABEL, L"Networks");
+                for (size_t i = 0; i < g_nets.size(); i++) {
+                    const Net& n = g_nets[i];
+                    swprintf_s(b, L"%s  %d%%", n.secured ? L"Secured" : L"Open", n.quality);
+                    Row& r = add(R_ITEM, n.ssid, b);
+                    r.on = n.connected; r.act = A_NET; r.arg = (int)i;
+                }
+            }
+            link(L"Wi-Fi settings\x2026", L"ms-settings:network-wifi");
+            break;
+        }
+        case K_BT: {
+            add(R_TITLE, L"Bluetooth", g_btOn ? L"On" : L"Off");
+            Row& t = add(R_TOGGLE, L"Bluetooth");
+            t.on = g_btOn; t.act = A_BTQS;
+            if (!g_btDevs.empty()) add(R_LABEL, L"Devices");
+            for (auto& d : g_btDevs) {
+                Row& r = add(R_ITEM, d.name, d.connected ? L"Connected" : L"");
+                r.act = A_URL; r.url = L"ms-settings:bluetooth";
+            }
+            link(L"Bluetooth settings\x2026", L"ms-settings:bluetooth");
+            break;
+        }
+        case K_BAT: {
+            const Bat& s = g_bat;
+            swprintf_s(b, L"%d%%  %s", s.pct, s.charging ? L"charging" : s.ac ? L"plugged in" : L"on battery");
+            add(R_TITLE, L"Battery", b);
+            if (s.detail && s.rateW != 0) swprintf_s(b, L"%.1f W  %s", fabs(s.rateW), s.rateW > 0 ? L"in" : L"out");
+            else wcscpy_s(b, L"n/a");
+            add(R_ITEM, L"Power draw", b);
+            if (s.detail && s.designWh > 0)
+                swprintf_s(b, L"%.0f%%  (%.1f / %.1f Wh)", s.fullWh * 100 / s.designWh, s.fullWh, s.designWh);
+            else wcscpy_s(b, L"n/a");
+            add(R_ITEM, L"Health", b);
+            if (s.detail && s.cycles) swprintf_s(b, L"%lu", s.cycles); else wcscpy_s(b, L"n/a");
+            add(R_ITEM, L"Cycle count", b);
+            if (s.mins >= 0) swprintf_s(b, L"%d h %02d min", s.mins / 60, s.mins % 60); else wcscpy_s(b, L"n/a");
+            add(R_ITEM, L"Time left", b);
+            link(L"Battery settings\x2026", L"ms-settings:batterysaver");
+            break;
+        }
+        case K_APP: {
+            const App* a = MenuApp();
+            if (!a) { add(R_TITLE, L"App", L"Closed"); break; }
+            bool run = !a->wins.empty(), hasExe = !a->exe.empty();
+            if (!run) wcscpy_s(b, L"Not running");
+            else if (g_stMb >= 1024) swprintf_s(b, L"%.2f GB", g_stMb / 1024);
+            else swprintf_s(b, L"%.0f MB", g_stMb);
+            add(R_TITLE, AppDisplayName(a->exe, run ? a->wins[0] : nullptr), b);
+            if (run) {
+                if (g_stCpu < 0) wcscpy_s(b, L"\x2026"); else swprintf_s(b, L"%.1f%%", g_stCpu);
+                swprintf_s(b + 16, 40, L"%d", g_stN);
+                add(R_ITEM, L"CPU", b);
+                add(R_ITEM, L"Processes", b + 16);
+            }
+            if (hasExe) {
+                if (!a->pwa) add(R_ITEM, FindPath(g_s.pinned, PinEntry(a->exe, a->profDir)) >= 0 ? L"Unpin from sidebar" : a->profile.empty() ? L"Pin to sidebar" : (L"Pin profile " + a->profile).c_str()).act = A_APPPIN;
+                add(R_ITEM, L"New window").act = A_APPNEW;
+                add(R_ITEM, L"Run as administrator").act = A_APPADMIN;
+                add(R_ITEM, L"Open file location").act = A_APPFOLDER;
+            }
+            if (run) {
+                HWND w0 = a->wins[0];
+                add(R_ITEM, L"Minimize").act = A_WMIN;
+                add(R_ITEM, IsZoomed(w0) ? L"Restore" : L"Maximize").act = A_WMAX;
+                Row& top = add(R_TOGGLE, L"Always on top");
+                top.act = A_WTOP; top.on = (GetWindowLongW(w0, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+                add(R_ITEM, L"Close window").act = A_APPCLOSE;
+                add(R_ITEM, L"End task").act = A_APPKILL;
+            }
+#ifdef STANDALONE
+            add(R_ITEM, L"Bar settings\x2026").act = A_BARSET;
+#endif
+            break;
+        }
+        case K_PINAPPS: {
+            swprintf_s(b, L"%d", (int)g_s.pinned.size());
+            add(R_TITLE, L"Pinned apps", b);
+            if (g_s.pinned.empty()) add(R_LABEL, L"Drop a program or shortcut on the bar to pin it");
+            for (size_t i = 0; i < g_s.pinned.size(); i++) {
+                std::wstring pe, pd;
+                SplitPin(g_s.pinned[i], pe, pd);
+                std::wstring name = PathFindFileNameW(pe.c_str());
+                if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) name.resize(name.size() - 4);
+                bool run = i < g_apps.size() && !g_apps[i].wins.empty();
+                if (!pd.empty()) name += L" (" + pd + L")";
+                Row& r = add(R_ITEM, name, run ? L"Running" : L"");
+                r.act = A_LAUNCH; r.arg = (int)i;
+            }
+            break;
+        }
+        case K_PINFILES: {
+            swprintf_s(b, L"%d", (int)g_files.size());
+            add(R_TITLE, L"Pinned files", b);
+            if (g_files.empty()) add(R_LABEL, L"Drop a file or folder on the sidebar to pin it");
+            for (size_t i = 0; i < g_files.size(); i++) {
+                Row& r = add(R_ITEM, PathFindFileNameW(g_files[i].c_str()),
+                             (GetFileAttributesW(g_files[i].c_str()) & FILE_ATTRIBUTE_DIRECTORY) ? L"Folder" : L"");
+                r.act = A_OPENFILE; r.arg = (int)i;
+            }
+            break;
+        }
+        default: {  // K_CLOCK: the date, a month grid, and the selected day's events
+            SYSTEMTIME t;
+            GetLocalTime(&t);
+            GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, nullptr, b, ARRAYSIZE(b));
+            add(R_TITLE, L"Calendar", b);
+            add(R_CAL, L"");
+            if (g_s.calFeeds.empty()) {
+                add(R_LABEL, L"Add calendar links in settings to see events");
+            } else {
+                long long a = DayMin(g_calY, g_calM, std::max(g_calSel, 1));
+                SYSTEMTIME sd = StOf(a);
+                WCHAR day[48];
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &sd, L"dddd d MMMM", day, ARRAYSIZE(day), nullptr);
+                add(R_LABEL, day);
+                int shown = 0, more = 0;
+                EnterCriticalSection(&g_calCs);
+                for (auto& e : g_evs) {
+                    if (e.s >= a + 1440) break;
+                    if (std::max(e.e, e.s + 1) <= a) continue;
+                    if (shown >= 5) { more++; continue; }
+                    shown++;
+                    WCHAR line[96];
+                    if (e.allDay) swprintf_s(line, L"All day  %.40s", e.title.c_str());
+                    else {
+                        SYSTEMTIME st = StOf(e.s);
+                        swprintf_s(line, L"%02d:%02d  %.40s", st.wHour, st.wMinute, e.title.c_str());
+                    }
+                    add(R_ITEM, line);
+                }
+                LeaveCriticalSection(&g_calCs);
+                if (more) { swprintf_s(day, L"+%d more", more); add(R_LABEL, day); }
+                if (!shown) add(R_LABEL, g_calBusy && !g_calLoaded ? L"Loading calendars\x2026" : L"No events");
+                if (g_calFail) { swprintf_s(day, L"%d calendar link(s) could not be loaded", g_calFail); add(R_LABEL, day); }
+            }
+            link(L"Date & time settings\x2026", L"ms-settings:dateandtime");
+        }
+    }
+    return R;
+}
+
+// ---------------------------------------------------------------- clock flyout: Timer, Stopwatch, Pomodoro
+// One custom-drawn card (like the Windows Clock app): tabs on top; Timer and Pomodoro show hour / minute / second
+// columns to set (wheel over a column, or click the dim number above / below the current one), then round Cancel and
+// Start buttons; once running, a progress ring with Cancel and Pause. shortcut: no laps, no alarms, and Pomodoro has
+// no "skip" any more (Cancel + Start do the same job).
+static int g_ckTab = 2;  // 0 timer, 1 stopwatch, 2 pomodoro
+static const float kCkGroupH = 118, kCkBtnR = 30;
+static void HidePanel();
+static bool CkRunning() { return (g_ckTab == 2 && g_phase != PH_IDLE) || (g_ckTab == 0 && g_tmState != 0); }
+static float ClockH() {
+    if (g_ckTab == 1) return 250;
+    if (CkRunning()) return 322;
+    return g_ckTab == 0 ? 252 : 376;
+}
+static float CkGroupY(int g) { return 52.f + g * 124; }
+static float CkBtnY() {
+    if (g_ckTab == 1) return 190;
+    if (CkRunning()) return 288;
+    return g_ckTab == 0 ? 52 + kCkGroupH + 42 : CkGroupY(1) + kCkGroupH + 42;
+}
+
+static void CkStep(int pick, int col, int d) {
+    int sec = Pick(pick), hms[3] = {sec / 3600, sec / 60 % 60, sec % 60}, mod[3] = {24, 60, 60};
+    hms[col] = (hms[col] + d + mod[col]) % mod[col];
+    sec = hms[0] * 3600 + hms[1] * 60 + hms[2];
+    Pick(pick) = std::max(sec, 1);
+    SavePicks();
+}
+
+static void ClockDraw(ID2D1RenderTarget* rt, float y0, float W, ID2D1Brush* tx, ID2D1Brush* dim, ID2D1Brush* ac,
+                      ID2D1Brush* track, ID2D1Brush* hov) {
+    static IDWriteTextFormat *fTab, *fMid, *fBig;
+    if (!fTab) {
+        auto mk = [](float size, DWRITE_FONT_WEIGHT wt, IDWriteTextFormat** out) {
+            g_dw->CreateTextFormat(g_font, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", out);
+            (*out)->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            (*out)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        };
+        mk(13, DWRITE_FONT_WEIGHT_SEMI_BOLD, &fTab);
+        mk(22, DWRITE_FONT_WEIGHT_SEMI_BOLD, &fMid);
+        mk(38, DWRITE_FONT_WEIGHT_SEMI_BOLD, &fBig);
+    }
+    const D2D1_COLOR_F green = D2D1::ColorF(0xa6e3a1), orange = D2D1::ColorF(1.f, 0.62f, 0.04f);
+    ID2D1SolidColorBrush* cb = nullptr;
+    rt->CreateSolidColorBrush(green, &cb);
+    // tabs
+    static const WCHAR* tabs[3] = {L"Timer", L"Stopwatch", L"Pomodoro"};
+    float tw = (W - 24) / 3;
+    rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(12, y0 + 8, W - 12, y0 + 40), 16, 16), hov);
+    for (int i = 0; i < 3; i++) {
+        if (i == g_ckTab)
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(12 + i * tw + 2, y0 + 10, 12 + (i + 1) * tw - 2, y0 + 38), 14, 14), track);
+        Text(rt, fTab, tabs[i], D2D1::RectF(12 + i * tw, y0 + 8, 12 + (i + 1) * tw, y0 + 40), i == g_ckTab ? tx : dim);
+    }
+    auto circ = [&](float cx, float cy, const WCHAR* label, D2D1_COLOR_F c, float fillA) {
+        cb->SetColor(D2D1::ColorF(c.r, c.g, c.b, fillA));
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), kCkBtnR, kCkBtnR), cb);
+        cb->SetColor(D2D1::ColorF(c.r, c.g, c.b, 0.5f));
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), kCkBtnR - 0.5f, kCkBtnR - 0.5f), cb, 1);
+        cb->SetColor(c);
+        Text(rt, fTab, label, D2D1::RectF(cx - kCkBtnR, cy - kCkBtnR, cx + kCkBtnR, cy + kCkBtnR), cb);
+    };
+    const D2D1_COLOR_F grey = g_s.text;
+    float by = y0 + CkBtnY(), lx = 62, rx = W - 62;
+    auto group = [&](float gy, const WCHAR* label, int pick) {
+        if (label[0]) Text(rt, g_smallFmt, label, D2D1::RectF(0, gy, W, gy + 16), dim);
+        int sec = Pick(pick), v[3] = {sec / 3600, sec / 60 % 60, sec % 60}, mod[3] = {24, 60, 60};
+        static const WCHAR* unit[3] = {L"hours", L"min", L"sec"};
+        for (int c = 0; c < 3; c++) {
+            float l = 45.f + c * 70;
+            WCHAR b[8];
+            swprintf_s(b, L"%02d", (v[c] + mod[c] - 1) % mod[c]);
+            Text(rt, fTab, b, D2D1::RectF(l, gy + 18, l + 70, gy + 42), dim);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(l + 4, gy + 44, l + 66, gy + 76), 8, 8), hov);
+            swprintf_s(b, L"%02d", v[c]);
+            Text(rt, fMid, b, D2D1::RectF(l, gy + 44, l + 70, gy + 76), tx);
+            swprintf_s(b, L"%02d", (v[c] + 1) % mod[c]);
+            Text(rt, fTab, b, D2D1::RectF(l, gy + 78, l + 70, gy + 102), dim);
+            Text(rt, g_smallFmt, unit[c], D2D1::RectF(l, gy + 102, l + 70, gy + 118), dim);
+        }
+    };
+    auto clockText = [](ULONGLONG ms, WCHAR* out, size_t n) {
+        ULONGLONG s = ms / 1000;
+        if (s >= 3600) swprintf_s(out, n, L"%llu:%02llu:%02llu", s / 3600, s / 60 % 60, s % 60);
+        else swprintf_s(out, n, L"%02llu:%02llu", s / 60, s % 60);
+    };
+    if (g_ckTab == 1) {  // stopwatch
+        WCHAR t[24];
+        clockText(StopwatchMs(), t, ARRAYSIZE(t));
+        Text(rt, fBig, t, D2D1::RectF(0, y0 + 80, W, y0 + 130), tx);
+        Text(rt, g_smallFmt, L"Stopwatch", D2D1::RectF(0, y0 + 130, W, y0 + 150), dim);
+        circ(lx, by, L"Reset", grey, 0.1f);
+        circ(rx, by, g_swRun ? L"Stop" : L"Start", g_swRun ? orange : green, 0.2f);
+    } else if (!CkRunning()) {  // set the length
+        if (g_ckTab == 2) {
+            group(y0 + CkGroupY(0), L"Focus", 0);
+            group(y0 + CkGroupY(1), L"Break", 1);
+        } else {
+            group(y0 + CkGroupY(0), L"", 2);
+        }
+        circ(lx, by, L"Cancel", grey, 0.1f);
+        circ(rx, by, L"Start", green, 0.2f);
+    } else {  // running or paused: a ring of what is left
+        bool pomo = g_ckTab == 2, run = pomo ? g_pRun : g_tmState == 1;
+        ULONGLONG left = pomo ? PomoLeft() : TimerLeft(), len = pomo ? PomoLen(g_phase) : g_tmLen;
+        float frac = len ? std::min(1.f, (float)left / (float)len) : 0.f;
+        D2D1_COLOR_F rc = pomo ? (g_phase == PH_BREAK ? green : orange) : g_s.accent;
+        const float cx = W / 2, cy = y0 + 152, R = 88;
+        cb->SetColor(D2D1::ColorF(rc.r, rc.g, rc.b, 0.2f));
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), R, R), cb, 8);
+        cb->SetColor(rc);
+        if (frac >= 0.999f) {
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), R, R), cb, 8);
+        } else if (frac > 0.002f) {
+            ID2D1PathGeometry* g = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            ID2D1StrokeStyle* ss = nullptr;
+            D2D1_STROKE_STYLE_PROPERTIES sp = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND);
+            g_d2d->CreateStrokeStyle(sp, nullptr, 0, &ss);
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&sk))) {
+                float a = -1.5707963f + 6.2831853f * frac;
+                sk->BeginFigure(D2D1::Point2F(cx, cy - R), D2D1_FIGURE_BEGIN_HOLLOW);
+                sk->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx + R * cosf(a), cy + R * sinf(a)), D2D1::SizeF(R, R), 0,
+                                            D2D1_SWEEP_DIRECTION_CLOCKWISE, frac > 0.5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+                sk->EndFigure(D2D1_FIGURE_END_OPEN);
+                sk->Close();
+                rt->DrawGeometry(g, cb, 8, ss);
+            }
+            Rel(sk);
+            Rel(g);
+            Rel(ss);
+        }
+        WCHAR t[24];
+        clockText(left + 999, t, ARRAYSIZE(t));  // shows 00:01 until the very end, like a clock
+        Text(rt, fBig, t, D2D1::RectF(cx - R, cy - 34, cx + R, cy + 10), tx);
+        Text(rt, g_smallFmt, pomo ? (g_phase == PH_BREAK ? L"Break" : L"Focus") : L"Timer", D2D1::RectF(cx - R, cy + 18, cx + R, cy + 38), dim);
+        circ(lx, by, L"Cancel", grey, 0.1f);
+        circ(rx, by, run ? L"Pause" : L"Resume", run ? orange : green, 0.2f);
+    }
+    Rel(cb);
+}
+
+static void ClockClick(float x, float y, float W) {
+    if (y >= 8 && y <= 40 && x >= 12 && x <= W - 12) { g_ckTab = std::clamp((int)((x - 12) / ((W - 24) / 3)), 0, 2); return; }
+    float by = CkBtnY();
+    int btn = hypotf(x - 62, y - by) <= kCkBtnR ? 0 : hypotf(x - (W - 62), y - by) <= kCkBtnR ? 1 : -1;
+    if (btn >= 0) {
+        if (g_ckTab == 2) {
+            if (btn == 0) { if (g_phase == PH_IDLE) HidePanel(); else PomoEnter(PH_IDLE); }
+            else PomoToggle();
+        } else if (g_ckTab == 0) {
+            if (btn == 0) { if (g_tmState == 0) HidePanel(); else TimerAction(1); }
+            else TimerAction(0);
+        } else if (btn == 0) { g_swRun = false; g_swAcc = 0; }
+        else if (g_swRun) { g_swAcc = StopwatchMs(); g_swRun = false; }
+        else { g_swStart = GetTickCount64(); g_swRun = true; }
+        return;
+    }
+    if (CkRunning() || g_ckTab == 1) return;
+    for (int g = 0; g < (g_ckTab == 2 ? 2 : 1); g++) {
+        float gy = CkGroupY(g);
+        for (int c = 0; c < 3; c++) {
+            float l = 45.f + c * 70;
+            if (x < l || x >= l + 70) continue;
+            if (y >= gy + 18 && y < gy + 42) CkStep(g_ckTab == 2 ? g : 2, c, -1);
+            else if (y >= gy + 78 && y < gy + 102) CkStep(g_ckTab == 2 ? g : 2, c, 1);
+        }
+    }
+}
+
+static void ClockWheel(float x, float y, int dir) {  // y relative to the card
+    if (CkRunning() || g_ckTab == 1) return;
+    for (int g = 0; g < (g_ckTab == 2 ? 2 : 1); g++) {
+        float gy = CkGroupY(g);
+        for (int c = 0; c < 3; c++) {
+            float l = 45.f + c * 70;
+            if (x >= l && x < l + 70 && y >= gy + 16 && y < gy + kCkGroupH) CkStep(g_ckTab == 2 ? g : 2, c, dir);
+        }
+    }
+}
+
+static float RowHeight(RowType t) {
+    switch (t) {
+        case R_TITLE: return 38;
+        case R_SLIDER: return 44;
+        case R_TOGGLE: return 42;
+        case R_ITEM: return 34;
+        case R_CAL: return kCalH;
+        case R_MEDIA: return 118;
+        case R_CLOCK: return ClockH();
+        default: return 26;
+    }
+}
+
+static void ResizePanel(int h) {
+    POINT anchor{g_panel.rc.left, g_panel.rc.top};
+    int mid = anchor.y + (g_panel.rc.bottom - g_panel.rc.top) / 2;
+    int y = g_s.barHz ? (g_panel.rc.top > (g_mon.top + g_mon.bottom) / 2 - 1 ? g_panel.rc.bottom - h : g_panel.rc.top)  // horizontal bar: grow away from the bar
+                      : std::clamp(mid - h / 2, (int)g_mon.top + g_s.frameWidth, (int)g_mon.bottom - g_s.frameWidth - h);
+    FreeBuffers(g_panel);
+    g_panel.rc = {anchor.x, y, anchor.x + (int)kPanelW, y + h};
+    SetWindowPos(g_panel.hwnd, HWND_TOPMOST, anchor.x, y, (int)kPanelW, h, SWP_NOACTIVATE);
+    CreateBuffers(g_panel);
+}
+
+static D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { c.a = a; return c; }
+
+static void DrawPanel() {
+    if (!g_panel.hwnd) return;
+    std::vector<Row> rows = BuildRows();
+    float y = 10;
+    for (auto& r : rows) { r.y = y; r.h = RowHeight(r.type); y += r.h; }
+    int H = (int)(y + 10);
+    if (H != g_panel.rc.bottom - g_panel.rc.top) ResizePanel(H);
+    g_rows = rows;
+
+    ID2D1DCRenderTarget* rt = g_panel.rt;
+    const float W = kPanelW;
+    RECT rc{0, 0, (int)W, H};
+    rt->BindDC(g_panel.mdc, &rc);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *dim = nullptr, *ac = nullptr, *white = nullptr, *track = nullptr,
+                         *edge = nullptr, *hov = nullptr;
+    rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.96f), &bg);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.6f), &dim);
+    rt->CreateSolidColorBrush(g_s.accent, &ac);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &white);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.16f), &track);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.08f), &hov);
+
+    D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, W - 0.5f, (float)H - 0.5f), 20, 20);
+    rt->FillRoundedRectangle(card, bg);
+    rt->DrawRoundedRectangle(card, edge, 1);
+
+    for (size_t i = 0; i < g_rows.size(); i++) {
+        const Row& r = g_rows[i];
+        D2D1_RECT_F line = D2D1::RectF(16, r.y, W - 16, r.y + r.h);
+        switch (r.type) {
+            case R_TITLE:
+                Text(rt, g_panelTitleFmt, r.text.c_str(), line, tx);
+                Text(rt, g_panelRightFmt, r.sub.c_str(), D2D1::RectF(W / 2 - 20, r.y, W - 16, r.y + r.h), dim);
+                break;
+            case R_LABEL:
+                Text(rt, g_panelSmallFmt, r.text.c_str(), line, dim);
+                break;
+            case R_SLIDER: {
+                float cy = r.y + r.h / 2, tl = kTrackL, tr = W - kTrackPad;
+                Text(rt, g_glyphFmt, r.glyph, D2D1::RectF(10, r.y, 46, r.y + r.h), dim);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tl, cy - 4, tr, cy + 4), 4, 4), track);
+                float x = tl + (tr - tl) * std::clamp(r.val, 0.f, 1.f);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tl, cy - 4, x, cy + 4), 4, 4), ac);
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), 10, 10), white);
+                break;
+            }
+            case R_TOGGLE: {
+                Text(rt, g_panelFmt, r.text.c_str(), line, tx);
+                float cy = r.y + r.h / 2, sr = W - 16, sl = sr - 46;
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sl, cy - 13, sr, cy + 13), 13, 13),
+                                         r.on ? ac : track);
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.on ? sr - 13 : sl + 13, cy), 10, 10), white);
+                break;
+            }
+            case R_CAL: {
+                SYSTEMTIME t;
+                GetLocalTime(&t);
+                WCHAR head[48];
+                SYSTEMTIME first{};
+                first.wYear = (WORD)g_calY; first.wMonth = (WORD)g_calM; first.wDay = 1;
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &first, L"MMMM yyyy", head, ARRAYSIZE(head), nullptr);
+                Text(rt, g_panelTitleFmt, head, D2D1::RectF(16, r.y, W - 80, r.y + kCalHead), tx);
+                Text(rt, g_glyphFmt, L"\xE76B", D2D1::RectF(W - 16 - 62, r.y, W - 16 - 32, r.y + kCalHead), dim);
+                Text(rt, g_glyphFmt, L"\xE76C", D2D1::RectF(W - 16 - 30, r.y, W - 16, r.y + kCalHead), dim);
+                static const WCHAR* wk[7] = {L"Mo", L"Tu", L"We", L"Th", L"Fr", L"Sa", L"Su"};
+                int fd = CalFirstDay();
+                float cw = (W - 32) / 7;
+                for (int c = 0; c < 7; c++)
+                    Text(rt, g_smallFmt, wk[(c + fd) % 7], D2D1::RectF(16 + c * cw, r.y + kCalHead, 16 + (c + 1) * cw, r.y + kCalHead + kCalWk), dim);
+                bool has[32];
+                CalDays(has);
+                int lead = (int)((DayMin(g_calY, g_calM, 1) / 1440 % 7 - fd + 7) % 7);
+                for (int d = 1; d <= 31 && DayMin(g_calY, g_calM, d) >= 0; d++) {
+                    int idx = lead + d - 1, row = idx / 7, col = idx % 7;
+                    float x0 = 16 + col * cw, y0 = r.y + kCalHead + kCalWk + row * kCalRow;
+                    D2D1_RECT_F cell = D2D1::RectF(x0, y0, x0 + cw, y0 + kCalRow);
+                    bool today = d == t.wDay && g_calM == t.wMonth && g_calY == t.wYear;
+                    float cx = x0 + cw / 2, cy = y0 + kCalRow / 2 - 1;
+                    if (today) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13, 13), ac);
+                    else if (d == g_calSel) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13, 13), track);
+                    WCHAR n[4];
+                    swprintf_s(n, L"%d", d);
+                    static IDWriteTextFormat* dayFmt;
+                    if (!dayFmt && SUCCEEDED(g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14, L"", &dayFmt))) {
+                        dayFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+                        dayFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                    }
+                    Text(rt, dayFmt ? dayFmt : g_panelFmt, n, cell, today ? bg : tx);
+                    if (has[d]) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, y0 + kCalRow - 3), 2, 2), today ? bg : ac);
+                }
+                break;
+            }
+            case R_CLOCK: ClockDraw(rt, r.y, W, tx, dim, ac, track, hov); break;
+            case R_MEDIA: {  // title and artist, then round transport buttons (previous, play/pause, next)
+                Text(rt, g_panelTitleFmt, r.text.c_str(), D2D1::RectF(16, r.y + 4, W - 16, r.y + 30), tx);
+                if (!r.sub.empty()) Text(rt, g_panelFmt, r.sub.c_str(), D2D1::RectF(16, r.y + 30, W - 16, r.y + 52), dim);
+                float cy = r.y + 84, mx = W / 2;
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, cy), 26, 26), ac);
+                Text(rt, g_glyphFmt, r.on ? L"\xE769" : L"\xE768", D2D1::RectF(mx - 26, cy - 26, mx + 26, cy + 26), bg);
+                for (int s = -1; s <= 1; s += 2) {
+                    D2D1_RECT_F br = D2D1::RectF(mx + s * 76 - 22, cy - 22, mx + s * 76 + 22, cy + 22);
+                    if (g_rowHover == (int)i && g_medHot == s) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx + s * 76, cy), 22, 22), hov);
+                    Text(rt, g_glyphFmt, s < 0 ? L"\xE892" : L"\xE893", br, tx);
+                }
+                break;
+            }
+            case R_ITEM: {
+                bool live = r.act != A_NONE;
+                if (live && (int)i == g_rowHover)
+                    rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(8, r.y, W - 8, r.y + r.h), 10, 10), hov);
+                float right = W - 16;
+                if (r.on && live) {
+                    Text(rt, g_glyphFmt, L"\xE73E", D2D1::RectF(W - 44, r.y, W - 12, r.y + r.h), ac);
+                    right = W - 44;
+                }
+                float tl = 16;
+                if (!r.exe.empty()) {
+                    App ia;
+                    ia.key = ia.exe = r.exe;
+                    if (ID2D1Bitmap* ib = IconBitmap(rt, ia, g_panelBmp)) rt->DrawBitmap(ib, D2D1::RectF(16, r.y + r.h / 2 - 10, 36, r.y + r.h / 2 + 10));
+                    tl = 46;
+                }
+                Text(rt, g_panelFmt, r.text.c_str(), D2D1::RectF(tl, r.y, right - 80, r.y + r.h), tx);
+                Text(rt, g_panelRightFmt, r.sub.c_str(), D2D1::RectF(right - 150, r.y, right, r.y + r.h), dim);
+                break;
+            }
+        }
+    }
+    Rel(bg); Rel(tx); Rel(dim); Rel(ac); Rel(white); Rel(track); Rel(edge); Rel(hov);
+    rt->EndDraw();
+    POINT pos{g_panel.rc.left, g_panel.rc.top}, src{0, 0};
+    SIZE sz{(LONG)W, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_panel.hwnd, nullptr, &pos, &sz, g_panel.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+
+static void HidePanel() {
+    if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_PANELCLICK);
+    g_panelKind = -1;
+    g_drag = -1;
+    g_rowHover = -1;
+    if (!g_panel.hwnd) return;
+    if (GetCapture() == g_panel.hwnd) ReleaseCapture();
+    FreeBuffers(g_panel);
+    DestroyWindow(g_panel.hwnd);
+    g_panel.hwnd = nullptr;
+}
+
+// Data a panel shows that is not read on every tick
+static void RefreshPanelData(bool opening) {
+    switch (g_panelKind) {
+        case K_APP: SampleApp(opening); break;
+        case K_BAT: ReadBattery(true); break;
+        case K_BRI: g_bri = Brightness(0); break;
+        case K_VOL: ReadAudioDevs(0); break;
+        case K_MIC: ReadAudioDevs(1); break;
+        case K_WIFI:
+            if (opening && g_wlan && g_wlanGuidOk) WlanScan(g_wlan, &g_wlanGuid, nullptr, nullptr, nullptr);
+            ReadWifi();
+            ReadNetworks();
+            break;
+        case K_BT: ReadBluetooth(); ReadBtDevices(); break;
+        case K_TRAY: ReadTray(); break;
+        case K_CLOCK:
+            if (opening) CalReset();
+            CalRefresh();
+            break;
+    }
+}
+
+// Click on a sidebar button: opens its panel level with the button, or closes it
+static int HitAnchor(const RECT& r) {  // where along the bar a button is: the y of a vertical bar, the screen x of a horizontal one
+    return g_s.barHz ? (r.left + r.right) / 2 + g_strips[0].rc.left : (r.top + r.bottom) / 2;
+}
+
+// edgeY: 0 beside the bar, 1 / 2 against the top / bottom screen edge (horizontal bars only)
+static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0) {
+    bool same = g_panelKind == kind;
+    HidePanel();
+    if (same) return;
+    g_panelKind = kind;
+    RefreshPanelData(true);
+    int h = 20;
+    for (auto& r : BuildRows()) h += (int)RowHeight(r.type);
+    int F = g_s.frameWidth, x, y;
+    if (g_s.barHz) {
+        x = xOverride >= 0 ? xOverride : std::clamp(anchor - (int)kPanelW / 2, (int)g_mon.left + F, (int)g_mon.right - F - (int)kPanelW);
+        y = edgeY == 1 ? g_mon.top + F + 8 : edgeY == 2 ? g_mon.bottom - F - 8 - h
+          : g_s.barSide == 1 ? g_mon.top + g_s.barWidth + 6 : g_mon.bottom - g_s.barWidth - 6 - h;
+    } else {
+        x = xOverride >= 0 ? xOverride
+          : g_s.barRight ? g_mon.right - g_s.barWidth - g_s.cornerRadius - 6 - (int)kPanelW
+                         : g_mon.left + g_s.barWidth + g_s.cornerRadius + 6;
+        y = std::clamp(anchor - h / 2, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
+    }
+    g_panel.edge = 4;
+    g_panel.rc = {x, y, x + (int)kPanelW, y + h};
+    g_panel.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                                   L"WhSidebarFrame", L"", WS_POPUP, x, y, (int)kPanelW, h, nullptr, nullptr,
+                                   GetModuleHandle(nullptr), &g_panel);
+    CreateBuffers(g_panel);
+    ShowWindow(g_panel.hwnd, SW_SHOWNOACTIVATE);
+    g_panelAway = 0;
+    SetTimer(g_strips[0].hwnd, ID_PANELCLICK, 30, nullptr);  // a click outside dismisses the flyout
+    DrawPanel();
+}
+
+static int PanelRowAt(float y) {
+    for (size_t i = 0; i < g_rows.size(); i++) if (y >= g_rows[i].y && y < g_rows[i].y + g_rows[i].h) return (int)i;
+    return -1;
+}
+
+static void SliderTo(const Row& r, float x) {
+    float f = std::clamp((x - kTrackL) / (kPanelW - kTrackPad - kTrackL), 0.f, 1.f);
+    if (r.act == A_VOL) { AudioSetLevel(0, f); g_vol[0] = f; }
+    else if (r.act == A_MIC) { AudioSetLevel(1, f); g_vol[1] = f; }
+    else if (r.act == A_BRI) {
+        int pct = (int)(f * 100 + .5f);
+        if (pct == g_bri) return;  // DDC/CI is slow: only write real changes
+        Brightness(0, pct);
+        g_bri = pct;
+    }
+    DrawPanel();
+}
+
+static void RowClick(Row r) {  // by value: some actions close the panel
+    switch (r.act) {
+        case A_VOLMUTE: AudioAct(0, 0); ReadAudio(); break;
+        case A_MICMUTE: AudioAct(1, 0); ReadAudio(); break;
+        case A_CAFTOG: SetCaffeine(!g_caffeine, 0); break;
+        case A_CAFDUR: SetCaffeine(true, r.arg); break;
+        case A_WIFITOG: ToggleWifi(); Sleep(400); RefreshPanelData(false); break;
+        case A_NET:
+            if (r.arg < (int)g_nets.size()) {
+                const Net& n = g_nets[r.arg];
+                if (n.known && !n.connected && g_wlan && g_wlanGuidOk) {
+                    WLAN_CONNECTION_PARAMETERS p{};
+                    p.wlanConnectionMode = wlan_connection_mode_profile;
+                    p.strProfile = n.profile.c_str();
+                    p.dot11BssType = dot11_BSS_type_any;
+                    WlanConnect(g_wlan, &g_wlanGuid, &p, nullptr);
+                } else if (!n.known) {
+                    ShellExecuteW(nullptr, L"open", L"ms-settings:network-wifi", nullptr, nullptr, SW_SHOWNORMAL);
+                    HidePanel();
+                    return;
+                }
+            }
+            break;
+        case A_APPPIN: case A_APPNEW: case A_APPADMIN: case A_APPFOLDER: case A_APPCLOSE: case A_APPKILL:
+        case A_WMIN: case A_WMAX: case A_WTOP: case A_BARSET: {
+            const App* a = MenuApp();
+            if (!a) { HidePanel(); return; }
+            App app = *a;  // the panel closing below must not leave this dangling
+            if (r.act == A_APPPIN) { TogglePin(PinEntry(app.exe, app.profDir)); RefreshApps(); Redraw(); DrawPanel(); return; }
+            HidePanel();
+            if (r.act == A_BARSET) {
+#ifdef STANDALONE
+                StandaloneSettings();
+#endif
+                return;
+            }
+            if (!app.wins.empty() && (r.act == A_WMIN || r.act == A_WMAX || r.act == A_WTOP)) {
+                HWND w0 = app.wins[0];
+                if (r.act == A_WMIN) ShowWindow(w0, SW_MINIMIZE);
+                else if (r.act == A_WMAX) ShowWindow(w0, IsZoomed(w0) ? SW_RESTORE : SW_MAXIMIZE);
+                else SetWindowPos(w0, (GetWindowLongW(w0, GWL_EXSTYLE) & WS_EX_TOPMOST) ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0,
+                                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+            if (r.act == A_APPNEW) ShellExecuteW(nullptr, L"open", app.exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            else if (r.act == A_APPADMIN) ShellExecuteW(nullptr, L"runas", app.exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            else if (r.act == A_APPFOLDER) {
+                std::wstring arg = L"/select,\"" + app.exe + L"\"";
+                ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+            } else if (r.act == A_APPCLOSE && !app.wins.empty()) PostMessage(app.wins[0], WM_CLOSE, 0, 0);
+            else if (r.act == A_APPKILL) KillApp(app);
+            return;
+        }
+        case A_BTQS: HidePanel(); SendWinKey('A'); return;
+        case A_AUDDEV: {
+            int fl = r.arg / 100, ix = r.arg % 100;
+            if (fl < 2 && ix < (int)g_aud[fl].size()) { SetDefaultDevice(g_aud[fl][ix].id); ReadAudio(); ReadAudioDevs(fl); }
+            break;
+        }
+        case A_MEDPREV: MediaCmd(1); break;
+        case A_MEDPLAY: MediaCmd(2); break;
+        case A_MEDNEXT: MediaCmd(3); break;
+        case A_TRAYOPEN: {
+            if (r.arg >= (int)g_tray.size()) break;
+            std::wstring exe = g_tray[r.arg].exe;
+            HidePanel();
+            OpenTrayApp(exe);
+            return;
+        }
+        case A_POMOGO: PomoToggle(); break;
+        case A_POMOSKIP: PomoSkip(); break;
+        case A_POMORESET: PomoEnter(PH_IDLE); break;
+        case A_DNDTOG: SetDnd(!g_dnd); break;
+        case A_URL:
+            ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            HidePanel();
+            return;
+        case A_LAUNCH:
+            if (r.arg < (int)g_apps.size()) ClickApp(g_apps[r.arg], false);
+            HidePanel();
+            return;
+        case A_OPENFILE:
+            if (r.arg < (int)g_files.size())
+                ShellExecuteW(nullptr, L"open", g_files[r.arg].c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            HidePanel();
+            return;
+        default: return;
+    }
+    DrawPanel();
+}
+
+// Which media button (-1 previous, 0 play/pause, 1 next) is at x, y within the card; 9 for none
+static int MediaBtnAt(float x, float yIn) {
+    float mx = kPanelW / 2;
+    if (yIn < 56 || yIn > 112) return 9;
+    if (fabsf(x - mx) <= 28) return 0;
+    if (fabsf(x - (mx - 76)) <= 22) return -1;
+    if (fabsf(x - (mx + 76)) <= 22) return 1;
+    return 9;
+}
+
+// Mouse input of the flyout window; x, y in its client area
+static void PanelMouse(HWND h, UINT m, float x, float y) {
+    int i = PanelRowAt(y);
+    if (m == WM_LBUTTONDOWN && i >= 0) {
+        if (g_rows[i].type == R_CLOCK) {
+            ClockClick(x, y - g_rows[i].y, kPanelW);
+            DrawPanel();
+        } else if (g_rows[i].type == R_MEDIA) {
+            int b = MediaBtnAt(x, y - g_rows[i].y);
+            if (b != 9) { Row r = g_rows[i]; r.act = b < 0 ? A_MEDPREV : b > 0 ? A_MEDNEXT : A_MEDPLAY; RowClick(r); }
+        } else if (g_rows[i].type == R_CAL) {
+            CalClick(x, y - g_rows[i].y, kPanelW);
+            DrawPanel();
+        } else if (g_rows[i].type == R_SLIDER) {
+            g_drag = i;
+            SetCapture(h);
+            SliderTo(g_rows[i], x);
+        } else {
+            RowClick(g_rows[i]);
+        }
+    } else if (m == WM_MOUSEMOVE) {
+        if (g_drag >= 0) { SliderTo(g_rows[g_drag], x); return; }
+        int hv = i >= 0 && g_rows[i].act != A_NONE ? i : -1;
+        int mb = i >= 0 && g_rows[i].type == R_MEDIA ? MediaBtnAt(x, y - g_rows[i].y) : 9;
+        if (mb == 9 && i >= 0 && g_rows[i].type == R_MEDIA) hv = -1;
+        if (mb != 9 && mb != g_medHot) { g_medHot = mb; hv = i; g_rowHover = -2; }
+        if (hv != g_rowHover) { g_rowHover = hv; DrawPanel(); }
+    } else if (m == WM_LBUTTONUP && g_drag >= 0) {
+        g_drag = -1;
+        ReleaseCapture();
+    }
+}
+
+// Runs every refresh: keeps the flyout current and closes it once the pointer has left it and the sidebar
+static void PanelTick() {
+    if (g_caffeine && g_cafEnd && GetTickCount64() >= g_cafEnd) SetCaffeine(false, 0);  // a timed stay-awake ended
+    if (!g_panel.hwnd) return;
+    POINT p;
+    GetCursorPos(&p);
+    bool inPanel = PtInRect(&g_panel.rc, p) != 0;
+    bool inside = inPanel || PtInRect(&g_strips[0].rc, p) || g_drag >= 0;
+    if (inside) g_panelAway = 0;
+    else if (!g_panelAway) g_panelAway = GetTickCount();
+    else if (GetTickCount() - g_panelAway > 2000) { HidePanel(); return; }
+    if (!inPanel) g_rowHover = -1;
+    if (g_drag >= 0) return;  // do not fight the slider being dragged
+    // Slow reads (network list, Bluetooth devices) every few ticks, cheap ones each tick
+    if (g_panelKind == K_WIFI || g_panelKind == K_BT) { if (g_tick % 4 == 0) RefreshPanelData(false); }
+    else RefreshPanelData(false);
+    DrawPanel();
+}
+
+// ---------------------------------------------------------------- Activities overview
+// Every window as a live DWM thumbnail gliding from where it is to a grid; type to filter, click or Enter to
+// zoom one back out. Positions ease toward their targets each frame, so a changed target (search, close)
+// redirects the motion smoothly instead of restarting it.
+struct Tile {
+    HWND win = nullptr;
+    HTHUMBNAIL thumb = nullptr;
+    std::wstring title, exe;
+    float x = 0, y = 0, w = 100, h = 100, op = 1;        // now, in overlay pixels
+    float tx = 0, ty = 0, tw = 100, tH = 100, tOp = 1;   // where it is heading
+    float vx = 0, vy = 0, vw = 0, vh = 0, vo = 0;        // spring velocities
+    RECT from{};                                          // where the real window is, in overlay pixels
+    float srcW = 16, srcH = 10;
+    bool match = true;
+};
+
+static std::vector<Tile> g_tiles;
+static int g_sel = -1, g_cols = 1;
+static std::wstring g_query;
+static bool g_ovClosing;
+static HWND g_ovFocus;
+static ULONGLONG g_ovLast, g_ovOpened, g_ovClosedAt;
+static HFONT g_ovFont, g_ovBold;
+
+static COLORREF Cr(D2D1_COLOR_F c) { return RGB((int)(c.r * 255), (int)(c.g * 255), (int)(c.b * 255)); }
+
+static BOOL CALLBACK EnumAllProc(HWND h, LPARAM lp) {
+    if (IsTaskbarWindow(h)) ((std::vector<HWND>*)lp)->push_back(h);
+    return TRUE;
+}
+
+static std::vector<int> VisibleTiles() {
+    std::vector<int> v;
+    for (size_t i = 0; i < g_tiles.size(); i++) if (g_tiles[i].match) v.push_back((int)i);
+    return v;
+}
+
+static void LayoutTiles() {
+    std::vector<int> v = VisibleTiles();
+    int n = (int)v.size();
+    for (auto& t : g_tiles) if (!t.match) { t.tOp = 0; t.tw = t.w * 0.9f; t.tH = t.h * 0.9f; t.tx = t.x + t.w * 0.05f; t.ty = t.y + t.h * 0.05f; }
+    if (!n) return;
+    float W = (float)(g_mon.right - g_mon.left), H = (float)(g_mon.bottom - g_mon.top);
+    float ax = 60, ay = 140, aw = W - 120, ah = H - ay - 40;
+    int bestC = 1;
+    float best = 0;
+    for (int c = 1; c <= n; c++) {  // the column count that gives the biggest tiles
+        int rows = (n + c - 1) / c;
+        float sc = std::min((aw / c - 40) / 320.f, (ah / rows - 60) / 200.f);
+        if (sc > best) { best = sc; bestC = c; }
+    }
+    g_cols = bestC;
+    int rows = (n + bestC - 1) / bestC;
+    float cw = aw / bestC, ch = ah / rows;
+    for (int i = 0; i < n; i++) {
+        Tile& t = g_tiles[v[i]];
+        int col = i % bestC, row = i / bestC;
+        int inRow = row == rows - 1 ? n - row * bestC : bestC;
+        float off = (bestC - inRow) * cw / 2;
+        float asp = t.srcW / std::max(t.srcH, 1.f);
+        float w = std::min(cw - 40, (ch - 60) * asp), h = w / asp;
+        t.tw = w; t.tH = h; t.tOp = 1;
+        t.tx = ax + off + col * cw + (cw - w) / 2;
+        t.ty = ay + row * ch + (ch - 60 - h) / 2 + 6;
+    }
+}
+
+static void PushThumb(const Tile& t) {
+    if (!t.thumb) return;
+    DWM_THUMBNAIL_PROPERTIES p{};
+    p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE;
+    p.rcDestination = {(LONG)t.x, (LONG)t.y, (LONG)(t.x + t.w), (LONG)(t.y + t.h)};
+    p.opacity = (BYTE)std::clamp(t.op * 255.f, 0.f, 255.f);
+    p.fVisible = t.op > 0.01f;
+    DwmUpdateThumbnailProperties(t.thumb, &p);
+}
+
+// The overview's backdrop: the wallpaper cover-fitted to the screen, and a blurred, darkened copy. The overview opens
+// on the sharp one and cross-fades to the blurred one as the windows glide, so it reads as the desktop falling away.
+// The blur is made small (a tenth of the size), box-blurred and scaled back up: cheap, and smooth by construction.
+static HBITMAP g_bgSharp, g_bgBlur, g_ovMemBmp;
+static HDC g_dcSharp, g_dcBlur, g_ovMem;
+static std::wstring g_bgKey;
+static float g_ovBg;  // 0 = sharp wallpaper, 1 = blurred
+static bool g_ovDirty, g_timerRaised;
+
+static HBITMAP MakeDib(int w, int h, void** bits) {
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    HDC dc = GetDC(nullptr);
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, bits, nullptr, 0);
+    ReleaseDC(nullptr, dc);
+    return b;
+}
+
+static std::wstring WallpaperPath() {
+    WCHAR p[MAX_PATH] = L"";
+    SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, p, 0);
+    if (p[0]) return p;
+    WCHAR t[MAX_PATH];  // a slideshow keeps no single path: Windows writes the current picture here
+    ExpandEnvironmentStringsW(L"%APPDATA%\\Microsoft\\Windows\\Themes\\TranscodedWallpaper", t, MAX_PATH);
+    return t;
+}
+
+static void BoxBlur(std::vector<DWORD>& px, int w, int h, int r) {
+    for (int pass = 0; pass < 2; pass++) {  // horizontal, then vertical
+        std::vector<DWORD> out(px);
+        int len = pass == 0 ? w : h, lines = pass == 0 ? h : w;
+        auto at = [&](int line, int i) { return pass == 0 ? (size_t)line * w + i : (size_t)i * w + line; };
+        for (int line = 0; line < lines; line++)
+            for (int ch = 0; ch < 3; ch++) {
+                int s = ch * 8, sum = 0;
+                for (int i = -r; i <= r; i++) sum += (px[at(line, std::clamp(i, 0, len - 1))] >> s) & 255;
+                for (int i = 0; i < len; i++) {
+                    out[at(line, i)] = (out[at(line, i)] & ~(255u << s)) | ((DWORD)(sum / (2 * r + 1)) << s);
+                    sum += (int)((px[at(line, std::min(i + r + 1, len - 1))] >> s) & 255) -
+                           (int)((px[at(line, std::max(i - r, 0))] >> s) & 255);
+                }
+            }
+        px = std::move(out);
+    }
+}
+
+static void FreeBackgrounds() {
+    if (g_dcSharp) { DeleteDC(g_dcSharp); g_dcSharp = nullptr; }
+    if (g_dcBlur) { DeleteDC(g_dcBlur); g_dcBlur = nullptr; }
+    if (g_bgSharp) { DeleteObject(g_bgSharp); g_bgSharp = nullptr; }
+    if (g_bgBlur) { DeleteObject(g_bgBlur); g_bgBlur = nullptr; }
+    g_bgKey.clear();
+}
+
+static bool BuildBackgrounds() {
+    int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
+    std::wstring path = WallpaperPath();
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa);
+    WCHAR key[MAX_PATH + 64];
+    swprintf_s(key, L"%s|%lu|%lu|%dx%d", path.c_str(), fa.ftLastWriteTime.dwHighDateTime,
+               fa.ftLastWriteTime.dwLowDateTime, W, H);
+    if (g_bgSharp && g_bgKey == key) return true;
+    FreeBackgrounds();
+
+    auto scaled = [](IWICBitmapSource* src, UINT w, UINT h) -> IWICFormatConverter* {
+        IWICBitmapScaler* sc = nullptr;
+        IWICFormatConverter* cv = nullptr;
+        if (FAILED(g_wic->CreateBitmapScaler(&sc))) return nullptr;
+        if (SUCCEEDED(sc->Initialize(src, w, h, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+            FAILED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0,
+                                  WICBitmapPaletteTypeCustom)))
+            Rel(cv);
+        sc->Release();
+        return cv;
+    };
+
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand,
+                                                    &dec)) &&
+        SUCCEEDED(dec->GetFrame(0, &fr))) {
+        UINT iw = 0, ih = 0;
+        fr->GetSize(&iw, &ih);
+        if (iw && ih) {
+            float s = std::max((float)W / iw, (float)H / ih);
+            UINT sw = (UINT)ceilf(iw * s), sh = (UINT)ceilf(ih * s);
+            void *bitsA = nullptr, *bitsB = nullptr;
+            g_bgSharp = MakeDib(W, H, &bitsA);
+            g_bgBlur = MakeDib(W, H, &bitsB);
+            IWICFormatConverter* big = scaled(fr, sw, sh);
+            if (g_bgSharp && g_bgBlur && big) {
+                WICRect crop{(INT)(sw - W) / 2, (INT)(sh - H) / 2, W, H};
+                big->CopyPixels(&crop, W * 4, W * 4 * H, (BYTE*)bitsA);
+
+                int bw = std::max(W / 10, 1), bh = std::max(H / 10, 1);
+                IWICBitmap* full = nullptr;
+                if (SUCCEEDED(g_wic->CreateBitmapFromMemory(W, H, GUID_WICPixelFormat32bppBGR, W * 4, W * 4 * H,
+                                                            (BYTE*)bitsA, &full))) {
+                    if (IWICFormatConverter* small = scaled(full, bw, bh)) {
+                        std::vector<DWORD> px((size_t)bw * bh);
+                        small->CopyPixels(nullptr, bw * 4, bw * 4 * bh, (BYTE*)px.data());
+                        for (int i = 0; i < 3; i++) BoxBlur(px, bw, bh, 3);
+                        IWICBitmap* blurred = nullptr;
+                        if (SUCCEEDED(g_wic->CreateBitmapFromMemory(bw, bh, GUID_WICPixelFormat32bppBGR, bw * 4,
+                                                                    bw * 4 * bh, (BYTE*)px.data(), &blurred))) {
+                            if (IWICFormatConverter* up = scaled(blurred, W, H)) {
+                                up->CopyPixels(nullptr, W * 4, W * 4 * H, (BYTE*)bitsB);
+                                DWORD* p = (DWORD*)bitsB;
+                                for (size_t i = 0, n = (size_t)W * H; i < n; i++)  // darken to 56 %
+                                    p[i] = (((p[i] >> 16 & 255) * 9 >> 4) << 16) | (((p[i] >> 8 & 255) * 9 >> 4) << 8) |
+                                           ((p[i] & 255) * 9 >> 4);
+                                ok = true;
+                                up->Release();
+                            }
+                            blurred->Release();
+                        }
+                        small->Release();
+                    }
+                    full->Release();
+                }
+            }
+            Rel(big);
+        }
+    }
+    Rel(fr);
+    Rel(dec);
+    if (!ok) { FreeBackgrounds(); return false; }
+    HDC dc = GetDC(nullptr);
+    g_dcSharp = CreateCompatibleDC(dc);
+    g_dcBlur = CreateCompatibleDC(dc);
+    ReleaseDC(nullptr, dc);
+    SelectObject(g_dcSharp, g_bgSharp);
+    SelectObject(g_dcBlur, g_bgBlur);
+    g_bgKey = key;
+    return true;
+}
+
+// Frosted glass of the live desktop, from the window manager (experimental: the system decides how it looks)
+static void ApplyAcrylic(HWND h) {
+    struct Accent { int state, flags; DWORD color; int anim; } accent{4, 0, 0x99000000u | Cr(g_s.bg), 0};
+    struct Attr { int attr; PVOID data; ULONG size; } a{19, &accent, sizeof(accent)};
+    auto fn = (BOOL(WINAPI*)(HWND, Attr*))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
+    if (fn) fn(h, &a);
+}
+
+static void FinishOverlay() {
+    if (!g_ov) return;
+    KillTimer(g_ov, 1);
+    if (g_timerRaised) { timeEndPeriod(1); g_timerRaised = false; }
+    if (g_ovMem) { DeleteDC(g_ovMem); g_ovMem = nullptr; }
+    if (g_ovMemBmp) { DeleteObject(g_ovMemBmp); g_ovMemBmp = nullptr; }
+    for (auto& t : g_tiles) if (t.thumb) DwmUnregisterThumbnail(t.thumb);
+    g_tiles.clear();
+    HWND focus = g_ovFocus;
+    DestroyWindow(g_ov);
+    g_ov = nullptr;
+    g_ovFocus = nullptr;
+    g_ovClosing = false;
+    if (g_ovFont) { DeleteObject(g_ovFont); g_ovFont = nullptr; }
+    if (g_ovBold) { DeleteObject(g_ovBold); g_ovBold = nullptr; }
+    if (focus && IsWindow(focus)) Focus(focus);
+}
+
+// focus = the window to zoom back to, or null to just close
+static void CloseActivities(HWND focus) {
+    if (!g_ov || g_ovClosing) return;
+    g_ovClosing = true;
+    g_ovFocus = focus;
+    g_ovClosedAt = GetTickCount64();
+    // Bring the chosen window forward now, under the overlay, so it is already in front and painted when the tile
+    // lands on it: raising it only after the overlay was gone is the bump at the hand-off
+    if (focus && IsWindow(focus)) Focus(focus);
+    for (auto& t : g_tiles) {
+        bool me = !focus || t.win == focus;
+        if (me) {  // flies back to where the real window is
+            t.tx = (float)t.from.left; t.ty = (float)t.from.top;
+            t.tw = (float)(t.from.right - t.from.left); t.tH = (float)(t.from.bottom - t.from.top);
+        }  // the others just fade where they are: flying them all back piled translucent ghosts over the chosen window
+        t.tOp = me ? 1.f : 0.f;
+        if (focus && me && t.thumb) {  // thumbnails stack in registration order: re-register the chosen one so it is on top
+            DwmUnregisterThumbnail(t.thumb);
+            t.thumb = nullptr;
+            if (SUCCEEDED(DwmRegisterThumbnail(g_ov, t.win, &t.thumb))) PushThumb(t);
+        }
+    }
+}
+
+static void OverlayTick() {
+    ULONGLONG now = GetTickCount64();
+    // The frame time comes from the performance counter: GetTickCount64 moves in ~15 ms steps, which made the springs stutter
+    LARGE_INTEGER qc, qf;
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    ULONGLONG us = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
+    if (!g_ovLast) g_ovLast = us;
+    float dt = std::min((us - g_ovLast) / 1e6f, 0.05f);
+    g_ovLast = us;
+    // Damped springs, integrated in 4 ms steps so a slow frame cannot make them jump: a quick start, a soft landing
+    // and a hair of overshoot, like the system's own window animations
+    int n = std::max(1, (int)ceilf(dt / 0.004f));
+    float h = dt / n;
+    auto spring = [&](float& x, float& v, float target, float zeta, float k = 420.f) {
+        const float c = 2 * sqrtf(k) * zeta;
+        for (int i = 0; i < n; i++) { v += (-k * (x - target) - c * v) * h; x += v * h; }
+    };
+    bool moving = false;
+    for (auto& t : g_tiles) {
+        spring(t.x, t.vx, t.tx, 0.88f); spring(t.y, t.vy, t.ty, 0.88f);
+        spring(t.w, t.vw, t.tw, 0.88f); spring(t.h, t.vh, t.tH, 0.88f);
+        spring(t.op, t.vo, t.tOp, 1.0f, g_ovClosing ? 1100.f : 420.f);  // the unchosen windows leave quickly
+        t.op = std::clamp(t.op, 0.f, 1.f);
+        bool still = fabsf(t.x - t.tx) < 0.3f && fabsf(t.y - t.ty) < 0.3f && fabsf(t.w - t.tw) < 0.3f &&
+                     fabsf(t.h - t.tH) < 0.3f && fabsf(t.op - t.tOp) < 0.004f && fabsf(t.vx) + fabsf(t.vy) < 4.f;
+        if (still) {  // settled: snap, and push the final position once
+            bool moved = t.x != t.tx || t.y != t.ty || t.w != t.tw || t.h != t.tH || t.op != t.tOp;
+            t.x = t.tx; t.y = t.ty; t.w = t.tw; t.h = t.tH; t.op = t.tOp;
+            t.vx = t.vy = t.vw = t.vh = t.vo = 0;
+            if (moved) PushThumb(t);
+        } else {
+            moving = true;
+            PushThumb(t);
+        }
+    }
+    float bt = g_ovClosing ? 0.f : 1.f;  // backdrop: sharp wallpaper to blurred and back
+    bool fading = fabsf(bt - g_ovBg) > 0.003f;
+    g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * 8)) : bt;
+    if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); }
+    if (g_ovClosing && ((!moving && !fading) || now - g_ovClosedAt > 900)) { FinishOverlay(); return; }
+    if (moving || fading) DwmFlush();  // wait for the next refresh so frames land evenly
+}
+
+static void OpenActivities() {
+    if (g_ov) { CloseActivities(nullptr); return; }
+    std::vector<HWND> wins;
+    EnumWindows(EnumAllProc, (LPARAM)&wins);
+    if (wins.empty()) return;
+    g_ov = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, L"WhSidebarOverlay", L"", WS_POPUP, g_mon.left,
+                           g_mon.top, g_mon.right - g_mon.left, g_mon.bottom - g_mon.top, nullptr, nullptr,
+                           GetModuleHandle(nullptr), nullptr);
+    if (!g_ov) return;
+    // 254/255 opaque: browsers treat a fully opaque full-screen window as covering them and stop painting (blank tiles, and a
+    // stale frame at the hand-off); one step of transparency keeps them rendering and is invisible
+    SetLayeredWindowAttributes(g_ov, 0, 254, LWA_ALPHA);
+    g_ovFont = CreateFontW(-15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    g_ovBold = CreateFontW(-20, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    g_query.clear();
+    g_ovClosing = false;
+    g_ovFocus = nullptr;
+    g_ovBg = 0;
+    g_ovDirty = true;
+    if (g_s.ovMode == 0 && !BuildBackgrounds()) Wh_Log(L"Wallpaper blur unavailable, using a flat backdrop");
+    if (g_s.ovMode == 1) ApplyAcrylic(g_ov);
+    {  // one off-screen buffer for the whole life of the overview, not one per frame
+        HDC dc = GetDC(g_ov);
+        g_ovMem = CreateCompatibleDC(dc);
+        g_ovMemBmp = CreateCompatibleBitmap(dc, g_mon.right - g_mon.left, g_mon.bottom - g_mon.top);
+        SelectObject(g_ovMem, g_ovMemBmp);
+        ReleaseDC(g_ov, dc);
+    }
+    timeBeginPeriod(1);  // an exact 10 ms timer instead of the default ~15 ms, for even frames
+    g_timerRaised = true;
+    HWND fg = GetForegroundWindow();
+    g_sel = 0;
+    for (HWND w : wins) {
+        Tile t;
+        t.win = w;
+        WCHAR b[256];
+        GetWindowTextW(w, b, ARRAYSIZE(b));
+        t.title = b;
+        t.exe = Lower(ExeOf(w));
+        RECT r;
+        GetWindowRect(w, &r);
+        if (IsIconic(w)) {  // minimized windows have no screen position: rise from the middle
+            int cx = (g_mon.left + g_mon.right) / 2, cy = (g_mon.top + g_mon.bottom) / 2;
+            r = {cx - 200, cy - 120, cx + 200, cy + 120};
+        }
+        OffsetRect(&r, -g_mon.left, -g_mon.top);
+        t.from = r;
+        t.x = (float)r.left; t.y = (float)r.top; t.w = (float)(r.right - r.left); t.h = (float)(r.bottom - r.top);
+        if (w == fg) g_sel = (int)g_tiles.size();
+        g_tiles.push_back(t);
+    }
+    // DWM stacks thumbnails in registration order, so register from the bottom window up: the first frame then matches
+    // the real desktop (registering top-first put the lowest window in front for one frame, a flash before the glide)
+    for (size_t i = g_tiles.size(); i-- > 0;) {
+        Tile& t = g_tiles[i];
+        if (SUCCEEDED(DwmRegisterThumbnail(g_ov, t.win, &t.thumb))) {
+            SIZE sz{};
+            if (SUCCEEDED(DwmQueryThumbnailSourceSize(t.thumb, &sz)) && sz.cx > 0 && sz.cy > 0) {
+                t.srcW = (float)sz.cx; t.srcH = (float)sz.cy;
+            } else {
+                t.srcW = std::max(t.w, 1.f); t.srcH = std::max(t.h, 1.f);
+            }
+        }
+    }
+    LayoutTiles();
+    g_ovLast = 0;  // set from the performance counter on the first tick
+    g_ovOpened = GetTickCount64();
+    for (auto& t : g_tiles) PushThumb(t);  // in place before the overlay appears, so it never shows an empty backdrop
+    ShowWindow(g_ov, SW_SHOW);
+    Focus(g_ov);
+    SetTimer(g_ov, 1, 10, nullptr);
+    // The overview covers the whole screen, bar and frame included: lift them back above it
+    for (auto& s : g_strips)
+        if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static void Refilter() {
+    std::wstring q = Lower(g_query);
+    for (auto& t : g_tiles)
+        t.match = q.empty() || Lower(t.title).find(q) != std::wstring::npos || t.exe.find(q) != std::wstring::npos;
+    g_sel = -1;
+    for (size_t i = 0; i < g_tiles.size(); i++) if (g_tiles[i].match) { g_sel = (int)i; break; }
+    LayoutTiles();
+}
+
+static void MoveSel(int delta) {
+    std::vector<int> v = VisibleTiles();
+    if (v.empty()) return;
+    int pos = (int)(std::find(v.begin(), v.end(), g_sel) - v.begin());
+    if (pos >= (int)v.size()) pos = 0;
+    g_sel = v[std::clamp(pos + delta, 0, (int)v.size() - 1)];
+}
+
+static int TileAt(POINT p) {
+    for (size_t i = 0; i < g_tiles.size(); i++) {
+        const Tile& t = g_tiles[i];
+        if (t.match && p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) return (int)i;
+    }
+    return -1;
+}
+
+static void PaintOverlay(HWND h) {
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    RECT rc;
+    GetClientRect(h, &rc);
+    HDC m = g_ovMem;
+    if (!m) { EndPaint(h, &ps); return; }
+    if (g_s.ovMode == 0 && g_bgSharp) {
+        if (g_ovBg >= 0.995f) BitBlt(m, 0, 0, rc.right, rc.bottom, g_dcBlur, 0, 0, SRCCOPY);
+        else {
+            BitBlt(m, 0, 0, rc.right, rc.bottom, g_dcSharp, 0, 0, SRCCOPY);
+            if (g_ovBg > 0.004f) {
+                BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(g_ovBg * 255), 0};
+                AlphaBlend(m, 0, 0, rc.right, rc.bottom, g_dcBlur, 0, 0, rc.right, rc.bottom, bf);
+            }
+        }
+    } else {  // acrylic shows the window manager's blur through black; otherwise a flat colour
+        HBRUSH bg = CreateSolidBrush(g_s.ovMode == 1 ? RGB(0, 0, 0) : Cr(g_s.bg));
+        FillRect(m, &rc, bg);
+        DeleteObject(bg);
+    }
+    SetBkMode(m, TRANSPARENT);
+    HGDIOBJ oldFont = SelectObject(m, g_ovFont);
+
+    if (!g_ovClosing) {  // search box
+        RECT sb{rc.right / 2 - 260, 48, rc.right / 2 + 260, 100};
+        HBRUSH box = CreateSolidBrush(RGB(0x24, 0x24, 0x34));
+        HGDIOBJ ob = SelectObject(m, box), op = SelectObject(m, GetStockObject(NULL_PEN));
+        RoundRect(m, sb.left, sb.top, sb.right, sb.bottom, 26, 26);
+        SelectObject(m, ob); SelectObject(m, op);
+        DeleteObject(box);
+        SelectObject(m, g_ovBold);
+        RECT tr{sb.left + 22, sb.top, sb.right - 22, sb.bottom};
+        bool empty = g_query.empty();
+        SetTextColor(m, empty ? RGB(0x88, 0x88, 0x99) : Cr(g_s.text));
+        DrawTextW(m, empty ? L"Type to filter windows" : g_query.c_str(), -1, &tr,
+                  DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(m, g_ovFont);
+    }
+    for (size_t i = 0; i < g_tiles.size(); i++) {
+        const Tile& t = g_tiles[i];
+        if (!t.match || t.op < 0.3f) continue;
+        if ((int)i == g_sel && !g_ovClosing) {
+            HPEN pen = CreatePen(PS_SOLID, 3, Cr(g_s.accent));
+            HGDIOBJ op = SelectObject(m, pen), ob = SelectObject(m, GetStockObject(NULL_BRUSH));
+            RoundRect(m, (int)t.x - 7, (int)t.y - 7, (int)(t.x + t.w) + 7, (int)(t.y + t.h) + 7, 14, 14);
+            SelectObject(m, op); SelectObject(m, ob);
+            DeleteObject(pen);
+        }
+        SetTextColor(m, Cr(g_s.text));
+        RECT tr{(int)t.x, (int)(t.y + t.h) + 10, (int)(t.x + t.w), (int)(t.y + t.h) + 34};
+        DrawTextW(m, t.title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    SelectObject(m, oldFont);
+    BitBlt(dc, 0, 0, rc.right, rc.bottom, m, 0, 0, SRCCOPY);
+    EndPaint(h, &ps);
+}
+
+static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    switch (msg) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: PaintOverlay(h); return 0;
+        case WM_TIMER: if (w == 1) OverlayTick(); return 0;
+        case WM_ACTIVATE:
+            // Alt+Tab or a click elsewhere closes it, but not while it is still taking focus
+            if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_ovOpened > 400) CloseActivities(nullptr);
+            return 0;
+        case WM_KEYDOWN:
+            if (g_ovClosing) return 0;
+            switch (w) {
+                case VK_ESCAPE: CloseActivities(nullptr); break;
+                case VK_RETURN: if (g_sel >= 0) CloseActivities(g_tiles[g_sel].win); break;
+                case VK_LEFT: MoveSel(-1); break;
+                case VK_RIGHT: MoveSel(1); break;
+                case VK_UP: MoveSel(-g_cols); break;
+                case VK_DOWN: MoveSel(g_cols); break;
+            }
+            g_ovDirty = true;
+            return 0;
+        case WM_CHAR:
+            if (g_ovClosing) return 0;
+            if (w == 8) { if (!g_query.empty()) g_query.pop_back(); }
+            else if (w >= 32 && w != 127) g_query += (WCHAR)w;
+            else return 0;
+            Refilter();
+            g_ovDirty = true;
+            return 0;
+        case WM_MOUSEMOVE: {
+            int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
+            if (i >= 0 && !g_ovClosing && i != g_sel) { g_sel = i; g_ovDirty = true; }
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (g_ovClosing) return 0;
+            int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
+            CloseActivities(i >= 0 ? g_tiles[i].win : nullptr);
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, msg, w, l);
+}
+
+// ---------------------------------------------------------------- Spotlight
+struct Entry { std::wstring name, sub, path; int kind = 0; HWND win = nullptr; };  // 0 app, 1 window, 2 file, 3 maths
+
+static std::vector<Entry> g_appIndex;
+static bool g_appIndexed;
+static std::wstring g_spotQ;
+static std::vector<Entry> g_spotRes;
+static int g_spotSel;
+static ULONGLONG g_spotOpened;
+static std::map<std::wstring, ID2D1Bitmap*> g_spotBmp;
+static const int kSpotW = 640, kSpotRow = 46;
+
+static void ScanLnk(const std::wstring& dir) {
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        std::wstring n = fd.cFileName, p = dir + L"\\" + n;
+        if (n == L"." || n == L"..") continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { ScanLnk(p); continue; }
+        if (n.size() < 5 || _wcsicmp(n.c_str() + n.size() - 4, L".lnk")) continue;
+        std::wstring stem = n.substr(0, n.size() - 4);
+        if (Lower(stem).find(L"uninstall") != std::wstring::npos) continue;
+        bool dup = std::any_of(g_appIndex.begin(), g_appIndex.end(),
+                               [&](const Entry& e) { return _wcsicmp(e.name.c_str(), stem.c_str()) == 0; });
+        if (!dup) g_appIndex.push_back({stem, L"Application", p, 0});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static void IndexApps() {
+    if (g_appIndexed) return;
+    g_appIndexed = true;
+    for (const KNOWNFOLDERID* id : {&FOLDERID_CommonPrograms, &FOLDERID_Programs}) {
+        PWSTR p = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &p))) { ScanLnk(p); CoTaskMemFree(p); }
+    }
+}
+
+// A small calculator: + - * / % ^ and parentheses
+struct Calc {
+    const wchar_t* s;
+    bool ok = true;
+    void ws() { while (*s == L' ') s++; }
+    double num() {
+        ws();
+        if (*s == L'(') { s++; double v = expr(); ws(); if (*s == L')') s++; else ok = false; return v; }
+        if (*s == L'-') { s++; return -num(); }
+        wchar_t* end;
+        double v = wcstod(s, &end);
+        if (end == s) ok = false;
+        s = end;
+        return v;
+    }
+    double pw() { double b = num(); ws(); if (*s == L'^') { s++; return pow(b, pw()); } return b; }
+    double term() {
+        double v = pw();
+        for (ws(); *s == L'*' || *s == L'/' || *s == L'%'; ws()) {
+            wchar_t o = *s++;
+            double r = pw();
+            if (o == L'*') v *= r;
+            else if (r == 0) ok = false;
+            else v = o == L'/' ? v / r : fmod(v, r);
+        }
+        return v;
+    }
+    double expr() {
+        double v = term();
+        for (ws(); *s == L'+' || *s == L'-'; ws()) { wchar_t o = *s++; double r = term(); v = o == L'+' ? v + r : v - r; }
+        return v;
+    }
+};
+
+static bool Evaluate(const std::wstring& q, std::wstring& out) {
+    std::wstring e = q[0] == L'=' ? q.substr(1) : q;
+    bool digit = false, op = q[0] == L'=';
+    for (wchar_t c : e) {
+        if (iswdigit(c)) digit = true;
+        else if (wcschr(L"+-*/%^", c)) op = true;
+        else if (!wcschr(L".() ", c)) return false;
+    }
+    if (!digit || !op) return false;
+    Calc c{e.c_str()};
+    double v = c.expr();
+    c.ws();
+    if (!c.ok || *c.s || !std::isfinite(v)) return false;
+    WCHAR b[64];
+    swprintf_s(b, L"%.10g", v);
+    out = b;
+    return true;
+}
+
+static int Rank(const std::wstring& name, const std::wstring& q) {  // lower is better, -1 no match
+    std::wstring n = Lower(name);
+    size_t p = n.find(q);
+    if (p == std::wstring::npos) return -1;
+    return p == 0 ? 0 : n[p - 1] == L' ' ? 1 : 2;
+}
+
+// Files from the voidtools Everything app, over its IPC window (the app must be running in the tray)
+static std::vector<std::wstring> g_evPaths;
+static LRESULT CALLBACK EvReplyProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* cd = (COPYDATASTRUCT*)l;
+    if (m == WM_COPYDATA && cd && cd->dwData == 0x57E1 && cd->cbData >= 28) {
+        // EVERYTHING_IPC_LISTW: 7 DWORDs (numitems at +20), then items {flags, filename_offset, path_offset}
+        const BYTE* b = (const BYTE*)cd->lpData;
+        DWORD num = *(const DWORD*)(b + 20);
+        for (DWORD i = 0; i < num && 28 + (i + 1) * 12 <= cd->cbData; i++) {
+            const DWORD* it = (const DWORD*)(b + 28 + i * 12);
+            if (it[1] >= cd->cbData || it[2] >= cd->cbData) continue;
+            std::wstring p = (const WCHAR*)(b + it[2]);
+            std::wstring n = (const WCHAR*)(b + it[1]);
+            g_evPaths.push_back(p.empty() ? n : p + L"\\" + n);
+        }
+        return TRUE;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void EverythingQuery(const std::wstring& q, int max) {
+    g_evPaths.clear();
+    HWND ev = FindWindowW(L"EVERYTHING", nullptr);
+    if (!ev) ev = FindWindowW(L"EVERYTHING_(1.5a)", nullptr);
+    if (!ev) return;
+    static HWND reply;
+    if (!reply) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = EvReplyProc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"WhSidebarEverythingReply";
+        RegisterClassW(&wc);
+        reply = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+        if (!reply) return;
+    }
+    // EVERYTHING_IPC_QUERYW: reply_hwnd, reply_copydata_message, search_flags, offset, max_results, search_string
+    std::vector<BYTE> buf(20 + (q.size() + 1) * sizeof(WCHAR));
+    DWORD* d = (DWORD*)buf.data();
+    d[0] = (DWORD)(UINT_PTR)reply; d[1] = 0x57E1; d[2] = 0; d[3] = 0; d[4] = (DWORD)max;
+    memcpy(buf.data() + 20, q.c_str(), (q.size() + 1) * sizeof(WCHAR));
+    COPYDATASTRUCT cd{2 /* EVERYTHING_IPC_COPYDATA_QUERYW */, (DWORD)buf.size(), buf.data()};
+    DWORD_PTR res;
+    SendMessageTimeoutW(ev, WM_COPYDATA, (WPARAM)reply, (LPARAM)&cd, SMTO_ABORTIFHUNG, 300, &res);
+}
+
+static void SpotSearch() {
+    g_spotRes.clear();
+    g_spotSel = 0;
+    if (g_spotQ.empty()) return;
+    std::wstring calc;
+    if (Evaluate(g_spotQ, calc)) g_spotRes.push_back({L"= " + calc, L"Press Enter to copy", calc, 3});
+    std::wstring q = Lower(g_spotQ);
+    struct Scored { int rank; Entry e; };
+    std::vector<Scored> all;
+    for (auto& e : g_appIndex) if (int r = Rank(e.name, q); r >= 0) all.push_back({r, e});
+    std::vector<HWND> wins;
+    EnumWindows(EnumAllProc, (LPARAM)&wins);
+    for (HWND w : wins) {
+        WCHAR b[256];
+        GetWindowTextW(w, b, ARRAYSIZE(b));
+        if (int r = Rank(b, q); r >= 0) all.push_back({r + 1, {b, L"Switch to window", L"", 1, w}});
+    }
+    for (auto& f : g_files) {
+        std::wstring name = PathFindFileNameW(f.c_str());
+        if (int r = Rank(name, q); r >= 0) all.push_back({r + 1, {name, f, f, 2}});
+    }
+    if (g_s.spotFiles && q.size() >= 2) {
+        EverythingQuery(g_spotQ, 6);
+        for (auto& f : g_evPaths) all.push_back({9, {PathFindFileNameW(f.c_str()), f, f, 2}});
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Scored& a, const Scored& b) {
+        return a.rank != b.rank ? a.rank < b.rank : a.e.name.size() < b.e.name.size();
+    });
+    for (auto& s : all) if (g_spotRes.size() < 7) g_spotRes.push_back(s.e);
+}
+
+static void ClearSpotIcons() {
+    for (auto& [k, b] : g_spotBmp) b->Release();
+    g_spotBmp.clear();
+}
+
+static void DrawSpot(float anim = 1) {
+    if (!g_spot.hwnd) return;
+    int rows = (int)g_spotRes.size();
+    int H = 66 + (rows ? rows * kSpotRow + 10 : 0);
+    if (H != g_spot.rc.bottom - g_spot.rc.top) {
+        ClearSpotIcons();
+        FreeBuffers(g_spot);
+        g_spot.rc.bottom = g_spot.rc.top + H;
+        SetWindowPos(g_spot.hwnd, HWND_TOPMOST, g_spot.rc.left, g_spot.rc.top, kSpotW, H, SWP_NOACTIVATE);
+        CreateBuffers(g_spot);
+    }
+    ID2D1DCRenderTarget* rt = g_spot.rt;
+    RECT rc{0, 0, kSpotW, H};
+    rt->BindDC(g_spot.mdc, &rc);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *dim = nullptr, *ac = nullptr, *edge = nullptr, *sel = nullptr;
+    rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.97f), &bg);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.55f), &dim);
+    rt->CreateSolidColorBrush(g_s.accent, &ac);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
+    rt->CreateSolidColorBrush(Alpha(g_s.accent, 0.28f), &sel);
+    D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kSpotW - 0.5f, (float)H - 0.5f), 22, 22);
+    rt->FillRoundedRectangle(card, bg);
+    rt->DrawRoundedRectangle(card, edge, 1);
+
+    Text(rt, g_glyphFmt, L"\xE721", D2D1::RectF(14, 0, 54, 66), dim);
+    bool empty = g_spotQ.empty();
+    Text(rt, g_spotFmt, empty ? L"Search apps, windows, files or type a sum" : g_spotQ.c_str(),
+         D2D1::RectF(62, 0, kSpotW - 20, 66), empty ? dim : tx);
+    if (!empty && (GetTickCount64() / 500) % 2 == 0) {  // caret
+        IDWriteTextLayout* lay = nullptr;
+        g_dw->CreateTextLayout(g_spotQ.c_str(), (UINT32)g_spotQ.size(), g_spotFmt, 2000, 60, &lay);
+        DWRITE_TEXT_METRICS tm{};
+        if (lay) { lay->GetMetrics(&tm); lay->Release(); }
+        float cx = std::min(62 + tm.widthIncludingTrailingWhitespace + 2, (float)kSpotW - 24);
+        rt->DrawLine(D2D1::Point2F(cx, 21), D2D1::Point2F(cx, 45), ac, 2);
+    }
+    if (rows) rt->DrawLine(D2D1::Point2F(16, 66), D2D1::Point2F(kSpotW - 16, 66), edge, 1);
+    for (int i = 0; i < rows; i++) {
+        const Entry& e = g_spotRes[i];
+        float y = 72 + i * kSpotRow;
+        if (i == g_spotSel)
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(8, y, kSpotW - 8, y + kSpotRow - 4), 12, 12), sel);
+        D2D1_RECT_F ir = D2D1::RectF(20, y + 7, 52, y + 7 + 32);
+        if (e.kind == 3) {
+            Text(rt, g_glyphFmt, L"\xE8EF", ir, ac);
+        } else {
+            App a;
+            a.key = e.kind == 1 ? L"hwnd:" + std::to_wstring((UINT_PTR)e.win) : e.path;
+            if (e.kind == 1) a.winIcon = WindowIcon(e.win); else a.exe = e.path;
+            if (ID2D1Bitmap* b = IconBitmap(rt, a, g_spotBmp)) rt->DrawBitmap(b, ir);
+        }
+        Text(rt, g_panelFmt, e.name.c_str(), D2D1::RectF(64, y, kSpotW - 220, y + kSpotRow - 4), tx);
+        Text(rt, g_panelRightFmt, e.sub.c_str(), D2D1::RectF(kSpotW - 330, y, kSpotW - 20, y + kSpotRow - 4), dim);
+    }
+    Rel(bg); Rel(tx); Rel(dim); Rel(ac); Rel(edge); Rel(sel);
+    rt->EndDraw();
+    // Opening: fade in while sliding down a few pixels
+    POINT pos{g_spot.rc.left, g_spot.rc.top + (int)((1 - anim) * 14)}, src{0, 0};
+    SIZE sz{kSpotW, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * anim), AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_spot.hwnd, nullptr, &pos, &sz, g_spot.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+
+static void HideSpot() {
+    if (!g_spot.hwnd) return;
+    KillTimer(g_spot.hwnd, 3);
+    ClearSpotIcons();
+    FreeBuffers(g_spot);
+    DestroyWindow(g_spot.hwnd);
+    g_spot.hwnd = nullptr;
+}
+
+static void OpenSpot() {
+    if (g_s.spotEverything && !g_spot.hwnd) { SendWinKey('S'); return; }  // the Start-menu search mod answers Win+S
+    if (g_spot.hwnd) { HideSpot(); return; }
+    IndexApps();
+    g_spotQ.clear();
+    g_spotRes.clear();
+    g_spot.edge = 5;
+    int x = (g_mon.left + g_mon.right - kSpotW) / 2, y = g_mon.top + (g_mon.bottom - g_mon.top) / 5;
+    g_spot.rc = {x, y, x + kSpotW, y + 66};
+    g_spot.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"WhSidebarFrame", L"", WS_POPUP,
+                                  x, y, kSpotW, 66, nullptr, nullptr, GetModuleHandle(nullptr), &g_spot);
+    CreateBuffers(g_spot);
+    g_spotOpened = GetTickCount64();
+    DrawSpot(0);
+    ShowWindow(g_spot.hwnd, SW_SHOW);
+    Focus(g_spot.hwnd);
+    SetTimer(g_spot.hwnd, 3, 15, nullptr);
+}
+
+static void SpotRun() {
+    if (g_spotRes.empty()) return;
+    Entry e = g_spotRes[g_spotSel];
+    HideSpot();
+    if (e.kind == 1) { Focus(e.win); return; }
+    if (e.kind == 3) {
+        if (OpenClipboard(nullptr)) {
+            EmptyClipboard();
+            size_t bytes = (e.path.size() + 1) * sizeof(WCHAR);
+            if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+                memcpy(GlobalLock(g), e.path.c_str(), bytes);
+                GlobalUnlock(g);
+                if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
+            }
+            CloseClipboard();
+        }
+        return;
+    }
+    ShellExecuteW(nullptr, L"open", e.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+// Key and timer messages of the Spotlight window
+static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_TIMER: {
+            float t = std::min((GetTickCount64() - g_spotOpened) / 160.f, 1.f);
+            DrawSpot(1 - (1 - t) * (1 - t) * (1 - t));  // ease out
+            return 0;
+        }
+        case WM_ACTIVATE:
+            if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_spotOpened > 400) HideSpot();
+            return 0;
+        case WM_KEYDOWN:
+            if (w == VK_ESCAPE) HideSpot();
+            else if (w == VK_DOWN && !g_spotRes.empty()) { g_spotSel = (g_spotSel + 1) % (int)g_spotRes.size(); DrawSpot(); }
+            else if (w == VK_UP && !g_spotRes.empty()) { g_spotSel = (g_spotSel + (int)g_spotRes.size() - 1) % (int)g_spotRes.size(); DrawSpot(); }
+            return 0;
+        case WM_CHAR:
+            if (w == 13) { SpotRun(); return 0; }
+            if (w == 8) { if (!g_spotQ.empty()) g_spotQ.pop_back(); }
+            else if (w >= 32 && w != 127) g_spotQ += (WCHAR)w;
+            else return 0;
+            SpotSearch();
+            DrawSpot();
+            return 0;
+        case WM_LBUTTONDOWN: {
+            int row = ((short)HIWORD(l) - 72) / kSpotRow;
+            if (row >= 0 && row < (int)g_spotRes.size()) { g_spotSel = row; SpotRun(); }
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+// ---------------------------------------------------------------- previous app
+static void PrevApp() {
+    std::vector<HWND> wins;
+    EnumWindows(EnumAllProc, (LPARAM)&wins);
+    DWORD cur = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &cur);
+    for (HWND w : wins) {  // top of the z-order first: the most recently used other app
+        DWORD pid = 0;
+        GetWindowThreadProcessId(w, &pid);
+        if (pid != cur) { Focus(w); return; }
+    }
+}
+
+static void RegisterBar(Strip& st, UINT edge, int thick) {
+    APPBARDATA ab{sizeof(ab)};
+    ab.hWnd = st.hwnd;
+    ab.uCallbackMessage = WM_USER + 1;
+    SHAppBarMessage(ABM_NEW, &ab);
+    ab.uEdge = edge;
+    ab.rc = g_mon;
+    auto fit = [&] {
+        switch (edge) {
+            case ABE_LEFT: ab.rc.right = ab.rc.left + thick; break;
+            case ABE_TOP: ab.rc.bottom = ab.rc.top + thick; break;
+            case ABE_RIGHT: ab.rc.left = ab.rc.right - thick; break;
+            case ABE_BOTTOM: ab.rc.top = ab.rc.bottom - thick; break;
+        }
+    };
+    fit();
+    SHAppBarMessage(ABM_SETPOS, &ab);
+}
+
+static void UnregisterBar(Strip& st) {
+    APPBARDATA ab{sizeof(ab)};
+    ab.hWnd = st.hwnd;
+    SHAppBarMessage(ABM_REMOVE, &ab);
+}
+
+static void Layout() {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    g_mon = mi.rcMonitor;
+    int B = g_s.barWidth, F = g_s.frameWidth, R = g_s.cornerRadius;
+    int th[4] = {F, F, F, F};
+    th[g_s.barSide] = B;
+    // The left and right windows reach R pixels past their edge to carry the rounded corners; the top and bottom are plain
+    auto rect = [&](int s) -> RECT {
+        switch (s) {
+            case 0: return {g_mon.left, g_mon.top, g_mon.left + th[0] + R, g_mon.bottom};
+            case 1: return {g_mon.left, g_mon.top, g_mon.right, g_mon.top + th[1]};
+            case 2: return {g_mon.right - th[2] - R, g_mon.top, g_mon.right, g_mon.bottom};
+            default: return {g_mon.left, g_mon.bottom - th[3], g_mon.right, g_mon.bottom};
+        }
+    };
+    int order[4] = {g_s.barSide}, n = 1;  // strip 0 is always the bar
+    for (int s = 0; s < 4; s++) if (s != g_s.barSide) order[n++] = s;
+    for (int i = 0; i < 4; i++) {
+        g_strips[i].side = order[i];
+        g_strips[i].rc = rect(order[i]);
+    }
+}
+
+static void ShowAll(bool show) {
+    if (show == g_shown) return;
+    g_shown = show;
+    if (!show) HidePanel();
+    for (auto& s : g_strips) ShowWindow(s.hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    if (show) Redraw();
+}
+
+static void BuildStrips();
+static void DestroyStrips();
+
+static void Reload() {
+    DestroyStrips();
+    LoadSettings();
+    BuildStrips();
+}
+
+static int HitTest(POINT p) {
+    for (size_t i = 0; i < g_hits.size(); i++) if (PtInRect(&g_hits[i].r, p)) return (int)i;
+    return -1;
+}
+
+// Win+key with scan codes, the Win key flagged extended and short gaps, as the shell expects from a real keyboard
+static void SendChord(std::initializer_list<WORD> keys) {
+    auto key = [](WORD k, bool up) {
+        INPUT i{};
+        i.type = INPUT_KEYBOARD;
+        i.ki.wVk = k;
+        i.ki.wScan = (WORD)MapVirtualKeyW(k, MAPVK_VK_TO_VSC);
+        i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (k == VK_LWIN || k == VK_NEXT || k == VK_PRIOR ? KEYEVENTF_EXTENDEDKEY : 0);
+        UINT n = SendInput(1, &i, sizeof(INPUT));
+        if (!n) Wh_Log(L"SendInput failed: %lu", GetLastError());
+        Sleep(15);
+    };
+    for (WORD k : keys) key(k, false);
+    for (auto it = std::rbegin(keys); it != std::rend(keys); ++it) key(*it, true);
+}
+
+static void SendWinKey(WORD vk) { SendChord({VK_LWIN, vk}); }
+
+// Where a flyout opened by a corner goes: beside the sidebar for the left corners, against the edge for the right
+static void CornerPanel(int kind, int c) {
+    bool right = c == 1 || c == 3, bottom = c >= 2;
+    int F = g_s.frameWidth;
+    if (g_s.barHz) {  // a panel from a corner on the bar's row sits under (over) the bar, the others against the far edge
+        int x = right ? g_mon.right - F - (int)kPanelW - 8 : g_mon.left + F + 8;
+        bool onBar = bottom == (g_s.barSide == 3);
+        TogglePanel(kind, 0, x, onBar ? 0 : bottom ? 2 : 1);
+        return;
+    }
+    // Beside the bar when the corner is on its side, otherwise against the far edge
+    int x = right == g_s.barRight ? -1 : right ? g_mon.right - F - (int)kPanelW - 8 : g_mon.left + F + 8;
+    TogglePanel(kind, bottom ? g_mon.bottom : g_mon.top, x);
+}
+
+static void FireHotCorner(int c) {
+    const std::wstring& a = g_s.corner[c];
+    Wh_Log(L"Hot corner %d: %s", c, a.c_str());
+    if (a == L"taskview") SendWinKey(VK_TAB);
+    else if (a == L"activities") OpenActivities();
+    else if (a == L"spotlight") OpenSpot();
+    else if (a == L"desktop") SendWinKey('D');
+    else if (a == L"start") SendChord({VK_LWIN});
+    else if (a == L"lock") LockWorkStation();
+    else if (a == L"displayoff") SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2, SMTO_ABORTIFHUNG, 200, nullptr);
+    else if (a == L"prevapp") PrevApp();
+    else if (a == L"screenshot") SendChord({VK_LWIN, VK_SHIFT, 'S'});
+    else if (a == L"pinnedapps") CornerPanel(K_PINAPPS, c);
+    else if (a == L"pinnedfiles") CornerPanel(K_PINFILES, c);
+}
+
+// The Windows taskbar (one per monitor) is hidden while the mod runs; auto-hide would still pop it up at the screen
+// edge, so it is kept hidden, and shown again when the mod stops. shortcut: if windhawk.exe is killed it stays hidden
+// until Explorer restarts or the mod runs once more.
+static bool g_tbHidden;
+
+// A hidden taskbar still reserves its strip of the work area, so maximised windows stopped short of the screen edge.
+// Switching Explorer's taskbar to auto-hide while we run releases it; the original state is put back on exit.
+static LPARAM g_tbState = -1;
+
+static void HideTaskbars(bool hide) {
+    APPBARDATA ab{sizeof(ab)};
+    ab.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (hide && g_tbState < 0 && ab.hWnd) {
+        g_tbState = (LPARAM)SHAppBarMessage(ABM_GETSTATE, &ab);
+        if (!(g_tbState & ABS_AUTOHIDE)) { ab.lParam = g_tbState | ABS_AUTOHIDE; SHAppBarMessage(ABM_SETSTATE, &ab); }
+    } else if (!hide && g_tbState >= 0 && ab.hWnd) {
+        if (!(g_tbState & ABS_AUTOHIDE)) { ab.lParam = g_tbState; SHAppBarMessage(ABM_SETSTATE, &ab); }
+        g_tbState = -1;
+    }
+    if (hide) g_tbHidden = true;
+    else if (!g_tbHidden) return;
+    for (PCWSTR cls : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+        for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, cls, nullptr));) {
+            if (hide && IsWindowVisible(h)) ShowWindow(h, SW_HIDE);
+            else if (!hide && !IsWindowVisible(h)) ShowWindow(h, SW_SHOWNA);
+        }
+    if (!hide) g_tbHidden = false;
+}
+
+// ---- auto-hide: the bar slides off its edge when the pointer leaves it and returns at the screen edge
+static ULONGLONG g_barAway;
+
+static void PlaceBar() {
+    Strip& st = g_strips[0];
+    if (!st.hwnd) return;
+    int ext = g_s.barHz ? st.rc.bottom - st.rc.top : st.rc.right - st.rc.left, off = (int)((1 - g_barT) * ext + 0.5f);
+    int dx = g_s.barSide == 0 ? -off : g_s.barSide == 2 ? off : 0, dy = g_s.barSide == 1 ? -off : g_s.barSide == 3 ? off : 0;
+    SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left + dx, st.rc.top + dy, 0, 0,
+                 SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static void BarSlideStep() {
+    float d = g_barTarget - g_barT;
+    g_barT = fabsf(d) < 0.06f ? g_barTarget : g_barT + (d > 0 ? 0.14f : -0.14f) * (0.4f + fabsf(d));
+    g_barT = std::clamp(g_barT, 0.f, 1.f);
+    PlaceBar();
+    if (g_barT == g_barTarget && g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_BARSLIDE);
+}
+
+static void BarAutoHide() {
+    if (!(g_s.autoHide || g_s.smartHide || g_s.hideOnDesktop) || !g_shown || !g_strips[0].hwnd) return;
+    POINT p;
+    GetCursorPos(&p);
+    bool edge = g_s.barSide == 2 ? p.x >= g_mon.right - 1 : g_s.barSide == 1 ? p.y <= g_mon.top
+              : g_s.barSide == 3 ? p.y >= g_mon.bottom - 1 : p.x <= g_mon.left;
+    bool busy = (g_s.smartHide || g_s.hideOnDesktop) && std::any_of(g_apps.begin(), g_apps.end(), [](const App& a) { return !a.wins.empty() && !a.minimized; });
+    bool want = (g_s.smartHide && !busy) || (g_s.hideOnDesktop && busy) || edge || (g_barT > 0.05f && PtInRect(&g_strips[0].rc, p)) || g_panel.hwnd || g_hover >= 0;
+    if (want) g_barAway = 0;
+    else if (!g_barAway) g_barAway = GetTickCount64();
+    float target = want || (g_barAway && GetTickCount64() - g_barAway < 600) ? 1.f : 0.f;
+    if (target != g_barTarget) {
+        g_barTarget = target;
+        SetTimer(g_strips[0].hwnd, ID_BARSLIDE, 15, nullptr);
+    }
+}
+
+static void PollHotCorner() {
+    BarAutoHide();
+    static int tb;
+    if (g_s.hideTaskbar && tb++ % 5 == 0) HideTaskbars(true);  // five times a second keeps Explorer's bar hidden
+    POINT p;
+    GetCursorPos(&p);
+    bool l = p.x <= g_mon.left, r = p.x >= g_mon.right - 1, t = p.y <= g_mon.top, b = p.y >= g_mon.bottom - 1;
+    int c = t && l ? 0 : t && r ? 1 : b && l ? 2 : b && r ? 3 : -1;
+    if (c != g_hotActive) { g_hotActive = c; g_hotSince = GetTickCount(); return; }
+    if (c >= 0 && g_hotSince && GetTickCount() - g_hotSince >= (DWORD)g_s.hotDelay) {
+        g_hotSince = 0;  // once per visit
+        // A screenshot / snipping overlay in front: dragging a selection into a corner must not open the overview etc.
+        std::wstring fg = ExeOf(GetForegroundWindow());
+        for (PCWSTR n : {L"\\SnippingTool.exe", L"\\ScreenClippingHost.exe", L"\\ScreenSketch.exe"})
+            if (fg.size() >= wcslen(n) && !_wcsicmp(fg.c_str() + fg.size() - wcslen(n), n)) return;
+        FireHotCorner(c);
+    }
+}
+
+// Shift+drag a bar button: dropped at a pointer position along the bar, it goes before the first button whose
+// centre lies beyond it (or last if none), and the new order is saved.
+static int g_reorder = -1;  // the Kind being dragged, or -1
+
+static bool IsBtnKind(int k) {
+    for (auto& n : kBtnNames) if ((int)n.k == k) return true;
+    return false;
+}
+
+static void ReorderDrop(POINT p) {
+    Kind k = (Kind)g_reorder;
+    g_reorder = -1;
+    ReleaseCapture();
+    float pos = (float)(g_s.barHz ? p.x : p.y);
+    g_btnOrder.erase(std::remove(g_btnOrder.begin(), g_btnOrder.end(), k), g_btnOrder.end());
+    int before = -1, after = -1;
+    for (auto& h : g_hits) {
+        if (h.kind == k || !IsBtnKind(h.kind)) continue;
+        auto it = std::find(g_btnOrder.begin(), g_btnOrder.end(), h.kind);
+        if (it == g_btnOrder.end()) continue;
+        int ix = (int)(it - g_btnOrder.begin());
+        float c = g_s.barHz ? (h.r.left + h.r.right) / 2.f : (h.r.top + h.r.bottom) / 2.f;
+        if (c >= pos) before = before < 0 ? ix : std::min(before, ix);
+        else after = std::max(after, ix);
+    }
+    g_btnOrder.insert(g_btnOrder.begin() + (before >= 0 ? before : after >= 0 ? after + 1 : (int)g_btnOrder.size()), k);
+    SaveOrder();
+    Redraw();
+}
+
+// ---------------------------------------------------------------- level label
+// Wheel over volume, microphone or brightness: a small pill with the new percentage appears beside the button, away
+// from the bar, stays about a second after the last notch and fades out. Clicks pass through it.
+static ULONGLONG g_tipT0;
+static const int kTipW = 60, kTipH = 28;
+
+static void TipPaint(BYTE alpha) {
+    POINT pos{g_tip.rc.left, g_tip.rc.top}, src{0, 0};
+    SIZE sz{kTipW, kTipH};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_tip.hwnd, nullptr, &pos, &sz, g_tip.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+
+static void ShowTip(const RECT& hit, int pct) {
+    Strip& bar = g_strips[0];
+    if (!bar.hwnd || !g_clockFmt) return;
+    RECT b{hit.left + bar.rc.left, hit.top + bar.rc.top, hit.right + bar.rc.left, hit.bottom + bar.rc.top};
+    int x, y;
+    if (g_s.barHz) {
+        x = (b.left + b.right - kTipW) / 2;
+        y = g_s.barSide == 1 ? b.bottom + 8 : b.top - 8 - kTipH;
+    } else {
+        x = g_s.barRight ? b.left - 8 - kTipW : b.right + 8;
+        y = (b.top + b.bottom - kTipH) / 2;
+    }
+    x = std::clamp(x, (int)g_mon.left, (int)g_mon.right - kTipW);
+    y = std::clamp(y, (int)g_mon.top, (int)g_mon.bottom - kTipH);
+    bool fresh = !g_tip.hwnd;
+    if (fresh) {
+        g_tip.edge = 6;
+        g_tip.rc = {x, y, x + kTipW, y + kTipH};
+        g_tip.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                                     L"WhSidebarFrame", L"", WS_POPUP, x, y, kTipW, kTipH, nullptr, nullptr,
+                                     GetModuleHandle(nullptr), &g_tip);
+        CreateBuffers(g_tip);
+    }
+    g_tip.rc = {x, y, x + kTipW, y + kTipH};
+    ID2D1DCRenderTarget* rt = g_tip.rt;
+    RECT rc{0, 0, kTipW, kTipH};
+    rt->BindDC(g_tip.mdc, &rc);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *edge = nullptr;
+    rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.96f), &bg);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.14f), &edge);
+    D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kTipW - 0.5f, kTipH - 0.5f), kTipH / 2.f, kTipH / 2.f);
+    rt->FillRoundedRectangle(pill, bg);
+    rt->DrawRoundedRectangle(pill, edge, 1);
+    WCHAR s[16];
+    swprintf_s(s, L"%d%%", std::clamp(pct, 0, 100));
+    Text(rt, g_clockFmt, s, D2D1::RectF(0, 0, kTipW, kTipH), tx);
+    Rel(bg); Rel(tx); Rel(edge);
+    rt->EndDraw();
+    g_tipT0 = GetTickCount64();
+    TipPaint(255);
+    SetWindowPos(g_tip.hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetTimer(bar.hwnd, ID_TIP, 30, nullptr);
+}
+
+static void TipTick() {
+    ULONGLONG age = GetTickCount64() - g_tipT0;
+    if (age >= 1000 || !g_tip.hwnd) {
+        if (g_tip.hwnd) ShowWindow(g_tip.hwnd, SW_HIDE);
+        KillTimer(g_strips[0].hwnd, ID_TIP);
+        return;
+    }
+    TipPaint(age < 750 ? 255 : (BYTE)(255 * (1000 - age) / 250));
+}
+
+static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
+    Strip* st = (Strip*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    bool side = st && st->edge == 0;
+    if (st && st->edge == 5 && m != WM_MOUSEACTIVATE) {  // the Spotlight box
+        if (m == WM_TIMER || m == WM_ACTIVATE || m == WM_KEYDOWN || m == WM_CHAR || m == WM_LBUTTONDOWN)
+            return SpotMessage(h, m, w, l);
+    }
+    switch (m) {
+        case WM_MOUSEACTIVATE: return st && st->edge == 5 ? MA_ACTIVATE : MA_NOACTIVATE;
+        case WM_MOUSEMOVE:
+            if (side) {
+                int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
+                if (id != g_hover) { g_hover = id; Redraw(); }
+                TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
+                TrackMouseEvent(&te);
+            } else if (st && st->edge == 4) {
+                PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+            }
+            return 0;
+        case WM_MOUSELEAVE:
+            if (g_hover != -1) { g_hover = -1; Redraw(); }
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_MBUTTONUP:
+            if (m == WM_LBUTTONUP && g_reorder >= 0) { ReorderDrop({(short)LOWORD(l), (short)HIWORD(l)}); return 0; }
+            if (side) {
+                int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
+                if (id < 0) return 0;
+                Hit hit = g_hits[id];
+                if (hit.kind == K_APP) {
+                    if (hit.idx < (int)g_apps.size()) {
+                        if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
+                        else ClickApp(g_apps[hit.idx], false);
+                    }
+                } else if (hit.kind == K_FILE) {
+                    if (hit.idx < (int)g_files.size()) {
+                        const std::wstring& f = g_files[hit.idx];
+                        if (m == WM_MBUTTONUP) {  // show it in Explorer
+                            std::wstring arg = L"/select,\"" + f + L"\"";
+                            ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+                        } else {
+                            ShellExecuteW(nullptr, L"open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                        }
+                    }
+                } else if (hit.kind == K_TRAYPIN) {
+                    if (m == WM_LBUTTONUP && hit.idx < (int)g_trayPins.size()) OpenTrayApp(g_trayPins[hit.idx]);
+                } else if (m == WM_LBUTTONUP && (hit.kind == K_MEDPREV || hit.kind == K_MEDIA || hit.kind == K_MEDNEXT)) {
+                    MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
+                } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
+                    // Every other button opens its flyout beside the sidebar
+                    TogglePanel(hit.kind, HitAnchor(hit.r));
+                } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
+                    if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
+                    else if (hit.kind == K_WIFI) { ToggleWifi(); Sleep(400); ReadWifi(); }
+                    else if (hit.kind == K_BT) ToggleBluetooth();
+                    else if (hit.kind == K_MEDIA) MediaCmd(2);
+                    else if (hit.kind == K_POMO) PomoToggle();
+                    else if (hit.kind == K_DND) SetDnd(!g_dnd);
+                }
+                RefreshApps();
+                Redraw();
+            } else if (st && st->edge == 4) {
+                PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+            if (side && GetKeyState(VK_SHIFT) < 0) {
+                int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
+                if (id >= 0 && IsBtnKind(g_hits[id].kind)) { g_reorder = g_hits[id].kind; SetCapture(h); }
+            }
+            if (st && st->edge == 4) PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+            return 0;
+        case WM_RBUTTONUP:
+            if (side) {
+                int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
+                PCWSTR page = nullptr;
+                if (id >= 0 && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size()) {
+                    g_menuKey = g_apps[g_hits[id].idx].key;
+                    HidePanel();  // a second app's menu replaces the first instead of toggling it
+                    GetCursorPos(&g_menuOrigin);
+                    g_menuAway = 0;
+                    TogglePanel(K_APP, HitAnchor(g_hits[id].r));
+                    return 0;
+                }
+                if (id >= 0 && g_hits[id].kind == K_TRAYPIN && g_hits[id].idx < (int)g_trayPins.size()) {
+                    TrayMenu(h, g_trayPins[g_hits[id].idx]);
+                    return 0;
+                }
+                if (id >= 0 && (g_hits[id].kind == K_MEDIA || g_hits[id].kind == K_MEDPREV || g_hits[id].kind == K_MEDNEXT)) {
+                    TogglePanel(K_MEDIA, HitAnchor(g_hits[id].r));
+                    return 0;
+                }
+                if (id >= 0 && g_hits[id].kind == K_FILE && g_hits[id].idx < (int)g_files.size()) {
+                    g_files.erase(g_files.begin() + g_hits[id].idx);  // unpin
+                    SaveFiles();
+                    Redraw();
+                    return 0;
+                }
+                if (id >= 0) switch (g_hits[id].kind) {
+                    case K_WIFI: page = L"ms-settings:network-wifi"; break;
+                    case K_BT: page = L"ms-settings:bluetooth"; break;
+                    case K_BAT: page = L"ms-settings:batterysaver"; break;
+                    case K_BRI: page = L"ms-settings:display"; break;
+                    case K_VOL: page = L"ms-settings:sound"; break;
+                    default: break;
+                }
+                if (page) ShellExecuteW(nullptr, L"open", page, nullptr, nullptr, SW_SHOWNORMAL);
+#ifdef STANDALONE
+                else StandaloneSettings();  // a right-click on the bar itself opens the separate settings app
+#endif
+            } else if (st && st->edge == 4 && g_panelKind == K_TRAY) {  // a tray row: its menu
+                int i = PanelRowAt((float)(short)HIWORD(l));
+                if (i >= 0 && g_rows[i].act == A_TRAYOPEN && g_rows[i].arg < (int)g_tray.size()) TrayMenu(g_strips[0].hwnd, g_tray[g_rows[i].arg].exe);
+            }
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (st && st->edge == 4) {  // a panel with a slider (volume, mic, brightness): the wheel moves it, 5% a notch, anywhere over the panel
+                for (auto& r : g_rows)
+                    if (r.type == R_SLIDER) {
+                        float f = std::clamp(r.val + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? 0.05f : -0.05f), 0.f, 1.f);
+                        SliderTo(r, kTrackL + f * (kPanelW - kTrackPad - kTrackL));
+                        return 0;
+                    }
+            }
+            if (st && st->edge == 4 && g_panelKind == K_POMO) {
+                POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+                ScreenToClient(h, &p);
+                int i = PanelRowAt((float)p.y);
+                if (i >= 0 && g_rows[i].type == R_CLOCK) { ClockWheel((float)p.x, (float)p.y - g_rows[i].y, GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1); DrawPanel(); }
+                return 0;
+            }
+            if (side) {
+                POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+                ScreenToClient(h, &p);
+                int id = HitTest(p);
+                int dir = GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1;
+                if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC)) {
+                    AudioAct(g_hits[id].kind == K_MIC, dir);
+                    ReadAudio();
+                    ShowTip(g_hits[id].r, (int)(std::max(g_vol[g_hits[id].kind == K_MIC], 0.f) * 100 + .5f));
+                    Redraw();
+                } else if (id >= 0 && g_hits[id].kind == K_BRI) {
+                    int lv = Brightness(dir);
+                    if (lv >= 0) ShowTip(g_hits[id].r, lv);
+                } else if (g_s.wheelCycle && PtInRect(&g_listRect, p) && (id < 0 || g_hits[id].kind == K_APP)) {
+                    // Over the app icons: cycle windows, one step per notch (fine-grained wheels accumulate)
+                    static int acc;
+                    acc += GET_WHEEL_DELTA_WPARAM(w);
+                    for (; acc >= WHEEL_DELTA; acc -= WHEEL_DELTA) CycleWindows(-1);
+                    for (; acc <= -WHEEL_DELTA; acc += WHEEL_DELTA) CycleWindows(1);
+                    RefreshApps();
+                    Redraw();
+                }
+            }
+            return 0;
+        case WM_APP + 8:  // the media state changed
+            if (side) Redraw();
+            return 0;
+        case WM_APP + 7:  // the wheel worker moved focus
+            if (side) { RefreshApps(); Redraw(); }
+            return 0;
+        case WM_DROPFILES:
+            if (side) {
+                HDROP d = (HDROP)w;
+                UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
+                // Programs (.exe, or a shortcut to one) are pinned as apps; everything else (files, folders) as pinned files.
+                for (UINT i = 0; i < n; i++) {
+                    WCHAR p[MAX_PATH];
+                    if (!DragQueryFileW(d, i, p, ARRAYSIZE(p))) continue;
+                    std::wstring exe = p;
+                    PCWSTR ext = PathFindExtensionW(p);
+                    if (!_wcsicmp(ext, L".lnk")) exe = LnkTarget(p);
+                    bool isExe = exe.size() > 4 && !_wcsicmp(exe.c_str() + exe.size() - 4, L".exe");
+                    if (isExe) {
+                        if (FindPath(g_s.pinned, exe) < 0) TogglePin(exe);
+                    } else if (std::find(g_files.begin(), g_files.end(), p) == g_files.end()) g_files.push_back(p);
+                }
+                DragFinish(d);
+                SaveFiles();
+                RefreshApps();
+                Redraw();
+            }
+            return 0;
+        case WM_DISPLAYCHANGE:
+            PostThreadMessage(g_threadId, g_msgReload, 0, 0);
+            return 0;
+        case WM_TIMER:
+            if (!side) return 0;
+            if (w == ID_BARSLIDE) { BarSlideStep(); return 0; }
+            if (w == ID_PANELCLICK) {
+                POINT p;
+                GetCursorPos(&p);
+                if (g_panelKind == K_APP && g_panel.hwnd) {  // an app's menu closes 100 ms after the pointer leaves it
+                    RECT r = g_panel.rc, o{g_menuOrigin.x - 48, g_menuOrigin.y - 48, g_menuOrigin.x + 48, g_menuOrigin.y + 48};
+                    InflateRect(&r, 24, 24);  // bridges the gap between the icon and the menu
+                    if (PtInRect(&r, p) || PtInRect(&o, p) || g_drag >= 0) g_menuAway = 0;
+                    else if (!g_menuAway) g_menuAway = GetTickCount();
+                    else if (GetTickCount() - g_menuAway >= 100) { HidePanel(); return 0; }
+                }
+                bool down = (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000;
+                if (down && g_panel.hwnd && !PtInRect(&g_panel.rc, p) && !PtInRect(&g_strips[0].rc, p)) HidePanel();
+                return 0;
+            }
+            if (w == ID_REFRESH) {
+                // Full-screen apps and games hide the frame
+                QUERY_USER_NOTIFICATION_STATE qs;
+                bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
+                            (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN);
+                ShowAll(!full || g_ov);  // our own overview is full-screen too: it must not hide the bar
+                RefreshApps();
+                ReadAudio();
+                ReadBattery(false);
+                if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
+                if (g_tick % 2 == 0) ReadDnd();
+                PomoTick();
+                ActUpdate(g_tick);
+                Redraw();  // also ticks the clock
+                PanelTick();
+            } else if (w == ID_ACT) {
+                ActStep();
+            } else if (w == ID_TIP) {
+                TipTick();
+            } else if (w == ID_HOT) {
+                PollHotCorner();
+            } else if (w == ID_GLOW) {
+                if (g_s.nameGlow && g_shown && !g_fgName.empty() && !g_animOn) Redraw();  // animates the name's colour drift (only the glow uses it)
+            } else if (w == ID_ANIM) {
+                ULONGLONG now = GetTickCount64();
+                float dt = std::min((now - g_animLast) / 1000.f, 0.05f);
+                g_animLast = now;
+                bool moving = StepAnims(dt);
+                if (g_shown) DrawStrip(g_strips[0]);
+                if (!moving) { KillTimer(h, ID_ANIM); g_animOn = false; }
+            }
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void BuildStrips() {
+    Layout();
+    if (!g_glyphFmt) {
+        PickFont();
+        g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                               DWRITE_FONT_STRETCH_NORMAL, 18, L"", &g_glyphFmt);
+        g_glyphFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        g_glyphFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                               DWRITE_FONT_STRETCH_NORMAL, 15, L"", &g_clockFmt);
+        g_clockFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        g_clockFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        auto make = [](PCWSTR font, DWRITE_FONT_WEIGHT wt, float size, bool center, IDWriteTextFormat** out) {
+            g_dw->CreateTextFormat(font, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"",
+                                   out);
+            (*out)->SetTextAlignment(center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
+            (*out)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        };
+        make(L"Segoe UI Symbol", DWRITE_FONT_WEIGHT_NORMAL, 18, true, &g_symFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 11, true, &g_smallFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 14, false, &g_panelFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_SEMI_BOLD, 16, false, &g_panelTitleFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 13, false, &g_panelRightFmt);
+        g_panelRightFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+        make(g_font, DWRITE_FONT_WEIGHT_SEMI_BOLD, 12, false, &g_panelSmallFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_SEMI_BOLD, 15, true, &g_nameFmt);
+        g_nameFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        IDWriteInlineObject* ellipsis = nullptr;
+        if (SUCCEEDED(g_dw->CreateEllipsisTrimmingSign(g_nameFmt, &ellipsis))) {
+            g_nameFmt->SetTrimming(&trim, ellipsis);
+            ellipsis->Release();
+        }
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 22, false, &g_spotFmt);
+        g_spotFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        for (auto* f : {g_panelFmt, g_panelRightFmt, g_panelTitleFmt, g_panelSmallFmt})
+            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    }
+    const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
+    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };
+    for (int i = 0; i < 4; i++) {
+        Strip& st = g_strips[i];
+        st.edge = i;
+        st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+                                      (i == 0 ? WS_EX_ACCEPTFILES : 0),
+                                  L"WhSidebarFrame", L"", WS_POPUP, st.rc.left, st.rc.top, st.rc.right - st.rc.left,
+                                  st.rc.bottom - st.rc.top, nullptr, nullptr, GetModuleHandle(nullptr), &st);
+        CreateBuffers(st);
+        if (g_s.barBlur && g_s.barOpacity < 100) {  // shortcut: undocumented user32 call; may do nothing on a layered window
+            struct ACCENT { int state, flags, color, anim; } acc{3, 0, 0, 0};  // 3 = blur behind
+            struct WCA { int attr; void* data; ULONG size; } wca{19, &acc, sizeof(acc)};
+            using Fn = BOOL(WINAPI*)(HWND, WCA*);
+            if (auto fn = (Fn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")) fn(st.hwnd, &wca);
+        }
+        if (thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
+        // The appbar calls may move the window onto the reserved rect: restore the real geometry
+        SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left, st.rc.top, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        if (i) DrawStrip(st);
+    }
+    {  // sidebar.log (when the file exists) records what was reserved, to diagnose gaps beside maximised windows
+        RECT wa{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        Wh_Log(L"monitor %d,%d,%d,%d work area %d,%d,%d,%d bar %d", (int)g_mon.left, (int)g_mon.top, (int)g_mon.right, (int)g_mon.bottom, (int)wa.left, (int)wa.top, (int)wa.right, (int)wa.bottom, g_s.barWidth);
+    }
+    g_barT = g_barTarget = 1;
+    g_shown = true;
+    g_apps.clear();
+    RefreshApps();
+    ReadAudio();
+    ReadBattery(false);
+    ReadWifi();
+    ReadBluetooth();
+    g_briOk = Brightness(0) >= 0;
+    DrawStrip(g_strips[0]);
+    if (g_s.spotHotkey && !RegisterHotKey(nullptr, 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE))
+        Wh_Log(L"Alt+Space is taken by another program");
+    SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
+    SetTimer(g_strips[0].hwnd, ID_HOT, 40, nullptr);
+    SetTimer(g_strips[0].hwnd, ID_GLOW, 100, nullptr);  // a 7 s colour cycle needs no more than 10 fps
+}
+
+static void DestroyStrips() {
+    if (g_tip.hwnd) { DestroyWindow(g_tip.hwnd); FreeBuffers(g_tip); g_tip.hwnd = nullptr; }
+    HideTaskbars(false);
+    HidePanel();
+    HideSpot();
+    g_ovFocus = nullptr;
+    FinishOverlay();
+    UnregisterHotKey(nullptr, 1);
+    for (auto& s : g_strips) {
+        if (!s.hwnd) continue;
+        KillTimer(s.hwnd, ID_REFRESH);
+        KillTimer(s.hwnd, ID_HOT);
+        KillTimer(s.hwnd, ID_GLOW);
+        KillTimer(s.hwnd, ID_ANIM);
+        g_animOn = false;
+        KillTimer(s.hwnd, ID_ACT);
+        g_actTimer = false;
+        UnregisterBar(s);
+        FreeBuffers(s);
+        DestroyWindow(s.hwnd);
+        s.hwnd = nullptr;
+    }
+}
+
+static DWORD WINAPI UiThread(void*) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_d2d);
+    DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&g_dw);
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic));
+
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = Proc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.lpszClassName = L"WhSidebarFrame";
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&wc);
+    WNDCLASSW oc{};
+    oc.lpfnWndProc = OverlayProc;
+    oc.hInstance = GetModuleHandle(nullptr);
+    oc.lpszClassName = L"WhSidebarOverlay";
+    oc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&oc);
+
+    StartWheelWorker();
+    StartMedia();
+    BuildStrips();
+    MSG msg;
+    while (GetMessage(&msg, nullptr, 0, 0) > 0) {
+        if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { OpenSpot(); continue; }
+        TranslateMessage(&msg);
+        DispatchMessage(&msg);
+    }
+    if (g_phase != PH_IDLE) PomoEnter(PH_IDLE);  // gives Do Not Disturb back
+    StopMedia();
+    StopWheelWorker();
+    g_caffeine = false;
+    ApplyCaffeine();
+    if (g_powerReq) { CloseHandle(g_powerReq); g_powerReq = nullptr; }
+    DestroyStrips();
+    Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);
+    Rel(g_panelRightFmt); Rel(g_panelSmallFmt); Rel(g_spotFmt); Rel(g_nameFmt);
+    Rel(g_wbem);
+    FreeBackgrounds();
+    Rel(g_dw); Rel(g_wic); Rel(g_d2d);
+    if (g_wlan) { WlanCloseHandle(g_wlan, nullptr); g_wlan = nullptr; }
+    if (g_batDev != INVALID_HANDLE_VALUE) { CloseHandle(g_batDev); g_batDev = INVALID_HANDLE_VALUE; }
+    UnregisterClassW(L"WhSidebarFrame", GetModuleHandle(nullptr));
+    UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
+    CoUninitialize();
+    return 0;
+}
+
+// ---------------------------------------------------------------- tool mod entry points
+BOOL WhTool_ModInit() {
+    if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) SetProcessDPIAware();  // older Windows: unscaled pixels, so the bar and its reserved strip stay the same size
+    g_msgReload = RegisterWindowMessageW(L"WhSidebarFrameReload");
+    LoadSettings();
+    g_thread = CreateThread(nullptr, 0, UiThread, nullptr, 0, &g_threadId);
+    return g_thread != nullptr;
+}
+
+void WhTool_ModSettingsChanged() {
+    // Settings are re-read on the UI thread, which owns every other global
+    PostThreadMessage(g_threadId, g_msgReload, 0, 0);
+}
+
+void WhTool_ModUninit() {
+    PostThreadMessage(g_threadId, WM_QUIT, 0, 0);
+    WaitForSingleObject(g_thread, 5000);
+    CloseHandle(g_thread);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Windhawk tool mod boilerplate (https://github.com/ramensoftware/windhawk/wiki/Mods-as-tools:-Running-mods-in-a-dedicated-process)
+
+bool g_isToolModProcessLauncher;
+HANDLE g_toolModProcessMutex;
+
+void WINAPI EntryPoint_Hook() {
+    Wh_Log(L">");
+    ExitThread(0);
+}
+
+BOOL Wh_ModInit() {
+    bool isService = false;
+    bool isToolModProcess = false;
+    bool isCurrentToolModProcess = false;
+    int argc;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLine(), &argc);
+    if (!argv) {
+        Wh_Log(L"CommandLineToArgvW failed");
+        return FALSE;
+    }
+
+    for (int i = 1; i < argc; i++) {
+        if (wcscmp(argv[i], L"-service") == 0) {
+            isService = true;
+            break;
+        }
+    }
+
+    for (int i = 1; i < argc - 1; i++) {
+        if (wcscmp(argv[i], L"-tool-mod") == 0) {
+            isToolModProcess = true;
+            if (wcscmp(argv[i + 1], WH_MOD_ID) == 0) {
+                isCurrentToolModProcess = true;
+            }
+            break;
+        }
+    }
+
+    LocalFree(argv);
+
+    if (isService) {
+        return FALSE;
+    }
+
+    if (isCurrentToolModProcess) {
+        g_toolModProcessMutex = CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (!g_toolModProcessMutex) {
+            Wh_Log(L"CreateMutex failed");
+            ExitProcess(1);
+        }
+
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
+            ExitProcess(1);
+        }
+
+        if (!WhTool_ModInit()) {
+            ExitProcess(1);
+        }
+
+        IMAGE_DOS_HEADER* dosHeader = (IMAGE_DOS_HEADER*)GetModuleHandle(nullptr);
+        IMAGE_NT_HEADERS* ntHeaders = (IMAGE_NT_HEADERS*)((BYTE*)dosHeader + dosHeader->e_lfanew);
+
+        DWORD entryPointRVA = ntHeaders->OptionalHeader.AddressOfEntryPoint;
+        void* entryPoint = (BYTE*)dosHeader + entryPointRVA;
+
+        Wh_SetFunctionHook(entryPoint, (void*)EntryPoint_Hook, nullptr);
+        return TRUE;
+    }
+
+    if (isToolModProcess) {
+        return FALSE;
+    }
+
+    g_isToolModProcessLauncher = true;
+    return TRUE;
+}
+
+void Wh_ModAfterInit() {
+    if (!g_isToolModProcessLauncher) {
+        return;
+    }
+
+    WCHAR currentProcessPath[MAX_PATH];
+    switch (GetModuleFileName(nullptr, currentProcessPath, ARRAYSIZE(currentProcessPath))) {
+        case 0:
+        case ARRAYSIZE(currentProcessPath):
+            Wh_Log(L"GetModuleFileName failed");
+            return;
+    }
+
+    WCHAR commandLine[MAX_PATH + 2 + (sizeof(L" -tool-mod \"" WH_MOD_ID "\"") / sizeof(WCHAR)) - 1];
+    swprintf_s(commandLine, L"\"%s\" -tool-mod \"%s\"", currentProcessPath, WH_MOD_ID);
+
+    HMODULE kernelModule = GetModuleHandle(L"kernelbase.dll");
+    if (!kernelModule) {
+        kernelModule = GetModuleHandle(L"kernel32.dll");
+        if (!kernelModule) {
+            Wh_Log(L"No kernelbase.dll/kernel32.dll");
+            return;
+        }
+    }
+
+    using CreateProcessInternalW_t = BOOL(WINAPI*)(
+        HANDLE hUserToken, LPCWSTR lpApplicationName, LPWSTR lpCommandLine, LPSECURITY_ATTRIBUTES lpProcessAttributes,
+        LPSECURITY_ATTRIBUTES lpThreadAttributes, WINBOOL bInheritHandles, DWORD dwCreationFlags, LPVOID lpEnvironment,
+        LPCWSTR lpCurrentDirectory, LPSTARTUPINFOW lpStartupInfo, LPPROCESS_INFORMATION lpProcessInformation,
+        PHANDLE hRestrictedUserToken);
+    CreateProcessInternalW_t pCreateProcessInternalW =
+        (CreateProcessInternalW_t)GetProcAddress(kernelModule, "CreateProcessInternalW");
+    if (!pCreateProcessInternalW) {
+        Wh_Log(L"No CreateProcessInternalW");
+        return;
+    }
+
+    STARTUPINFO si{
+        .cb = sizeof(STARTUPINFO),
+        .dwFlags = STARTF_FORCEOFFFEEDBACK,
+    };
+    PROCESS_INFORMATION pi;
+    if (!pCreateProcessInternalW(nullptr, currentProcessPath, commandLine, nullptr, nullptr, FALSE,
+                                 NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi, nullptr)) {
+        Wh_Log(L"CreateProcess failed");
+        return;
+    }
+
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+}
+
+void Wh_ModSettingsChanged() {
+    if (g_isToolModProcessLauncher) {
+        return;
+    }
+
+    WhTool_ModSettingsChanged();
+}
+
+void Wh_ModUninit() {
+    if (g_isToolModProcessLauncher) {
+        return;
+    }
+
+    WhTool_ModUninit();
+    ExitProcess(0);
+}

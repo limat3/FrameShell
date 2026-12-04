@@ -2,7 +2,7 @@
 # Builds sidebar.exe (native ARM64) with Windhawk's bundled clang from the mod source; no Visual Studio needed.
 set -e
 cd "$(dirname "$0")"
-src=../yasbelestia-sidebar.wh.cpp
+src=yasbelestia-sidebar.wh.cpp; [ -f "$src" ] || src=../yasbelestia-sidebar.wh.cpp
 n=$(grep -n "^// Windhawk tool mod boilerplate" $src | cut -d: -f1)
 head -n $((n-2)) $src > mod_body.cpp
 sed -n '/==WindhawkModSettings==/,/==\/WindhawkModSettings==/p' $src | grep -E '^- ' | grep -v '\[' \

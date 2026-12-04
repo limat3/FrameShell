@@ -3,7 +3,7 @@
 // @name            Sidebar Frame
 // @description     Left sidebar with a thin screen frame, rounded inner corners, pinned/running/minimized apps, mic, volume, caffeine, clock and a Task View hot corner
 // @version         0.9.0
-// @author          you
+// @author          itamilselvan7 (Instagram @itamilselvan7)
 // @include         windhawk.exe
 // @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh
 // ==/WindhawkMod==

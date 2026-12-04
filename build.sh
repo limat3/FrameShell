@@ -1,0 +1,19 @@
+#!/bin/bash
+# Builds sidebar.exe (native ARM64) with Windhawk's bundled clang from the mod source; no Visual Studio needed.
+set -e
+cd "$(dirname "$0")"
+src=../yasbelestia-sidebar.wh.cpp
+n=$(grep -n "^// Windhawk tool mod boilerplate" $src | cut -d: -f1)
+head -n $((n-2)) $src > mod_body.cpp
+sed -n '/==WindhawkModSettings==/,/==\/WindhawkModSettings==/p' $src | grep -E '^- ' | grep -v '\[' \
+  | sed -E 's/^- ([A-Za-z0-9]+): "?([^"]*)"?$/{L"\1", L"\2"},/' > defaults.inc
+libs=$(grep '@compilerOptions' $src | sed 's/.*@compilerOptions//')
+C="/c/Program Files/Windhawk/Compiler"
+"$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
+  -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
+  -Wno-unknown-pragmas main.cpp -o "${OUT:-.}/sidebar.exe" $libs -lshell32 -ladvapi32
+ls -la "${OUT:-.}"/*.exe
+"$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
+  -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE \
+  settings_main.cpp -o "${OUT:-.}/settings.exe" -lgdi32 -luser32 -lshell32 -ladvapi32 -ldwmapi -lole32 -luuid -lshlwapi
+

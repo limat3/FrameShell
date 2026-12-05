@@ -4,6 +4,9 @@
 #include <dwmapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <commdlg.h>
+#include <uxtheme.h>
+#include <gdiplus.h>
 #include "version.h"
 
 static const WCHAR kVerW[] = L"v" FS_VERSION;
@@ -19,7 +22,10 @@ static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
 static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm", L"03/12"}, {L"mm_dd", L"12/03"}};
-static const Opt kIconStyle[] = {{L"line", L"Thin line (macOS)"}, {L"bold", L"Bold line (macOS)"}, {L"glyph", L"Windows glyphs"}};
+static const Opt kIconStyle[] = {{L"line", L"Line (macOS)"}, {L"filled", L"Filled (solid)"}, {L"duotone", L"Duotone (outline with soft fill)"},
+    {L"glyph", L"Windows glyphs"}, {L"glyphbold", L"Windows glyphs (heavy)"}};
+static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"thin", L"Thin"}, {L"bold", L"Bold"}, {L"heavy", L"Heavy (chunky)"}};
+static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
 static const Opt kActive[] = {{L"off", L"Off"}, {L"particles", L"Glow and particles"}, {L"progress", L"Progress fill with sparks"}, {L"pulse", L"Pulse only"}};
 static const Opt kMotion[] = {{L"simple", L"Simple solid fill"}, {L"liquid", L"Liquid wave with bubbles"}, {L"glow", L"Glow with particles"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
@@ -50,13 +56,16 @@ static Field g_fields[] = {
     {L"frameWidth", L"Frame thickness", T_NUM, nullptr, 0, 0, 1, 100},
     {L"cornerRadius", L"Inner corner radius", T_NUM, nullptr, 0, 0, 0, 80},
     {L"iconSize", L"Icon size", T_NUM, nullptr, 0, 0, 12, 100},
-    {L"iconStyle", L"Bar icon style", T_CMB, OPTS(kIconStyle), 2},
-    {L"fontName", L"Font", T_CMB, nullptr, 0, 2},
+    {L"iconStyle", L"Icon style", T_CMB, OPTS(kIconStyle), 2},
+    {L"iconWeight", L"Icon weight (line styles)", T_CMB, OPTS(kIconWeight), 2},
+    {L"iconColor", L"Icon colour", T_CMB, OPTS(kIconColor), 2},
+    {L"iconTile", L"Tile behind each icon", T_CHK, nullptr, 0, 2},
     {L"autoHide", L"Auto-hide the bar", T_CHK, nullptr, 0, 1},
     {L"smartHide", L"Smart hide (only on empty desktop)", T_CHK, nullptr, 0, 1},
     {L"hideOnDesktop", L"Hide on empty desktop, show with apps", T_CHK, nullptr, 0, 1},
     {L"buttonSize", L"Button size", T_NUM, nullptr, 0, 1, 16, 48},
     {L"barOpacity", L"Bar opacity %", T_NUM, nullptr, 0, 0, 10, 100},
+    {L"fontName", L"Font", T_CMB, nullptr, 0, 0},
     {L"hideTaskbar", L"Hide the Windows taskbar", T_CHK, nullptr, 0, 1},
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
@@ -128,26 +137,58 @@ static Field g_fields[] = {
 static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass"};
 static const int kPageCount = 11, kPinsPage = 6;
 
-static const COLORREF kBg = RGB(17, 17, 27), kPanel = RGB(30, 30, 46), kHover = RGB(49, 50, 68), kText = RGB(205, 214, 244),
-                      kDim = RGB(127, 132, 156), kAccent = RGB(137, 180, 250);
+// ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
+//   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
+static const COLORREF kBg = RGB(17, 17, 27),      // window
+                      kNav = RGB(22, 22, 34),     // page list column
+                      kPanel = RGB(30, 30, 46),   // card
+                      kCardHi = RGB(37, 38, 56),  // card, hovered
+                      kLine = RGB(42, 43, 62),    // card outline, dividers
+                      kHover = RGB(49, 50, 68),   // selected / raised
+                      kBorder = RGB(69, 71, 90),  // control outline, switch track
+                      kText = RGB(205, 214, 244), kDim = RGB(127, 132, 156),
+                      kAccent = RGB(137, 180, 250), kAccentHi = RGB(165, 199, 252),
+                      kDanger = RGB(243, 139, 168), kDangerBg = RGB(52, 32, 44);
 enum { ID_PINS = 300, ID_EDIT0 = 400 };
-static HWND g_setWin, g_pinsEdit, g_drop;
-static HFONT g_font, g_fontB, g_fontT;
+static HWND g_setWin, g_pinsEdit, g_drop, g_focusEdit;
+static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH;
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
+static ULONG_PTR g_gdipTok;
 
 static int Sc(int v) { return MulDiv(v, (int)GetDpiForSystem(), 96); }
 static RECT Dr(int l, int t, int r, int b) { return {Sc(l), Sc(t), Sc(r), Sc(b)}; }
 static bool In(RECT r, int x, int y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
-static void RR(HDC dc, RECT r, int rad, COLORREF c) {
-    HBRUSH b = CreateSolidBrush(c);
-    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
-    RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, Sc(rad) * 2, Sc(rad) * 2);
-    SelectObject(dc, ob);
-    SelectObject(dc, op);
-    DeleteObject(b);
+// Anti-aliased rounded rectangle (GDI+): fill, optional 1 px outline, optional alpha. rad >= half the size makes a pill / circle.
+static void RRX(HDC dc, RECT r, int rad, COLORREF fill, int alpha = 255, COLORREF line = CLR_NONE) {
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    float w = (float)(r.right - r.left), h = (float)(r.bottom - r.top), x = (float)r.left, y = (float)r.top;
+    float d = std::min((float)Sc(rad) * 2, std::min(w, h));
+    Gdiplus::GraphicsPath p;
+    p.AddArc(x, y, d, d, 180, 90);
+    p.AddArc(x + w - d, y, d, d, 270, 90);
+    p.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    p.AddArc(x, y + h - d, d, d, 90, 90);
+    p.CloseFigure();
+    if (fill != CLR_NONE) {
+        Gdiplus::SolidBrush b(Gdiplus::Color((BYTE)alpha, GetRValue(fill), GetGValue(fill), GetBValue(fill)));
+        g.FillPath(&b, &p);
+    }
+    if (line != CLR_NONE) {
+        Gdiplus::GraphicsPath q;  // outline drawn half a pixel inside so it stays within the rect
+        float e = 0.5f, dd = std::max(0.f, d - 1);
+        q.AddArc(x + e, y + e, dd, dd, 180, 90);
+        q.AddArc(x + w - dd - e, y + e, dd, dd, 270, 90);
+        q.AddArc(x + w - dd - e, y + h - dd - e, dd, dd, 0, 90);
+        q.AddArc(x + e, y + h - dd - e, dd, dd, 90, 90);
+        q.CloseFigure();
+        Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(line), GetGValue(line), GetBValue(line)), 1.f);
+        g.DrawPath(&pen, &q);
+    }
 }
+static void RR(HDC dc, RECT r, int rad, COLORREF c) { RRX(dc, r, rad, c); }
 static void Txt(HDC dc, PCWSTR t, RECT r, COLORREF c, HFONT f, UINT fmt = DT_LEFT) {
     SelectObject(dc, f);
     SetTextColor(dc, c);
@@ -160,23 +201,46 @@ static std::wstring Unquote(std::wstring v) {
     return v;
 }
 
-// Design units (96 dpi): window 940 x 620; rows start at y = 76, 49 apart
-static const int kRowTop = 76, kRowStep = 49;
-static std::vector<int> PageFields(int page) {
-    std::vector<int> v;
-    for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) if (g_fields[i].page == page) v.push_back(i);
-    return v;
-}
-static RECT RowRect(int row) { return Dr(220, kRowTop + row * kRowStep, 920, kRowTop + row * kRowStep + 44); }
-static RECT CtlRect(const Field& f, int row) {  // the interactive part of a row
-    int t = kRowTop + row * kRowStep;
-    switch (f.type) {
-        case T_CHK: return Dr(864, t + 11, 908, t + 35);
-        case T_CMB: case T_BTN: return Dr(640, t + 7, 908, t + 39);
-        case T_NUM: return Dr(600, t + 8, 860, t + 38);
-        default: return Dr(680, t + 8, 908, t + 38);
+// Design units (96 dpi): window 940 x 712. Each page is a list of items: small group headings and 40 high setting cards.
+struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
+static const Grp kGroups[] = {
+    {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
+    {L"iconStyle", L"LOOK"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
+    {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
+    {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
+    {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
+    {L"glassBlur", L"TUNING"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
+static PCWSTR kPageDesc[] = {
+    L"Colours, theme and the shape of the bar and frame", L"How the bar behaves, and the clock",
+    L"Bar icons and which quick-settings buttons to show", L"Hot corners and fine details of the bar",
+    L"What the mouse wheel does over the bar", L"Tray, focus timer, calendar and Spotlight search", L"Programs pinned to the bar",
+    L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
+    L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels"};
+struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
+static std::vector<Item> g_items;            // of the page now shown
+static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
+
+static void BuildItems() {
+    g_items.clear();
+    int y = kItemTop;
+    for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) {
+        if (g_fields[i].page != g_page) continue;
+        for (auto& g : kGroups) if (!wcscmp(g.key, g_fields[i].key)) { g_items.push_back({-1, g.title, y}); y += kHeadStep; }
+        g_items.push_back({i, nullptr, y});
+        y += kRowStep;
     }
 }
+static RECT RowRect(int y) { return Dr(220, y, 920, y + kRowH); }
+static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
+    switch (f.type) {
+        case T_CHK: return Dr(868, y + 8, 908, y + 32);
+        case T_CMB: case T_BTN: return Dr(620, y + 5, 908, y + 35);
+        case T_NUM: return Dr(580, y + 4, 864, y + 36);
+        case T_CLR: return Dr(720, y + 5, 908, y + 35);
+        default: return Dr(540, y + 5, 908, y + 35);
+    }
+}
+static RECT SwatchRect(int y) { return Dr(728, y + 10, 748, y + 30); }
 static int OptIndex(const Field& f) {
     for (int i = 0; i < f.nopts; i++) if (f.val == f.opts[i].val) return i;
     return 0;
@@ -195,94 +259,117 @@ static RECT BtnUninstall() { return Dr(12, 604, 196, 640); }
 static RECT IgLink() { return Dr(12, 686, 196, 706); }
 
 static void LayoutEdits() {
-    auto rows = PageFields(g_page);
     for (auto& f : g_fields) if (f.edit) ShowWindow(f.edit, SW_HIDE);
-    for (int r = 0; r < (int)rows.size(); r++) {
-        Field& f = g_fields[rows[r]];
+    for (auto& it : g_items) {
+        if (it.f < 0) continue;
+        Field& f = g_fields[it.f];
         if (!f.edit) continue;
-        RECT c = CtlRect(f, r);
-        SetWindowPos(f.edit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
+        RECT c = CtlRect(f, it.y);
+        int padL = Sc(f.type == T_CLR ? 36 : 12), h = Sc(20);  // the card around it is painted by Paint; the edit sits inside
+        SetWindowPos(f.edit, nullptr, c.left + padL, c.top + ((c.bottom - c.top) - h) / 2, c.right - c.left - padL - Sc(10), h, SWP_NOZORDER | SWP_SHOWWINDOW);
     }
     if (g_page == kPinsPage) {
-        RECT c = Dr(220, kRowTop, 920, 520);
+        RECT c = Dr(234, 112, 906, 508);
         SetWindowPos(g_pinsEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
     } else ShowWindow(g_pinsEdit, SW_HIDE);
 }
 
 static void Paint(HDC dc, int W, int H) {
     RECT all{0, 0, W, H};
-    HBRUSH bg = CreateSolidBrush(kBg);
+    HBRUSH bg = CreateSolidBrush(kBg), nb = CreateSolidBrush(kNav), lb = CreateSolidBrush(kLine);
     FillRect(dc, &all, bg);
-    DeleteObject(bg);
+    RECT nav{0, 0, Sc(208), H}, div{Sc(208), 0, Sc(208) + 1, H};
+    FillRect(dc, &nav, nb);
+    FillRect(dc, &div, lb);
+    DeleteObject(bg); DeleteObject(nb); DeleteObject(lb);
     Txt(dc, L"FrameShell", Dr(24, 22, 200, 56), kText, g_fontT);
     for (int i = 0; i < kPageCount; i++) {
         RECT r = Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32);
         if (i == g_page) {
             RR(dc, r, 8, kHover);
-            RR(dc, Dr(12, 84 + i * 36 + 6, 15, 84 + i * 36 + 26), 2, kAccent);
+            RR(dc, Dr(12, 84 + i * 36 + 7, 15, 84 + i * 36 + 25), 2, kAccent);
         } else if (i == g_hoverNav) RR(dc, r, 8, kPanel);
         RECT t = r;
         t.left += Sc(16);
-        Txt(dc, kPages[i], t, i == g_page ? kText : kDim, g_font);
+        Txt(dc, kPages[i], t, i == g_page || i == g_hoverNav ? kText : kDim, g_font);
     }
-    Txt(dc, kPages[g_page], Dr(220, 24, 700, 60), kText, g_fontT);
-    auto rows = PageFields(g_page);
-    for (int r = 0; r < (int)rows.size(); r++) {
-        Field& f = g_fields[rows[r]];
-        RECT row = RowRect(r);
-        RR(dc, row, 10, r == g_hoverRow ? kHover : kPanel);
+    Txt(dc, kPages[g_page], Dr(220, 20, 700, 54), kText, g_fontT);
+    Txt(dc, kPageDesc[g_page], Dr(220, 54, 760, 76), kDim, g_fontS);
+    if (g_dirty) {  // a small pill beside the title
+        RRX(dc, Dr(776, 28, 920, 52), 12, kAccent, 38);
+        RRX(dc, Dr(788, 36, 796, 44), 4, kAccent);
+        Txt(dc, L"Unsaved changes", Dr(802, 28, 918, 52), kAccent, g_fontS);
+    }
+    if (g_page == kPinsPage) RRX(dc, Dr(220, 100, 920, 520), 10, kBg, 255, g_focusEdit == g_pinsEdit ? kAccent : kLine);
+    for (int idx = 0; idx < (int)g_items.size(); idx++) {
+        Item& it = g_items[idx];
+        if (it.f < 0) {
+            SetTextCharacterExtra(dc, Sc(1));
+            Txt(dc, it.head, Dr(224, it.y + 10, 700, it.y + 30), kDim, g_fontH);
+            SetTextCharacterExtra(dc, 0);
+            continue;
+        }
+        Field& f = g_fields[it.f];
+        bool hot = idx == g_hoverRow;
+        RECT row = RowRect(it.y), c = CtlRect(f, it.y);
+        RRX(dc, row, 10, hot ? kCardHi : kPanel, 255, kLine);
+        PCWSTR lbl = f.label;
+        int ind = 0;
+        while (*lbl == L' ') { lbl++; ind++; }
         RECT lab = row;
-        lab.left += Sc(18);
-        lab.right = Sc(600);
-        Txt(dc, f.label, lab, kText, g_font);
-        RECT c = CtlRect(f, r);
+        lab.left += Sc(16 + ind * 6);
+        lab.right = c.left - Sc(12);
+        Txt(dc, lbl, lab, kText, g_font);
         if (f.type == T_CHK) {
             bool on = f.val == L"true";
-            RR(dc, c, 12, on ? kAccent : RGB(69, 71, 90));
+            RRX(dc, c, 12, on ? kAccent : (hot ? RGB(88, 91, 112) : kBorder));
             int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
             RECT knob{x, c.top + Sc(3), x + d, c.top + Sc(3) + d};
-            RR(dc, knob, 9, on ? kBg : kText);
+            RRX(dc, knob, 9, on ? kBg : kText);
         } else if (f.type == T_CMB) {
-            RR(dc, c, 8, kBg);
+            RRX(dc, c, 8, kBg, 255, hot ? RGB(98, 103, 130) : kBorder);
             RECT t = c;
             t.left += Sc(12);
             t.right -= Sc(28);
             Txt(dc, f.nopts ? f.opts[OptIndex(f)].label : f.val.c_str(), t, kText, g_font);
             RECT ar{c.right - Sc(28), c.top, c.right - Sc(6), c.bottom};
-            Txt(dc, L"▾", ar, kDim, g_font, DT_CENTER);
+            Txt(dc, L"\x25BE", ar, kDim, g_font, DT_CENTER);
         } else if (f.type == T_NUM) {
-            int v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi);
-            RECT tr{c.left, (c.top + c.bottom) / 2 - Sc(2), c.right - Sc(54), (c.top + c.bottom) / 2 + Sc(2)};
-            RR(dc, tr, 2, RGB(69, 71, 90));
+            bool act = g_dragField == it.f;
+            int v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi), my = (c.top + c.bottom) / 2;
+            RECT tr{c.left, my - Sc(2), c.right - Sc(54), my + Sc(2)};
+            RRX(dc, tr, 2, kBorder);
             int kx = tr.left + (int)((tr.right - tr.left) * (v - f.lo) / (double)(f.hi - f.lo));
             RECT fill{tr.left, tr.top, kx, tr.bottom};
-            RR(dc, fill, 2, kAccent);
-            RECT knob{kx - Sc(8), (c.top + c.bottom) / 2 - Sc(8), kx + Sc(8), (c.top + c.bottom) / 2 + Sc(8)};
-            RR(dc, knob, 8, kText);
+            if (kx > tr.left) RRX(dc, fill, 2, kAccent);
+            int kr = Sc(act ? 9 : (hot ? 8 : 7));
+            if (act) RRX(dc, RECT{kx - kr - Sc(5), my - kr - Sc(5), kx + kr + Sc(5), my + kr + Sc(5)}, 20, kAccent, 70);
+            RRX(dc, RECT{kx - kr, my - kr, kx + kr, my + kr}, 20, act ? kAccentHi : kText);
             WCHAR n[16];
             swprintf_s(n, L"%d", v);
-            RECT vt{c.right - Sc(46), c.top, c.right + Sc(44), c.bottom};
-            Txt(dc, n, vt, kDim, g_font, DT_RIGHT);
+            RECT vt{c.right - Sc(50), c.top, Sc(908), c.bottom};
+            Txt(dc, n, vt, act || hot ? kText : kDim, g_font, DT_RIGHT);
         } else if (f.type == T_BTN) {
-            RR(dc, c, 8, r == g_hoverRow ? RGB(165, 199, 252) : kAccent);
+            RRX(dc, c, 8, hot ? kAccentHi : kAccent);
             Txt(dc, f.val.c_str(), c, kBg, g_fontB, DT_CENTER);
         } else if (f.type == T_CLR) {
-            RECT sw{c.left - Sc(40), c.top + Sc(2), c.left - Sc(12), c.bottom - Sc(2)};
-            RR(dc, sw, 6, ParseHex(f.val));
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
+            RRX(dc, SwatchRect(it.y), 5, ParseHex(f.val), 255, kBorder);
+        } else if (f.type == T_TXT) {
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
         }
     }
-    if (g_page == kPinsPage) Txt(dc, L"Drag programs or shortcuts here, or type one .exe path per line", Dr(220, 528, 900, 552), kDim, g_font);
+    if (g_page == kPinsPage) Txt(dc, L"Drag programs or shortcuts here, or type one .exe path per line", Dr(220, 530, 900, 554), kDim, g_fontS);
     RECT unin = BtnUninstall(), save = BtnSave(), close = BtnClose();
-    RR(dc, unin, 8, g_hoverBtn == 3 ? RGB(235, 130, 150) : RGB(243, 139, 168));
-    Txt(dc, L"Uninstall", unin, kBg, g_fontB, DT_CENTER);
-    RR(dc, save, 8, g_hoverBtn == 1 ? RGB(165, 199, 252) : kAccent);
+    RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(96, 62, 78));  // quiet until hovered: it is the destructive one
+    Txt(dc, L"Uninstall", unin, kDanger, g_font, DT_CENTER);
+    RRX(dc, save, 8, g_hoverBtn == 1 ? kAccentHi : kAccent);
     Txt(dc, L"Save and apply", save, kBg, g_fontB, DT_CENTER);
-    RR(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel);
+    RRX(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Close", close, kText, g_font, DT_CENTER);
-    Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 646, 196, 666), kDim, g_font, DT_CENTER);
-    Txt(dc, L"by Tamilselvan", Dr(12, 666, 196, 686), kDim, g_font, DT_CENTER);
-    Txt(dc, L"@itamilselvan7", IgLink(), g_hoverBtn == 4 ? kText : kAccent, g_font, DT_CENTER);
-    if (g_dirty) Txt(dc, L"Unsaved changes", Dr(740, 28, 920, 56), kAccent, g_font, DT_RIGHT);
+    Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 646, 196, 666), kDim, g_fontS, DT_CENTER);
+    Txt(dc, L"by Tamilselvan", Dr(12, 666, 196, 686), kDim, g_fontS, DT_CENTER);
+    Txt(dc, L"@itamilselvan7", IgLink(), g_hoverBtn == 4 ? kText : kAccent, g_fontS, DT_CENTER);
 }
 
 // Back to the Windows taskbar: ask the running sidebar to quit (it shows the taskbar again as it exits) and drop its
@@ -307,6 +394,7 @@ static void Uninstall(HWND owner) {
 static void SetPage(int p) {
     g_page = p;
     g_hoverRow = -1;
+    BuildItems();
     LayoutEdits();
     InvalidateRect(g_setWin, nullptr, FALSE);
 }
@@ -550,6 +638,32 @@ static void DropPins(HDROP d) {
     SetPage(kPinsPage);
 }
 
+// The system colour dialog for a colour field; the hex box follows.
+static void PickColour(Field& f) {
+    static COLORREF custom[16];
+    CHOOSECOLORW cc{sizeof(cc)};
+    cc.hwndOwner = g_setWin;
+    cc.rgbResult = ParseHex(f.val);
+    cc.lpCustColors = custom;
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (!ChooseColorW(&cc)) return;
+    WCHAR b[16];
+    swprintf_s(b, L"#%02X%02X%02X", GetRValue(cc.rgbResult), GetGValue(cc.rgbResult), GetBValue(cc.rgbResult));
+    f.val = b;
+    if (f.edit) SetWindowTextW(f.edit, b);
+    g_dirty = true;
+}
+
+// Closing with unsaved changes asks first instead of dropping them.
+static void CloseWin(HWND h) {
+    if (g_dirty) {
+        int r = MessageBoxW(h, L"Save your changes before closing?", L"FrameShell settings", MB_YESNOCANCEL | MB_ICONQUESTION);
+        if (r == IDCANCEL) return;
+        if (r == IDYES) SaveSettings();
+    }
+    DestroyWindow(h);
+}
+
 static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     int x = (short)LOWORD(l), y = (short)HIWORD(l);
     switch (m) {
@@ -579,7 +693,10 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return (LRESULT)eb;
         }
         case WM_COMMAND:
-            if (HIWORD(w) == EN_CHANGE) {
+            if (HIWORD(w) == EN_SETFOCUS || HIWORD(w) == EN_KILLFOCUS) {  // the card around an edit shows the focus ring
+                g_focusEdit = HIWORD(w) == EN_SETFOCUS ? (HWND)l : nullptr;
+                InvalidateRect(h, nullptr, FALSE);
+            } else if (HIWORD(w) == EN_CHANGE) {
                 g_dirty = true;
                 for (auto& f : g_fields) if (f.edit == (HWND)l && f.type == T_CLR) {
                     WCHAR b[64];
@@ -592,14 +709,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
             for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) nav = i;
-            auto rows = PageFields(g_page);
-            for (int r = 0; r < (int)rows.size(); r++) if (In(RowRect(r), x, y)) row = r;
+            for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && In(RowRect(g_items[i].y), x, y)) row = i;
             if (In(BtnSave(), x, y)) btn = 1;
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnUninstall(), x, y)) btn = 3;
             else if (In(IgLink(), x, y)) btn = 4;
             if (g_dragField >= 0) {
-                for (int r = 0; r < (int)rows.size(); r++) if (rows[r] == g_dragField) SetNum(g_fields[g_dragField], x, r);
+                for (auto& it : g_items) if (it.f == g_dragField) SetNum(g_fields[g_dragField], x, it.y);
                 InvalidateRect(h, nullptr, FALSE);
             } else if (nav != g_hoverNav || row != g_hoverRow || btn != g_hoverBtn) {
                 g_hoverNav = nav; g_hoverRow = row; g_hoverBtn = btn;
@@ -608,44 +724,53 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_LBUTTONDOWN: {
+            SetFocus(h);  // takes the focus (and its ring) off any edit
             for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) { SetPage(i); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
             if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
-            if (In(BtnClose(), x, y)) { DestroyWindow(h); return 0; }
-            auto rows = PageFields(g_page);
-            for (int r = 0; r < (int)rows.size(); r++) {
-                Field& f = g_fields[rows[r]];
-                if (!In(RowRect(r), x, y)) continue;
+            if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
+            for (auto& it : g_items) {
+                if (it.f < 0 || !In(RowRect(it.y), x, y)) continue;
+                Field& f = g_fields[it.f];
                 if (f.type == T_CHK) {
                     f.val = f.val == L"true" ? L"false" : L"true";
                     g_dirty = true;
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
                 }
-                else if (f.type == T_BTN && In(CtlRect(f, r), x, y)) TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
-                else if (f.type == T_CMB && In(CtlRect(f, r), x, y)) OpenDrop(rows[r], r);
-                else if (f.type == T_NUM && In(CtlRect(f, r), x, y)) { g_dragField = rows[r]; SetCapture(h); SetNum(f, x, r); }
+                else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
+                else if (f.type == T_CMB && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);
+                else if (f.type == T_NUM && In(CtlRect(f, it.y), x, y)) { g_dragField = it.f; SetCapture(h); SetNum(f, x, it.y); }
+                else if (f.type == T_CLR && In(SwatchRect(it.y), x, y)) PickColour(f);
                 InvalidateRect(h, nullptr, FALSE);
             }
             return 0;
         }
         case WM_LBUTTONUP:
-            if (g_dragField >= 0) { g_dragField = -1; ReleaseCapture(); }
+            if (g_dragField >= 0) { g_dragField = -1; ReleaseCapture(); InvalidateRect(h, nullptr, FALSE); }
             return 0;
-        case WM_SETCURSOR: {
+        case WM_SETCURSOR: {  // a hand over everything that can be clicked
             POINT cp;
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
-            if (LOWORD(l) == HTCLIENT && In(IgLink(), cp.x, cp.y)) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
+            bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
+            for (int i = 0; i < kPageCount && !hand; i++) hand = In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), cp.x, cp.y);
+            for (auto& it : g_items) {
+                if (it.f < 0 || hand || !In(RowRect(it.y), cp.x, cp.y)) continue;
+                int t = g_fields[it.f].type;
+                hand = t == T_CHK || ((t == T_CMB || t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
+                       (t == T_CLR && In(SwatchRect(it.y), cp.x, cp.y));
+            }
+            if (LOWORD(l) == HTCLIENT && hand) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
             break;
         }
         case WM_MOUSEWHEEL: {  // over a slider row, the wheel moves it: about 2.5 % of its range a notch, at least 1
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
-            auto rows = PageFields(g_page);
-            for (int r = 0; r < (int)rows.size(); r++) {
-                Field& f = g_fields[rows[r]];
-                if (f.type != T_NUM || !In(RowRect(r), p.x, p.y)) continue;
+            for (auto& it : g_items) {
+                if (it.f < 0) continue;
+                Field& f = g_fields[it.f];
+                if (f.type != T_NUM || !In(RowRect(it.y), p.x, p.y)) continue;
                 int step = std::max(1, (f.hi - f.lo) / 40), v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi);
                 v = std::clamp(v + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? step : -step), f.lo, f.hi);
                 f.val = std::to_wstring(v);
@@ -655,7 +780,10 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         }
-        case WM_CLOSE: DestroyWindow(h); return 0;
+        case WM_KEYDOWN:
+            if (w == 'S' && GetKeyState(VK_CONTROL) < 0) SaveSettings();  // Ctrl+S
+            return 0;
+        case WM_CLOSE: CloseWin(h); return 0;
         case WM_DESTROY:
             g_setWin = nullptr;
             PostQuitMessage(0);
@@ -681,6 +809,10 @@ static void ShowSettings(HINSTANCE inst) {
     g_font = CreateFontW(-Sc(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontB = CreateFontW(-Sc(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fontS = CreateFontW(-Sc(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fontH = CreateFontW(-Sc(12), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    Gdiplus::GdiplusStartupInput gsi;
+    Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);
     RECT rc{0, 0, Sc(940), Sc(712)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
     g_setWin = CreateWindowExW(0, wc.lpszClassName, L"FrameShell settings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT,
@@ -697,7 +829,9 @@ static void ShowSettings(HINSTANCE inst) {
     int id = ID_EDIT0;
     for (auto& f : g_fields) f.edit = (f.type == T_TXT || f.type == T_CLR) ? mkEdit(ES_AUTOHSCROLL, id++) : nullptr;
     g_pinsEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_PINS);
+    SetWindowTheme(g_pinsEdit, L"DarkMode_Explorer", nullptr);  // dark scrollbar for the pinned-apps box
     FillSettings();
+    BuildItems();
     LayoutEdits();
     DragAcceptFiles(g_setWin, TRUE);
     ShowWindow(g_setWin, SW_SHOW);

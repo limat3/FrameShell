@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds sidebar.exe (native ARM64) with Windhawk's bundled clang from the mod source; no Visual Studio needed.
+# Builds frameshell.exe (native ARM64) with clang from the mod source; no Visual Studio needed.
 set -e
 cd "$(dirname "$0")"
 src=yasbelestia-sidebar.wh.cpp; [ -f "$src" ] || src=../yasbelestia-sidebar.wh.cpp
@@ -13,7 +13,7 @@ C="/c/Program Files/Windhawk/Compiler"  # Windhawk's clang, else LLVM-MinGW from
 [ -x "$C/bin/clang++.exe" ] || C=$(ls -d "$HOME"/AppData/Local/Microsoft/WinGet/Packages/MartinStorsjo.LLVM-MinGW*/llvm-mingw-* 2>/dev/null | head -1)
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
   -I"$WINRT" -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
-  -Wno-unknown-pragmas main.cpp -o "${OUT:-.}/sidebar.exe" $libs -lshell32 -ladvapi32
+  -Wno-unknown-pragmas main.cpp -o "${OUT:-.}/frameshell.exe" $libs -lshell32 -ladvapi32
 ls -la "${OUT:-.}"/*.exe
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
   -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE \

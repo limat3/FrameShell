@@ -61,7 +61,7 @@ static std::wstring TempDir() {
 static DWORD WINAPI CheckThread(LPVOID) {
     int res = -1;  // -1 could not reach GitHub, 0 up to date, 1 a newer release
     std::wstring js = TempDir() + L"sidebar-latest.json";
-    if (Download(L"https://api.github.com/repos/limat3/Hyprland_windows/releases/latest?t=" + std::to_wstring(GetTickCount64()), js)) {
+    if (Download(L"https://api.github.com/repos/limat3/FrameShell/releases/latest?t=" + std::to_wstring(GetTickCount64()), js)) {
         std::string s;
         if (FILE* f = _wfopen(js.c_str(), L"rb")) {
             char b[4096];
@@ -94,24 +94,24 @@ static DWORD WINAPI ApplyThread(LPVOID) {
     std::wstring d = TempDir() + L"sidebar-update\\", exe = ShimDir();
     const WCHAR* sub =
 #if defined(__aarch64__) || defined(_M_ARM64)
-        L"sidebar-arm64";
+        L"frameshell-arm64";
 #elif defined(__x86_64__) || defined(_M_X64)
-        L"sidebar-x64";
+        L"frameshell-x64";
 #else
-        L"sidebar-x86";
+        L"frameshell-x86";
 #endif
     RunHidden(L"cmd.exe /c rd /s /q \"" + d + L"\" & mkdir \"" + d + L"\"", true);
     bool ok = g_updUrl.rfind(kRepoUrl, 0) == 0 && Download(g_updUrl, d + L"u.zip");  // only ever fetches from this repo
     if (ok) RunHidden(L"powershell.exe -NoProfile -Command \"Expand-Archive -LiteralPath '" + d + L"u.zip' -DestinationPath '" + d + L"' -Force\"", true);
     std::wstring src = d + sub + L"\\";
-    if (!ok || GetFileAttributesW((src + L"sidebar.exe").c_str()) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(nullptr, L"The update could not be downloaded or unpacked. Nothing was changed.", L"Sidebar update", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    if (!ok || GetFileAttributesW((src + L"frameshell.exe").c_str()) == INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(nullptr, L"The update could not be downloaded or unpacked. Nothing was changed.", L"FrameShell update", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
         return 0;
     }
     std::wstring bat = d + L"u.cmd";
     if (FILE* f = _wfopen(bat.c_str(), L"w")) {
-        fwprintf(f, L"@echo off\nping -n 3 127.0.0.1 >nul\ncopy /y \"%lssidebar.exe\" \"%lssidebar.exe\" >nul\ncopy /y \"%lssettings.exe\" \"%lssettings.exe\" >nul\nstart \"\" \"%lssidebar.exe\"\n",
-                 src.c_str(), exe.c_str(), src.c_str(), exe.c_str(), exe.c_str());
+        fwprintf(f, L"@echo off\nping -n 3 127.0.0.1 >nul\ncopy /y \"%lsframeshell.exe\" \"%lsframeshell.exe\" >nul\ncopy /y \"%lssettings.exe\" \"%lssettings.exe\" >nul\ndel /q \"%lssidebar.exe\" 2>nul\nstart \"\" \"%lsframeshell.exe\"\n",
+                 src.c_str(), exe.c_str(), src.c_str(), exe.c_str(), exe.c_str(), exe.c_str());  // sidebar.exe is the old name
         fclose(f);
     }
     RunHidden(L"cmd.exe /c \"" + bat + L"\"", false);
@@ -122,10 +122,10 @@ static DWORD WINAPI ApplyThread(LPVOID) {
 static void OnUpdateResult(int res) {
     std::wstring tag = g_updTag;
     if (res == 1) {
-        if (MessageBoxW(nullptr, (L"Sidebar " + tag + L" is available. Update now?\n\nThe sidebar restarts when it is done.").c_str(), L"Sidebar update",
+        if (MessageBoxW(nullptr, (L"FrameShell " + tag + L" is available. Update now?\n\nFrameShell restarts when it is done.").c_str(), L"FrameShell update",
                         MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES)
             if (HANDLE t = CreateThread(nullptr, 0, ApplyThread, nullptr, 0, nullptr)) CloseHandle(t);
     } else if (g_updManual)
-        MessageBoxW(nullptr, res == 0 ? L"You have the latest version." : L"Could not reach GitHub. Check your connection.", L"Sidebar update", MB_OK | MB_TOPMOST | MB_SETFOREGROUND);
+        MessageBoxW(nullptr, res == 0 ? L"You have the latest version." : L"Could not reach GitHub. Check your connection.", L"FrameShell update", MB_OK | MB_TOPMOST | MB_SETFOREGROUND);
 }
 

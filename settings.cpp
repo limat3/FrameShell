@@ -108,10 +108,10 @@ static Field g_fields[] = {
     {L"wallpaperTransition", L"Transition", T_CMB, OPTS(kTrans), 8},
     {L"wallpaperMs", L"Transition time (ms)", T_NUM, nullptr, 0, 8, 100, 5000},
     {L"wallpaperShuffle", L"Shuffle the pictures", T_CHK, nullptr, 0, 8},
-    {L"autostart", L"Start the sidebar with Windows", T_CHK, nullptr, 0, 9},
+    {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
-    {L"restartNow", L"Restart the sidebar", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
+    {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
 static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General"};
 static const int kPageCount = 10, kPinsPage = 6;
@@ -201,7 +201,7 @@ static void Paint(HDC dc, int W, int H) {
     HBRUSH bg = CreateSolidBrush(kBg);
     FillRect(dc, &all, bg);
     DeleteObject(bg);
-    Txt(dc, L"Sidebar", Dr(24, 22, 200, 56), kText, g_fontT);
+    Txt(dc, L"FrameShell", Dr(24, 22, 200, 56), kText, g_fontT);
     for (int i = 0; i < kPageCount; i++) {
         RECT r = Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32);
         if (i == g_page) {
@@ -272,8 +272,8 @@ static void Paint(HDC dc, int W, int H) {
 // Back to the Windows taskbar: ask the running sidebar to quit (it shows the taskbar again as it exits) and drop its
 // start-with-Windows entry. If it is not running, show the taskbar here. Files are left in place.
 static void Uninstall(HWND owner) {
-    if (MessageBoxW(owner, L"Stop the sidebar, show the Windows taskbar again and remove it from startup?\n\nThe files stay where they are; delete the folder to remove them.",
-                    L"Uninstall sidebar", MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (MessageBoxW(owner, L"Stop FrameShell, show the Windows taskbar again and remove it from startup?\n\nThe files stay where they are; delete the folder to remove them.",
+                    L"Uninstall FrameShell", MB_YESNO | MB_ICONQUESTION) != IDYES)
         return;
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_WRITE, &k) == ERROR_SUCCESS) {
@@ -284,7 +284,7 @@ static void Uninstall(HWND owner) {
     if (t) PostMessageW(t, WM_APP + 22, 0, 0);
     for (HWND tb = FindWindowW(L"Shell_TrayWnd", nullptr); tb; tb = nullptr) ShowWindow(tb, SW_SHOWNA);
     for (HWND tb = nullptr; (tb = FindWindowExW(nullptr, tb, L"Shell_SecondaryTrayWnd", nullptr));) ShowWindow(tb, SW_SHOWNA);
-    MessageBoxW(owner, L"Done. The Windows taskbar is back.", L"Uninstall sidebar", MB_OK);
+    MessageBoxW(owner, L"Done. The Windows taskbar is back.", L"Uninstall FrameShell", MB_OK);
     DestroyWindow(owner);
 }
 
@@ -340,7 +340,7 @@ static void SetAutostart(bool on) {
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kRun, 0, KEY_WRITE, &k)) return;
     if (on) {
-        std::wstring p = L"\"" + ShimDir() + L"sidebar.exe\"";
+        std::wstring p = L"\"" + ShimDir() + L"frameshell.exe\"";
         RegSetValueExW(k, L"YasbSidebar", 0, REG_SZ, (const BYTE*)p.c_str(), (DWORD)((p.size() + 1) * sizeof(WCHAR)));
     } else RegDeleteValueW(k, L"YasbSidebar");
     RegCloseKey(k);
@@ -350,7 +350,7 @@ static void SetAutostart(bool on) {
 static void TellSidebar(UINT msg) {
     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
     if (t) PostMessageW(t, msg, 0, 0);
-    else ShellExecuteW(nullptr, L"open", (ShimDir() + L"sidebar.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    else ShellExecuteW(nullptr, L"open", (ShimDir() + L"frameshell.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 static void FillSettings() {
@@ -654,7 +654,7 @@ static void ShowSettings(HINSTANCE inst) {
     g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     RECT rc{0, 0, Sc(940), Sc(664)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
-    g_setWin = CreateWindowExW(0, wc.lpszClassName, L"Sidebar settings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT,
+    g_setWin = CreateWindowExW(0, wc.lpszClassName, L"FrameShell settings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT,
                                CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     BOOL dark = TRUE;
     DwmSetWindowAttribute(g_setWin, 20, &dark, sizeof(dark));  // dark title bar

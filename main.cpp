@@ -90,6 +90,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     RegisterClassW(&wc);
     HWND h = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, inst, nullptr);
     g_trayWnd = h;
+    if (Autostart(-1)) Autostart(1);  // keeps the startup entry pointing at this exe (renamed from sidebar.exe, or moved)
     { std::wstring cu = ShimGet(L"checkUpdates"); if (cu != L"false" && cu != L"0") SetTimer(h, 7, 30000, nullptr); }  // quiet check 30 s after start
     NOTIFYICONDATAW nid{sizeof(nid)};
     nid.hWnd = h;
@@ -97,7 +98,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wcscpy_s(nid.szTip, L"Sidebar");
+    wcscpy_s(nid.szTip, L"FrameShell");
     Shell_NotifyIconW(NIM_ADD, &nid);
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }

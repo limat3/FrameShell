@@ -1,8 +1,8 @@
-# Hyprland_windows
+# FrameShell
 
-A **Hyprland / Caelestia-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland setups of Arch Linux.
+A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
 
-Native and tiny (no Electron, no runtime): `sidebar.exe` draws the bar, `settings.exe` configures it. Works on **ARM64, x64 and x86**.
+Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it. Works on **ARM64, x64 and x86**.
 
 > Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://instagram.com/itamilselvan7)
 
@@ -54,11 +54,11 @@ Native and tiny (no Electron, no runtime): `sidebar.exe` draws the bar, `setting
    | `x86` | 32-bit Windows |
    | `next` | Windows on ARM (Snapdragon) — the ARM64 build |
 
-3. Run **`sidebar.exe`**.
+3. Run **`frameshell.exe`**.
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `sidebar.ini` next to the exe.
 
-To start with Windows, put a shortcut to `sidebar.exe` in `shell:startup`. To quit, end `sidebar.exe` in Task Manager.
+To start with Windows, put a shortcut to `frameshell.exe` in `shell:startup`. To quit, end `frameshell.exe` in Task Manager.
 
 ---
 
@@ -104,7 +104,7 @@ Point it at a folder of pictures (settings → **Wallpaper**) and the sidebar ch
 Settings → **General**:
 - **Start the sidebar with Windows** — adds or removes the startup entry.
 - **Restart the sidebar** — quits and starts it again (also in the tray menu).
-- **Check GitHub for updates** — 30 seconds after start the sidebar looks at the latest release of this repo. If a newer version exists it asks, downloads the zip, replaces `sidebar.exe` and `settings.exe` and restarts. **Check now** does it on demand. Turn the automatic check off with the switch. Needs a folder you can write to, and internet access to github.com.
+- **Check GitHub for updates** — 30 seconds after start FrameShell looks at the latest release of this repo. If a newer version exists it asks, downloads the zip, replaces `frameshell.exe` and `settings.exe` and restarts. **Check now** does it on demand. Turn the automatic check off with the switch. Needs a folder you can write to, and internet access to github.com.
 
 ### Look
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
@@ -171,6 +171,6 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 - Updates are fetched from this repo's GitHub releases; the update only works if the sidebar folder is writable.
 
 ## Credits
-Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Arch Linux. Built with Claude.
+Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Linux. Built with Claude.
 
 Made by **Tamilselvan** — Instagram [@itamilselvan7](https://instagram.com/itamilselvan7)

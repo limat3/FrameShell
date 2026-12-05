@@ -8,9 +8,11 @@ head -n $((n-2)) $src > mod_body.cpp
 sed -n '/==WindhawkModSettings==/,/==\/WindhawkModSettings==/p' $src | grep -E '^- ' | grep -v '\[' \
   | sed -E 's/^- ([A-Za-z0-9]+): "?([^"]*)"?$/{L"\1", L"\2"},/' > defaults.inc
 libs=$(grep '@compilerOptions' $src | sed 's/.*@compilerOptions//')
-C="/c/Program Files/Windhawk/Compiler"
+WINRT="${WINRT_INC:-$HOME/buildtools/cppwinrt/inc}"  # C++/WinRT headers (cppwinrt.exe -in local -out inc), only needed without Windhawk's compiler
+C="/c/Program Files/Windhawk/Compiler"  # Windhawk's clang, else LLVM-MinGW from winget
+[ -x "$C/bin/clang++.exe" ] || C=$(ls -d "$HOME"/AppData/Local/Microsoft/WinGet/Packages/MartinStorsjo.LLVM-MinGW*/llvm-mingw-* 2>/dev/null | head -1)
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
-  -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
+  -I"$WINRT" -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
   -Wno-unknown-pragmas main.cpp -o "${OUT:-.}/sidebar.exe" $libs -lshell32 -ladvapi32
 ls -la "${OUT:-.}"/*.exe
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \

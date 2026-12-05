@@ -25,6 +25,24 @@ Native and tiny (no Electron, no runtime): `sidebar.exe` draws the bar, `setting
 
 ---
 
+## Settings window
+
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**:
+
+| Appearance | Bar | Buttons |
+|---|---|---|
+| ![Appearance](screenshots/settings-appearance.png) | ![Bar](screenshots/settings-bar.png) | ![Buttons](screenshots/settings-buttons.png) |
+
+| Corners and order | Mouse wheel | Active glow |
+|---|---|---|
+| ![Corners and order](screenshots/settings-corners.png) | ![Mouse wheel](screenshots/settings-wheel.png) | ![Active glow](screenshots/settings-glow.png) |
+
+| Wallpaper | General (start with Windows, updates, restart) |
+|---|---|
+| ![Wallpaper](screenshots/settings-wallpaper.png) | ![General](screenshots/settings-general.png) |
+
+---
+
 ## Quick start
 
 1. Download this repo (**Code → Download ZIP**) or the zip from [Releases](../../releases).
@@ -79,6 +97,15 @@ A coloured glow behind the quick-settings icons that shows what the PC is busy w
 ### Hot corners
 Hold the pointer in a screen corner for the delay you set. Each corner can run: Activities overview (live window grid), Spotlight search, Task View, Show desktop, Start menu, Lock the PC, Turn the display off, Previous app, Screenshot, or the Pinned apps list. They pause while a screenshot overlay is on screen.
 
+### Wallpaper engine
+Point it at a folder of pictures (settings → **Wallpaper**) and the sidebar changes your desktop wallpaper on a timer, with a transition: **fade**, **wipe**, **grow from the pointer**, **slide** or random. Change it by hand with the hot corner action *Next wallpaper* or the tray menu. The transition plays in a click-through overlay for about a second, then the real Windows wallpaper stays — so it works on Windows 11 24H2 and nothing runs while idle. Turning it on replaces your current wallpaper.
+
+### Start with Windows, restart and updates
+Settings → **General**:
+- **Start the sidebar with Windows** — adds or removes the startup entry.
+- **Restart the sidebar** — quits and starts it again (also in the tray menu).
+- **Check GitHub for updates** — 30 seconds after start the sidebar looks at the latest release of this repo. If a newer version exists it asks, downloads the zip, replaces `sidebar.exe` and `settings.exe` and restarts. **Check now** does it on demand. Turn the automatic check off with the switch. Needs a folder you can write to, and internet access to github.com.
+
 ### Look
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
 
@@ -121,7 +148,7 @@ Click the chevron to list running tray apps. Left-click one to open or focus it.
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages: Appearance · Bar · Buttons · Corners and order · Mouse wheel · Search and focus · Pinned apps (drag programs into the box, or one `.exe` path per line) · Active glow. Press **Save and apply** to see changes.
+`settings.exe` pages: Appearance · Bar · Buttons · Corners and order · Mouse wheel · Search and focus · Pinned apps (drag programs into the box, or one `.exe` path per line) · Active glow · Wallpaper · General. Press **Save and apply** to see changes.
 
 ---
 
@@ -140,6 +167,8 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 - Windows 11 keeps tray icons inside Explorer, so the tray menu is the bar's own, not the app's real one.
 - Browser downloads show a sweeping bar, not a real percentage.
 - Developed and tested on Windows on ARM64; x64 and x86 builds are less tested.
+- The wallpaper transition covers the screen (click-through) for about a second; Windows 11 24H2 gives no way to draw behind the icons.
+- Updates are fetched from this repo's GitHub releases; the update only works if the sidebar folder is writable.
 
 ## Credits
 Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Arch Linux. Built with Claude.

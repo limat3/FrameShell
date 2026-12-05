@@ -113,6 +113,24 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Glow colour - busy terminal / editor / server
 - activeBusyApps: "WindowsTerminal.exe,cmd.exe,powershell.exe,pwsh.exe,Code.exe,node.exe,python.exe,claude.exe"
   $name: Programs that count for the busy glow (exe names, commas)
+- wallpaperOn: false
+  $name: Wallpaper engine - draw your own wallpapers behind the desktop icons, with transitions
+- wallpaperFolder: ""
+  $name: Wallpaper folder (a folder of images, or one image file)
+- wallpaperMinutes: 10
+  $name: Change the wallpaper every this many minutes (0 = only from a hot corner or the tray menu)
+- wallpaperTransition: random
+  $name: Wallpaper transition
+  $options:
+  - random: Random
+  - fade: Fade
+  - wipe: Wipe
+  - grow: Grow from the pointer
+  - slide: Slide
+- wallpaperMs: 900
+  $name: Transition time in milliseconds
+- wallpaperShuffle: true
+  $name: Shuffle the pictures
 - nameGlow: true
   $name: Neon glow on the active app name
 - autoHide: false
@@ -219,6 +237,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - displayoff: Turn the display off
   - prevapp: Switch to the previous app
   - screenshot: Screenshot / snipping (Win+Shift+S)
+  - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
 - hotCornerTopRight: spotlight
@@ -234,6 +253,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - displayoff: Turn the display off
   - prevapp: Switch to the previous app
   - screenshot: Screenshot / snipping (Win+Shift+S)
+  - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
 - hotCornerBottomLeft: pinnedapps
@@ -249,6 +269,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - displayoff: Turn the display off
   - prevapp: Switch to the previous app
   - screenshot: Screenshot / snipping (Win+Shift+S)
+  - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
 - hotCornerBottomRight: taskview
@@ -264,6 +285,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - displayoff: Turn the display off
   - prevapp: Switch to the previous app
   - screenshot: Screenshot / snipping (Win+Shift+S)
+  - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
 - overviewBackground: wallpaper
@@ -296,6 +318,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <roapi.h>
 #include <winstring.h>
 #include <windows.devices.radios.h>
+#include <exception>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winhttp.h>
@@ -319,6 +342,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <endpointvolume.h>
 
 #include <algorithm>
+#include <random>
+#include <exception>
 #include <cmath>
 #include <utility>
 #include <optional>
@@ -333,6 +358,9 @@ struct Settings {
     bool barHz = false;
     bool autoHide, smartHide, hideOnDesktop, barBlur, iconBold, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     std::wstring calFeeds;
+    bool wallOn = false, wallShuffle = true;  // wallpaper engine
+    std::wstring wallFolder, wallTrans;
+    int wallMin = 10, wallMs = 900;
     int actStyle = 1;  // 0 off 1 particles 2 progress 3 pulse
     int actMotion = 2;  // progress fill: 0 simple 1 liquid 2 glow
     D2D1_COLOR_F actCol[5];  // glow colour per activity: [1] charge [2] download [3] copy [4] busy
@@ -552,6 +580,12 @@ static void LoadSettings() {
         g_s.actBusy = Wh_GetIntSetting(L"activeBusy") != 0;
         g_s.actApps = StrSetting(L"activeBusyApps");
     }
+    g_s.wallOn = Wh_GetIntSetting(L"wallpaperOn") != 0;
+    g_s.wallFolder = StrSetting(L"wallpaperFolder");
+    g_s.wallTrans = StrSetting(L"wallpaperTransition");
+    g_s.wallMin = std::clamp((int)Wh_GetIntSetting(L"wallpaperMinutes"), 0, 1440);
+    g_s.wallMs = std::clamp((int)Wh_GetIntSetting(L"wallpaperMs"), 100, 5000);
+    g_s.wallShuffle = Wh_GetIntSetting(L"wallpaperShuffle") != 0;
     g_s.showMedia = Wh_GetIntSetting(L"showMedia") != 0;
     g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
     g_s.calFeeds = StrSetting(L"calendarFeeds");
@@ -648,6 +682,7 @@ static HANDLE g_thread;
 static DWORD g_threadId;
 static Strip g_strips[4];
 static RECT g_mon;
+static std::wstring g_wPath;  // the picture the wallpaper engine shows now
 static bool g_shown = true, g_caffeine = false;
 static int g_hover = -1;
 static std::vector<Hit> g_hits;
@@ -674,7 +709,7 @@ static float g_barT = 1, g_barTarget = 1;  // auto-hide: 1 shown, 0 hidden
 static bool g_briOk;           // brightness can be read and set
 static float g_vol[2] = {-1, -1};  // render, capture
 static bool g_mute[2];
-static UINT g_msgReload;
+static UINT g_msgReload, g_msgWall;
 static DWORD g_hotSince;
 static int g_hotActive = -1;
 
@@ -4604,6 +4639,7 @@ static HBITMAP MakeDib(int w, int h, void** bits) {
 }
 
 static std::wstring WallpaperPath() {
+    if (g_s.wallOn && !g_wPath.empty()) return g_wPath;  // the engine's picture, not the one Windows holds
     WCHAR p[MAX_PATH] = L"";
     SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, p, 0);
     if (p[0]) return p;
@@ -5422,10 +5458,270 @@ static void ShowAll(bool show) {
 static void BuildStrips();
 static void DestroyStrips();
 
+// ---------------------------------------------------------------- wallpaper engine
+// Draws pictures into a window behind the desktop icons (the way Wallpaper Engine does), so a change can play a
+// transition: fade, wipe, grow from the pointer or slide. The next picture is decoded ahead of time, and nothing is
+// repainted while idle. shortcut: primary monitor only; the Windows wallpaper stays underneath and shows if the window
+// cannot attach to the desktop.
+static HWND g_wHwnd;
+static ID2D1HwndRenderTarget* g_wRt;
+static ID2D1Bitmap *g_wCur, *g_wNext, *g_wPre;  // on screen, arriving, decoded for the next change
+static std::vector<std::wstring> g_wFiles;
+static int g_wIdx = -1, g_wPreIdx = -1, g_wStyle;
+static ULONGLONG g_wT0, g_wLast;
+static bool g_wBusy;
+static std::wstring g_wScanned;
+static POINT g_wOrigin;  // where a "grow" starts, in window pixels
+static const UINT_PTR kWallTimer = 1;
+
+static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {  // the picture cover-fitted to W x H
+    if (!g_wic || !g_wRt) return nullptr;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICBitmapClipper* cl = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    ID2D1Bitmap* bmp = nullptr;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+        SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&w, &h)) && w && h) {
+        double s = std::max((double)W / w, (double)H / h);
+        UINT sw = std::max<UINT>(W, (UINT)(w * s + 0.5)), sh = std::max<UINT>(H, (UINT)(h * s + 0.5));
+        if (SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(g_wic->CreateBitmapClipper(&cl))) {
+            WICRect r{(INT)((sw - W) / 2), (INT)((sh - H) / 2), (INT)W, (INT)H};
+            if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+                SUCCEEDED(cv->Initialize(cl, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+                g_wRt->CreateBitmapFromWicBitmap(cv, &bmp);
+        }
+    }
+    Rel(cv); Rel(cl); Rel(sc); Rel(fr); Rel(dec);
+    return bmp;
+}
+
+static void WallDraw() {
+    if (!g_wRt) return;
+    D2D1_SIZE_F sz = g_wRt->GetSize();
+    float p = g_wBusy ? std::clamp((GetTickCount64() - g_wT0) / (float)g_s.wallMs, 0.f, 1.f) : 1.f;
+    float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;  // ease in and out
+    D2D1_RECT_F full = D2D1::RectF(0, 0, sz.width, sz.height);
+    g_wRt->BeginDraw();
+    g_wRt->Clear(D2D1::ColorF(0x000000));
+    if (!g_wBusy || !g_wNext) {
+        if (g_wCur) g_wRt->DrawBitmap(g_wCur, full);
+    } else if (g_wStyle == 4) {  // slide: the old picture leaves to the left as the new one arrives
+        g_wRt->DrawBitmap(g_wCur, D2D1::RectF(-e * sz.width, 0, sz.width - e * sz.width, sz.height));
+        g_wRt->DrawBitmap(g_wNext, D2D1::RectF(sz.width - e * sz.width, 0, 2 * sz.width - e * sz.width, sz.height));
+    } else {
+        if (g_wCur) g_wRt->DrawBitmap(g_wCur, full);
+        if (g_wStyle == 1) g_wRt->DrawBitmap(g_wNext, full, e);
+        else if (g_wStyle == 2) {
+            g_wRt->PushAxisAlignedClip(D2D1::RectF(0, 0, sz.width * e, sz.height), D2D1_ANTIALIAS_MODE_ALIASED);
+            g_wRt->DrawBitmap(g_wNext, full);
+            g_wRt->PopAxisAlignedClip();
+        } else {  // grow: a circle from the pointer reveals the new picture
+            float ox = (float)g_wOrigin.x, oy = (float)g_wOrigin.y;
+            float reach = hypotf(std::max(ox, sz.width - ox), std::max(oy, sz.height - oy));
+            ID2D1EllipseGeometry* geo = nullptr;
+            ID2D1Layer* lay = nullptr;
+            g_d2d->CreateEllipseGeometry(D2D1::Ellipse(D2D1::Point2F(ox, oy), reach * e, reach * e), &geo);
+            g_wRt->CreateLayer(nullptr, &lay);
+            if (geo && lay) {
+                g_wRt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), geo), lay);
+                g_wRt->DrawBitmap(g_wNext, full);
+                g_wRt->PopLayer();
+            }
+            Rel(lay);
+            Rel(geo);
+        }
+    }
+    g_wRt->EndDraw();
+}
+
+static int WallPick() {
+    int n = (int)g_wFiles.size();
+    if (n < 2) return 0;
+    if (!g_s.wallShuffle) return (g_wIdx + 1) % n;
+    static std::mt19937 rng{std::random_device{}()};
+    int i;
+    do i = (int)(rng() % n); while (i == g_wIdx);
+    return i;
+}
+
+// Windows 11 24H2 shows no window placed in the desktop layer, so the picture itself is the real wallpaper and the transition
+// plays in a click-through overlay that is shown only while it runs.
+static void WallSet(std::wstring p) {
+    for (auto& c : p) if (c == L'/') c = L'\\';
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", 0, KEY_SET_VALUE, &k) == 0) {
+        RegSetValueExW(k, L"WallpaperStyle", 0, REG_SZ, (const BYTE*)L"10", 6);  // fill
+        RegSetValueExW(k, L"TileWallpaper", 0, REG_SZ, (const BYTE*)L"0", 4);
+        RegCloseKey(k);
+    }
+    SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (PVOID)p.c_str(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+}
+
+static const UINT_PTR kWallHide = 2;
+
+static void WallFinish() {
+    KillTimer(g_wHwnd, kWallTimer);
+    Rel(g_wCur);
+    g_wCur = g_wNext;
+    g_wNext = nullptr;
+    g_wBusy = false;
+    g_wLast = GetTickCount64();
+    WallDraw();
+    WallSet(g_wPath);
+    SetTimer(g_wHwnd, kWallHide, 700, nullptr);  // keep the overlay until Explorer has painted the new wallpaper
+}
+
+static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_TIMER:
+            if (w == kWallHide) { KillTimer(h, kWallHide); if (!g_wBusy) ShowWindow(h, SW_HIDE); return 0; }
+            WallDraw();
+            if (g_wBusy && GetTickCount64() - g_wT0 >= (ULONGLONG)g_s.wallMs) WallFinish();
+            return 0;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            BeginPaint(h, &ps);
+            WallDraw();
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_ERASEBKGND: return 1;
+        case WM_SIZE:
+            if (g_wRt) g_wRt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l)));
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void WallNext() {  // plays the transition to the next picture; used by the timer, the hot corner and the tray menu
+    if (!g_wHwnd || !g_wRt || g_wBusy || g_wFiles.size() < 2) return;
+    D2D1_SIZE_U px = g_wRt->GetPixelSize();
+    int idx = g_wPre ? g_wPreIdx : WallPick();
+    ID2D1Bitmap* b = g_wPre ? g_wPre : WallLoad(g_wFiles[idx], px.width, px.height);
+    g_wPre = nullptr;
+    if (!b) {  // unreadable picture: drop it, the next change tries another
+        g_wFiles.erase(g_wFiles.begin() + idx);
+        if (idx < g_wIdx) g_wIdx--;
+        return;
+    }
+    g_wNext = b;
+    g_wIdx = idx;
+    g_wPath = g_wFiles[idx];
+    static std::mt19937 rng{std::random_device{}()};
+    const std::wstring& t = g_s.wallTrans;
+    g_wStyle = t == L"fade" ? 1 : t == L"wipe" ? 2 : t == L"grow" ? 3 : t == L"slide" ? 4 : 1 + (int)(rng() % 4);
+    GetCursorPos(&g_wOrigin);
+    ScreenToClient(g_wHwnd, &g_wOrigin);
+    g_wBusy = true;
+    g_wT0 = GetTickCount64();
+    WallDraw();
+    ShowWindow(g_wHwnd, SW_SHOWNOACTIVATE);
+    SetWindowPos(g_wHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetTimer(g_wHwnd, kWallTimer, 16, nullptr);
+}
+
+static void WallStop() {
+    if (g_wHwnd) {
+        if (IsWindow(g_wHwnd)) DestroyWindow(g_wHwnd);
+        g_wHwnd = nullptr;
+    }
+    Rel(g_wCur); Rel(g_wNext); Rel(g_wPre); Rel(g_wRt);
+    g_wBusy = false;
+    g_wPath.clear();
+    g_wScanned.clear();
+    g_wFiles.clear();
+    g_wIdx = g_wPreIdx = -1;
+}
+
+static void WallScan() {
+    g_wFiles.clear();
+    std::wstring dir = g_s.wallFolder;
+    DWORD at = GetFileAttributesW(dir.c_str());
+    if (at == INVALID_FILE_ATTRIBUTES) return;
+    if (!(at & FILE_ATTRIBUTE_DIRECTORY)) { g_wFiles.push_back(dir); return; }
+    if (dir.back() != L'\\' && dir.back() != L'/') dir += L'\\';
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((dir + L"*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        PCWSTR dot = wcsrchr(fd.cFileName, L'.');
+        if (!dot) continue;
+        for (PCWSTR ext : {L".jpg", L".jpeg", L".png", L".bmp", L".webp", L".jxr", L".tif", L".tiff"})
+            if (!_wcsicmp(dot, ext)) { g_wFiles.push_back(dir + fd.cFileName); break; }
+    } while (FindNextFileW(f, &fd));
+    FindClose(f);
+    std::sort(g_wFiles.begin(), g_wFiles.end());
+}
+
+static bool WallCreate() {
+
+
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = WallProc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"WhSidebarWallpaper";
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
+    g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED, L"WhSidebarWallpaper", L"", WS_POPUP, g_mon.left, g_mon.top, W, H, nullptr, nullptr,
+                              GetModuleHandle(nullptr), nullptr);
+    if (g_wHwnd) SetLayeredWindowAttributes(g_wHwnd, 0, 255, LWA_ALPHA);  // layered + transparent: clicks pass through
+    if (!g_wHwnd) return false;
+    g_d2d->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), 96, 96),
+                                  D2D1::HwndRenderTargetProperties(g_wHwnd, D2D1::SizeU(W, H)), &g_wRt);
+    if (!g_wRt) { DestroyWindow(g_wHwnd); g_wHwnd = nullptr; return false; }
+    return true;
+}
+
+// Called after the settings load: starts, updates or stops the engine. A change of folder rescans it; any other change keeps the picture.
+static void WallApply() {
+    if (g_wHwnd && !IsWindow(g_wHwnd)) WallStop();  // Explorer restarted and took the window with it
+    if (!g_s.wallOn || g_s.wallFolder.empty()) { WallStop(); return; }
+    if (g_wScanned != g_s.wallFolder) {
+        WallScan();
+        g_wScanned = g_s.wallFolder;
+        Rel(g_wCur); Rel(g_wNext); Rel(g_wPre);
+        g_wBusy = false;
+        g_wIdx = g_wPreIdx = -1;
+    }
+    if (g_wFiles.empty()) { Wh_Log(L"Wallpaper folder has no pictures"); return; }
+    if (!g_wHwnd && !WallCreate()) { Wh_Log(L"Wallpaper window could not attach to the desktop"); g_wScanned.clear(); return; }
+    if (!g_wCur) {
+        g_wIdx = g_s.wallShuffle ? WallPick() : 0;
+        D2D1_SIZE_U px = g_wRt->GetPixelSize();
+        g_wCur = WallLoad(g_wFiles[g_wIdx], px.width, px.height);
+        g_wPath = g_wFiles[g_wIdx];
+        g_wLast = GetTickCount64();
+        WallSet(g_wPath);
+    }
+}
+
+static void WallTick() {  // from the 500 ms refresh
+    if (!g_s.wallOn) return;
+    if (g_wHwnd && !IsWindow(g_wHwnd)) WallApply();
+    if (!g_wHwnd || g_wBusy || g_wFiles.size() < 2) return;
+    if (!g_wPre) {  // decode the next picture while nothing is moving, so a change starts at once
+        g_wPreIdx = WallPick();
+        D2D1_SIZE_U px = g_wRt->GetPixelSize();
+        g_wPre = WallLoad(g_wFiles[g_wPreIdx], px.width, px.height);
+        if (!g_wPre) { g_wFiles.erase(g_wFiles.begin() + g_wPreIdx); if (g_wPreIdx < g_wIdx) g_wIdx--; return; }
+    }
+    if (g_s.wallMin > 0 && GetTickCount64() - g_wLast >= (ULONGLONG)g_s.wallMin * 60000) WallNext();
+}
+
 static void Reload() {
     DestroyStrips();
     LoadSettings();
     BuildStrips();
+    WallApply();
 }
 
 static int HitTest(POINT p) {
@@ -5480,6 +5776,7 @@ static void FireHotCorner(int c) {
     else if (a == L"screenshot") SendChord({VK_LWIN, VK_SHIFT, 'S'});
     else if (a == L"pinnedapps") CornerPanel(K_PINAPPS, c);
     else if (a == L"pinnedfiles") CornerPanel(K_PINFILES, c);
+    else if (a == L"nextwall") WallNext();
 }
 
 // The Windows taskbar (one per monitor) is hidden while the mod runs; auto-hide would still pop it up at the screen
@@ -5884,6 +6181,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (g_tick % 2 == 0) ReadDnd();
                 PomoTick();
                 ActUpdate(g_tick);
+                WallTick();
                 Redraw();  // also ticks the clock
                 PanelTick();
             } else if (w == ID_ACT) {
@@ -6035,9 +6333,11 @@ static DWORD WINAPI UiThread(void*) {
     StartWheelWorker();
     StartMedia();
     BuildStrips();
+    WallApply();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
+        if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
         if (!msg.hwnd && msg.message == WM_HOTKEY) { OpenSpot(); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
@@ -6048,6 +6348,7 @@ static DWORD WINAPI UiThread(void*) {
     g_caffeine = false;
     ApplyCaffeine();
     if (g_powerReq) { CloseHandle(g_powerReq); g_powerReq = nullptr; }
+    WallStop();
     DestroyStrips();
     Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);
     Rel(g_panelRightFmt); Rel(g_panelSmallFmt); Rel(g_spotFmt); Rel(g_nameFmt);
@@ -6066,6 +6367,7 @@ static DWORD WINAPI UiThread(void*) {
 BOOL WhTool_ModInit() {
     if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) SetProcessDPIAware();  // older Windows: unscaled pixels, so the bar and its reserved strip stay the same size
     g_msgReload = RegisterWindowMessageW(L"WhSidebarFrameReload");
+    g_msgWall = RegisterWindowMessageW(L"WhSidebarFrameNextWall");
     LoadSettings();
     g_thread = CreateThread(nullptr, 0, UiThread, nullptr, 0, &g_threadId);
     return g_thread != nullptr;
@@ -6074,6 +6376,10 @@ BOOL WhTool_ModInit() {
 void WhTool_ModSettingsChanged() {
     // Settings are re-read on the UI thread, which owns every other global
     PostThreadMessage(g_threadId, g_msgReload, 0, 0);
+}
+
+void WhTool_NextWallpaper() {  // from the standalone tray menu
+    PostThreadMessage(g_threadId, g_msgWall, 0, 0);
 }
 
 void WhTool_ModUninit() {

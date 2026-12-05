@@ -10,7 +10,8 @@ static const Opt kCorner[] = {
     {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"},
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
-    {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}};
+    {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"}};
+static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
 static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm", L"03/12"}, {L"mm_dd", L"12/03"}};
@@ -22,7 +23,7 @@ static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppu
     {L"gruvbox", L"Gruvbox"}, {L"dracula", L"Dracula"}, {L"tokyonight", L"Tokyo Night"}, {L"rosepine", L"Rose Pine"},
     {L"light", L"Light"}};
 
-enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR };
+enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN };
 struct Field {
     PCWSTR key, label;
     int type;
@@ -101,9 +102,19 @@ static Field g_fields[] = {
     {L"activeBusy", L"Terminal / editor / server busy", T_CHK, nullptr, 0, 7},
     {L"activeBusyColor", L"   Busy colour", T_CLR, nullptr, 0, 7},
     {L"activeBusyApps", L"Programs for the busy glow (exe names)", T_TXT, nullptr, 0, 7},
+    {L"wallpaperOn", L"Wallpaper engine (draws behind the icons)", T_CHK, nullptr, 0, 8},
+    {L"wallpaperFolder", L"Folder of pictures (or one picture)", T_TXT, nullptr, 0, 8},
+    {L"wallpaperMinutes", L"Change every (minutes, 0 = manual)", T_NUM, nullptr, 0, 8, 0, 1440},
+    {L"wallpaperTransition", L"Transition", T_CMB, OPTS(kTrans), 8},
+    {L"wallpaperMs", L"Transition time (ms)", T_NUM, nullptr, 0, 8, 100, 5000},
+    {L"wallpaperShuffle", L"Shuffle the pictures", T_CHK, nullptr, 0, 8},
+    {L"autostart", L"Start the sidebar with Windows", T_CHK, nullptr, 0, 9},
+    {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
+    {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
+    {L"restartNow", L"Restart the sidebar", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow"};
-static const int kPageCount = 8, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General"};
+static const int kPageCount = 10, kPinsPage = 6;
 
 static const COLORREF kBg = RGB(17, 17, 27), kPanel = RGB(30, 30, 46), kHover = RGB(49, 50, 68), kText = RGB(205, 214, 244),
                       kDim = RGB(127, 132, 156), kAccent = RGB(137, 180, 250);
@@ -149,7 +160,7 @@ static RECT CtlRect(const Field& f, int row) {  // the interactive part of a row
     int t = kRowTop + row * kRowStep;
     switch (f.type) {
         case T_CHK: return Dr(864, t + 11, 908, t + 35);
-        case T_CMB: return Dr(640, t + 7, 908, t + 39);
+        case T_CMB: case T_BTN: return Dr(640, t + 7, 908, t + 39);
         case T_NUM: return Dr(600, t + 8, 860, t + 38);
         default: return Dr(680, t + 8, 908, t + 38);
     }
@@ -166,9 +177,9 @@ static COLORREF ParseHex(const std::wstring& s) {
 }
 
 // The three buttons live under the page list, so the last row of a page is never covered
-static RECT BtnSave() { return Dr(12, 452, 196, 488); }
-static RECT BtnClose() { return Dr(12, 496, 196, 532); }
-static RECT BtnUninstall() { return Dr(12, 560, 196, 596); }
+static RECT BtnSave() { return Dr(12, 496, 196, 532); }
+static RECT BtnClose() { return Dr(12, 540, 196, 576); }
+static RECT BtnUninstall() { return Dr(12, 604, 196, 640); }
 
 static void LayoutEdits() {
     auto rows = PageFields(g_page);
@@ -192,10 +203,10 @@ static void Paint(HDC dc, int W, int H) {
     DeleteObject(bg);
     Txt(dc, L"Sidebar", Dr(24, 22, 200, 56), kText, g_fontT);
     for (int i = 0; i < kPageCount; i++) {
-        RECT r = Dr(12, 84 + i * 42, 196, 84 + i * 42 + 36);
+        RECT r = Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32);
         if (i == g_page) {
             RR(dc, r, 8, kHover);
-            RR(dc, Dr(12, 84 + i * 42 + 8, 15, 84 + i * 42 + 28), 2, kAccent);
+            RR(dc, Dr(12, 84 + i * 36 + 6, 15, 84 + i * 36 + 26), 2, kAccent);
         } else if (i == g_hoverNav) RR(dc, r, 8, kPanel);
         RECT t = r;
         t.left += Sc(16);
@@ -239,6 +250,9 @@ static void Paint(HDC dc, int W, int H) {
             swprintf_s(n, L"%d", v);
             RECT vt{c.right - Sc(46), c.top, c.right + Sc(44), c.bottom};
             Txt(dc, n, vt, kDim, g_font, DT_RIGHT);
+        } else if (f.type == T_BTN) {
+            RR(dc, c, 8, r == g_hoverRow ? RGB(165, 199, 252) : kAccent);
+            Txt(dc, f.val.c_str(), c, kBg, g_fontB, DT_CENTER);
         } else if (f.type == T_CLR) {
             RECT sw{c.left - Sc(40), c.top + Sc(2), c.left - Sc(12), c.bottom - Sc(2)};
             RR(dc, sw, 6, ParseHex(f.val));
@@ -252,7 +266,7 @@ static void Paint(HDC dc, int W, int H) {
     Txt(dc, L"Save and apply", save, kBg, g_fontB, DT_CENTER);
     RR(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel);
     Txt(dc, L"Close", close, kText, g_font, DT_CENTER);
-    if (g_dirty) Txt(dc, L"Unsaved changes", Dr(24, 404, 196, 440), kAccent, g_font);
+    if (g_dirty) Txt(dc, L"Unsaved changes", Dr(24, 452, 196, 484), kAccent, g_font);
 }
 
 // Back to the Windows taskbar: ask the running sidebar to quit (it shows the taskbar again as it exits) and drop its
@@ -314,9 +328,37 @@ static void BuildFontOpts() {
     ff->nopts = (int)g_fontOpts.size();
 }
 
+static const WCHAR kRun[] = L"Software\Microsoft\Windows\CurrentVersion\Run";
+static bool AutostartOn() {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRun, 0, KEY_READ, &k)) return false;
+    bool on = RegQueryValueExW(k, L"YasbSidebar", nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+    RegCloseKey(k);
+    return on;
+}
+static void SetAutostart(bool on) {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRun, 0, KEY_WRITE, &k)) return;
+    if (on) {
+        std::wstring p = L"\"" + ShimDir() + L"sidebar.exe\"";
+        RegSetValueExW(k, L"YasbSidebar", 0, REG_SZ, (const BYTE*)p.c_str(), (DWORD)((p.size() + 1) * sizeof(WCHAR)));
+    } else RegDeleteValueW(k, L"YasbSidebar");
+    RegCloseKey(k);
+}
+
+// Asks the running sidebar to do something (restart, check for an update); starts it if it is not running.
+static void TellSidebar(UINT msg) {
+    HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
+    if (t) PostMessageW(t, msg, 0, 0);
+    else ShellExecuteW(nullptr, L"open", (ShimDir() + L"sidebar.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 static void FillSettings() {
     for (auto& f : g_fields) {
+        if (f.type == T_BTN) continue;
         f.val = Unquote(ShimGet(f.key));
+        if (!wcscmp(f.key, L"autostart")) f.val = AutostartOn() ? L"true" : L"false";
+        else if (!wcscmp(f.key, L"checkUpdates") && f.val.empty()) f.val = L"true";
         if (f.type == T_CHK) f.val = f.val == L"true" || f.val == L"1" ? L"true" : L"false";
         if (f.edit) SetWindowTextW(f.edit, f.val.c_str());
     }
@@ -342,6 +384,8 @@ static void SaveSettings() {
             f.val = b;
         }
         std::wstring v = f.type == T_NUM ? std::to_wstring(std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi)) : f.val;
+        if (f.type == T_BTN) continue;
+        if (!wcscmp(f.key, L"autostart")) { SetAutostart(f.val == L"true"); continue; }
         WritePrivateProfileStringW(L"settings", f.key, v.c_str(), ini.c_str());
     }
     std::vector<WCHAR> buf(GetWindowTextLengthW(g_pinsEdit) + 2);
@@ -531,7 +575,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 42, 196, 84 + i * 42 + 36), x, y)) nav = i;
+            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) nav = i;
             auto rows = PageFields(g_page);
             for (int r = 0; r < (int)rows.size(); r++) if (In(RowRect(r), x, y)) row = r;
             if (In(BtnSave(), x, y)) btn = 1;
@@ -547,7 +591,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_LBUTTONDOWN: {
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 42, 196, 84 + i * 42 + 36), x, y)) { SetPage(i); return 0; }
+            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) { SetPage(i); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { DestroyWindow(h); return 0; }
@@ -556,6 +600,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 Field& f = g_fields[rows[r]];
                 if (!In(RowRect(r), x, y)) continue;
                 if (f.type == T_CHK) { f.val = f.val == L"true" ? L"false" : L"true"; g_dirty = true; }
+                else if (f.type == T_BTN && In(CtlRect(f, r), x, y)) TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 else if (f.type == T_CMB && In(CtlRect(f, r), x, y)) OpenDrop(rows[r], r);
                 else if (f.type == T_NUM && In(CtlRect(f, r), x, y)) { g_dragField = rows[r]; SetCapture(h); SetNum(f, x, r); }
                 InvalidateRect(h, nullptr, FALSE);
@@ -607,7 +652,7 @@ static void ShowSettings(HINSTANCE inst) {
     g_font = CreateFontW(-Sc(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontB = CreateFontW(-Sc(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    RECT rc{0, 0, Sc(940), Sc(620)};
+    RECT rc{0, 0, Sc(940), Sc(664)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
     g_setWin = CreateWindowExW(0, wc.lpszClassName, L"Sidebar settings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT,
                                CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);

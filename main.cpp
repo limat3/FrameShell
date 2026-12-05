@@ -7,7 +7,8 @@ static void StandaloneSettings() {
     ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-enum { WM_TRAY = WM_APP + 20, CMD_RELOAD = 1, CMD_EDIT, CMD_AUTOSTART, CMD_QUIT, CMD_SETTINGS };
+enum { WM_TRAY = WM_APP + 20, CMD_RELOAD = 1, CMD_EDIT, CMD_AUTOSTART, CMD_QUIT, CMD_SETTINGS, CMD_NEXTWALL, CMD_RESTART, CMD_UPDATE };
+#include "upd.inc"
 static const WCHAR kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 static bool Autostart(int set /* -1 query, 0 off, 1 on */) {
@@ -32,13 +33,21 @@ static bool Autostart(int set /* -1 query, 0 off, 1 on */) {
 static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_APP + 21) { WhTool_ModSettingsChanged(); return 0; }  // settings.exe saved
     if (m == WM_APP + 22) { Autostart(0); PostQuitMessage(0); return 0; }  // settings.exe: uninstall
+    if (m == WM_RESTART) { RestartSelf(); return 0; }
+    if (m == WM_CHECKUPD) { CheckForUpdate(true); return 0; }
+    if (m == WM_UPDRES) { OnUpdateResult((int)w); return 0; }
+    if (m == WM_QUITNOW) { PostQuitMessage(0); return 0; }
+    if (m == WM_TIMER && w == 7) { KillTimer(h, 7); CheckForUpdate(false); return 0; }
     if (m == WM_TRAY && l == WM_LBUTTONUP) { StandaloneSettings(); return 0; }
     if (m == WM_TRAY && l == WM_RBUTTONUP) {
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, CMD_SETTINGS, L"Settings...");
         AppendMenuW(menu, MF_STRING, CMD_RELOAD, L"Reload settings");
+        AppendMenuW(menu, MF_STRING, CMD_NEXTWALL, L"Next wallpaper");
         AppendMenuW(menu, MF_STRING, CMD_EDIT, L"Open sidebar.ini");
         AppendMenuW(menu, MF_STRING | (Autostart(-1) ? MF_CHECKED : 0), CMD_AUTOSTART, L"Start with Windows");
+        AppendMenuW(menu, MF_STRING, CMD_UPDATE, L"Check for updates");
+        AppendMenuW(menu, MF_STRING, CMD_RESTART, L"Restart");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, CMD_QUIT, L"Quit");
         POINT p;
@@ -48,6 +57,7 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         DestroyMenu(menu);
         if (c == CMD_SETTINGS) StandaloneSettings();
         else if (c == CMD_RELOAD) WhTool_ModSettingsChanged();
+        else if (c == CMD_NEXTWALL) WhTool_NextWallpaper();
         else if (c == CMD_EDIT) {
             std::wstring ini = ShimIni();
             if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -61,6 +71,8 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             ShellExecuteW(nullptr, L"open", ini.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         } else if (c == CMD_AUTOSTART) Autostart(Autostart(-1) ? 0 : 1);
+        else if (c == CMD_RESTART) RestartSelf();
+        else if (c == CMD_UPDATE) CheckForUpdate(true);
         else if (c == CMD_QUIT) PostQuitMessage(0);
         return 0;
     }
@@ -77,6 +89,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     wc.lpszClassName = L"YasbSidebarTray";
     RegisterClassW(&wc);
     HWND h = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, inst, nullptr);
+    g_trayWnd = h;
+    { std::wstring cu = ShimGet(L"checkUpdates"); if (cu != L"false" && cu != L"0") SetTimer(h, 7, 30000, nullptr); }  // quiet check 30 s after start
     NOTIFYICONDATAW nid{sizeof(nid)};
     nid.hWnd = h;
     nid.uID = 1;

@@ -2640,18 +2640,8 @@ static void DrawActivity(ID2D1RenderTarget* rt, bool hz, float m0, float m1, flo
         rt->FillEllipse(D2D1::Ellipse(Pt(m, c), r, r), b);
     };
     float pulse = anim ? 0.5f + 0.5f * sinf(t * 2.6f) : 0.5f;
-    if (g_s.actStyle == 3) {
-        Fill(Rc(m0, c0, m1, c1), (0.10f + 0.26f * pulse) * a, rad);
-    } else if (g_s.actStyle == 1) {
-        for (int k = 3; k >= 1; k--) Fill(Rc(m0 - k * 2, c0 - k * 2, m1 + k * 2, c1 + k * 2), 0.05f * (1 + 0.6f * pulse) * a, rad + k * 2);
-        Fill(Rc(m0, c0, m1, c1), (0.16f + 0.10f * pulse) * a, rad);
-        if (anim)
-            for (int i = 0; i < 12; i++) {  // stateless: every particle is a function of time alone
-                float ph = fmodf(t * (0.18f + 0.12f * fmodf(i * 0.37f, 1.f)) + i * 0.618f, 1.f);
-                float c = cc + sinf(t * (1.3f + 0.2f * i) + i * 1.7f) * (c1 - c0) * 0.28f;
-                Dot(br, m1 - ph * len, c, 1.1f + 0.9f * fmodf(i * 0.73f, 1.f), sinf(ph * 3.14159f) * 0.9f * a);
-            }
-    } else {  // progress: the fill's length is the real percentage; unknown progress sweeps a short segment instead
+    {  // every style fills by the real percentage; unknown progress sweeps a short segment instead. The styles differ in look only:
+       // particles = glowing fill with sparks, progress = the chosen motion, pulse = a solid fill that breathes
         Fill(Rc(m0, c0, m1, c1), 0.04f * a, rad);  // the unfilled part stays dark: only an outline marks the whole length
         br->SetOpacity(0.28f * a);
         rt->DrawRoundedRectangle(D2D1::RoundedRect(Rc(m0 + 0.5f, c0 + 0.5f, m1 - 0.5f, c1 - 0.5f), rad, rad), br, 1.f);
@@ -2663,7 +2653,7 @@ static void DrawActivity(ID2D1RenderTarget* rt, bool hz, float m0, float m1, flo
             f1 = f0 + w;
         }
         if (f1 - f0 > 1.5f) {
-            int mo = g_s.actMotion;
+            int mo = g_s.actStyle == 1 ? 2 : g_s.actStyle == 3 ? 3 : g_s.actMotion;  // 3: breathing solid fill
             if (mo == 2)  // glow: a halo around the filled part only
                 for (int k = 3; k >= 1; k--) Fill(Rc(f0 - k * 2, c0 - k * 2, f1 + k * 2, c1 + k * 2), 0.05f * (1 + 0.6f * pulse) * a, rad + k * 2);
             if (mo == 1) {  // liquid: a wavy surface (thin strips across the bar) and bubbles, clipped to the capsule
@@ -2692,7 +2682,7 @@ static void DrawActivity(ID2D1RenderTarget* rt, bool hz, float m0, float m1, flo
                 Rel(geo);
                 if (fac) fac->Release();
             } else
-                Fill(Rc(f0, c0, f1, c1), 0.85f * a, rad);  // solid, so its edge shows exactly how far along it is
+                Fill(Rc(f0, c0, f1, c1), (mo == 3 ? 0.40f + 0.45f * pulse : 0.85f) * a, rad);  // solid, so its edge shows exactly how far along it is
             if (anim && mo == 2)
                 for (int i = 0; i < 5; i++) {  // sparks at the tip
                     float ph = fmodf(t * 1.1f + i * 0.2f, 1.f);
@@ -3017,8 +3007,9 @@ static void DrawStrip(Strip& st) {
         WCHAR clk[16];
         if (hz) swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
         else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
-        if (g_s.showClock) {
-            D2D1_RECT_F rf = Rc(y, 4, y + clockLen, B - 4);
+        const float yc = y;  // the clock is drawn after the activity glow, which now runs under it
+        auto drawClock = [&]() { if (g_s.showClock) {
+            D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
             float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
             if (g_s.accentButtons) Tint(rt, rf, g_s.accent, 0.24f, crad);  // same tint as the music capsule
@@ -3039,20 +3030,20 @@ static void DrawStrip(Strip& st) {
                 Text(rt, g_clockFmt, one, rf, tx);
             } else if (hz) {
                 bool sub = g_s.showDay || g_s.showDate;
-                Text(rt, g_clockFmt, clk, sub ? D2D1::RectF(y, cx - 19, y + clockLen, cx + 1) : rf, tx);
+                Text(rt, g_clockFmt, clk, sub ? D2D1::RectF(yc, cx - 19, yc + clockLen, cx + 1) : rf, tx);
                 WCHAR both[64];
                 swprintf_s(both, L"%s%s%s", day, day[0] && date[0] ? L" " : L"", date);
-                if (sub) Text(rt, g_smallFmt, both, D2D1::RectF(y, cx + 1, y + clockLen, cx + 17), g_s.showDay ? ac : tx);
+                if (sub) Text(rt, g_smallFmt, both, D2D1::RectF(yc, cx + 1, yc + clockLen, cx + 17), g_s.showDay ? ac : tx);
             } else {
-                Text(rt, g_clockFmt, clk, D2D1::RectF(4, y, B - 4, y + 44), tx);
-                float ly = y + 44;
+                Text(rt, g_clockFmt, clk, D2D1::RectF(4, yc, B - 4, yc + 44), tx);
+                float ly = yc + 44;
                 if (g_s.showDay) {
                     Text(rt, g_smallFmt, day, D2D1::RectF(0, ly, B, ly + 15), ac);
                     ly += 15;
                 }
                 if (g_s.showDate) Text(rt, g_smallFmt, date, D2D1::RectF(0, ly, B, ly + 15), tx);
             }
-        }
+        } };
 
         ID2D1SolidColorBrush* warn = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(0xf38ba8), &warn);
@@ -3099,9 +3090,11 @@ static void DrawStrip(Strip& st) {
                 if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
                 tot += (b.label && !g_s.macIcons ? 46.f : btn) + gap;
             }
-            float half = std::min(btn / 2 + 2, B / 2 - 1);
-            if (tot > 0) DrawActivity(rt, hz, y - tot - 2, y - gap + 2, cx - half, cx + half);
+            float half = g_s.showClock ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
+            float end = g_s.showClock ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
+            if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
+        drawClock();
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
             if (!b.show) continue;

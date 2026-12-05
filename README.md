@@ -154,7 +154,7 @@ CPU and memory · Pin / Unpin to sidebar · New window · Run as administrator �
 Inside a flyout, **scroll the mouse wheel** or **click and drag** a slider to change it.
 
 ### Tray apps
-Click the chevron to list running tray apps. Left-click one to open or focus it. Right-click for **Open / Pin to bar / Open file location / End task**. A pinned tray app shows its icon beside the quick-settings buttons; right-click it to unpin.
+Click the chevron to list running tray apps, plus an **Eject** row for each pendrive or USB disk and a **Printers** entry. Left-click an app to open or focus it. Right-click for **Open / Pin to bar / Open file location / End task**. A pinned tray app shows its icon beside the quick-settings buttons; right-click it to unpin.
 
 ### Activity glow
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.

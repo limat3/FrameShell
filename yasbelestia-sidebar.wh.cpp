@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          itamilselvan7 (Instagram @itamilselvan7)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -347,6 +347,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <tlhelp32.h>
 #include <pdh.h>
 #include <psapi.h>
+#include <winioctl.h>
+#include <winspool.h>
 #include <uiautomation.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
@@ -3577,6 +3579,78 @@ static void ReadTray() {
     g_tray.swap(out);
 }
 
+// Drives that can be pulled out: removable ones (pendrive, card) and fixed disks on a USB bus (external hard disk).
+struct EjDrive { WCHAR letter; std::wstring name; };
+static std::vector<EjDrive> g_drv;
+static int g_printers;
+static std::wstring g_ejMsg;  // result of the last eject, shown as a line in the flyout
+
+static bool IsUsbDisk(WCHAR l) {
+    WCHAR path[] = {92, 92, L'.', 92, l, L':', 0};
+    HANDLE h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    STORAGE_PROPERTY_QUERY q{};
+    q.PropertyId = StorageDeviceProperty;
+    q.QueryType = PropertyStandardQuery;
+    BYTE buf[1024];
+    DWORD n = 0;
+    bool usb = DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, buf, sizeof buf, &n, nullptr) &&
+               ((STORAGE_DEVICE_DESCRIPTOR*)buf)->BusType == BusTypeUsb;
+    CloseHandle(h);
+    return usb;
+}
+
+static void ReadDrives() {
+    std::vector<EjDrive> out;
+    DWORD mask = GetLogicalDrives();
+    for (int i = 0; i < 26; i++) {
+        if (!(mask >> i & 1)) continue;
+        WCHAR l = (WCHAR)(L'A' + i), root[] = {l, L':', 92, 0};
+        UINT t = GetDriveTypeW(root);
+        if (t != DRIVE_REMOVABLE && !(t == DRIVE_FIXED && l != L'C' && IsUsbDisk(l))) continue;
+        WCHAR vol[64] = L"";
+        GetVolumeInformationW(root, vol, ARRAYSIZE(vol), nullptr, nullptr, nullptr, nullptr, 0);
+        out.push_back({l, vol[0] ? vol : L"Removable disk"});
+    }
+    g_drv.swap(out);
+    DWORD need = 0, got = 0;
+    EnumPrintersW(PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS, nullptr, 4, nullptr, 0, &need, &got);
+    std::vector<BYTE> pb(need ? need : 1);
+    got = 0;
+    g_printers = need && EnumPrintersW(PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS, nullptr, 4, pb.data(), need, &need, &got) ? (int)got : 0;
+}
+
+// Lock, dismount and eject the volume like Explorer's "Eject". If Windows refuses the volume handle (no rights),
+// Explorer's own Eject verb, which does the same with its own rights, is run instead.
+static void EjectDrive(WCHAR l) {
+    WCHAR path[] = {92, 92, L'.', 92, l, L':', 0}, root[] = {l, L':', 92, 0};
+    bool ok = false;
+    HANDLE h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h != INVALID_HANDLE_VALUE) {
+        DWORD n;
+        bool locked = false;
+        for (int i = 0; i < 4 && !locked; i++) {
+            locked = DeviceIoControl(h, FSCTL_LOCK_VOLUME, nullptr, 0, nullptr, 0, &n, nullptr) != 0;
+            if (!locked) Sleep(250);
+        }
+        if (locked) {
+            DeviceIoControl(h, FSCTL_DISMOUNT_VOLUME, nullptr, 0, nullptr, 0, &n, nullptr);
+            PREVENT_MEDIA_REMOVAL pm{FALSE};
+            DeviceIoControl(h, IOCTL_STORAGE_MEDIA_REMOVAL, &pm, sizeof pm, nullptr, 0, &n, nullptr);
+            DeviceIoControl(h, IOCTL_STORAGE_EJECT_MEDIA, nullptr, 0, nullptr, 0, &n, nullptr);
+            ok = true;  // a hard disk cannot eject its media, but the volume is dismounted: safe to unplug
+        }
+        CloseHandle(h);
+    } else {
+        WCHAR a[220];
+        swprintf_s(a, L"-NoProfile -WindowStyle Hidden -Command \"(New-Object -ComObject Shell.Application).Namespace(17).ParseName('%c:').InvokeVerb('Eject')\"", l);
+        ok = (INT_PTR)ShellExecuteW(nullptr, L"open", L"powershell.exe", a, nullptr, SW_HIDE) > 32;
+        Sleep(2000);
+        if (GetFileAttributesW(root) != INVALID_FILE_ATTRIBUTES) ok = false;  // still there: in use
+    }
+    g_ejMsg = std::wstring(1, l) + (ok ? L": is safe to remove" : L": is in use, close its files first");
+}
+
 static void OpenTrayApp(const std::wstring& exe) {
     std::wstring fn = FileNameLower(exe);
     for (auto& a : g_apps)
@@ -3619,7 +3693,7 @@ static void SendWinKey(WORD vk);
 
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
-          A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV };
+          A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -3852,6 +3926,16 @@ static std::vector<Row> BuildRows() {
             for (size_t i = 0; i < g_tray.size() && i < 14; i++) {
                 Row& r = add(R_ITEM, g_tray[i].name);
                 r.act = A_TRAYOPEN; r.arg = (int)i; r.exe = g_tray[i].exe;
+            }
+            for (size_t i = 0; i < g_drv.size(); i++) {
+                Row& r = add(R_ITEM, L"Eject " + g_drv[i].name + L" (" + g_drv[i].letter + L":)");
+                r.act = A_EJECT; r.arg = (int)i;
+            }
+            if (!g_ejMsg.empty()) add(R_LABEL, g_ejMsg);
+            if (g_printers) {
+                swprintf_s(b, L"%d", g_printers);
+                Row& r = add(R_ITEM, L"Printers", b);
+                r.act = A_URL; r.url = L"ms-settings:printers";
             }
             break;
         }
@@ -4410,7 +4494,7 @@ static void RefreshPanelData(bool opening) {
             ReadNetworks();
             break;
         case K_BT: ReadBluetooth(); ReadBtDevices(); break;
-        case K_TRAY: ReadTray(); break;
+        case K_TRAY: ReadTray(); ReadDrives(); break;
         case K_CLOCK:
             if (opening) CalReset();
             CalRefresh();
@@ -4542,6 +4626,9 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             OpenTrayApp(exe);
             return;
         }
+        case A_EJECT:
+            if (r.arg < (int)g_drv.size()) { EjectDrive(g_drv[r.arg].letter); ReadDrives(); }
+            break;
         case A_POMOGO: PomoToggle(); break;
         case A_POMOSKIP: PomoSkip(); break;
         case A_POMORESET: PomoEnter(PH_IDLE); break;

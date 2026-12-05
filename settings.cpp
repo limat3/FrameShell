@@ -23,6 +23,9 @@ static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppu
     {L"gruvbox", L"Gruvbox"}, {L"dracula", L"Dracula"}, {L"tokyonight", L"Tokyo Night"}, {L"rosepine", L"Rose Pine"},
     {L"light", L"Light"}};
 
+static const Opt kGlass[] = {{L"off", L"Off"}, {L"frosted", L"Frosted glass (acrylic)"}, {L"clear", L"Clear glass"},
+    {L"liquid", L"Liquid glass (Apple style)"}, {L"mica", L"Mica / tinted glass"}};
+
 enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN };
 struct Field {
     PCWSTR key, label;
@@ -108,13 +111,18 @@ static Field g_fields[] = {
     {L"wallpaperTransition", L"Transition", T_CMB, OPTS(kTrans), 8},
     {L"wallpaperMs", L"Transition time (ms)", T_NUM, nullptr, 0, 8, 100, 5000},
     {L"wallpaperShuffle", L"Shuffle the pictures", T_CHK, nullptr, 0, 8},
+    {L"autoColors", L"Colours follow the wallpaper", T_CHK, nullptr, 0, 8},
+    {L"glassEffect", L"Glass effect", T_CMB, OPTS(kGlass), 10},
+    {L"glassBlur", L"Blur amount", T_NUM, nullptr, 0, 10, 0, 100},
+    {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
+    {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General"};
-static const int kPageCount = 10, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass"};
+static const int kPageCount = 11, kPinsPage = 6;
 
 static const COLORREF kBg = RGB(17, 17, 27), kPanel = RGB(30, 30, 46), kHover = RGB(49, 50, 68), kText = RGB(205, 214, 244),
                       kDim = RGB(127, 132, 156), kAccent = RGB(137, 180, 250);
@@ -328,7 +336,7 @@ static void BuildFontOpts() {
     ff->nopts = (int)g_fontOpts.size();
 }
 
-static const WCHAR kRun[] = L"Software\Microsoft\Windows\CurrentVersion\Run";
+static const WCHAR kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static bool AutostartOn() {
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kRun, 0, KEY_READ, &k)) return false;
@@ -599,7 +607,11 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (int r = 0; r < (int)rows.size(); r++) {
                 Field& f = g_fields[rows[r]];
                 if (!In(RowRect(r), x, y)) continue;
-                if (f.type == T_CHK) { f.val = f.val == L"true" ? L"false" : L"true"; g_dirty = true; }
+                if (f.type == T_CHK) {
+                    f.val = f.val == L"true" ? L"false" : L"true";
+                    g_dirty = true;
+                    if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
+                }
                 else if (f.type == T_BTN && In(CtlRect(f, r), x, y)) TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 else if (f.type == T_CMB && In(CtlRect(f, r), x, y)) OpenDrop(rows[r], r);
                 else if (f.type == T_NUM && In(CtlRect(f, r), x, y)) { g_dragField = rows[r]; SetCapture(h); SetNum(f, x, r); }

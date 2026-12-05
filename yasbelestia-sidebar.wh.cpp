@@ -119,8 +119,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Wallpaper folder (a folder of images, or one image file)
 - wallpaperMinutes: 10
   $name: Change the wallpaper every this many minutes (0 = only from a hot corner or the tray menu)
-- wallpaperTransition: random
+- wallpaperTransition: grow
   $name: Wallpaper transition
+- autoColors: false
+  $name: Pick the background, accent and text colours from the wallpaper (they blend smoothly as it changes)
   $options:
   - random: Random
   - fade: Fade
@@ -149,6 +151,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Bar opacity in percent (lower = see-through)
 - barBlur: false
   $name: Blur what is behind a see-through bar (best effort)
+- glassEffect: off
+  $name: Glass effect on the bar, frame and panels (off, frosted, clear, liquid, mica)
+- glassBlur: 60
+  $name: Glass blur amount (0-100)
+- glassTint: 50
+  $name: Glass tint strength (0-100)
+- glassEdge: 50
+  $name: Glass edge highlight (0-100)
 - showClock: true
   $name: Show the clock
 - showCaffeine: true
@@ -361,6 +371,8 @@ struct Settings {
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
     int wallMin = 10, wallMs = 900;
+    bool autoCol = false;  // colours follow the wallpaper
+    int glassFx = 0, glassBlur = 60, glassTint = 50, glassEdge = 50;  // glass: 0 off 1 frosted 2 clear 3 liquid 4 mica
     int actStyle = 1;  // 0 off 1 particles 2 progress 3 pulse
     int actMotion = 2;  // progress fill: 0 simple 1 liquid 2 glow
     D2D1_COLOR_F actCol[5];  // glow colour per activity: [1] charge [2] download [3] copy [4] busy
@@ -376,6 +388,9 @@ struct Settings {
     std::wstring corner[4];  // TL, TR, BL, BR
     std::vector<std::wstring> pinned;
 } g_s;
+static D2D1_COLOR_F g_acFrom[3], g_acTo[3];  // wallpaper colours: bg, accent, text; blending from -> to
+static bool g_acHave, g_acAnim;
+static int g_glassGen;  // bumped when the glass settings or the wallpaper change, so cached glass is rebuilt
 
 static D2D1_COLOR_F ParseColor(PCWSTR s, D2D1_COLOR_F fallback) {
     if (*s == L'#') s++;
@@ -580,6 +595,14 @@ static void LoadSettings() {
         g_s.actBusy = Wh_GetIntSetting(L"activeBusy") != 0;
         g_s.actApps = StrSetting(L"activeBusyApps");
     }
+    {
+        std::wstring ge = StrSetting(L"glassEffect");
+        g_s.glassFx = ge == L"frosted" ? 1 : ge == L"clear" ? 2 : ge == L"liquid" ? 3 : ge == L"mica" ? 4 : 0;
+        g_s.glassBlur = std::clamp((int)Wh_GetIntSetting(L"glassBlur"), 0, 100);
+        g_s.glassTint = std::clamp((int)Wh_GetIntSetting(L"glassTint"), 0, 100);
+        g_s.glassEdge = std::clamp((int)Wh_GetIntSetting(L"glassEdge"), 0, 100);
+        g_glassGen++;
+    }
     g_s.wallOn = Wh_GetIntSetting(L"wallpaperOn") != 0;
     g_s.wallFolder = StrSetting(L"wallpaperFolder");
     g_s.wallTrans = StrSetting(L"wallpaperTransition");
@@ -637,6 +660,8 @@ static void LoadSettings() {
         std::wstring th = StrSetting(L"theme");
         for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
     }
+    g_s.autoCol = Wh_GetIntSetting(L"autoColors") != 0;
+    if (g_s.autoCol && g_acHave) { g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2]; }  // a reload keeps the wallpaper colours
     g_s.corner[0] = StrSetting(L"hotCornerTopLeft");
     g_s.corner[1] = StrSetting(L"hotCornerTopRight");
     g_s.corner[2] = StrSetting(L"hotCornerBottomLeft");
@@ -677,6 +702,10 @@ struct Strip {
     HBITMAP dib = nullptr, old = nullptr;
     ID2D1DCRenderTarget* rt = nullptr;
 };
+
+static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op);  // null when the glass effect is off
+static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr);
+static void GlassDrop(ID2D1RenderTarget* rt);
 
 static HANDLE g_thread;
 static DWORD g_threadId;
@@ -2967,16 +2996,35 @@ static void DrawStrip(Strip& st) {
     th[g_s.barSide] = B;
     const float ox = bar && side == 2 ? R : 0;  // a right-hand bar draws its content after the corner area
     // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
+    ID2D1Brush* glass = GlassBrush(st, rt, g_s.barOpacity / 100.f);
+    ID2D1Brush* fb = glass ? glass : bg;  // the glass picture, or the flat colour
     if (side == 1 || side == 3) {
-        rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), bg);
+        rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), fb);
     } else if (side == 2) {
-        rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), bg);
-        FillCorner(rt, bg, 0, th[1] + R, R, 1, -1, true);
-        FillCorner(rt, bg, 0, H - th[3] - R, R, 1, 1, false);
+        rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), fb);
+        FillCorner(rt, fb, 0, th[1] + R, R, 1, -1, true);
+        FillCorner(rt, fb, 0, H - th[3] - R, R, 1, 1, false);
     } else {
-        rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), bg);
-        FillCorner(rt, bg, th[0] + R, th[1] + R, R, -1, -1, false);
-        FillCorner(rt, bg, th[0] + R, H - th[3] - R, R, -1, 1, true);
+        rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), fb);
+        FillCorner(rt, fb, th[0] + R, th[1] + R, R, -1, -1, false);
+        FillCorner(rt, fb, th[0] + R, H - th[3] - R, R, -1, 1, true);
+    }
+    if (glass && g_s.glassEdge > 0) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
+        ID2D1SolidColorBrush* wb = nullptr;
+        rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.55f * g_s.glassEdge / 100.f), &wb);
+        if (wb) {
+            const bool vert = side == 0 || side == 2;
+            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? R + 0.6f : side == 1 ? H - 0.6f : 0.6f;
+            const float inward = side == 0 || side == 1 ? -2.5f : 2.5f;
+            const float a0 = vert ? th[1] + R : th[0] + R, a1 = vert ? H - th[3] - R : W - th[2] - R;
+            auto seg = [&](float off, float wd) {
+                rt->DrawLine(vert ? D2D1::Point2F(p + off, a0) : D2D1::Point2F(a0, p + off),
+                             vert ? D2D1::Point2F(p + off, a1) : D2D1::Point2F(a1, p + off), wb, wd);
+            };
+            seg(0, 1.2f);
+            if (g_s.glassFx == 3) { wb->SetOpacity(0.35f); seg(inward, 3); }
+            wb->Release();
+        }
     }
     if (bar) {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
@@ -3425,6 +3473,7 @@ static void CreateBuffers(Strip& st) {
 static void FreeBuffers(Strip& st) {
     if (st.edge == 0) ClearIcons();  // bitmaps belong to this render target
     if (st.edge == 4) { for (auto& [k, b] : g_panelBmp) b->Release(); g_panelBmp.clear(); }
+    GlassDrop(st.rt);
     Rel(st.rt);
     if (st.mdc) { SelectObject(st.mdc, st.old); DeleteDC(st.mdc); st.mdc = nullptr; }
     if (st.dib) { DeleteObject(st.dib); st.dib = nullptr; }
@@ -4176,8 +4225,10 @@ static void DrawPanel() {
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.08f), &hov);
 
     D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, W - 0.5f, (float)H - 0.5f), 20, 20);
-    rt->FillRoundedRectangle(card, bg);
+    ID2D1Brush* glass = GlassBrush(g_panel, rt, 1.f);
+    rt->FillRoundedRectangle(card, glass ? glass : bg);
     rt->DrawRoundedRectangle(card, edge, 1);
+    if (glass) GlassRim(rt, card);
 
     for (size_t i = 0; i < g_rows.size(); i++) {
         const Row& r = g_rows[i];
@@ -4753,6 +4804,110 @@ static bool BuildBackgrounds() {
     return true;
 }
 
+// ---- glass: the wallpaper, blurred and tinted, drawn instead of the flat bar colour. Kept at half size (it is smooth anyway);
+// each window gets its own cropped bitmap brush. shortcut: shows the wallpaper, not the windows behind the bar.
+static std::vector<DWORD> g_glassPx;
+static int g_glassW, g_glassH, g_glassBuilt = -1;
+struct GlassEnt { ID2D1Bitmap* bmp; ID2D1BitmapBrush* br; int gen, x, y; };
+static std::map<ID2D1RenderTarget*, GlassEnt> g_glassEnt;
+
+static void GlassDrop(ID2D1RenderTarget* rt) {
+    auto it = g_glassEnt.find(rt);
+    if (it == g_glassEnt.end()) return;
+    Rel(it->second.br);
+    Rel(it->second.bmp);
+    g_glassEnt.erase(it);
+}
+
+static bool GlassBuild() {
+    if (g_glassBuilt == g_glassGen && !g_glassPx.empty()) return true;
+    g_glassPx.clear();
+    if (!BuildBackgrounds() || !g_bgSharp) return false;
+    DIBSECTION ds{};
+    if (!GetObjectW(g_bgSharp, sizeof ds, &ds) || !ds.dsBm.bmBits) return false;
+    const DWORD* src = (const DWORD*)ds.dsBm.bmBits;
+    int W = ds.dsBm.bmWidth, w = W / 2, h = ds.dsBm.bmHeight / 2;
+    if (w < 2 || h < 2) return false;
+    std::vector<DWORD> px((size_t)w * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            DWORD a = src[(size_t)2 * y * W + 2 * x], b = src[(size_t)2 * y * W + 2 * x + 1],
+                  c = src[(size_t)(2 * y + 1) * W + 2 * x], d = src[(size_t)(2 * y + 1) * W + 2 * x + 1];
+            DWORD o = 0;
+            for (int s = 0; s <= 16; s += 8) o |= ((((a >> s) & 255) + ((b >> s) & 255) + ((c >> s) & 255) + ((d >> s) & 255)) / 4) << s;
+            px[(size_t)y * w + x] = o;
+        }
+    const int fx = g_s.glassFx;
+    float bl = (float)g_s.glassBlur;
+    if (fx == 2) bl *= 0.4f;       // clear glass stays sharp-ish
+    if (fx == 4) bl = std::max(bl, 80.f);  // mica is always soft
+    int r = (int)(bl * 0.4f);
+    if (r > 0) for (int i = 0; i < 3; i++) BoxBlur(px, w, h, r);
+    const float a = g_s.glassTint / 100.f;
+    float ta = fx == 1 ? 0.15f + 0.7f * a : fx == 2 ? 0.05f + 0.45f * a : fx == 3 ? 0.10f + 0.45f * a : 0.45f + 0.5f * a;
+    D2D1_COLOR_F t = g_s.bg;
+    if (fx == 4) { t.r += (g_s.accent.r - t.r) * 0.12f; t.g += (g_s.accent.g - t.g) * 0.12f; t.b += (g_s.accent.b - t.b) * 0.12f; }
+    const float tc[3] = {t.b * 255, t.g * 255, t.r * 255};  // in B, G, R order like the pixels
+    DWORD seed = 12345;
+    for (auto& p : px) {
+        float c[3] = {(float)(p & 255), (float)(p >> 8 & 255), (float)(p >> 16 & 255)};
+        if (fx == 3) {  // liquid: a livelier picture under the glass
+            float gr = (c[0] * 29 + c[1] * 150 + c[2] * 77) / 256;
+            for (float& v : c) v = (gr + (v - gr) * 1.5f) * 1.08f;
+        }
+        float n = 0;
+        if (fx == 1) { seed = seed * 1664525u + 1013904223u; n = ((int)(seed >> 28) - 8) * 0.5f; }  // acrylic grain
+        DWORD o = 0xFF000000u;
+        for (int k = 0; k < 3; k++) o |= (DWORD)std::clamp(c[k] * (1 - ta) + tc[k] * ta + n, 0.f, 255.f) << (8 * k);
+        p = o;
+    }
+    g_glassPx = std::move(px);
+    g_glassW = w;
+    g_glassH = h;
+    g_glassBuilt = g_glassGen;
+    if (!g_ov) FreeBackgrounds();  // the overview rebuilds it when it needs it
+    return true;
+}
+
+static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op) {
+    if (!g_s.glassFx || !GlassBuild()) return nullptr;
+    const int x = (st.rc.left - g_mon.left) / 2, y = (st.rc.top - g_mon.top) / 2;
+    const int w = (st.rc.right - st.rc.left) / 2 + 2, h = (st.rc.bottom - st.rc.top) / 2 + 2;
+    auto it = g_glassEnt.find(rt);
+    if (it == g_glassEnt.end() || it->second.gen != g_glassGen || it->second.x != x || it->second.y != y) {
+        GlassDrop(rt);
+        std::vector<DWORD> c((size_t)w * h);
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+                c[(size_t)j * w + i] = g_glassPx[(size_t)std::clamp(y + j, 0, g_glassH - 1) * g_glassW + std::clamp(x + i, 0, g_glassW - 1)];
+        GlassEnt e{nullptr, nullptr, g_glassGen, x, y};
+        rt->CreateBitmap(D2D1::SizeU(w, h), c.data(), w * 4,
+                         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &e.bmp);
+        if (!e.bmp) return nullptr;
+        rt->CreateBitmapBrush(e.bmp, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &e.br);
+        if (!e.br) { Rel(e.bmp); return nullptr; }
+        e.br->SetTransform(D2D1::Matrix3x2F::Scale(2, 2));
+        it = g_glassEnt.emplace(rt, e).first;
+    }
+    it->second.br->SetOpacity(op);
+    return it->second.br;
+}
+
+static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {
+    if (g_s.glassEdge <= 0) return;
+    ID2D1SolidColorBrush* wb = nullptr;
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.55f * g_s.glassEdge / 100.f), &wb);
+    if (!wb) return;
+    rt->DrawRoundedRectangle(rr, wb, 1.2f);
+    if (g_s.glassFx == 3) {  // liquid: soft glow just inside the rim
+        wb->SetOpacity(0.35f);
+        rr.rect = D2D1::RectF(rr.rect.left + 2.5f, rr.rect.top + 2.5f, rr.rect.right - 2.5f, rr.rect.bottom - 2.5f);
+        rr.radiusX = rr.radiusY = std::max(rr.radiusX - 2.5f, 0.f);
+        rt->DrawRoundedRectangle(rr, wb, 3);
+    }
+    wb->Release();
+}
+
 // Frosted glass of the live desktop, from the window manager (experimental: the system decides how it looks)
 static void ApplyAcrylic(HWND h) {
     struct Accent { int state, flags; DWORD color; int anim; } accent{4, 0, 0x99000000u | Cr(g_s.bg), 0};
@@ -5254,8 +5409,10 @@ static void DrawSpot(float anim = 1) {
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
     rt->CreateSolidColorBrush(Alpha(g_s.accent, 0.28f), &sel);
     D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kSpotW - 0.5f, (float)H - 0.5f), 22, 22);
-    rt->FillRoundedRectangle(card, bg);
+    ID2D1Brush* glass = GlassBrush(g_spot, rt, 1.f);
+    rt->FillRoundedRectangle(card, glass ? glass : bg);
     rt->DrawRoundedRectangle(card, edge, 1);
+    if (glass) GlassRim(rt, card);
 
     Text(rt, g_glyphFmt, L"\xE721", D2D1::RectF(14, 0, 54, 66), dim);
     bool empty = g_spotQ.empty();
@@ -5467,6 +5624,82 @@ static std::wstring g_wScanned;
 static POINT g_wOrigin;  // where a "grow" starts, in window pixels
 static const UINT_PTR kWallTimer = 1;
 
+// ---- colours from the wallpaper: a 48x27 thumbnail gives a dark background in its hue, its most vivid colour as the accent, and a soft white text
+static D2D1_COLOR_F HsvColor(float h, float s, float v) {
+    h = fmodf(h, 360.f);
+    if (h < 0) h += 360;
+    float c = v * s, x = c * (1 - fabsf(fmodf(h / 60, 2) - 1)), m = v - c, r = c, g = 0, b = x;
+    switch ((int)(h / 60)) {
+        case 0: r = c; g = x; b = 0; break;
+        case 1: r = x; g = c; b = 0; break;
+        case 2: r = 0; g = c; b = x; break;
+        case 3: r = 0; g = x; b = c; break;
+        case 4: r = x; g = 0; b = c; break;
+    }
+    return D2D1::ColorF(r + m, g + m, b + m, 1);
+}
+
+static bool PaletteOf(const std::wstring& path, D2D1_COLOR_F out[3]) {
+    if (!g_wic) return false;
+    const UINT W = 48, H = 27;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    std::vector<DWORD> px(W * H);
+    bool ok = SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+              SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) &&
+              SUCCEEDED(sc->Initialize(fr, W, H, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+              SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
+              SUCCEEDED(cv->CopyPixels(nullptr, W * 4, W * H * 4, (BYTE*)px.data()));
+    Rel(cv); Rel(sc); Rel(fr); Rel(dec);
+    if (!ok) return false;
+    float ar = 0, ag = 0, ab = 0, vx = 0, vy = 0, vw = 0, vs = 0;
+    for (DWORD p : px) {
+        float r = (p >> 16 & 255) / 255.f, g = (p >> 8 & 255) / 255.f, b = (p & 255) / 255.f;
+        ar += r; ag += g; ab += b;
+        float mx = std::max({r, g, b}), mn = std::min({r, g, b}), d = mx - mn;
+        if (d < 0.05f || mx < 0.2f) continue;
+        float s = d / mx, h = mx == r ? fmodf((g - b) / d, 6.f) : mx == g ? (b - r) / d + 2 : (r - g) / d + 4;
+        float w = s * s * mx;  // vivid and bright counts most
+        vx += w * cosf(h * 1.0471976f); vy += w * sinf(h * 1.0471976f); vw += w; vs += w * s;
+    }
+    const float n = (float)px.size();
+    ar /= n; ag /= n; ab /= n;
+    float mx = std::max({ar, ag, ab}), mn = std::min({ar, ag, ab}), d = mx - mn;
+    float aH = d < 0.02f ? 220.f : (mx == ar ? fmodf((ag - ab) / d, 6.f) : mx == ag ? (ab - ar) / d + 2 : (ar - ag) / d + 4) * 60.f;
+    float vH = vw > 0.01f ? atan2f(vy, vx) * 57.29578f : aH, vS = vw > 0.01f ? vs / vw : 0.5f;
+    out[0] = HsvColor(aH, std::clamp(d / std::max(mx, 0.01f), 0.15f, 0.45f), 0.11f);
+    out[1] = HsvColor(vH, std::clamp(vS, 0.45f, 0.85f), 0.92f);
+    out[2] = HsvColor(aH, 0.08f, 0.93f);
+    return true;
+}
+
+static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone only does the bar)
+    Redraw();
+    for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
+}
+
+static void AutoColorStep() {  // blends the three colours as far along as the wallpaper transition is
+    float p = std::clamp((GetTickCount64() - g_wT0) / (float)g_s.wallMs, 0.f, 1.f);
+    float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;
+    auto mix = [&](int i) {
+        const D2D1_COLOR_F &a = g_acFrom[i], &b = g_acTo[i];
+        return D2D1::ColorF(a.r + (b.r - a.r) * e, a.g + (b.g - a.g) * e, a.b + (b.b - a.b) * e, 1);
+    };
+    g_s.bg = mix(0); g_s.accent = mix(1); g_s.text = mix(2);
+    RedrawAll();
+}
+
+static void AutoColorsApply() {  // after a settings load: the first palette, or switching the feature off
+    if (!g_s.autoCol) { g_acHave = g_acAnim = false; return; }
+    if (g_acHave || !PaletteOf(WallpaperPath(), g_acTo)) return;
+    g_acHave = true;
+    g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
+    g_glassGen++;
+    RedrawAll();
+}
+
 static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {  // the picture cover-fitted to W x H
     if (!g_wic || !g_wRt) return nullptr;
     IWICBitmapDecoder* dec = nullptr;
@@ -5563,6 +5796,12 @@ static void WallFinish() {
     g_wNext = nullptr;
     g_wBusy = false;
     g_wLast = GetTickCount64();
+    g_glassGen++;  // glass picks up the new wallpaper and colours
+    if (g_acAnim) {  // land exactly on the wallpaper's colours
+        g_acAnim = false;
+        g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
+    }
+    if (g_s.autoCol || g_s.glassFx) RedrawAll();
     WallDraw();
     WallSet(g_wPath);
     SetTimer(g_wHwnd, kWallHide, 700, nullptr);  // keep the overlay until Explorer has painted the new wallpaper
@@ -5572,6 +5811,7 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER:
             if (w == kWallHide) { KillTimer(h, kWallHide); if (!g_wBusy) ShowWindow(h, SW_HIDE); return 0; }
+            if (g_acAnim) AutoColorStep();
             WallDraw();
             if (g_wBusy && GetTickCount64() - g_wT0 >= (ULONGLONG)g_s.wallMs) WallFinish();
             return 0;
@@ -5609,6 +5849,10 @@ static void WallNext() {  // plays the transition to the next picture; used by t
     g_wStyle = t == L"fade" ? 1 : t == L"wipe" ? 2 : t == L"grow" ? 3 : t == L"slide" ? 4 : 1 + (int)(rng() % 4);
     GetCursorPos(&g_wOrigin);
     ScreenToClient(g_wHwnd, &g_wOrigin);
+    if (g_s.autoCol && PaletteOf(g_wPath, g_acTo)) {  // the colours blend over the same time as the picture
+        g_acFrom[0] = g_s.bg; g_acFrom[1] = g_s.accent; g_acFrom[2] = g_s.text;
+        g_acHave = g_acAnim = true;
+    }
     g_wBusy = true;
     g_wT0 = GetTickCount64();
     WallDraw();
@@ -5717,6 +5961,7 @@ static void Reload() {
     LoadSettings();
     BuildStrips();
     WallApply();
+    AutoColorsApply();
 }
 
 static int HitTest(POINT p) {
@@ -6329,6 +6574,7 @@ static DWORD WINAPI UiThread(void*) {
     StartMedia();
     BuildStrips();
     WallApply();
+    AutoColorsApply();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }

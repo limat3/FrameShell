@@ -166,6 +166,8 @@ Turn it on in settings → **Active glow**: pick the style and motion, switch ea
 
 ## Build from source
 
+Run `bash build-all.sh` to build all three versions at once (`next` = ARM64, `x64`, `x86`).
+
 Uses the clang that ships with [Windhawk](https://windhawk.net) — no Visual Studio needed. Run from Git Bash. `build.sh` reads the Windhawk mod source `yasbelestia-sidebar.wh.cpp` from this folder, turns it into `mod_body.cpp` and links it with `wh_shim.h`, so one source serves both the Windhawk mod and the standalone exe.
 
 ```bash

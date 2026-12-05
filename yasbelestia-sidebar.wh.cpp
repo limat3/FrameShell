@@ -2002,6 +2002,39 @@ static void SplitPin(const std::wstring& entry, std::wstring& exe, std::wstring&
     dir = c == std::wstring::npos ? L"" : entry.substr(c + 2);
 }
 
+// Two paths name the same program when they differ only in case, slashes or the 32-bit view of System32 (a 32-bit build starts
+// "System32\x.exe" as "SysWOW64\x.exe"; on ARM it can be SysArm32). pass 1 also accepts the same file name, for a moved install.
+static std::wstring NormPath(std::wstring s) {
+    for (auto& c : s) { c = towlower(c); if (c == L'/') c = L'\\'; }
+    for (const WCHAR* v : {L"\\syswow64\\", L"\\sysarm32\\", L"\\sysnative\\"})
+        for (size_t p; (p = s.find(v)) != std::wstring::npos;) s.replace(p, wcslen(v), L"\\system32\\");
+    return s;
+}
+
+static bool SameExe(const std::wstring& pin, const std::wstring& run, int pass) {
+    std::wstring a = NormPath(pin), b = NormPath(run);
+    if (a == b) return true;
+    auto name = [](const std::wstring& p) { size_t s = p.find_last_of(L'\\'); return s == std::wstring::npos ? p : p.substr(s + 1); };
+    return pass == 1 && !a.empty() && name(a) == name(b);
+}
+
+// Starts a program or file. A 32-bit build cannot see 64-bit-only programs in System32 (they are not in SysWOW64), so those go through
+// Sysnative, the way a 32-bit process reaches the real System32.
+static void ShellRun(PCWSTR verb, const std::wstring& file, PCWSTR args) {
+    std::wstring f = file;
+    BOOL wow = FALSE;
+    if (IsWow64Process(GetCurrentProcess(), &wow) && wow) {
+        WCHAR win[MAX_PATH];
+        UINT n = GetWindowsDirectoryW(win, MAX_PATH);
+        std::wstring sys32 = std::wstring(win, n) + L"\\System32\\", wow64 = std::wstring(win, n) + L"\\SysWOW64\\";
+        if (NormPath(f).starts_with(NormPath(sys32))) {
+            std::wstring rest = f.substr(sys32.size());
+            if (GetFileAttributesW((wow64 + rest).c_str()) == INVALID_FILE_ATTRIBUTES) f = std::wstring(win, n) + L"\\Sysnative\\" + rest;
+        }
+    }
+    ShellExecuteW(nullptr, verb, f.c_str(), args, nullptr, SW_SHOWNORMAL);
+}
+
 static BOOL CALLBACK EnumProc(HWND h, LPARAM lp) {
     if (!IsTaskbarWindow(h)) return TRUE;
     auto* running = (std::vector<std::pair<std::wstring, HWND>>*)lp;
@@ -2027,11 +2060,13 @@ static bool RefreshApps() {
     }
     // A pinned app takes the first window of its exe (and profile); an installed web app is never taken
     auto find = [&](const std::wstring& k, const WinId& id) -> App* {
-        for (auto& a : apps)
-            if (a.pinned && a.wins.empty() && Lower(a.exe) == k && a.profDir == id.dir) return &a;
-        if (!id.dir.empty())  // a plain browser pin takes a profile's window when that profile is not pinned itself
+        for (int pass = 0; pass < 2; pass++) {  // the same path first, then the same file name
             for (auto& a : apps)
-                if (a.pinned && a.wins.empty() && Lower(a.exe) == k && a.profDir.empty()) return &a;
+                if (a.pinned && a.wins.empty() && SameExe(a.exe, k, pass) && a.profDir == id.dir) return &a;
+            if (!id.dir.empty())  // a plain browser pin takes a profile's window when that profile is not pinned itself
+                for (auto& a : apps)
+                    if (a.pinned && a.wins.empty() && SameExe(a.exe, k, pass) && a.profDir.empty()) return &a;
+        }
         return nullptr;
     };
     // One icon per window: a pinned app's icon takes the first window of its exe, every other window gets an icon
@@ -2270,7 +2305,7 @@ static void ClickApp(const App& a, bool middle) {
     if (a.wins.empty() || middle) {
         if (!a.exe.empty()) {
             std::wstring args = a.profDir.empty() ? L"" : L"--profile-directory=\"" + a.profDir + L"\"";  // that browser profile
-            ShellExecuteW(nullptr, L"open", a.exe.c_str(), args.empty() ? nullptr : args.c_str(), nullptr, SW_SHOWNORMAL);
+            ShellRun(L"open", a.exe, args.empty() ? nullptr : args.c_str());
         }
         return;
     }
@@ -3546,7 +3581,7 @@ static void OpenTrayApp(const std::wstring& exe) {
     std::wstring fn = FileNameLower(exe);
     for (auto& a : g_apps)
         if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
-    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);  // no window: let the app show itself
+    ShellRun(L"open", exe, nullptr);  // no window: let the app show itself
 }
 
 // Right-click menu of a tray app (a tray row or its pinned icon on the bar).
@@ -4482,8 +4517,8 @@ static void RowClick(Row r) {  // by value: some actions close the panel
                                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 return;
             }
-            if (r.act == A_APPNEW) ShellExecuteW(nullptr, L"open", app.exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-            else if (r.act == A_APPADMIN) ShellExecuteW(nullptr, L"runas", app.exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            if (r.act == A_APPNEW) ShellRun(L"open", app.exe, nullptr);
+            else if (r.act == A_APPADMIN) ShellRun(L"runas", app.exe, nullptr);
             else if (r.act == A_APPFOLDER) {
                 std::wstring arg = L"/select,\"" + app.exe + L"\"";
                 ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);

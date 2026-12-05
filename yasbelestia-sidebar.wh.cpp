@@ -5621,6 +5621,8 @@ static void WallNext() {  // plays the transition to the next picture; used by t
     WallDraw();
     ShowWindow(g_wHwnd, SW_SHOWNOACTIVATE);
     SetWindowPos(g_wHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    for (auto& s : g_strips)  // the bar and frame stay above the overlay, so only the wallpaper changes
+        if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetTimer(g_wHwnd, kWallTimer, 16, nullptr);
 }
 
@@ -6173,7 +6175,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 QUERY_USER_NOTIFICATION_STATE qs;
                 bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
                             (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN);
-                ShowAll(!full || g_ov);  // our own overview is full-screen too: it must not hide the bar
+                ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 RefreshApps();
                 ReadAudio();
                 ReadBattery(false);

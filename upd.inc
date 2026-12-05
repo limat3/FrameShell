@@ -1,5 +1,5 @@
 // ---- restart and update from GitHub releases (standalone only)
-static const char kVersion[] = "1.1.1";  // bump with each GitHub release; the update check compares it with the latest tag
+static const char kVersion[] = "1.1.2";  // bump with each GitHub release; the update check compares it with the latest tag
 static const WCHAR kRepoUrl[] = L"https://github.com/limat3/";  // the repo was renamed once; GitHub redirects, so trust the account
 static HWND g_trayWnd;
 static std::wstring g_updUrl, g_updTag;

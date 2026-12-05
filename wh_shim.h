@@ -1,5 +1,5 @@
 // Stands in for Windhawk's mod API so the mod source runs unchanged as a plain exe.
-// Settings: sidebar.ini next to the exe ([settings], pinnedApps[0]=...), built-in defaults from the mod's YAML.
+// Settings: sidebar.ini ([settings], pinnedApps[0]=...) in the FrameShell folder of %APPDATA%, built-in defaults from the mod's YAML.
 // Stored values (pinned files, pins): state.ini, newlines kept as '|'.
 #pragma once
 #include <windows.h>
@@ -15,8 +15,21 @@ static std::wstring ShimDir() {
     return s.substr(0, s.find_last_of(L'\\') + 1);
 }
 static void StandaloneSettings();
-static std::wstring ShimIni() { return ShimDir() + L"sidebar.ini"; }
-static std::wstring ShimState() { return ShimDir() + L"state.ini"; }
+// Settings live in %APPDATA%\FrameShell so an update (a new folder, a fresh zip) keeps them. A file that only exists
+// next to the exe (older versions) is copied over the first time it is needed.
+static std::wstring ShimData(PCWSTR name) {
+    WCHAR ad[MAX_PATH];
+    std::wstring dir = ShimDir();
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", ad, MAX_PATH);
+    if (!n || n >= MAX_PATH) return dir + name;
+    std::wstring base = std::wstring(ad) + L"\\FrameShell\\", dest = base + name, old = dir + name;
+    CreateDirectoryW(base.c_str(), nullptr);
+    if (GetFileAttributesW(dest.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES)
+        CopyFileW(old.c_str(), dest.c_str(), TRUE);
+    return dest;
+}
+static std::wstring ShimIni() { return ShimData(L"sidebar.ini"); }
+static std::wstring ShimState() { return ShimData(L"state.ini"); }
 
 struct ShimDefault { PCWSTR key, value; };
 static const ShimDefault kShimDefaults[] = {

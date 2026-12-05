@@ -64,7 +64,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 3. Run **`frameshell.exe`**.
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
-5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `sidebar.ini` next to the exe.
+5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `%APPDATA%\FrameShell\sidebar.ini`, so updating keeps them (an older `sidebar.ini` next to the exe is copied there on first start).
 
 To start with Windows, turn on **General â†’ Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, end `frameshell.exe` in Task Manager.
 

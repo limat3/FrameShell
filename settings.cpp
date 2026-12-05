@@ -26,6 +26,10 @@ static const Opt kIconStyle[] = {{L"line", L"Line (macOS)"}, {L"filled", L"Fille
     {L"glyph", L"Windows glyphs"}, {L"glyphbold", L"Windows glyphs (heavy)"}};
 static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"thin", L"Thin"}, {L"bold", L"Bold"}, {L"heavy", L"Heavy (chunky)"}};
 static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
+static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
+static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
+static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
+static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"off", L"Off"}, {L"particles", L"Glow and particles"}, {L"progress", L"Progress fill with sparks"}, {L"pulse", L"Pulse only"}};
 static const Opt kMotion[] = {{L"simple", L"Simple solid fill"}, {L"liquid", L"Liquid wave with bubbles"}, {L"glow", L"Glow with particles"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
@@ -60,6 +64,16 @@ static Field g_fields[] = {
     {L"iconWeight", L"Icon weight (line styles)", T_CMB, OPTS(kIconWeight), 2},
     {L"iconColor", L"Icon colour", T_CMB, OPTS(kIconColor), 2},
     {L"iconTile", L"Tile behind each icon", T_CHK, nullptr, 0, 2},
+    {L"showCpu", L"CPU and memory button", T_CHK, nullptr, 0, 11},
+    {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
+    {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
+    {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
+    {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},
+    {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
+    {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
+    {L"weatherUnit", L"Temperature unit", T_CMB, OPTS(kWxUnit), 11},
+    {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
+    {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
     {L"autoHide", L"Auto-hide the bar", T_CHK, nullptr, 0, 1},
     {L"smartHide", L"Smart hide (only on empty desktop)", T_CHK, nullptr, 0, 1},
     {L"hideOnDesktop", L"Hide on empty desktop, show with apps", T_CHK, nullptr, 0, 1},
@@ -134,8 +148,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass"};
-static const int kPageCount = 11, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons"};
+static const int kPageCount = 12, kPinsPage = 6;
 
 // ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -205,7 +219,7 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
@@ -215,7 +229,8 @@ static PCWSTR kPageDesc[] = {
     L"Bar icons and which quick-settings buttons to show", L"Hot corners and fine details of the bar",
     L"What the mouse wheel does over the bar", L"Tray, focus timer, calendar and Spotlight search", L"Programs pinned to the bar",
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
-    L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels"};
+    L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels",
+    L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
@@ -284,10 +299,10 @@ static void Paint(HDC dc, int W, int H) {
     DeleteObject(bg); DeleteObject(nb); DeleteObject(lb);
     Txt(dc, L"FrameShell", Dr(24, 22, 200, 56), kText, g_fontT);
     for (int i = 0; i < kPageCount; i++) {
-        RECT r = Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32);
+        RECT r = Dr(12, 84 + i * 32, 196, 84 + i * 32 + 28);
         if (i == g_page) {
             RR(dc, r, 8, kHover);
-            RR(dc, Dr(12, 84 + i * 36 + 7, 15, 84 + i * 36 + 25), 2, kAccent);
+            RR(dc, Dr(12, 84 + i * 32 + 6, 15, 84 + i * 32 + 22), 2, kAccent);
         } else if (i == g_hoverNav) RR(dc, r, 8, kPanel);
         RECT t = r;
         t.left += Sc(16);
@@ -708,7 +723,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) nav = i;
+            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 32, 196, 84 + i * 32 + 28), x, y)) nav = i;
             for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && In(RowRect(g_items[i].y), x, y)) row = i;
             if (In(BtnSave(), x, y)) btn = 1;
             else if (In(BtnClose(), x, y)) btn = 2;
@@ -725,7 +740,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDOWN: {
             SetFocus(h);  // takes the focus (and its ring) off any edit
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) { SetPage(i); return 0; }
+            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 32, 196, 84 + i * 32 + 28), x, y)) { SetPage(i); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
             if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
@@ -754,7 +769,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
             bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
-            for (int i = 0; i < kPageCount && !hand; i++) hand = In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), cp.x, cp.y);
+            for (int i = 0; i < kPageCount && !hand; i++) hand = In(Dr(12, 84 + i * 32, 196, 84 + i * 32 + 28), cp.x, cp.y);
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = g_fields[it.f].type;

@@ -179,6 +179,40 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Glass edge highlight (0-100)
 - showClock: true
   $name: Show the clock
+- showCpu: false
+  $name: Show the CPU and memory button (live load; right-click for details)
+- showNet: false
+  $name: Show the network speed button (live up and down; right-click for details)
+- showWeather: false
+  $name: Show the weather button (Open-Meteo; right-click for the forecast)
+- showLaunch: false
+  $name: Show the quick-launch button (opens one app of your choice)
+- liveStyle: number
+  $name: Look of the CPU, network and weather buttons
+  $options:
+  - number: Icon with the live number under it
+  - icon: Icon only, tinted by load
+  - ring: Ring gauge with the number inside
+- liveRate: "1"
+  $name: Live buttons refresh every (seconds)
+  $options:
+  - "1": 1 second
+  - "2": 2 seconds
+  - "5": 5 seconds
+- netUnit: bytes
+  $name: Network speed units
+  $options:
+  - bytes: Bytes per second (MB/s)
+  - bits: Bits per second (Mbps)
+- weatherUnit: c
+  $name: Temperature unit
+  $options:
+  - c: Celsius
+  - f: Fahrenheit
+- weatherCity: ""
+  $name: Weather city (empty = find it automatically from your IP address)
+- launchPath: calc.exe
+  $name: Quick-launch app (a program name or a full path)
 - showCaffeine: true
   $name: Show the caffeine button
 - showMic: true
@@ -378,6 +412,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <utility>
 #include <optional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -389,6 +424,9 @@ struct Settings {
     bool autoHide, smartHide, hideOnDesktop, barBlur, iconTile, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
     float iconW = 1.7f;               // stroke width of the line icons
+    bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, netBits = false, wxF = false;
+    int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
+    std::wstring wxCity, launchPath;
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -541,13 +579,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -573,6 +612,21 @@ static void LoadOrder() {
             if (name == n.name && std::find(g_btnOrder.begin(), g_btnOrder.end(), n.k) == g_btnOrder.end()) g_btnOrder.push_back(n.k);
         name.clear();
     }
+    for (auto& n : kBtnNames)  // buttons added in later versions are not in an older saved order: they go last
+        if (std::find(g_btnOrder.begin(), g_btnOrder.end(), n.k) == g_btnOrder.end()) g_btnOrder.push_back(n.k);
+}
+
+// A choice made in a button's right-click menu lasts until the same setting is changed in the settings window
+// (the value the setting had then is kept beside it, as with the button order).
+static std::wstring Ovr(PCWSTR key, const std::wstring& cur) {
+    WCHAR v[64] = L"", b[64] = L"";
+    Wh_GetStringValue((std::wstring(L"ovr_") + key).c_str(), v, 64);
+    Wh_GetStringValue((std::wstring(L"ovrb_") + key).c_str(), b, 64);
+    return v[0] && cur == b ? std::wstring(v) : cur;
+}
+static void OvrSave(PCWSTR key, const std::wstring& cur, const std::wstring& val) {
+    Wh_SetStringValue((std::wstring(L"ovr_") + key).c_str(), val.c_str());
+    Wh_SetStringValue((std::wstring(L"ovrb_") + key).c_str(), cur.c_str());
 }
 
 static void SaveOrder() {
@@ -603,6 +657,21 @@ static void LoadSettings() {
         g_s.iconW = iw == L"hairline" ? 1.15f : iw == L"bold" ? 2.5f : iw == L"heavy" ? 3.4f : 1.7f;
         g_s.iconColor = ic == L"accent" ? 1 : ic == L"colourful" ? 2 : ic == L"neon" ? 3 : 0;
         g_s.iconTile = Wh_GetIntSetting(L"iconTile") != 0;
+    }
+    auto flag = [](PCWSTR k) { return Ovr(k, std::to_wstring(Wh_GetIntSetting(k) != 0)) == L"1"; };
+    g_s.showCpu = flag(L"showCpu");
+    g_s.showNet = flag(L"showNet");
+    g_s.showWeather = flag(L"showWeather");
+    g_s.showLaunch = flag(L"showLaunch");
+    {
+        std::wstring ls = StrSetting(L"liveStyle");
+        g_s.liveStyle = ls == L"icon" ? 1 : ls == L"ring" ? 2 : 0;
+        g_s.liveRate = std::clamp(_wtoi(Ovr(L"liveRate", StrSetting(L"liveRate")).c_str()), 1, 5);
+        g_s.netBits = Ovr(L"netUnit", StrSetting(L"netUnit")) == L"bits";
+        g_s.wxF = Ovr(L"weatherUnit", StrSetting(L"weatherUnit")) == L"f";
+        g_s.wxCity = StrSetting(L"weatherCity");
+        g_s.launchPath = StrSetting(L"launchPath");
+        if (g_s.launchPath.empty()) g_s.launchPath = L"calc.exe";
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -2838,6 +2907,357 @@ static void PickFont() {
     Rel(fc);
 }
 
+
+// ---- live info for the CPU / memory, network speed and weather buttons
+// Samples are taken on the 500 ms refresh tick, every liveRate seconds, only while one of these buttons (or its flyout) is on screen.
+static const int kHist = 60;
+static float g_cpu, g_ram;                  // percent
+static ULONGLONG g_ramUsed, g_ramTotal;     // bytes
+static double g_netDn, g_netUp;             // bytes per second
+static float g_hCpu[kHist], g_hRam[kHist], g_hDn[kHist], g_hUp[kHist];
+static int g_hN;                            // samples taken so far; the newest is at (g_hN - 1) % kHist
+static ULONGLONG g_netTotIn, g_netTotOut;   // bytes moved since the bar started
+static std::string g_netName;               // the busiest adapter
+static std::wstring g_netIp;                // and its IPv4 address
+struct TopProc { std::wstring name; float cpu; float mb; };
+static std::vector<TopProc> g_topCpu, g_topRam;
+static int g_procCount;
+static std::map<DWORD, ULONGLONG> g_procPrev;
+static ULONGLONG g_procWall;
+
+// iphlpapi is loaded by hand (its headers clash with the ones already included here)
+struct FsIfRow {
+    WCHAR name[256];
+    DWORD index, type, mtu, speed, physLen;
+    BYTE phys[8];
+    DWORD admin, oper, lastChange, inOct, inU, inN, inDisc, inErr, inUnk, outOct, outU, outN, outDisc, outErr, outQ, descrLen;
+    BYTE descr[256];
+};
+struct FsIpRow { DWORD addr, index, mask, bcast, reasm; WORD u1, type; };
+
+static ULONGLONG FtU(const FILETIME& f) { return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+
+static void LiveSample() {
+    static ULONGLONG pi, pk, pu, lastMs;
+    static DWORD prevIn[64], prevOut[64], prevIdx[64];
+    static int prevN;
+    ULONGLONG now = GetTickCount64();
+    double dt = lastMs ? (now - lastMs) / 1000.0 : 0;
+    lastMs = now;
+    FILETIME fi, fk, fu;
+    if (GetSystemTimes(&fi, &fk, &fu)) {
+        ULONGLONG i = FtU(fi), k = FtU(fk), u = FtU(fu);
+        if (pk && k + u > pk + pu) g_cpu = (float)std::clamp(100.0 * (1.0 - (double)(i - pi) / (double)((k - pk) + (u - pu))), 0.0, 100.0);
+        pi = i; pk = k; pu = u;
+    }
+    MEMORYSTATUSEX ms{sizeof(ms)};
+    if (GlobalMemoryStatusEx(&ms)) {
+        g_ram = (float)ms.dwMemoryLoad;
+        g_ramTotal = ms.ullTotalPhys;
+        g_ramUsed = ms.ullTotalPhys - ms.ullAvailPhys;
+    }
+    static HMODULE ip = LoadLibraryW(L"iphlpapi.dll");
+    typedef DWORD(WINAPI * TableFn)(void*, PULONG, BOOL);
+    static TableFn getIf = ip ? (TableFn)GetProcAddress(ip, "GetIfTable") : nullptr;
+    static TableFn getIp = ip ? (TableFn)GetProcAddress(ip, "GetIpAddrTable") : nullptr;
+    if (getIf) {
+        ULONG sz = 0;
+        getIf(nullptr, &sz, FALSE);
+        std::vector<BYTE> buf(sz ? sz : 1);
+        if (sz && getIf(buf.data(), &sz, FALSE) == 0) {
+            DWORD n = *(DWORD*)buf.data();
+            FsIfRow* rows = (FsIfRow*)(buf.data() + 4);
+            double dn = 0, up = 0, best = -1;
+            DWORD bestIdx = 0, in[64], out[64], idx[64];
+            int m = 0;
+            for (DWORD r = 0; r < n && m < 64; r++) {
+                FsIfRow& x = rows[r];
+                bool real = (x.type == 6 || x.type == 71 || x.type == 23 || x.type == 243 || x.type == 244) && (x.oper == 4 || x.oper == 5);
+                if (!real) continue;
+                in[m] = x.inOct; out[m] = x.outOct; idx[m] = x.index;
+                for (int p = 0; p < prevN; p++)
+                    if (prevIdx[p] == x.index && dt > 0) {
+                        DWORD di = x.inOct - prevIn[p], dO = x.outOct - prevOut[p];  // 32-bit counters: the unsigned difference survives one wrap
+                        dn += di / dt; up += dO / dt;
+                        g_netTotIn += di; g_netTotOut += dO;
+                        if ((double)di + dO > best) {
+                            best = (double)di + dO;
+                            bestIdx = x.index;
+                            g_netName.assign((const char*)x.descr, x.descrLen > 0 ? x.descrLen - 1 : 0);
+                        }
+                    }
+                m++;
+            }
+            memcpy(prevIn, in, sizeof(DWORD) * m); memcpy(prevOut, out, sizeof(DWORD) * m); memcpy(prevIdx, idx, sizeof(DWORD) * m);
+            prevN = m;
+            g_netDn = dn; g_netUp = up;
+            if (bestIdx && getIp) {
+                ULONG s2 = 0;
+                getIp(nullptr, &s2, FALSE);
+                std::vector<BYTE> b2(s2 ? s2 : 1);
+                if (s2 && getIp(b2.data(), &s2, FALSE) == 0) {
+                    DWORD cnt = *(DWORD*)b2.data();
+                    FsIpRow* ir = (FsIpRow*)(b2.data() + 4);
+                    for (DWORD i = 0; i < cnt; i++)
+                        if (ir[i].index == bestIdx && ir[i].addr && (ir[i].addr & 255) != 127) {
+                            WCHAR t[24];
+                            swprintf_s(t, L"%u.%u.%u.%u", ir[i].addr & 255, ir[i].addr >> 8 & 255, ir[i].addr >> 16 & 255, ir[i].addr >> 24);
+                            g_netIp = t;
+                            break;
+                        }
+                }
+            }
+        }
+    }
+    int pos = g_hN % kHist;
+    g_hCpu[pos] = g_cpu; g_hRam[pos] = g_ram; g_hDn[pos] = (float)g_netDn; g_hUp[pos] = (float)g_netUp;
+    g_hN++;
+}
+
+// The three busiest programs by CPU and by memory (only read while a details flyout is open)
+static void ProcSample() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    ULONGLONG wall = GetTickCount64();
+    std::map<DWORD, std::pair<std::wstring, std::pair<float, float>>> cur;  // pid -> name, (cpu %, MB)
+    std::map<DWORD, ULONGLONG> next;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    PROCESSENTRY32W pe{sizeof(pe)};
+    int count = 0;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
+        count++;
+        if (!pe.th32ProcessID) continue;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!h) continue;
+        FILETIME c, e, k, u;
+        PROCESS_MEMORY_COUNTERS pm{sizeof(pm)};
+        float cpu = 0, mb = 0;
+        if (GetProcessTimes(h, &c, &e, &k, &u)) {
+            ULONGLONG t = FtU(k) + FtU(u);
+            next[pe.th32ProcessID] = t;
+            auto it = g_procPrev.find(pe.th32ProcessID);
+            if (it != g_procPrev.end() && g_procWall && wall > g_procWall && t >= it->second)
+                cpu = (float)((t - it->second) / 10000.0 / (double)(wall - g_procWall) / si.dwNumberOfProcessors * 100);
+        }
+        if (GetProcessMemoryInfo(h, &pm, sizeof(pm))) mb = pm.WorkingSetSize / 1048576.f;
+        CloseHandle(h);
+        std::wstring nm = pe.szExeFile;
+        if (nm.size() > 4 && !_wcsicmp(nm.c_str() + nm.size() - 4, L".exe")) nm.resize(nm.size() - 4);
+        cur[pe.th32ProcessID] = {nm, {cpu, mb}};
+    }
+    CloseHandle(snap);
+    g_procPrev.swap(next);
+    g_procWall = wall;
+    g_procCount = count;
+    // merge the same program (a browser runs many processes)
+    std::map<std::wstring, std::pair<float, float>> by;
+    for (auto& [pid, v] : cur) { auto& s = by[v.first]; s.first += v.second.first; s.second += v.second.second; }
+    std::vector<TopProc> all;
+    for (auto& [n, v] : by) all.push_back({n, v.first, v.second});
+    auto top = [&](bool byCpu, std::vector<TopProc>& out) {
+        std::vector<TopProc> t = all;
+        std::sort(t.begin(), t.end(), [&](const TopProc& a, const TopProc& b) { return byCpu ? a.cpu > b.cpu : a.mb > b.mb; });
+        t.resize(std::min<size_t>(3, t.size()));
+        out.swap(t);
+    };
+    top(true, g_topCpu);
+    top(false, g_topRam);
+}
+
+// speed text: compact "1.2M" for the bar, full "1.23 MB/s" for the flyout
+static void FmtSpeed(double bps, WCHAR* out, size_t n, bool compact) {
+    double v = g_s.netBits ? bps * 8 : bps, base = g_s.netBits ? 1000 : 1024;
+    const WCHAR* u = L"KMG";
+    int ui = -1;
+    while (v >= base && ui < 2) { v /= base; ui++; }
+    if (ui < 0) {
+        if (compact) swprintf_s(out, n, L"%d", (int)v);
+        else swprintf_s(out, n, g_s.netBits ? L"%d bps" : L"%d B/s", (int)v);
+        return;
+    }
+    if (compact) swprintf_s(out, n, v < 10 ? L"%.1f%c" : L"%.0f%c", v, u[ui]);
+    else swprintf_s(out, n, v < 10 ? L"%.2f %c%s" : L"%.1f %c%s", v, u[ui], g_s.netBits ? L"bps" : L"B/s");
+}
+
+// ---- weather: Open-Meteo (no key). The place comes from the typed city, else from the IP address (ipwho.is).
+struct Wx {
+    bool ok = false, failed = false;
+    float t = 0, feels = 0, wind = 0, dmax[3] = {}, dmin[3] = {};
+    int code = 0, hum = 0, dcode[3] = {};
+    std::wstring place;
+    ULONGLONG at = 0;
+};
+static Wx g_wx;
+static std::mutex g_wxMu;
+static bool g_wxBusy;
+static ULONGLONG g_wxTry;
+
+static bool JNum(const std::string& s, const char* key, size_t from, double& out) {
+    std::string k = std::string("\"") + key + "\":";
+    for (size_t p = s.find(k, from); p != std::string::npos; p = s.find(k, p + 1)) {
+        size_t q = p + k.size();
+        while (q < s.size() && s[q] == ' ') q++;  // ipwho.is pretty-prints
+        if (q < s.size() && (isdigit((unsigned char)s[q]) || s[q] == '-')) { out = atof(s.c_str() + q); return true; }
+    }
+    return false;
+}
+static bool JArr(const std::string& s, const char* key, size_t from, double* out, int n) {
+    std::string k = std::string("\"") + key + "\":[";
+    size_t p = s.find(k, from);
+    if (p == std::string::npos) return false;
+    const char* c = s.c_str() + p + k.size();
+    for (int i = 0; i < n; i++) {
+        out[i] = atof(c);
+        while (*c && *c != ',' && *c != ']') c++;
+        if (*c == ',') c++;
+    }
+    return true;
+}
+static std::wstring JStr(const std::string& s, const char* key) {
+    std::string k = std::string("\"") + key + "\":";
+    size_t p = s.find(k);
+    if (p == std::string::npos) return L"";
+    p += k.size();
+    while (p < s.size() && s[p] == ' ') p++;
+    if (p >= s.size() || s[p] != '"') return L"";
+    p++;
+    size_t e = s.find('"', p);
+    if (e == std::string::npos) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data() + p, (int)(e - p), nullptr, 0);
+    std::wstring r(n, 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.data() + p, (int)(e - p), &r[0], n);
+    return r;
+}
+static std::string UrlEnc(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string u(n, 0), o;
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &u[0], n, nullptr, nullptr);
+    for (unsigned char c : u) {
+        if (isalnum(c)) o += (char)c;
+        else { char t[4]; sprintf_s(t, "%%%02X", c); o += t; }
+    }
+    return o;
+}
+
+static DWORD WINAPI WxThread(void* arg) {
+    std::wstring* city = (std::wstring*)arg;
+    Wx w;
+    double lat = 0, lon = 0;
+    bool got = false;
+    std::string g;
+    if (!city->empty()) {
+        std::string u = "https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + UrlEnc(*city);
+        g = HttpGet(std::wstring(u.begin(), u.end()));
+        got = JNum(g, "latitude", 0, lat) && JNum(g, "longitude", 0, lon);
+        if (got) w.place = JStr(g, "name");
+    } else {
+        g = HttpGet(L"https://ipwho.is/");
+        got = JNum(g, "latitude", 0, lat) && JNum(g, "longitude", 0, lon);
+        if (got) w.place = JStr(g, "city");
+    }
+    if (got) {
+        char u[400];
+        sprintf_s(u, "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=auto", lat, lon);
+        std::string r = HttpGet(std::wstring(u, u + strlen(u)));
+        size_t cur = r.find("\"current\":{");
+        double v;
+        if (cur != std::string::npos && JNum(r, "temperature_2m", cur, v)) {
+            w.t = (float)v;
+            if (JNum(r, "apparent_temperature", cur, v)) w.feels = (float)v;
+            if (JNum(r, "relative_humidity_2m", cur, v)) w.hum = (int)v;
+            if (JNum(r, "weather_code", cur, v)) w.code = (int)v;
+            if (JNum(r, "wind_speed_10m", cur, v)) w.wind = (float)v;
+            double a[3] = {};
+            size_t dly = r.find("\"daily\":{");
+            if (dly != std::string::npos) {
+                if (JArr(r, "temperature_2m_max", dly, a, 3)) for (int i = 0; i < 3; i++) w.dmax[i] = (float)a[i];
+                if (JArr(r, "temperature_2m_min", dly, a, 3)) for (int i = 0; i < 3; i++) w.dmin[i] = (float)a[i];
+                if (JArr(r, "weather_code", dly, a, 3)) for (int i = 0; i < 3; i++) w.dcode[i] = (int)a[i];
+            }
+            w.ok = true;
+        }
+    }
+    w.failed = !w.ok;
+    w.at = GetTickCount64();
+    {
+        std::lock_guard<std::mutex> lk(g_wxMu);
+        if (w.ok || !g_wx.ok) g_wx = w;  // a failed refresh keeps the last good reading
+        else g_wx.failed = true;
+    }
+    delete city;
+    g_wxBusy = false;
+    return 0;
+}
+
+// Fetch when first needed, then every 30 minutes (a failed try is repeated after 2 minutes)
+static void WxTick(bool force = false) {
+    if (g_wxBusy || (!g_s.showWeather && !force)) return;
+    ULONGLONG now = GetTickCount64();
+    bool stale = !g_wx.at || now - g_wx.at > 30ull * 60000;
+    if (g_wx.failed && now - g_wxTry < 120000) stale = false;
+    if (!force && !stale) return;
+    if (force && now - g_wxTry < 5000) return;
+    g_wxBusy = true;
+    g_wxTry = now;
+    if (HANDLE t = CreateThread(nullptr, 0, WxThread, new std::wstring(g_s.wxCity), 0, nullptr)) CloseHandle(t);
+    else g_wxBusy = false;
+}
+
+static Wx WxGet() { std::lock_guard<std::mutex> lk(g_wxMu); return g_wx; }
+// 0 sun, 1 partly cloudy, 2 cloud, 3 fog, 4 rain, 5 snow, 6 storm
+static int WxKind(int c) {
+    if (c == 0) return 0;
+    if (c <= 2) return 1;
+    if (c == 3) return 2;
+    if (c == 45 || c == 48) return 3;
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 4;
+    if ((c >= 71 && c <= 77) || c == 85 || c == 86) return 5;
+    if (c >= 95) return 6;
+    return 2;
+}
+static PCWSTR WxName(int c) {
+    static const PCWSTR n[] = {L"Clear", L"Partly cloudy", L"Cloudy", L"Fog", L"Rain", L"Snow", L"Thunderstorm"};
+    return n[WxKind(c)];
+}
+static float WxTemp(float c) { return g_s.wxF ? c * 9 / 5 + 32 : c; }
+
+// the live number shown with the button; false when there is none yet
+static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
+    if (k == K_CPU) { swprintf_s(b, n, L"%d/%d", (int)(g_cpu + .5f), (int)(g_ram + .5f)); return true; }
+    if (k == K_NET) { FmtSpeed(g_netDn, b, n, true); return true; }
+    if (k == K_WEATHER) {
+        Wx w = WxGet();
+        if (!w.ok) return false;
+        swprintf_s(b, n, L"%d\xB0", (int)lroundf(WxTemp(w.t)));
+        return true;
+    }
+    return false;
+}
+// 0..1 fill of the ring style
+static float LiveFrac(Kind k) {
+    if (k == K_CPU) return g_cpu / 100;
+    if (k == K_NET) return std::clamp((float)(log10(1 + g_netDn + g_netUp) / 8), 0.f, 1.f);
+    if (k == K_WEATHER) return std::clamp((WxTemp(WxGet().t) - (g_s.wxF ? 14.f : -10.f)) / (g_s.wxF ? 90.f : 50.f), 0.f, 1.f);
+    return 0;
+}
+// the tint of the icon-only style
+static D2D1_COLOR_F LiveTint(Kind k) {
+    if (k == K_CPU) {
+        float l = std::max(g_cpu, g_ram);
+        return l < 60 ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : l < 85 ? D2D1::ColorF(1.f, 0.78f, 0.28f) : D2D1::ColorF(1.f, 0.42f, 0.42f);
+    }
+    if (k == K_NET) return g_netDn + g_netUp > 10240 ? g_s.accent : g_s.text;
+    Wx w = WxGet();
+    switch (WxKind(w.code)) {
+        case 0: case 1: return D2D1::ColorF(1.f, 0.78f, 0.28f);
+        case 4: return D2D1::ColorF(0.40f, 0.65f, 1.f);
+        case 5: return D2D1::ColorF(0.85f, 0.93f, 1.f);
+        case 6: return D2D1::ColorF(0.72f, 0.58f, 1.f);
+        default: return g_s.text;
+    }
+}
+static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_NET || k == K_WEATHER; }
 // small bold digits for inside icons
 static IDWriteTextFormat* NumFmt() {
     static IDWriteTextFormat* tf;
@@ -2897,6 +3317,19 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
         Rel(sk);
         Rel(g);
     };
+    if (IsLiveKind(k) && g_s.liveStyle == 2) {  // ring gauge: the ring fills with the load, the number sits inside
+        const float frac = LiveFrac(k), r = 11;
+        br->SetOpacity(0.28f);
+        rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), br, w, ss);
+        br->SetOpacity(1);
+        if (frac >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), br, w, ss);
+        else if (frac > 0.01f) arc(0, 0, r, -90, -90 + 360 * frac);
+        WCHAR t[16] = L"";
+        if (k == K_CPU) swprintf_s(t, L"%d", (int)(g_cpu + .5f));
+        else LiveLabel(k, t, ARRAYSIZE(t));
+        if (IDWriteTextFormat* tf = NumFmt(); tf && t[0] && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
+        return;
+    }
     switch (k) {
         case K_WIFI:
             rt->FillEllipse(D2D1::Ellipse(P(0, 6.5f), 1.7f, 1.7f), br);
@@ -3014,6 +3447,57 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             line(-4, -9, -4, -5); line(0, -9, 0, -5);
             break;
         }
+        case K_CPU: {  // a chip with pins
+            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 5.5f, cy - 5.5f, cx + 5.5f, cy + 5.5f), 2, 2);
+            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            for (float o : {-2.5f, 2.5f}) { line(o, -9, o, -5.5f); line(o, 5.5f, o, 9); line(-9, o, -5.5f, o); line(5.5f, o, 9, o); }
+            break;
+        }
+        case K_NET:  // an up arrow and a down arrow
+            line(-4.5f, 7, -4.5f, -7); line(-8, -3.5f, -4.5f, -7); line(-4.5f, -7, -1, -3.5f);
+            line(4.5f, -7, 4.5f, 7); line(1, 3.5f, 4.5f, 7); line(4.5f, 7, 8, 3.5f);
+            break;
+        case K_LAUNCH:  // four tiles
+            for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
+                auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
+                shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            }
+            break;
+        case K_WEATHER: {
+            const int wk = WxKind(WxGet().code);
+            auto cloud = [&](float ox, float oy) {
+                ID2D1PathGeometry* g = nullptr;
+                ID2D1GeometrySink* sk = nullptr;
+                if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
+                g->Open(&sk);
+                auto arcTo = [&](float x, float y, float r) {
+                    sk->AddArc(D2D1::ArcSegment(P(ox + x, oy + y), D2D1::SizeF(r, r), 0, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+                };
+                sk->BeginFigure(P(ox - 7, oy + 4), D2D1_FIGURE_BEGIN_FILLED);
+                sk->AddLine(P(ox + 6, oy + 4));
+                arcTo(6, -2.6f, 3.4f); arcTo(0, -6.5f, 4); arcTo(-5.5f, -2, 4); arcTo(-7, 4, 3.4f);
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                shape([&] { rt->FillGeometry(g, br); }, [&] { rt->DrawGeometry(g, br, w, ss); });
+                Rel(sk);
+                Rel(g);
+            };
+            auto sun = [&](float ox, float oy, float r, float ray, int rays) {
+                shape([&] { rt->FillEllipse(D2D1::Ellipse(P(ox, oy), r, r), br); }, [&] { rt->DrawEllipse(D2D1::Ellipse(P(ox, oy), r, r), br, w, ss); });
+                for (int i = 0; i < rays; i++) {
+                    float a = i * 6.2831853f / rays, c = cosf(a), s = sinf(a);
+                    line(ox + (r + 2.5f) * c, oy + (r + 2.5f) * s, ox + (r + 2.5f + ray) * c, oy + (r + 2.5f + ray) * s);
+                }
+            };
+            if (wk == 0) sun(0, 0, 4, 2.5f, 8);
+            else if (wk == 1) { sun(-4.5f, -5, 3, 1.8f, 5); cloud(2, 3); }
+            else if (wk == 2) cloud(0, 0);
+            else if (wk == 3) { line(-8, -4, 8, -4); line(-5, 0, 8, 0); line(-8, 4, 5, 4); line(-3, 8, 8, 8); }
+            else if (wk == 4) { cloud(0, -3.5f); line(-4, 4.5f, -5.5f, 8.5f); line(0, 4.5f, -1.5f, 8.5f); line(4, 4.5f, 2.5f, 8.5f); }
+            else if (wk == 5) { cloud(0, -3.5f); for (float x : {-4.f, 0.f, 4.f}) rt->FillEllipse(D2D1::Ellipse(P(x, 7.5f), 1.4f, 1.4f), br); }
+            else { cloud(0, -4); line(1.5f, 2, -2, 6.5f); line(-2, 6.5f, 2, 6.5f); line(2, 6.5f, -1.5f, 11); }
+            break;
+        }
         default: break;
     }
 }
@@ -3031,6 +3515,8 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_BRI: case K_CAF: c = D2D1::ColorF(1.f, 0.78f, 0.28f); break;
             case K_MIC: case K_POMO: c = D2D1::ColorF(1.f, 0.45f, 0.45f); break;
             case K_DND: c = D2D1::ColorF(0.72f, 0.58f, 1.f); break;
+            case K_CPU: case K_NET: case K_WEATHER: c = LiveTint(k); break;
+            case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -3237,10 +3723,18 @@ static void DrawStrip(Strip& st) {
         WCHAR batLabel[8] = L"";
         if (g_bat.present) swprintf_s(batLabel, L"%d", g_bat.pct);
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
+        WCHAR lblCpu[16] = L"", lblNet[16] = L"", lblWx[16] = L"";  // the live numbers under the icons (style "icon with number")
+        const bool liveNum = g_s.liveStyle == 0;
+        PCWSTR pCpu = liveNum && LiveLabel(K_CPU, lblCpu, 16) ? lblCpu : nullptr, pNet = liveNum && LiveLabel(K_NET, lblNet, 16) ? lblNet : nullptr,
+               pWx = liveNum && LiveLabel(K_WEATHER, lblWx, 16) ? lblWx : nullptr;
         struct Btn {
             Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
             ID2D1Brush* onBrush;
         } btns[] = {
+            {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
+            {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
+            {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
+            {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu, pCpu, ac},
             {K_TRAY, 0, L"\xE70E", g_glyphFmt, false, false, g_s.showTray, nullptr, ac},
             {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
             {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_mHas && g_s.showMedia, nullptr, ac},
@@ -3273,7 +3767,7 @@ static void DrawStrip(Strip& st) {
             float tot = 0;
             for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
                 if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-                tot += (b.label && !g_s.macIcons ? 46.f : btn) + gap;
+                tot += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
             }
             float half = g_s.showClock ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
             float end = g_s.showClock ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
@@ -3283,7 +3777,7 @@ static void DrawStrip(Strip& st) {
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
             if (!b.show) continue;
-            if (g_s.macIcons) b.label = nullptr;  // the percentage is inside the battery icon
+            if (g_s.macIcons && !IsLiveKind(b.k)) b.label = nullptr;  // the percentage is inside the battery icon
             float bh = b.label ? 46.f : btn;
             y -= bh + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
@@ -3308,14 +3802,17 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.on ? b.onBrush : tx;  // dark icon on the filled disc
-            bool mac = g_s.macIcons;
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
                 rt->GetTransform(&old);
                 float s = std::min(1.f, btn / 28.f);  // small buttons (menu-bar size) shrink the icon around its centre
                 rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s, D2D1::Point2F((r.left + r.right) / 2, (r.top + r.bottom) / 2)) * old);
-                MacIcon(rt, b.k, r, col, muted, g_bat.pct, g_bat.charging, filled);
+                ID2D1SolidColorBrush* lt = nullptr;  // "icon only" style: tinted by load / weather
+                if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) rt->CreateSolidColorBrush(LiveTint(b.k), &lt);
+                MacIcon(rt, b.k, r, lt ? (ID2D1Brush*)lt : col, muted, g_bat.pct, g_bat.charging, filled || lt);
+                Rel(lt);
                 rt->SetTransform(old);
             };
             if (b.label) {
@@ -3785,9 +4282,10 @@ static void TrayMenu(HWND owner, std::wstring exe) {  // by value: the list it c
 // A panel is a list of rows (title, slider, switch, item, label) rebuilt from live state on every draw.
 static void SendWinKey(WORD vk);
 
-enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK };
+enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
-          A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV };
+          A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -3802,6 +4300,7 @@ struct Net { std::wstring ssid, profile; int quality; bool secured, connected, k
 struct BtDev { std::wstring name; bool connected; };
 
 static std::vector<Row> g_rows;
+static bool g_panelDetail;  // the open flyout is the right-click details version
 static std::vector<Net> g_nets;
 static std::vector<BtDev> g_btDevs;
 static int g_drag = -1, g_rowHover = -1, g_bri = -1;
@@ -4043,6 +4542,97 @@ static std::vector<Row> BuildRows() {
             Row& card = add(R_MEDIA, cut(t.empty() ? L"Unknown title" : t), cut(a));
             card.on = playing;
             card.act = A_MEDPLAY;
+            break;
+        }
+        case K_CPU: case K_NET: case K_WEATHER: case K_LAUNCH: {
+            // "Button options" rows shared by the details flyouts of the live buttons
+            auto options = [&](bool rate, int unit /*0 none, 1 network, 2 temperature*/, Kind hide) {
+                add(R_LABEL, L"Button options");
+                if (unit == 1) { Row& u = add(R_ITEM, L"Speed units"); u.sub = g_s.netBits ? L"Mbps" : L"MB/s"; u.act = A_OPTUNIT; u.arg = 0; }
+                if (unit == 2) { Row& u = add(R_ITEM, L"Temperature unit"); u.sub = g_s.wxF ? L"\xB0" L"F" : L"\xB0" L"C"; u.act = A_OPTUNIT; u.arg = 1; }
+                if (rate) { Row& rr = add(R_ITEM, L"Refresh every"); swprintf_s(b, L"%d s", g_s.liveRate); rr.sub = b; rr.act = A_OPTRATE; }
+                Row& hd = add(R_ITEM, L"Hide this button");
+                hd.act = A_HIDEBTN; hd.arg = (int)hide;
+            };
+            auto gb = [](ULONGLONG v) {
+                WCHAR t[32];
+                if (v >= (1ull << 30)) swprintf_s(t, L"%.2f GB", v / 1073741824.0);
+                else swprintf_s(t, L"%.1f MB", v / 1048576.0);
+                return std::wstring(t);
+            };
+            if (g_panelKind == K_CPU) {
+                swprintf_s(b, L"%d%%  \xB7  %d%%", (int)(g_cpu + .5f), (int)(g_ram + .5f));
+                add(R_TITLE, L"CPU and memory", b);
+                swprintf_s(b, L"CPU  %d%%", (int)(g_cpu + .5f));
+                add(R_GRAPH, b).arg = 0;
+                swprintf_s(b, L"Memory  %d%%   (%.1f of %.1f GB)", (int)(g_ram + .5f), g_ramUsed / 1073741824.0, g_ramTotal / 1073741824.0);
+                add(R_GRAPH, b).arg = 1;
+                if (!g_panelDetail) { link(L"Open Task Manager\x2026", L"taskmgr.exe"); break; }
+                add(R_LABEL, L"Busiest by CPU");
+                for (auto& p : g_topCpu) { Row& r = add(R_ITEM, p.name); swprintf_s(b, L"%.1f%%", p.cpu); r.sub = b; }
+                add(R_LABEL, L"Busiest by memory");
+                for (auto& p : g_topRam) { Row& r = add(R_ITEM, p.name); r.sub = gb((ULONGLONG)(p.mb * 1048576.0)); }
+                ULONGLONG up = GetTickCount64() / 1000;
+                swprintf_s(b, L"%d programs  \xB7  up %llud %lluh %llum", g_procCount, up / 86400, up / 3600 % 24, up / 60 % 60);
+                add(R_LABEL, b);
+                link(L"Open Task Manager\x2026", L"taskmgr.exe");
+                link(L"Resource Monitor\x2026", L"resmon.exe");
+                options(true, 0, K_CPU);
+            } else if (g_panelKind == K_NET) {
+                WCHAR d[32], u[32];
+                FmtSpeed(g_netDn, d, 32, false);
+                FmtSpeed(g_netUp, u, 32, false);
+                add(R_TITLE, L"Network", std::wstring(L"\x2193 ") + d);
+                swprintf_s(b, L"\x2193 %s     \x2191 %s", d, u);
+                add(R_GRAPH, b).arg = 2;
+                if (!g_panelDetail) { link(L"Network settings\x2026", L"ms-settings:network"); break; }
+                std::wstring nm(g_netName.begin(), g_netName.end());
+                if (nm.size() > 36) nm = nm.substr(0, 35) + L"\x2026";
+                add(R_LABEL, nm.empty() ? L"No active connection" : L"Adapter  " + nm);
+                if (!g_netIp.empty()) add(R_LABEL, L"IP address  " + g_netIp);
+                add(R_LABEL, L"Downloaded since start  " + gb(g_netTotIn));
+                add(R_LABEL, L"Uploaded since start  " + gb(g_netTotOut));
+                link(L"Network settings\x2026", L"ms-settings:network");
+                link(L"Network connections\x2026", L"ncpa.cpl");
+                options(true, 1, K_NET);
+            } else if (g_panelKind == K_WEATHER) {
+                Wx w = WxGet();
+                add(R_TITLE, L"Weather", w.place);
+                if (!w.ok) add(R_LABEL, g_wxBusy || !w.failed ? L"Loading\x2026" : L"Could not load the weather (offline?)");
+                else {
+                    swprintf_s(b, L"%d\xB0%s   %s", (int)lroundf(WxTemp(w.t)), g_s.wxF ? L"F" : L"C", WxName(w.code));
+                    add(R_LABEL, b);
+                    swprintf_s(b, L"Feels %d\xB0  \xB7  Humidity %d%%  \xB7  Wind %.0f %s", (int)lroundf(WxTemp(w.feels)), w.hum, g_s.wxF ? w.wind * 0.621f : w.wind, g_s.wxF ? L"mph" : L"km/h");
+                    add(R_LABEL, b);
+                    if (!g_panelDetail) {
+                        swprintf_s(b, L"Today  %d\xB0 / %d\xB0", (int)lroundf(WxTemp(w.dmax[0])), (int)lroundf(WxTemp(w.dmin[0])));
+                        add(R_LABEL, b);
+                    }
+                }
+                if (!g_panelDetail) { add(R_ITEM, L"Refresh now").act = A_WXREFRESH; break; }
+                if (w.ok) {
+                    add(R_LABEL, L"Forecast");
+                    const PCWSTR days[] = {L"Today", L"Tomorrow", L"In 2 days"};
+                    for (int i = 0; i < 3; i++) {
+                        Row& r = add(R_ITEM, std::wstring(days[i]) + L"  \xB7  " + WxName(w.dcode[i]));
+                        swprintf_s(b, L"%d\xB0 / %d\xB0", (int)lroundf(WxTemp(w.dmax[i])), (int)lroundf(WxTemp(w.dmin[i])));
+                        r.sub = b;
+                    }
+                }
+                add(R_ITEM, L"Refresh now").act = A_WXREFRESH;
+                add(R_ITEM, L"Change city\x2026").act = A_SETTINGS;
+                options(false, 2, K_WEATHER);
+            } else {  // quick launch
+                const std::wstring& p = g_s.launchPath;
+                size_t sl = p.find_last_of(L"\\/");
+                std::wstring nm = sl == std::wstring::npos ? p : p.substr(sl + 1);
+                add(R_TITLE, L"Quick launch", nm.size() > 24 ? nm.substr(0, 23) + L"\x2026" : nm);
+                add(R_ITEM, L"Open").act = A_LAUNCHRUN;
+                add(R_ITEM, L"Run as administrator").act = A_LAUNCHADMIN;
+                add(R_ITEM, L"Show in folder").act = A_LAUNCHDIR;
+                add(R_ITEM, L"Choose another app\x2026").act = A_SETTINGS;
+                options(false, 0, K_LAUNCH);
+            }
             break;
         }
         case K_CAF: {
@@ -4400,6 +4990,7 @@ static float RowHeight(RowType t) {
         case R_CAL: return kCalH;
         case R_MEDIA: return 118;
         case R_CLOCK: return ClockH();
+        case R_GRAPH: return 82;
         default: return 26;
     }
 }
@@ -4522,6 +5113,36 @@ static void DrawPanel() {
                 break;
             }
             case R_CLOCK: ClockDraw(rt, r.y, W, tx, dim, ac, track, hov); break;
+            case R_GRAPH: {  // the last minute of CPU, memory or network traffic
+                D2D1_RECT_F box = D2D1::RectF(16, r.y + 4, W - 16, r.y + r.h - 4);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(box, 10, 10), track);
+                Text(rt, g_panelSmallFmt, r.text.c_str(), D2D1::RectF(26, r.y + 8, W - 26, r.y + 28), tx);
+                const float gl = box.left + 10, gr = box.right - 10, gt = r.y + 34, gb = box.bottom - 8;
+                auto series = [&](const float* h, float top, ID2D1Brush* b, float wd) {
+                    ID2D1PathGeometry* g = nullptr;
+                    ID2D1GeometrySink* sk = nullptr;
+                    if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
+                    g->Open(&sk);
+                    for (int i = 0; i < kHist; i++) {
+                        int idx = g_hN - kHist + i;
+                        float v = idx < 0 ? 0.f : h[idx % kHist];
+                        D2D1_POINT_2F p = D2D1::Point2F(gl + (gr - gl) * i / (kHist - 1), gb - (gb - gt) * std::clamp(v / top, 0.f, 1.f));
+                        if (i == 0) sk->BeginFigure(p, D2D1_FIGURE_BEGIN_HOLLOW); else sk->AddLine(p);
+                    }
+                    sk->EndFigure(D2D1_FIGURE_END_OPEN);
+                    sk->Close();
+                    rt->DrawGeometry(g, b, wd);
+                    Rel(sk);
+                    Rel(g);
+                };
+                if (r.arg == 2) {
+                    float top = 10240;  // at least 10 KB/s tall, so idle noise does not look like traffic
+                    for (int i = 0; i < kHist; i++) top = std::max(top, std::max(g_hDn[i], g_hUp[i]));
+                    series(g_hUp, top, dim, 1.5f);
+                    series(g_hDn, top, ac, 2.f);
+                } else series(r.arg ? g_hRam : g_hCpu, 100, ac, 2.f);
+                break;
+            }
             case R_MEDIA: {  // title and artist, then round transport buttons (previous, play/pause, next)
                 Text(rt, g_panelTitleFmt, r.text.c_str(), D2D1::RectF(16, r.y + 4, W - 16, r.y + 30), tx);
                 if (!r.sub.empty()) Text(rt, g_panelFmt, r.sub.c_str(), D2D1::RectF(16, r.y + 30, W - 16, r.y + 52), dim);
@@ -4594,6 +5215,8 @@ static void RefreshPanelData(bool opening) {
             break;
         case K_BT: ReadBluetooth(); ReadBtDevices(); break;
         case K_TRAY: ReadTray(); ReadDrives(); break;
+        case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
+        case K_WEATHER: if (opening) WxTick(); break;
         case K_CLOCK:
             if (opening) CalReset();
             CalRefresh();
@@ -4638,6 +5261,32 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
     DrawPanel();
 }
 
+// left click: the quick flyout; right click: the details flyout of the live buttons
+static void TogglePanelD(int kind, int anchor, bool detail) {
+    if (g_panelKind == kind && g_panelDetail != detail) HidePanel();
+    g_panelDetail = detail;
+    TogglePanel(kind, anchor);
+}
+
+// The quick-launch button's app: a bare name is looked up on the PATH, so "show in folder" can select the real file
+static void LaunchRun(bool admin) {
+    ShellExecuteW(nullptr, admin ? L"runas" : L"open", g_s.launchPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+static void LaunchShowDir() {
+    WCHAR full[MAX_PATH] = L"";
+    if (!SearchPathW(nullptr, g_s.launchPath.c_str(), L".exe", MAX_PATH, full, nullptr)) wcsncpy_s(full, g_s.launchPath.c_str(), _TRUNCATE);
+    std::wstring arg = std::wstring(L"/select,\"") + full + L"\"";
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+// Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
+static void LiveTick() {
+    static int n;
+    const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET;
+    if ((g_s.showCpu || g_s.showNet || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
+    WxTick();
+}
+
 static int PanelRowAt(float y) {
     for (size_t i = 0; i < g_rows.size(); i++) if (y >= g_rows[i].y && y < g_rows[i].y + g_rows[i].h) return (int)i;
     return -1;
@@ -4660,6 +5309,36 @@ static void RowClick(Row r) {  // by value: some actions close the panel
     switch (r.act) {
         case A_VOLMUTE: AudioAct(0, 0); ReadAudio(); break;
         case A_MICMUTE: AudioAct(1, 0); ReadAudio(); break;
+        case A_OPTRATE: {
+            g_s.liveRate = g_s.liveRate == 1 ? 2 : g_s.liveRate == 2 ? 5 : 1;
+            OvrSave(L"liveRate", StrSetting(L"liveRate"), std::to_wstring(g_s.liveRate));
+            break;
+        }
+        case A_OPTUNIT:
+            if (r.arg == 0) { g_s.netBits = !g_s.netBits; OvrSave(L"netUnit", StrSetting(L"netUnit"), g_s.netBits ? L"bits" : L"bytes"); }
+            else { g_s.wxF = !g_s.wxF; OvrSave(L"weatherUnit", StrSetting(L"weatherUnit"), g_s.wxF ? L"f" : L"c"); }
+            Redraw();
+            break;
+        case A_HIDEBTN: {
+            Kind k = (Kind)r.arg;
+            PCWSTR key = k == K_CPU ? L"showCpu" : k == K_NET ? L"showNet" : k == K_WEATHER ? L"showWeather" : L"showLaunch";
+            bool& flag = k == K_CPU ? g_s.showCpu : k == K_NET ? g_s.showNet : k == K_WEATHER ? g_s.showWeather : g_s.showLaunch;
+            OvrSave(key, std::to_wstring(Wh_GetIntSetting(key) != 0), L"0");
+            flag = false;
+            HidePanel();
+            Redraw();
+            return;
+        }
+        case A_WXREFRESH: WxTick(true); break;
+        case A_LAUNCHRUN: LaunchRun(false); HidePanel(); return;
+        case A_LAUNCHADMIN: LaunchRun(true); HidePanel(); return;
+        case A_LAUNCHDIR: LaunchShowDir(); HidePanel(); return;
+        case A_SETTINGS:
+            HidePanel();
+#ifdef STANDALONE
+            StandaloneSettings();
+#endif
+            return;
         case A_CAFTOG: SetCaffeine(!g_caffeine, 0); break;
         case A_CAFDUR: SetCaffeine(true, r.arg); break;
         case A_WIFITOG: ToggleWifi(); Sleep(400); RefreshPanelData(false); break;
@@ -6548,9 +7227,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (m == WM_LBUTTONUP && hit.idx < (int)g_trayPins.size()) OpenTrayApp(g_trayPins[hit.idx]);
                 } else if (m == WM_LBUTTONUP && (hit.kind == K_MEDPREV || hit.kind == K_MEDIA || hit.kind == K_MEDNEXT)) {
                     MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
+                } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
+                    LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
-                    TogglePanel(hit.kind, HitAnchor(hit.r));
+                    TogglePanelD(hit.kind, HitAnchor(hit.r), false);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
                     if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
                     else if (hit.kind == K_WIFI) { ToggleWifi(); Sleep(400); ReadWifi(); }
@@ -6586,6 +7267,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 if (id >= 0 && g_hits[id].kind == K_TRAYPIN && g_hits[id].idx < (int)g_trayPins.size()) {
                     TrayMenu(h, g_trayPins[g_hits[id].idx]);
+                    return 0;
+                }
+                if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH)) {
+                    TogglePanelD(g_hits[id].kind, HitAnchor(g_hits[id].r), true);  // right click: the details flyout
                     return 0;
                 }
                 if (id >= 0 && (g_hits[id].kind == K_MEDIA || g_hits[id].kind == K_MEDPREV || g_hits[id].kind == K_MEDNEXT)) {
@@ -6712,6 +7397,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RefreshApps();
                 ReadAudio();
                 ReadBattery(false);
+                LiveTick();
                 if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
                 if (g_tick % 2 == 0) ReadDnd();
                 PomoTick();

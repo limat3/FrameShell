@@ -704,6 +704,7 @@ struct Strip {
 };
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op);  // null when the glass effect is off
+static ID2D1Brush* GlassPrev(ID2D1RenderTarget* rt);
 static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr);
 static void GlassDrop(ID2D1RenderTarget* rt);
 
@@ -2997,18 +2998,23 @@ static void DrawStrip(Strip& st) {
     const float ox = bar && side == 2 ? R : 0;  // a right-hand bar draws its content after the corner area
     // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
     ID2D1Brush* glass = GlassBrush(st, rt, g_s.barOpacity / 100.f);
-    ID2D1Brush* fb = glass ? glass : bg;  // the glass picture, or the flat colour
-    if (side == 1 || side == 3) {
-        rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), fb);
-    } else if (side == 2) {
-        rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), fb);
-        FillCorner(rt, fb, 0, th[1] + R, R, 1, -1, true);
-        FillCorner(rt, fb, 0, H - th[3] - R, R, 1, 1, false);
-    } else {
-        rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), fb);
-        FillCorner(rt, fb, th[0] + R, th[1] + R, R, -1, -1, false);
-        FillCorner(rt, fb, th[0] + R, H - th[3] - R, R, -1, 1, true);
-    }
+    auto paintBar = [&](ID2D1Brush* fb) {
+        if (side == 1 || side == 3) {
+            rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), fb);
+        } else if (side == 2) {
+            rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), fb);
+            FillCorner(rt, fb, 0, th[1] + R, R, 1, -1, true);
+            FillCorner(rt, fb, 0, H - th[3] - R, R, 1, 1, false);
+        } else {
+            rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), fb);
+            FillCorner(rt, fb, th[0] + R, th[1] + R, R, -1, -1, false);
+            FillCorner(rt, fb, th[0] + R, H - th[3] - R, R, -1, 1, true);
+        }
+    };
+    if (glass) {  // the glass picture; while the wallpaper changes the leaving picture is painted first and the new one fades in over it
+        if (ID2D1Brush* old = GlassPrev(rt)) paintBar(old);
+        paintBar(glass);
+    } else paintBar(bg);  // the flat colour
     if (glass && g_s.glassEdge > 0) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
         ID2D1SolidColorBrush* wb = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.55f * g_s.glassEdge / 100.f), &wb);
@@ -4226,7 +4232,10 @@ static void DrawPanel() {
 
     D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, W - 0.5f, (float)H - 0.5f), 20, 20);
     ID2D1Brush* glass = GlassBrush(g_panel, rt, 1.f);
-    rt->FillRoundedRectangle(card, glass ? glass : bg);
+    if (glass) {
+        if (ID2D1Brush* old = GlassPrev(rt)) rt->FillRoundedRectangle(card, old);
+        rt->FillRoundedRectangle(card, glass);
+    } else rt->FillRoundedRectangle(card, bg);
     rt->DrawRoundedRectangle(card, edge, 1);
     if (glass) GlassRim(rt, card);
 
@@ -4805,38 +4814,51 @@ static bool BuildBackgrounds() {
 }
 
 // ---- glass: the wallpaper, blurred and tinted, drawn instead of the flat bar colour. Kept at half size (it is smooth anyway);
-// each window gets its own cropped bitmap brush. shortcut: shows the wallpaper, not the windows behind the bar.
-static std::vector<DWORD> g_glassPx;
-static int g_glassW, g_glassH, g_glassBuilt = -1;
-struct GlassEnt { ID2D1Bitmap* bmp; ID2D1BitmapBrush* br; int gen, x, y; };
+// each window gets its own cropped bitmap brush. While the wallpaper changes, the old and new pictures cross-fade with the transition.
+// shortcut: shows the wallpaper, not the windows behind the bar.
+static std::vector<DWORD> g_glassPx, g_glassPrev;  // the picture now, and (during a fade) the one leaving
+static int g_glassW, g_glassH, g_glassBuilt = -1, g_glassSeq;  // seq: bumped when the pixels change, so per-window bitmaps are rebuilt
+static float g_glassMix = 1;                                  // 0 old picture .. 1 new picture
+static bool g_glassFade;
+struct GlassEnt { ID2D1Bitmap *bmp, *bmp2; ID2D1BitmapBrush *br, *br2; int seq, x, y; };
 static std::map<ID2D1RenderTarget*, GlassEnt> g_glassEnt;
 
 static void GlassDrop(ID2D1RenderTarget* rt) {
     auto it = g_glassEnt.find(rt);
     if (it == g_glassEnt.end()) return;
-    Rel(it->second.br);
-    Rel(it->second.bmp);
+    Rel(it->second.br); Rel(it->second.bmp); Rel(it->second.br2); Rel(it->second.bmp2);
     g_glassEnt.erase(it);
 }
 
-static bool GlassBuild() {
-    if (g_glassBuilt == g_glassGen && !g_glassPx.empty()) return true;
-    g_glassPx.clear();
-    if (!BuildBackgrounds() || !g_bgSharp) return false;
-    DIBSECTION ds{};
-    if (!GetObjectW(g_bgSharp, sizeof ds, &ds) || !ds.dsBm.bmBits) return false;
-    const DWORD* src = (const DWORD*)ds.dsBm.bmBits;
-    int W = ds.dsBm.bmWidth, w = W / 2, h = ds.dsBm.bmHeight / 2;
-    if (w < 2 || h < 2) return false;
-    std::vector<DWORD> px((size_t)w * h);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            DWORD a = src[(size_t)2 * y * W + 2 * x], b = src[(size_t)2 * y * W + 2 * x + 1],
-                  c = src[(size_t)(2 * y + 1) * W + 2 * x], d = src[(size_t)(2 * y + 1) * W + 2 * x + 1];
-            DWORD o = 0;
-            for (int s = 0; s <= 16; s += 8) o |= ((((a >> s) & 255) + ((b >> s) & 255) + ((c >> s) & 255) + ((d >> s) & 255)) / 4) << s;
-            px[(size_t)y * w + x] = o;
+// The picture cover-fitted to half the monitor straight from the file (one scaling pass), blurred and tinted for the chosen effect.
+static std::vector<DWORD> GlassMake(const std::wstring& path) {
+    const int w = (g_mon.right - g_mon.left) / 2, h = (g_mon.bottom - g_mon.top) / 2;
+    std::vector<DWORD> px;
+    if (w < 2 || h < 2 || !g_wic) return px;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICBitmapClipper* cl = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    UINT iw = 0, ih = 0;
+    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+        SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&iw, &ih)) && iw && ih) {
+        double s = std::max((double)w / iw, (double)h / ih);
+        UINT sw = std::max<UINT>(w, (UINT)(iw * s + 0.5)), sh = std::max<UINT>(h, (UINT)(ih * s + 0.5));
+        if (SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(g_wic->CreateBitmapClipper(&cl))) {
+            WICRect r{(INT)((sw - w) / 2), (INT)((sh - h) / 2), w, h};
+            if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+                SUCCEEDED(cv->Initialize(cl, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
+                px.resize((size_t)w * h);
+                if (FAILED(cv->CopyPixels(nullptr, w * 4, w * h * 4, (BYTE*)px.data()))) px.clear();
+            }
         }
+    }
+    Rel(cv); Rel(cl); Rel(sc); Rel(fr); Rel(dec);
+    if (px.empty()) return px;
+    g_glassW = w;
+    g_glassH = h;
     const int fx = g_s.glassFx;
     float bl = (float)g_s.glassBlur;
     if (fx == 2) bl *= 0.4f;       // clear glass stays sharp-ish
@@ -4845,8 +4867,9 @@ static bool GlassBuild() {
     if (r > 0) for (int i = 0; i < 3; i++) BoxBlur(px, w, h, r);
     const float a = g_s.glassTint / 100.f;
     float ta = fx == 1 ? 0.15f + 0.7f * a : fx == 2 ? 0.05f + 0.45f * a : fx == 3 ? 0.10f + 0.45f * a : 0.45f + 0.5f * a;
-    D2D1_COLOR_F t = g_s.bg;
-    if (fx == 4) { t.r += (g_s.accent.r - t.r) * 0.12f; t.g += (g_s.accent.g - t.g) * 0.12f; t.b += (g_s.accent.b - t.b) * 0.12f; }
+    D2D1_COLOR_F t = g_acAnim ? g_acTo[0] : g_s.bg;  // during a change the tint is already the colour it is blending to
+    const D2D1_COLOR_F ac = g_acAnim ? g_acTo[1] : g_s.accent;
+    if (fx == 4) { t.r += (ac.r - t.r) * 0.12f; t.g += (ac.g - t.g) * 0.12f; t.b += (ac.b - t.b) * 0.12f; }
     const float tc[3] = {t.b * 255, t.g * 255, t.r * 255};  // in B, G, R order like the pixels
     DWORD seed = 12345;
     for (auto& p : px) {
@@ -4861,36 +4884,74 @@ static bool GlassBuild() {
         for (int k = 0; k < 3; k++) o |= (DWORD)std::clamp(c[k] * (1 - ta) + tc[k] * ta + n, 0.f, 255.f) << (8 * k);
         p = o;
     }
-    g_glassPx = std::move(px);
-    g_glassW = w;
-    g_glassH = h;
+    return px;
+}
+
+static bool GlassSync() {
+    if (g_glassFade) return !g_glassPx.empty();  // mid-change the pictures are already set
+    if (g_glassBuilt == g_glassGen && !g_glassPx.empty()) return true;
+    g_glassPx = GlassMake(WallpaperPath());
+    g_glassPrev.clear();
     g_glassBuilt = g_glassGen;
-    if (!g_ov) FreeBackgrounds();  // the overview rebuilds it when it needs it
+    g_glassSeq++;
+    return !g_glassPx.empty();
+}
+
+// Called as a wallpaper change starts: the new picture is made now (before the animation clock starts), the old one stays to fade out.
+static void GlassFadeStart(const std::wstring& path) {
+    if (!g_s.glassFx || g_glassPx.empty()) return;  // nothing shown yet: the first draw builds the new one
+    std::vector<DWORD> n = GlassMake(path);
+    if (n.empty()) return;
+    g_glassPrev = std::move(g_glassPx);
+    g_glassPx = std::move(n);
+    g_glassMix = 0;
+    g_glassFade = true;
+    g_glassSeq++;
+}
+
+static void GlassFadeEnd() {
+    g_glassFade = false;
+    g_glassMix = 1;
+    g_glassPrev.clear();
+    g_glassPrev.shrink_to_fit();
+    for (auto& [rt, e] : g_glassEnt) { Rel(e.br2); Rel(e.bmp2); }  // the leaving picture's bitmaps; the new ones stay
+}
+
+static bool GlassBitmap(ID2D1RenderTarget* rt, const std::vector<DWORD>& src, int x, int y, int w, int h, ID2D1Bitmap*& bmp, ID2D1BitmapBrush*& br) {
+    std::vector<DWORD> c((size_t)w * h);
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++)
+            c[(size_t)j * w + i] = src[(size_t)std::clamp(y + j, 0, g_glassH - 1) * g_glassW + std::clamp(x + i, 0, g_glassW - 1)];
+    rt->CreateBitmap(D2D1::SizeU(w, h), c.data(), w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &bmp);
+    if (!bmp) return false;
+    rt->CreateBitmapBrush(bmp, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &br);
+    if (!br) { Rel(bmp); return false; }
+    br->SetTransform(D2D1::Matrix3x2F::Scale(2, 2));
     return true;
 }
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op) {
-    if (!g_s.glassFx || !GlassBuild()) return nullptr;
+    if (!g_s.glassFx || !GlassSync()) return nullptr;
     const int x = (st.rc.left - g_mon.left) / 2, y = (st.rc.top - g_mon.top) / 2;
     const int w = (st.rc.right - st.rc.left) / 2 + 2, h = (st.rc.bottom - st.rc.top) / 2 + 2;
     auto it = g_glassEnt.find(rt);
-    if (it == g_glassEnt.end() || it->second.gen != g_glassGen || it->second.x != x || it->second.y != y) {
+    if (it == g_glassEnt.end() || it->second.seq != g_glassSeq || it->second.x != x || it->second.y != y) {
         GlassDrop(rt);
-        std::vector<DWORD> c((size_t)w * h);
-        for (int j = 0; j < h; j++)
-            for (int i = 0; i < w; i++)
-                c[(size_t)j * w + i] = g_glassPx[(size_t)std::clamp(y + j, 0, g_glassH - 1) * g_glassW + std::clamp(x + i, 0, g_glassW - 1)];
-        GlassEnt e{nullptr, nullptr, g_glassGen, x, y};
-        rt->CreateBitmap(D2D1::SizeU(w, h), c.data(), w * 4,
-                         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &e.bmp);
-        if (!e.bmp) return nullptr;
-        rt->CreateBitmapBrush(e.bmp, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &e.br);
-        if (!e.br) { Rel(e.bmp); return nullptr; }
-        e.br->SetTransform(D2D1::Matrix3x2F::Scale(2, 2));
+        GlassEnt e{};
+        e.seq = g_glassSeq; e.x = x; e.y = y;
+        if (!GlassBitmap(rt, g_glassPx, x, y, w, h, e.bmp, e.br)) return nullptr;
+        if (g_glassFade && !g_glassPrev.empty()) GlassBitmap(rt, g_glassPrev, x, y, w, h, e.bmp2, e.br2);
         it = g_glassEnt.emplace(rt, e).first;
     }
-    it->second.br->SetOpacity(op);
+    it->second.br->SetOpacity(g_glassFade && it->second.br2 ? op * g_glassMix : op);  // the new picture fades in over the old one
+    if (it->second.br2) it->second.br2->SetOpacity(op);
     return it->second.br;
+}
+
+// The picture that is leaving, to paint first while a change is fading (else null)
+static ID2D1Brush* GlassPrev(ID2D1RenderTarget* rt) {
+    auto it = g_glassEnt.find(rt);
+    return g_glassFade && it != g_glassEnt.end() ? it->second.br2 : nullptr;
 }
 
 static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {
@@ -5410,7 +5471,10 @@ static void DrawSpot(float anim = 1) {
     rt->CreateSolidColorBrush(Alpha(g_s.accent, 0.28f), &sel);
     D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kSpotW - 0.5f, (float)H - 0.5f), 22, 22);
     ID2D1Brush* glass = GlassBrush(g_spot, rt, 1.f);
-    rt->FillRoundedRectangle(card, glass ? glass : bg);
+    if (glass) {
+        if (ID2D1Brush* old = GlassPrev(rt)) rt->FillRoundedRectangle(card, old);
+        rt->FillRoundedRectangle(card, glass);
+    } else rt->FillRoundedRectangle(card, bg);
     rt->DrawRoundedRectangle(card, edge, 1);
     if (glass) GlassRim(rt, card);
 
@@ -5680,14 +5744,23 @@ static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone
     for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
 }
 
-static void AutoColorStep() {  // blends the three colours as far along as the wallpaper transition is
-    float p = std::clamp((GetTickCount64() - g_wT0) / (float)g_s.wallMs, 0.f, 1.f);
+// The colours and the glass picture follow the wallpaper transition on the same eased clock, so bar, frame and wallpaper change together.
+// Redrawn at most every 24 ms (about 40 fps): enough for a smooth blend, and half the work of redrawing on every wallpaper frame.
+static void TransitionStep() {
+    static ULONGLONG last;
+    ULONGLONG now = GetTickCount64();
+    if (now - last < 24) return;
+    last = now;
+    float p = std::clamp((now - g_wT0) / (float)g_s.wallMs, 0.f, 1.f);
     float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;
-    auto mix = [&](int i) {
-        const D2D1_COLOR_F &a = g_acFrom[i], &b = g_acTo[i];
-        return D2D1::ColorF(a.r + (b.r - a.r) * e, a.g + (b.g - a.g) * e, a.b + (b.b - a.b) * e, 1);
-    };
-    g_s.bg = mix(0); g_s.accent = mix(1); g_s.text = mix(2);
+    if (g_acAnim) {
+        auto mix = [&](int i) {
+            const D2D1_COLOR_F &a = g_acFrom[i], &b = g_acTo[i];
+            return D2D1::ColorF(a.r + (b.r - a.r) * e, a.g + (b.g - a.g) * e, a.b + (b.b - a.b) * e, 1);
+        };
+        g_s.bg = mix(0); g_s.accent = mix(1); g_s.text = mix(2);
+    }
+    if (g_glassFade) g_glassMix = e;
     RedrawAll();
 }
 
@@ -5796,7 +5869,7 @@ static void WallFinish() {
     g_wNext = nullptr;
     g_wBusy = false;
     g_wLast = GetTickCount64();
-    g_glassGen++;  // glass picks up the new wallpaper and colours
+    if (g_glassFade) GlassFadeEnd();  // the new glass picture is already in place
     if (g_acAnim) {  // land exactly on the wallpaper's colours
         g_acAnim = false;
         g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
@@ -5811,7 +5884,7 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER:
             if (w == kWallHide) { KillTimer(h, kWallHide); if (!g_wBusy) ShowWindow(h, SW_HIDE); return 0; }
-            if (g_acAnim) AutoColorStep();
+            if (g_acAnim || g_glassFade) TransitionStep();
             WallDraw();
             if (g_wBusy && GetTickCount64() - g_wT0 >= (ULONGLONG)g_s.wallMs) WallFinish();
             return 0;
@@ -5853,6 +5926,7 @@ static void WallNext() {  // plays the transition to the next picture; used by t
         g_acFrom[0] = g_s.bg; g_acFrom[1] = g_s.accent; g_acFrom[2] = g_s.text;
         g_acHave = g_acAnim = true;
     }
+    GlassFadeStart(g_wPath);  // built before the clock starts, so the animation itself never stalls on it
     g_wBusy = true;
     g_wT0 = GetTickCount64();
     WallDraw();

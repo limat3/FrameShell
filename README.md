@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it. Works on **ARM64, x64 and x86**.
 
-> Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://instagram.com/itamilselvan7)
+> **v1.2.1** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 ---
 
@@ -23,6 +23,12 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ![Activity glow progress](screenshots/activity-glow-progress.png)
 
+**Glass effects** â€” frosted, clear, liquid and mica on the bar, frame and flyout panels:
+
+| Frosted | Clear | Liquid | Mica |
+|---|---|---|---|
+| ![Frosted](screenshots/glass-frosted.png) | ![Clear](screenshots/glass-clear.png) | ![Liquid](screenshots/glass-liquid.png) | ![Mica](screenshots/glass-mica.png) |
+
 ---
 
 ## Settings window
@@ -37,9 +43,9 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 |---|---|---|
 | ![Corners and order](screenshots/settings-corners.png) | ![Mouse wheel](screenshots/settings-wheel.png) | ![Active glow](screenshots/settings-glow.png) |
 
-| Wallpaper | General (start with Windows, updates, restart) |
-|---|---|
-| ![Wallpaper](screenshots/settings-wallpaper.png) | ![General](screenshots/settings-general.png) |
+| Wallpaper | General (start with Windows, updates, restart) | Glass |
+|---|---|---|
+| ![Wallpaper](screenshots/settings-wallpaper.png) | ![General](screenshots/settings-general.png) | ![Glass](screenshots/settings-glass.png) |
 
 ---
 
@@ -58,7 +64,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `sidebar.ini` next to the exe.
 
-To start with Windows, put a shortcut to `frameshell.exe` in `shell:startup`. To quit, end `frameshell.exe` in Task Manager.
+To start with Windows, turn on **General â†’ Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, end `frameshell.exe` in Task Manager.
 
 ---
 
@@ -106,6 +112,12 @@ Settings → **General**:
 - **Restart the sidebar** — quits and starts it again (also in the tray menu).
 - **Check GitHub for updates** — 30 seconds after start FrameShell looks at the latest release of this repo. If a newer version exists it asks, downloads the zip, replaces `frameshell.exe` and `settings.exe` and restarts. **Check now** does it on demand. Turn the automatic check off with the switch. Needs a folder you can write to, and internet access to github.com.
 
+### Glass effects
+Settings â†’ **Glass**: choose **Frosted glass** (acrylic with grain), **Clear glass** (light tint, bright edge), **Liquid glass** (Apple style: livelier colours and an inner glow) or **Mica / tinted glass**, then set the blur amount, tint strength and edge highlight. It applies to the bar, the frame, the flyout panels and Spotlight, and shows a blurred, tinted copy of your wallpaper (not the windows behind the bar).
+
+### Colours from the wallpaper
+Settings â†’ **Wallpaper â†’ Colours follow the wallpaper** picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
+
 ### Look
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
 
@@ -148,7 +160,7 @@ Click the chevron to list running tray apps. Left-click one to open or focus it.
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages: Appearance · Bar · Buttons · Corners and order · Mouse wheel · Search and focus · Pinned apps (drag programs into the box, or one `.exe` path per line) · Active glow · Wallpaper · General. Press **Save and apply** to see changes.
+`settings.exe` pages: Appearance · Bar · Buttons · Corners and order · Mouse wheel · Search and focus · Pinned apps (drag programs into the box, or one `.exe` path per line) · Active glow · Wallpaper · General · Glass. Press **Save and apply** to see changes.
 
 ---
 
@@ -168,9 +180,10 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 - Browser downloads show a sweeping bar, not a real percentage.
 - Developed and tested on Windows on ARM64; x64 and x86 builds are less tested.
 - The wallpaper transition covers the screen (click-through) for about a second; Windows 11 24H2 gives no way to draw behind the icons.
+- Glass shows the wallpaper, not the windows behind the bar. Wallpaper colours react to FrameShell's own wallpaper engine, not to wallpaper changes made in Windows.
 - Updates are fetched from this repo's GitHub releases; the update only works if the sidebar folder is writable.
 
 ## Credits
 Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Linux. Built with Claude.
 
-Made by **Tamilselvan** — Instagram [@itamilselvan7](https://instagram.com/itamilselvan7)
+Made by **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)

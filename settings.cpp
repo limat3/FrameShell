@@ -4,6 +4,10 @@
 #include <dwmapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include "version.h"
+
+static const WCHAR kVerW[] = L"v" FS_VERSION;
+static const WCHAR kIgUrl[] = L"https://www.instagram.com/itamilselvan7/";
 
 struct Opt { PCWSTR val, label; };
 static const Opt kCorner[] = {
@@ -188,6 +192,7 @@ static COLORREF ParseHex(const std::wstring& s) {
 static RECT BtnSave() { return Dr(12, 496, 196, 532); }
 static RECT BtnClose() { return Dr(12, 540, 196, 576); }
 static RECT BtnUninstall() { return Dr(12, 604, 196, 640); }
+static RECT IgLink() { return Dr(12, 686, 196, 706); }
 
 static void LayoutEdits() {
     auto rows = PageFields(g_page);
@@ -274,7 +279,10 @@ static void Paint(HDC dc, int W, int H) {
     Txt(dc, L"Save and apply", save, kBg, g_fontB, DT_CENTER);
     RR(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel);
     Txt(dc, L"Close", close, kText, g_font, DT_CENTER);
-    if (g_dirty) Txt(dc, L"Unsaved changes", Dr(24, 452, 196, 484), kAccent, g_font);
+    Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 646, 196, 666), kDim, g_font, DT_CENTER);
+    Txt(dc, L"by Tamilselvan", Dr(12, 666, 196, 686), kDim, g_font, DT_CENTER);
+    Txt(dc, L"@itamilselvan7", IgLink(), g_hoverBtn == 4 ? kText : kAccent, g_font, DT_CENTER);
+    if (g_dirty) Txt(dc, L"Unsaved changes", Dr(740, 28, 920, 56), kAccent, g_font, DT_RIGHT);
 }
 
 // Back to the Windows taskbar: ask the running sidebar to quit (it shows the taskbar again as it exits) and drop its
@@ -589,6 +597,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (In(BtnSave(), x, y)) btn = 1;
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnUninstall(), x, y)) btn = 3;
+            else if (In(IgLink(), x, y)) btn = 4;
             if (g_dragField >= 0) {
                 for (int r = 0; r < (int)rows.size(); r++) if (rows[r] == g_dragField) SetNum(g_fields[g_dragField], x, r);
                 InvalidateRect(h, nullptr, FALSE);
@@ -601,6 +610,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_LBUTTONDOWN: {
             for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 36, 196, 84 + i * 36 + 32), x, y)) { SetPage(i); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
+            if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { DestroyWindow(h); return 0; }
             auto rows = PageFields(g_page);
@@ -622,6 +632,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_LBUTTONUP:
             if (g_dragField >= 0) { g_dragField = -1; ReleaseCapture(); }
             return 0;
+        case WM_SETCURSOR: {
+            POINT cp;
+            GetCursorPos(&cp);
+            ScreenToClient(h, &cp);
+            if (LOWORD(l) == HTCLIENT && In(IgLink(), cp.x, cp.y)) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
+            break;
+        }
         case WM_MOUSEWHEEL: {  // over a slider row, the wheel moves it: about 2.5 % of its range a notch, at least 1
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
@@ -664,7 +681,7 @@ static void ShowSettings(HINSTANCE inst) {
     g_font = CreateFontW(-Sc(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontB = CreateFontW(-Sc(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    RECT rc{0, 0, Sc(940), Sc(664)};
+    RECT rc{0, 0, Sc(940), Sc(712)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
     g_setWin = CreateWindowExW(0, wc.lpszClassName, L"FrameShell settings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT,
                                CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);

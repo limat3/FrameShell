@@ -7093,6 +7093,87 @@ static void CornerPanel(int kind, int c) {
     TogglePanel(kind, bottom ? g_mon.bottom : g_mon.top, x);
 }
 
+// ---------------------------------------------------------------- brightness flyout
+// Windows only shows its own brightness popup for the keyboard keys (there is no call that raises it), so a swipe draws this
+// small one instead: icon, level bar and number, at the bottom centre, gone after a moment. It is a layered window whose
+// pixels carry their own alpha, so the rounded corners are smooth.
+static HWND g_osd;
+static LRESULT CALLBACK OsdProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { KillTimer(h, 1); ShowWindow(h, SW_HIDE); return 0; }
+    if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    return DefWindowProcW(h, m, w, l);
+}
+static void OsdShow(int pct) {
+    pct = std::clamp(pct, 0, 100);
+    float sc = std::max(GetDpiForSystem() / 96.f, 1.f);
+    int W = (int)(300 * sc), H = (int)(60 * sc);
+    if (!g_osd) {
+        g_osd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhOsd", L"", WS_POPUP,
+                                0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        if (!g_osd) return;
+    }
+    void* bits = nullptr;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB};
+    HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp) { DeleteDC(dc); ReleaseDC(nullptr, screen); return; }
+    HGDIOBJ oldBmp = SelectObject(dc, bmp);
+    auto ch = [](float v) { return (int)std::clamp(v * 255.f, 0.f, 255.f); };
+    COLORREF panel = RGB(0x2b, 0x2b, 0x33), track = RGB(0x58, 0x58, 0x64);
+    auto lum = [&](D2D1_COLOR_F c) { return c.r * .3f + c.g * .6f + c.b * .1f; };
+    D2D1_COLOR_F fc = lum(g_s.bg) > lum(g_s.accent) ? g_s.bg : g_s.accent;  // whichever shows on the dark panel
+    COLORREF fill = RGB(ch(fc.r), ch(fc.g), ch(fc.b));
+    RECT all{0, 0, W, H};
+    HBRUSH pb = CreateSolidBrush(panel);
+    FillRect(dc, &all, pb);
+    DeleteObject(pb);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(255, 255, 255));
+    HFONT ic = CreateFontW(-(int)(22 * sc), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe Fluent Icons");
+    HFONT tf = CreateFontW(-(int)(16 * sc), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, g_font);
+    HGDIOBJ of = SelectObject(dc, ic);
+    RECT ir{(int)(16 * sc), 0, (int)(52 * sc), H};
+    DrawTextW(dc, L"\xE706", -1, &ir, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, tf);
+    WCHAR num[8];
+    swprintf_s(num, L"%d", pct);
+    RECT nr{W - (int)(56 * sc), 0, W - (int)(14 * sc), H};
+    DrawTextW(dc, num, -1, &nr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, of);
+    DeleteObject(ic);
+    DeleteObject(tf);
+    // the bar and the outer rounded edge, drawn per pixel with smooth coverage
+    auto cov = [](float px, float py, float x0, float y0, float x1, float y1, float r) {
+        float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hx = (x1 - x0) / 2 - r, hy = (y1 - y0) / 2 - r;
+        float dx = fabsf(px - cx) - hx, dy = fabsf(py - cy) - hy;
+        float d = sqrtf(std::max(dx, 0.f) * std::max(dx, 0.f) + std::max(dy, 0.f) * std::max(dy, 0.f)) + std::min(std::max(dx, dy), 0.f) - r;
+        return std::clamp(.5f - d, 0.f, 1.f);
+    };
+    float bx0 = 58 * sc, bx1 = W - 64 * sc, by = H / 2.f, bh = 6 * sc, fx = bx0 + (bx1 - bx0) * pct / 100.f;
+    DWORD* px = (DWORD*)bits;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            DWORD c = px[y * W + x];
+            float r = (float)((c >> 16) & 255), g = (float)((c >> 8) & 255), b = (float)(c & 255);
+            auto mix = [&](COLORREF k, float a) { r += (GetRValue(k) - r) * a; g += (GetGValue(k) - g) * a; b += (GetBValue(k) - b) * a; };
+            mix(track, cov(x + .5f, y + .5f, bx0, by - bh / 2, bx1, by + bh / 2, bh / 2));
+            if (pct > 0) mix(fill, cov(x + .5f, y + .5f, bx0, by - bh / 2, fx, by + bh / 2, bh / 2));
+            float a = .96f * cov(x + .5f, y + .5f, 0, 0, (float)W, (float)H, 12 * sc);
+            px[y * W + x] = ((DWORD)(a * 255) << 24) | ((DWORD)(r * a) << 16) | ((DWORD)(g * a) << 8) | (DWORD)(b * a);
+        }
+    POINT pos{(g_mon.left + g_mon.right - W) / 2, g_mon.bottom - H - (int)(90 * sc)}, src{0, 0};
+    SIZE sz{W, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_osd, screen, &pos, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+    SetWindowPos(g_osd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetTimer(g_osd, 1, 1500, nullptr);
+    SelectObject(dc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    ReleaseDC(nullptr, screen);
+}
+
 // ---------------------------------------------------------------- window switcher
 // A full-screen overlay of the open windows (most recent first) in one of four styles, driven by one spring: `pos` is the
 // card in the middle, as a fraction. A three-finger swipe moves the target with the fingers (live scrub) and lifting picks
@@ -7467,8 +7548,14 @@ static void FireAction(const std::wstring& a, int c) {
     }
     else if (a == L"mute") { AudioAct(0, 0); ReadAudio(); Redraw(); }
     else if (a == L"briup" || a == L"bridown") {
-        int cur = Brightness(0);
-        if (cur >= 0) { g_bri = Brightness(0, std::clamp(cur + (a == L"briup" ? 10 : -10), 0, 100)); Redraw(); }
+        int cur = Brightness(0), up = a == L"briup" ? 1 : -1;
+        if (cur >= 0) {  // five points a swipe; a panel whose levels are further apart moves one level
+            int got = Brightness(0, std::clamp(cur + 5 * up, 0, 100));
+            if (got == cur) got = Brightness(up);
+            g_bri = got;
+            OsdShow(got);
+            Redraw();
+        }
     }
 }
 static void FireHotCorner(int c) {
@@ -8279,6 +8366,11 @@ static DWORD WINAPI UiThread(void*) {
     swc.lpszClassName = L"WhSwitcher";
     RegisterClassW(&swc);
 
+    WNDCLASSW osc{};
+    osc.lpfnWndProc = OsdProc;
+    osc.hInstance = GetModuleHandle(nullptr);
+    osc.lpszClassName = L"WhOsd";
+    RegisterClassW(&osc);
     StartWheelWorker();
     StartMedia();
     BuildStrips();
@@ -8312,6 +8404,8 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSidebarFrame", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
+    if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
+    UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     CoUninitialize();
     return 0;
 }

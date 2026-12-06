@@ -110,9 +110,21 @@ static DWORD WINAPI ApplyThread(LPVOID) {
         return 0;
     }
     std::wstring bat = d + L"u.cmd";
+    // Waits until the old exe is free (it can take longer than a few seconds to exit; after 8 tries it is closed by force), then copies.
+    // A copy that still fails (e.g. a folder that needs administrator rights) says so and starts the old version again.
+    std::wstring s = L"\"" + src, e = L"\"" + exe;
+    std::wstring script =
+        L"@echo off\nset n=0\n:wait\nping -n 2 127.0.0.1 >nul\nset /a n+=1\n"
+        L"copy /y " + s + L"frameshell.exe\" " + e + L"frameshell.exe\" >nul 2>&1 && goto ok\n"
+        L"if %n% geq 15 goto fail\nif %n% equ 8 taskkill /f /im frameshell.exe >nul 2>&1\ngoto wait\n"
+        L":ok\ntaskkill /f /im settings.exe >nul 2>&1\nping -n 2 127.0.0.1 >nul\n"
+        L"copy /y " + s + L"settings.exe\" " + e + L"settings.exe\" >nul 2>&1\ndel /q " + e + L"sidebar.exe\" 2>nul\n"  // sidebar.exe is the old name
+        L"start \"\" " + e + L"frameshell.exe\"\nexit /b\n"
+        L":fail\npowershell -NoProfile -Command \"Add-Type -AssemblyName PresentationFramework; [void][Windows.MessageBox]::Show("
+        L"'The update could not replace FrameShell. Close it and run it again, or move FrameShell to a folder that does not need administrator rights.','FrameShell update')\"\n"
+        L"start \"\" " + e + L"frameshell.exe\"\n";
     if (FILE* f = _wfopen(bat.c_str(), L"w")) {
-        fwprintf(f, L"@echo off\nping -n 3 127.0.0.1 >nul\ncopy /y \"%lsframeshell.exe\" \"%lsframeshell.exe\" >nul\ncopy /y \"%lssettings.exe\" \"%lssettings.exe\" >nul\ndel /q \"%lssidebar.exe\" 2>nul\nstart \"\" \"%lsframeshell.exe\"\n",
-                 src.c_str(), exe.c_str(), src.c_str(), exe.c_str(), exe.c_str(), exe.c_str());  // sidebar.exe is the old name
+        fputws(script.c_str(), f);
         fclose(f);
     }
     RunHidden(L"cmd.exe /c \"" + bat + L"\"", false);

@@ -6578,7 +6578,12 @@ static void DestroyStrips();
 // repainted while idle. shortcut: primary monitor only; the Windows wallpaper stays underneath and shows if the window
 // cannot attach to the desktop.
 static HWND g_wHwnd;
-static ID2D1HwndRenderTarget* g_wRt;
+// The overlay is drawn into a bitmap by a software render target and pushed with UpdateLayeredWindow, like the bar and flyouts.
+// (A GPU render target on a layered window shows nothing on some graphics drivers: the transition was invisible there.)
+static ID2D1DCRenderTarget* g_wRt;
+static HDC g_wMdc;
+static HBITMAP g_wDib, g_wOldBmp;
+static int g_wW, g_wH;
 static ID2D1Bitmap *g_wCur, *g_wNext, *g_wPre;  // on screen, arriving, decoded for the next change
 static std::vector<std::wstring> g_wFiles;
 static int g_wIdx = -1, g_wPreIdx = -1, g_wStyle;
@@ -6700,7 +6705,9 @@ static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {  // the
 
 static void WallDraw() {
     if (!g_wRt) return;
-    D2D1_SIZE_F sz = g_wRt->GetSize();
+    D2D1_SIZE_F sz = D2D1::SizeF((float)g_wW, (float)g_wH);
+    RECT bound{0, 0, g_wW, g_wH};
+    g_wRt->BindDC(g_wMdc, &bound);
     float p = g_wBusy ? std::clamp((GetTickCount64() - g_wT0) / (float)g_s.wallMs, 0.f, 1.f) : 1.f;
     float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;  // ease in and out
     D2D1_RECT_F full = D2D1::RectF(0, 0, sz.width, sz.height);
@@ -6735,6 +6742,10 @@ static void WallDraw() {
         }
     }
     g_wRt->EndDraw();
+    POINT pos{g_mon.left, g_mon.top}, src{0, 0};
+    SIZE size{g_wW, g_wH};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_wHwnd, nullptr, &pos, &size, g_wMdc, &src, 0, &bf, ULW_ALPHA);
 }
 
 static int WallPick() {
@@ -6797,7 +6808,6 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_ERASEBKGND: return 1;
         case WM_SIZE:
-            if (g_wRt) g_wRt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l)));
             return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -6805,7 +6815,7 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 static void WallNext() {  // plays the transition to the next picture; used by the timer, the hot corner and the tray menu
     if (!g_wHwnd || !g_wRt || g_wBusy || g_wFiles.size() < 2) return;
-    D2D1_SIZE_U px = g_wRt->GetPixelSize();
+    D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
     int idx = g_wPre ? g_wPreIdx : WallPick();
     ID2D1Bitmap* b = g_wPre ? g_wPre : WallLoad(g_wFiles[idx], px.width, px.height);
     g_wPre = nullptr;
@@ -6843,6 +6853,9 @@ static void WallStop() {
         g_wHwnd = nullptr;
     }
     Rel(g_wCur); Rel(g_wNext); Rel(g_wPre); Rel(g_wRt);
+    if (g_wMdc) { if (g_wOldBmp) SelectObject(g_wMdc, g_wOldBmp); DeleteDC(g_wMdc); }
+    if (g_wDib) DeleteObject(g_wDib);
+    g_wMdc = nullptr; g_wDib = g_wOldBmp = nullptr;
     g_wBusy = false;
     g_wPath.clear();
     g_wScanned.clear();
@@ -6886,11 +6899,36 @@ static bool WallCreate() {
     int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
     g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED, L"WhSidebarWallpaper", L"", WS_POPUP, g_mon.left, g_mon.top, W, H, nullptr, nullptr,
                               GetModuleHandle(nullptr), nullptr);
-    if (g_wHwnd) SetLayeredWindowAttributes(g_wHwnd, 0, 255, LWA_ALPHA);  // layered + transparent: clicks pass through
-    if (!g_wHwnd) return false;
-    g_d2d->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), 96, 96),
-                                  D2D1::HwndRenderTargetProperties(g_wHwnd, D2D1::SizeU(W, H)), &g_wRt);
-    if (!g_wRt) { DestroyWindow(g_wHwnd); g_wHwnd = nullptr; return false; }
+    if (!g_wHwnd) return false;  // layered + transparent: clicks pass through
+    g_wW = W;
+    g_wH = H;
+    HDC sdc = GetDC(nullptr);
+    g_wMdc = CreateCompatibleDC(sdc);
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = W;
+    bi.bmiHeader.biHeight = -H;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits;
+    g_wDib = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, sdc);
+    if (g_wDib) {
+        g_wOldBmp = (HBITMAP)SelectObject(g_wMdc, g_wDib);
+        D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(
+            D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+            0, 0, D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE);
+        g_d2d->CreateDCRenderTarget(&p, &g_wRt);
+    }
+    if (!g_wRt) {
+        if (g_wMdc) { if (g_wOldBmp) SelectObject(g_wMdc, g_wOldBmp); DeleteDC(g_wMdc); }
+        if (g_wDib) DeleteObject(g_wDib);
+        g_wMdc = nullptr; g_wDib = g_wOldBmp = nullptr;
+        DestroyWindow(g_wHwnd);
+        g_wHwnd = nullptr;
+        return false;
+    }
     return true;
 }
 
@@ -6909,7 +6947,7 @@ static void WallApply() {
     if (!g_wHwnd && !WallCreate()) { Wh_Log(L"Wallpaper window could not attach to the desktop"); g_wScanned.clear(); return; }
     if (!g_wCur) {
         g_wIdx = g_s.wallShuffle ? WallPick() : 0;
-        D2D1_SIZE_U px = g_wRt->GetPixelSize();
+        D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
         g_wCur = WallLoad(g_wFiles[g_wIdx], px.width, px.height);
         g_wPath = g_wFiles[g_wIdx];
         g_wLast = GetTickCount64();
@@ -6923,7 +6961,7 @@ static void WallTick() {  // from the 500 ms refresh
     if (!g_wHwnd || g_wBusy || g_wFiles.size() < 2) return;
     if (!g_wPre) {  // decode the next picture while nothing is moving, so a change starts at once
         g_wPreIdx = WallPick();
-        D2D1_SIZE_U px = g_wRt->GetPixelSize();
+        D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
         g_wPre = WallLoad(g_wFiles[g_wPreIdx], px.width, px.height);
         if (!g_wPre) { g_wFiles.erase(g_wFiles.begin() + g_wPreIdx); if (g_wPreIdx < g_wIdx) g_wIdx--; return; }
     }

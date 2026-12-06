@@ -234,9 +234,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Swipe distance (low, medium or high sensitivity)
 - g3Tap: spotlight
   $name: Three-finger tap action
-- g3Left: snapleft
+- g3Left: switcher
   $name: Three-finger swipe left action
-- g3Right: snapright
+- g3Right: switcher
   $name: Three-finger swipe right action
 - g3Up: activities
   $name: Three-finger swipe up action
@@ -252,6 +252,27 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Four-finger swipe up action
 - g4Down: none
   $name: Four-finger swipe down action
+- swStyle: carousel
+  $name: Window switcher style
+  $options:
+  - carousel: Card carousel
+  - coverflow: Coverflow
+  - strip: Icon strip
+  - deck: Stacked deck
+- swSpeed: normal
+  $name: Window switcher animation speed
+  $options:
+  - slow: Slow
+  - normal: Normal
+  - fast: Fast
+- swThumbs: true
+  $name: Window switcher shows live previews (off = app icons only)
+- swWins: all
+  $name: Windows in the switcher
+  $options:
+  - all: Every window
+  - app: One per app
+  - desktop: This virtual desktop only
 - showCaffeine: true
   $name: Show the caffeine button
 - showMic: true
@@ -474,6 +495,8 @@ struct Settings {
     bool gestOn = false, gestWin = true;
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
+    int swStyle = 0, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
+    bool swThumbs = true;
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -730,6 +753,13 @@ static void LoadSettings() {
         g_s.gestSwipe = gs == L"low" ? .3f : gs == L"high" ? .12f : .2f;
         static const PCWSTR kG[2][5] = {{L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down"}, {L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"}};
         for (int i = 0; i < 2; i++) for (int j = 0; j < 5; j++) g_s.gestAct[i][j] = StrSetting(kG[i][j]);
+    }
+    {
+        std::wstring st = StrSetting(L"swStyle"), sp = StrSetting(L"swSpeed"), sw = StrSetting(L"swWins");
+        g_s.swStyle = st == L"coverflow" ? 1 : st == L"strip" ? 2 : st == L"deck" ? 3 : 0;
+        g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : 1;
+        g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
+        g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -7083,6 +7113,357 @@ static void CornerPanel(int kind, int c) {
 }
 
 static void SnapStep(int dir);
+// ---------------------------------------------------------------- window switcher
+// A full-screen overlay of the open windows (most recent first) in one of four styles, driven by one spring: `pos` is the
+// card in the middle, as a fraction. A three-finger swipe moves the target with the fingers (live scrub) and lifting picks
+// the card in the middle; a single step (tap, four fingers, keyboard-less actions) moves one card and picks after a pause.
+struct IVdm : IUnknown { virtual HRESULT STDMETHODCALLTYPE IsWindowOnCurrentVirtualDesktop(HWND, BOOL*) = 0; };
+struct SwCard {
+    HWND win = nullptr;
+    HTHUMBNAIL th = nullptr;
+    HICON icon = nullptr;
+    std::wstring title;
+    float srcW = 16, srcH = 10;
+};
+struct SwGeo { float x = 0, y = 0, w = 0, h = 0, op = 0; };
+static HWND g_sw;
+static std::vector<SwCard> g_swc;
+static std::vector<int> g_swZ;  // the cards in thumbnail registration order (bottom first)
+static float g_swPos, g_swVel, g_swTarget, g_swOpen, g_swOpenV, g_swBg;
+static bool g_swClosing, g_swScrub;
+static ULONGLONG g_swLastUs, g_swCloseAt;
+static HDC g_swMem;
+static HBITMAP g_swBmp;
+static HFONT g_swFont, g_swBold;
+static int g_swW, g_swH, g_swAlpha = -1;
+static void SwCommit();
+
+static int SwIdx(float v) {
+    int n = (int)g_swc.size(), i = (int)lroundf(v);
+    return n ? ((i % n) + n) % n : 0;
+}
+// the card's place relative to the middle, around the ring of windows; two windows do not wrap
+static float SwOff(int i, float pos) {
+    int n = (int)g_swc.size();
+    float d = i - pos;
+    return n > 2 ? d - n * floorf(d / n + .5f) : d;
+}
+static SwGeo SwPlace(int i, float pos, float os) {
+    const SwCard& c = g_swc[i];
+    float W = (float)g_swW, H = (float)g_swH, d = SwOff(i, pos), ad = fabsf(d), sg = d < 0 ? -1.f : 1.f, m = std::min(ad, 1.f);
+    float SW = W * .30f, SH = H * .42f, asp = c.srcW / std::max(c.srcH, 1.f);
+    float w = std::min(SW, SH * asp), h = w / asp, sc = 1, wf = 1, dx = 0, dy = 0, op = 1;
+    switch (g_s.swStyle) {
+        case 1:  // coverflow: the side cards are squeezed and pushed to the sides, as if turned
+            wf = 1 - .5f * m; sc = std::max(.5f, 1 - .18f * m - .04f * std::max(ad - 1, 0.f));
+            dx = sg * (ad <= 1 ? ad * .62f : .62f + (ad - 1) * .2f) * SW + sg * m * .1f * SW;
+            op = std::clamp(1 - .15f * m - std::max(ad - 3, 0.f) * .6f, 0.f, 1.f);
+            break;
+        case 3:  // deck: nearly on top of each other, the further ones smaller, higher and dimmer
+            sc = std::max(.5f, 1 - .06f * ad); dx = d * .14f * SW; dy = -ad * .025f * H;
+            op = std::clamp(1 - .2f * ad, 0.f, 1.f);
+            break;
+        default:  // carousel
+            sc = std::max(.45f, 1 - .28f * m - .05f * std::max(ad - 1, 0.f));
+            dx = sg * (ad <= 1 ? ad * .88f : .88f + (ad - 1) * .46f) * SW;
+            op = std::clamp(1 - .3f * m - std::max(ad - 2, 0.f) * .7f, 0.f, 1.f);
+    }
+    w *= sc * wf * os; h *= sc * os;
+    float cx = W / 2 + dx * os, cy = H * .47f + dy * os;
+    return {cx - w / 2, cy - h / 2, w, h, op};
+}
+
+static void SwPushThumb(int i, const SwGeo& g) {
+    if (!g_swc[i].th) return;
+    DWM_THUMBNAIL_PROPERTIES p{};
+    p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE;
+    p.rcDestination = {(LONG)g.x, (LONG)g.y, (LONG)(g.x + g.w), (LONG)(g.y + g.h)};
+    p.opacity = (BYTE)std::clamp(g.op * 255.f, 0.f, 255.f);
+    p.fVisible = g.op > .02f && g.w > 2;
+    DwmUpdateThumbnailProperties(g_swc[i].th, &p);
+}
+
+// DWM stacks thumbnails in registration order: keep the cards nearest the middle on top by re-registering from the
+// first place the order changed
+static void SwRestack(float pos) {
+    if (g_s.swStyle == 2 || !g_s.swThumbs) return;
+    std::vector<int> want(g_swc.size());
+    for (size_t i = 0; i < want.size(); i++) want[i] = (int)i;
+    std::stable_sort(want.begin(), want.end(), [&](int a, int b) { return fabsf(SwOff(a, pos)) > fabsf(SwOff(b, pos)); });
+    size_t k = 0;
+    while (k < want.size() && k < g_swZ.size() && want[k] == g_swZ[k]) k++;
+    if (k == want.size() && g_swZ.size() == want.size()) return;
+    for (size_t j = k; j < g_swZ.size(); j++)
+        if (g_swc[g_swZ[j]].th) { DwmUnregisterThumbnail(g_swc[g_swZ[j]].th); g_swc[g_swZ[j]].th = nullptr; }
+    g_swZ.resize(k);
+    for (size_t j = k; j < want.size(); j++) {
+        SwCard& c = g_swc[want[j]];
+        if (SUCCEEDED(DwmRegisterThumbnail(g_sw, c.win, &c.th))) {
+            SIZE sz{};
+            if (SUCCEEDED(DwmQueryThumbnailSourceSize(c.th, &sz)) && sz.cx > 0 && sz.cy > 0) { c.srcW = (float)sz.cx; c.srcH = (float)sz.cy; }
+        }
+        g_swZ.push_back(want[j]);
+    }
+}
+
+static void SwFinish() {
+    if (!g_sw) return;
+    KillTimer(g_sw, 1);
+    KillTimer(g_sw, 2);
+    for (auto& c : g_swc) if (c.th) DwmUnregisterThumbnail(c.th);
+    g_swc.clear(); g_swZ.clear();
+    DestroyWindow(g_sw);
+    g_sw = nullptr;
+    if (g_swMem) { DeleteDC(g_swMem); g_swMem = nullptr; }
+    if (g_swBmp) { DeleteObject(g_swBmp); g_swBmp = nullptr; }
+    if (g_swFont) { DeleteObject(g_swFont); g_swFont = nullptr; }
+    if (g_swBold) { DeleteObject(g_swBold); g_swBold = nullptr; }
+    g_swClosing = g_swScrub = false;
+    timeEndPeriod(1);
+}
+
+static void SwPaint(HWND h) {
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    HDC m = g_swMem;
+    if (!m) { EndPaint(h, &ps); return; }
+    int W = g_swW, H = g_swH;
+    if (g_bgSharp && g_bgBlur) {  // sharp wallpaper melting into the blurred one
+        BitBlt(m, 0, 0, W, H, g_dcSharp, 0, 0, SRCCOPY);
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::clamp(g_swBg * 255.f, 0.f, 255.f), 0};
+        AlphaBlend(m, 0, 0, W, H, g_dcBlur, 0, 0, W, H, bf);
+    } else {
+        RECT r{0, 0, W, H};
+        HBRUSH b = CreateSolidBrush(Cr(g_s.bg));
+        FillRect(m, &r, b);
+        DeleteObject(b);
+    }
+    SetBkMode(m, TRANSPARENT);
+    HGDIOBJ oldFont = SelectObject(m, g_swFont);
+    int n = (int)g_swc.size();
+    float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
+    int sel = SwIdx(g_swPos);
+    std::vector<int> order(n);
+    for (int i = 0; i < n; i++) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fabsf(SwOff(a, g_swPos)) > fabsf(SwOff(b, g_swPos)); });
+    auto lerpc = [](COLORREF a, COLORREF b, float t) {
+        return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t), (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
+                   (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
+    };
+    auto roundBox = [&](RECT r, COLORREF fill, COLORREF line, int lw, int rad) {
+        HBRUSH br = fill == CLR_NONE ? (HBRUSH)GetStockObject(NULL_BRUSH) : CreateSolidBrush(fill);
+        HPEN pen = line == CLR_NONE ? (HPEN)GetStockObject(NULL_PEN) : CreatePen(PS_SOLID, lw, line);
+        HGDIOBJ ob = SelectObject(m, br), op = SelectObject(m, pen);
+        RoundRect(m, r.left, r.top, r.right, r.bottom, rad, rad);
+        SelectObject(m, ob); SelectObject(m, op);
+        if (fill != CLR_NONE) DeleteObject(br);
+        if (line != CLR_NONE) DeleteObject(pen);
+    };
+    auto drawIcon = [&](HICON ic, float cx, float cy, int sz) {
+        if (sz < 8) return;
+        DrawIconEx(m, (int)(cx - sz / 2), (int)(cy - sz / 2), ic ? ic : LoadIconW(nullptr, IDI_APPLICATION), sz, sz, 0, nullptr, DI_NORMAL);
+    };
+    if (g_s.swStyle == 2) {  // icon strip
+        float cy = H * .5f, panelW = std::min(W * .7f, 190.f * n + 80.f);
+        roundBox({(int)(W / 2 - panelW / 2 * os), (int)(cy - 100 * os), (int)(W / 2 + panelW / 2 * os), (int)(cy + 112 * os)}, RGB(0x1c, 0x1c, 0x2a),
+                 RGB(0x3a, 0x3a, 0x50), 1, 44);
+        for (int i : order) {
+            float d = SwOff(i, g_swPos), ad = fabsf(d), sc = 1 - .3f * std::min(ad, 1.f) - .03f * std::max(ad - 1, 0.f);
+            float x = W / 2 + d * 128 * os;
+            if (fabsf(x - W / 2) > panelW / 2 - 56 || sc < .4f) continue;
+            int sz = (int)(88 * sc * os);
+            if (i == sel) roundBox({(int)(x - sz * .75f), (int)(cy - sz * .75f - 8), (int)(x + sz * .75f), (int)(cy + sz * .75f - 8)},
+                                   RGB(0x2c, 0x2c, 0x44), Cr(g_s.accent), 3, 28);
+            drawIcon(g_swc[i].icon, x, cy - 8, sz);
+        }
+        SelectObject(m, g_swBold);
+        SetTextColor(m, Cr(g_s.text));
+        RECT tr{(int)(W / 2 - panelW / 2 + 30), (int)(cy + 62 * os), (int)(W / 2 + panelW / 2 - 30), (int)(cy + 104 * os)};
+        DrawTextW(m, g_swc[sel].title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_VCENTER);
+    } else {
+        for (int i : order) {
+            SwGeo g = SwPlace(i, g_swPos, os);
+            if (g.op < .03f || g.w < 4) continue;
+            bool isSel = i == sel;
+            if (!g_s.swThumbs) {  // no live preview: a card with the app icon and name
+                COLORREF fill = lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x26, 0x26, 0x38), g.op);
+                roundBox({(int)g.x, (int)g.y, (int)(g.x + g.w), (int)(g.y + g.h)}, fill, isSel ? Cr(g_s.accent) : lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x40, 0x40, 0x58), g.op),
+                         isSel ? 3 : 1, 28);
+                if (g.op > .3f) {
+                    drawIcon(g_swc[i].icon, g.x + g.w / 2, g.y + g.h * .42f, (int)(std::min(g.w, g.h) * .42f));
+                    SetTextColor(m, lerpc(RGB(0x30, 0x30, 0x40), Cr(g_s.text), g.op));
+                    RECT tr{(int)g.x + 12, (int)(g.y + g.h * .72f), (int)(g.x + g.w) - 12, (int)(g.y + g.h) - 8};
+                    DrawTextW(m, g_swc[i].title.c_str(), -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS | DT_WORDBREAK);
+                }
+            } else if (isSel) {  // the thumbnail itself comes from DWM, this is just the ring around it
+                roundBox({(int)g.x - 8, (int)g.y - 8, (int)(g.x + g.w) + 8, (int)(g.y + g.h) + 8}, CLR_NONE, Cr(g_s.accent), 3, 16);
+            }
+        }
+        if (g_s.swThumbs) {  // the name of the card in the middle, under it
+            SwGeo g = SwPlace(sel, g_swPos, os);
+            SelectObject(m, g_swBold);
+            SetTextColor(m, Cr(g_s.text));
+            RECT tr{(int)(W * .2f), (int)(g.y + g.h) + 22, (int)(W * .8f), (int)(g.y + g.h) + 60};
+            DrawTextW(m, g_swc[sel].title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        }
+    }
+    SelectObject(m, oldFont);
+    BitBlt(dc, 0, 0, W, H, m, 0, 0, SRCCOPY);
+    EndPaint(h, &ps);
+}
+
+static void SwTick() {
+    LARGE_INTEGER qc, qf;
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    ULONGLONG us = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
+    if (!g_swLastUs) g_swLastUs = us;
+    float dt = std::min((us - g_swLastUs) / 1e6f, .05f);
+    g_swLastUs = us;
+    int steps = std::max(1, (int)ceilf(dt / .004f));
+    float h = dt / steps;
+    static const float kK[3] = {170.f, 380.f, 760.f};
+    float k = kK[std::clamp(g_s.swSpeed, 0, 2)];
+    // pos is a little under-damped on purpose: it overshoots a hair and settles, like a card dropping into place
+    auto spring = [&](float& x, float& v, float target, float zeta, float kk) {
+        float c = 2 * sqrtf(kk) * zeta;
+        for (int i = 0; i < steps; i++) { v += (-kk * (x - target) - c * v) * h; x += v * h; }
+    };
+    spring(g_swPos, g_swVel, g_swTarget, g_swScrub ? .9f : .72f, k);
+    spring(g_swOpen, g_swOpenV, g_swClosing ? 0.f : 1.f, .85f, k * 1.2f);
+    g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * 9));
+    float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
+    SwRestack(g_swPos);
+    if (g_s.swStyle != 2 && g_s.swThumbs)
+        for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwPlace(i, g_swPos, os));
+    int a = (int)std::clamp(g_swOpen * 254.f, 1.f, 254.f);
+    if (a != g_swAlpha) { SetLayeredWindowAttributes(g_sw, 0, (BYTE)a, LWA_ALPHA); g_swAlpha = a; }
+    InvalidateRect(g_sw, nullptr, FALSE);
+    UpdateWindow(g_sw);
+    if (g_swClosing && (g_swOpen < .02f || GetTickCount64() - g_swCloseAt > 700)) { SwFinish(); return; }
+    DwmFlush();
+}
+
+static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: SwPaint(h); return 0;
+        case WM_TIMER:
+            if (w == 1) SwTick();
+            else if (w == 2) SwCommit();
+            return 0;
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static std::vector<HWND> SwWindows() {
+    std::vector<HWND> all, out;
+    std::vector<std::wstring> seen;
+    EnumWindows(EnumAllProc, (LPARAM)&all);
+    IVdm* vdm = nullptr;
+    if (g_s.swWins == 2) {
+        static const GUID clsid = {0xAA509086, 0x5CA9, 0x4C25, {0x8F, 0x95, 0x58, 0x9D, 0x3C, 0x07, 0xB4, 0x8A}};
+        static const GUID iid = {0xA5CD92FF, 0x29BE, 0x454C, {0x8D, 0x04, 0xD8, 0x28, 0x79, 0xFB, 0x3F, 0x1B}};
+        CoCreateInstance(clsid, nullptr, CLSCTX_ALL, iid, (void**)&vdm);
+    }
+    for (HWND w : all) {
+        BOOL on = TRUE;
+        if (vdm && SUCCEEDED(vdm->IsWindowOnCurrentVirtualDesktop(w, &on)) && !on) continue;
+        if (g_s.swWins == 1) {
+            std::wstring e = Lower(ExeOf(w));
+            if (std::find(seen.begin(), seen.end(), e) != seen.end()) continue;
+            seen.push_back(e);
+        }
+        out.push_back(w);
+    }
+    if (vdm) vdm->Release();
+    return out;
+}
+
+static bool SwOpen() {
+    if (g_sw && !g_swClosing) return true;
+    if (g_sw) SwFinish();
+    if (g_ov) return false;  // the Activities overview is up
+    std::vector<HWND> wins = SwWindows();
+    if (wins.size() < 2) return false;
+    g_swW = g_mon.right - g_mon.left;
+    g_swH = g_mon.bottom - g_mon.top;
+    g_sw = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhSwitcher", L"", WS_POPUP,
+                           g_mon.left, g_mon.top, g_swW, g_swH, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!g_sw) return false;
+    g_swAlpha = -1;
+    SetLayeredWindowAttributes(g_sw, 0, 1, LWA_ALPHA);
+    g_swFont = CreateFontW(-18, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    g_swBold = CreateFontW(-24, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    if (!BuildBackgrounds()) Wh_Log(L"Switcher: wallpaper blur unavailable, using a flat backdrop");
+    HDC dc = GetDC(g_sw);
+    g_swMem = CreateCompatibleDC(dc);
+    g_swBmp = CreateCompatibleBitmap(dc, g_swW, g_swH);
+    SelectObject(g_swMem, g_swBmp);
+    ReleaseDC(g_sw, dc);
+    g_swc.clear(); g_swZ.clear();
+    for (HWND w : wins) {
+        SwCard c;
+        c.win = w;
+        WCHAR b[256];
+        GetWindowTextW(w, b, ARRAYSIZE(b));
+        c.title = b;
+        c.icon = WindowIcon(w);
+        RECT r;
+        GetWindowRect(w, &r);
+        c.srcW = (float)std::max<LONG>(r.right - r.left, 100); c.srcH = (float)std::max<LONG>(r.bottom - r.top, 80);
+        g_swc.push_back(c);
+    }
+    g_swPos = g_swVel = g_swTarget = g_swOpen = g_swOpenV = g_swBg = 0;
+    g_swClosing = g_swScrub = false;
+    g_swLastUs = 0;
+    SwRestack(0);
+    timeBeginPeriod(1);
+    ShowWindow(g_sw, SW_SHOWNOACTIVATE);
+    SetWindowPos(g_sw, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    for (auto& s : g_strips)
+        if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetTimer(g_sw, 1, 10, nullptr);
+    return true;
+}
+
+// Pick the card in the middle (the first one is the window you are already on: nothing to do) and let the overlay fade out
+static void SwCommit() {
+    if (!g_sw || g_swClosing) return;
+    KillTimer(g_sw, 2);
+    g_swScrub = false;
+    int i = SwIdx(g_swTarget);
+    g_swTarget = (float)lroundf(g_swTarget);
+    if (i != 0 && IsWindow(g_swc[i].win)) {
+        HWND w = g_swc[i].win;
+        if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+        Focus(w);
+    }
+    g_swClosing = true;
+    g_swCloseAt = GetTickCount64();
+}
+
+// Live: the cards follow the fingers. `cards` is how far they have gone, in cards (positive = further back in the list)
+static void SwScrub(float cards) {
+    if (!SwOpen()) return;
+    g_swScrub = true;
+    KillTimer(g_sw, 2);
+    int n = (int)g_swc.size();
+    g_swTarget = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
+}
+
+// One step (a tap, a four-finger swipe): moves a card and picks it after a short pause, like holding Alt and tapping Tab
+static void SwStep(int dir) {
+    bool fresh = !g_sw || g_swClosing;
+    if (!SwOpen()) return;
+    g_swScrub = false;
+    int n = (int)g_swc.size();
+    float t = fresh ? 0.f : (float)lroundf(g_swTarget);
+    g_swTarget = n > 2 ? t + dir : (t > .5f ? 0.f : 1.f);
+    SetTimer(g_sw, 2, 1100, nullptr);
+}
+
 // c = the corner the action comes from (anchors the pinned lists), or -1 when a touchpad gesture runs it
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
@@ -7099,6 +7480,7 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"nextwall") WallNext();
     else if (a == L"snapleft") SnapStep(-1);
     else if (a == L"snapright") SnapStep(1);
+    else if (a == L"switcher") SwStep(1);
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
     else if (a == L"volup" || a == L"voldown") {  // ten percent a swipe
@@ -7459,6 +7841,7 @@ static void GestRun(int code) {
     int f = code / 10, k = code % 10;
     if (f < 3 || f > 4 || k < 1 || k > 5) return;
     const std::wstring& a = g_s.gestAct[f - 3][k - 1];
+    if (a == L"switcher") { Wh_Log(L"Gesture %d: switcher step", code); SwStep(k == 3 ? -1 : 1); return; }  // right = back, like Shift+Tab
     if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
 }
 
@@ -7498,6 +7881,14 @@ static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
     bool was = g_gt.active;
     DWORD now = GetTickCount();
     int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, t.aspect);
+    // Live scrub: three fingers moving sideways with the switcher on a left or right swipe: the cards follow the fingers
+    bool scrubWanted = g_gt.active && g_gt.peak == 3 && (g_s.gestAct[0][1] == L"switcher" || g_s.gestAct[0][2] == L"switcher");
+    if (scrubWanted) {
+        float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
+        if (g_swScrub || (fabsf(dx) > g_s.gestSwipe * .2f && fabsf(dx) > 1.5f * fabsf(dy))) SwScrub(-dx / (g_s.gestSwipe * .9f));
+    }
+    if (g_swScrub) code = 0;  // the swipe is being followed, not fired
+    if (was && !g_gt.active && g_swScrub) SwCommit();
     if (was && !g_gt.active)
         Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
                code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");
@@ -8078,6 +8469,11 @@ static DWORD WINAPI UiThread(void*) {
     sc.hInstance = GetModuleHandle(nullptr);
     sc.lpszClassName = L"WhSnapZones";
     RegisterClassW(&sc);
+    WNDCLASSW swc{};
+    swc.lpfnWndProc = SwProc;
+    swc.hInstance = GetModuleHandle(nullptr);
+    swc.lpszClassName = L"WhSwitcher";
+    RegisterClassW(&swc);
 
     StartWheelWorker();
     StartMedia();
@@ -8099,6 +8495,7 @@ static DWORD WINAPI UiThread(void*) {
     ApplyCaffeine();
     if (g_powerReq) { CloseHandle(g_powerReq); g_powerReq = nullptr; }
     WallStop();
+    SwFinish();
     DestroyStrips();
     GestHandOff(true);
     Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);
@@ -8112,6 +8509,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
     if (g_snapOv) { DestroyWindow(g_snapOv); g_snapOv = nullptr; }
     UnregisterClassW(L"WhSnapZones", GetModuleHandle(nullptr));
+    UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     CoUninitialize();
     return 0;
 }

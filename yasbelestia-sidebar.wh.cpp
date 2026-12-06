@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          itamilselvan7 (Instagram @itamilselvan7)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -226,6 +226,32 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - mainstack: Big window and two stacked
 - snapGap: 8
   $name: Gap between zones (pixels)
+- gestOn: false
+  $name: Touchpad gestures (three and four finger swipes and taps run the actions below)
+- gestWin: true
+  $name: Turn off Windows' own three and four finger gestures for the finger counts used here (put back when this is off)
+- gestSens: medium
+  $name: Swipe distance (low, medium or high sensitivity)
+- g3Tap: spotlight
+  $name: Three-finger tap action
+- g3Left: snapleft
+  $name: Three-finger swipe left action
+- g3Right: snapright
+  $name: Three-finger swipe right action
+- g3Up: activities
+  $name: Three-finger swipe up action
+- g3Down: desktop
+  $name: Three-finger swipe down action
+- g4Tap: none
+  $name: Four-finger tap action
+- g4Left: none
+  $name: Four-finger swipe left action
+- g4Right: none
+  $name: Four-finger swipe right action
+- g4Up: none
+  $name: Four-finger swipe up action
+- g4Down: none
+  $name: Four-finger swipe down action
 - showCaffeine: true
   $name: Show the caffeine button
 - showMic: true
@@ -414,6 +440,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <psapi.h>
 #include <winioctl.h>
 #include <winspool.h>
+#include <hidsdi.h>
+#include <hidpi.h>
 #include <uiautomation.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
@@ -443,6 +471,9 @@ struct Settings {
     bool snapOn = true;
     int snapGap = 8;
     std::wstring snapLayout;
+    bool gestOn = false, gestWin = true;
+    float gestSwipe = .2f;  // swipe length in pad widths
+    std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -692,6 +723,14 @@ static void LoadSettings() {
     g_s.snapOn = Wh_GetIntSetting(L"snapOn") != 0;
     g_s.snapGap = std::clamp((int)Wh_GetIntSetting(L"snapGap"), 0, 60);
     g_s.snapLayout = StrSetting(L"snapLayout");
+    g_s.gestOn = Wh_GetIntSetting(L"gestOn") != 0;
+    g_s.gestWin = Wh_GetIntSetting(L"gestWin") != 0;
+    {
+        std::wstring gs = StrSetting(L"gestSens");
+        g_s.gestSwipe = gs == L"low" ? .3f : gs == L"high" ? .12f : .2f;
+        static const PCWSTR kG[2][5] = {{L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down"}, {L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"}};
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 5; j++) g_s.gestAct[i][j] = StrSetting(kG[i][j]);
+    }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
     {
@@ -2249,6 +2288,16 @@ static bool RefreshApps() {
 
 static void Focus(HWND h) {
     if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    // We just received the wheel or click, so a plain call is normally allowed. A tapped Alt key opens Office's ribbon
+    // key tips (Excel, Word) and swallows the switch, so it is only the last resort.
+    if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
+    HWND fg = GetForegroundWindow();
+    DWORD ft = fg ? GetWindowThreadProcessId(fg, nullptr) : 0, me = GetCurrentThreadId();
+    bool att = ft && ft != me && AttachThreadInput(me, ft, TRUE);
+    BringWindowToTop(h);
+    SetForegroundWindow(h);
+    if (att) AttachThreadInput(me, ft, FALSE);
+    if (GetForegroundWindow() == h) return;
     keybd_event(VK_MENU, 0, 0, 0);  // lets SetForegroundWindow through
     keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
     SetForegroundWindow(h);
@@ -7033,9 +7082,9 @@ static void CornerPanel(int kind, int c) {
     TogglePanel(kind, bottom ? g_mon.bottom : g_mon.top, x);
 }
 
-static void FireHotCorner(int c) {
-    const std::wstring& a = g_s.corner[c];
-    Wh_Log(L"Hot corner %d: %s", c, a.c_str());
+static void SnapStep(int dir);
+// c = the corner the action comes from (anchors the pinned lists), or -1 when a touchpad gesture runs it
+static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
     else if (a == L"activities") OpenActivities();
     else if (a == L"spotlight") OpenSpot();
@@ -7045,9 +7094,26 @@ static void FireHotCorner(int c) {
     else if (a == L"displayoff") SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2, SMTO_ABORTIFHUNG, 200, nullptr);
     else if (a == L"prevapp") PrevApp();
     else if (a == L"screenshot") SendChord({VK_LWIN, VK_SHIFT, 'S'});
-    else if (a == L"pinnedapps") CornerPanel(K_PINAPPS, c);
-    else if (a == L"pinnedfiles") CornerPanel(K_PINFILES, c);
+    else if (a == L"pinnedapps" && c >= 0) CornerPanel(K_PINAPPS, c);
+    else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
+    else if (a == L"snapleft") SnapStep(-1);
+    else if (a == L"snapright") SnapStep(1);
+    else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
+    else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
+    else if (a == L"volup" || a == L"voldown") {  // ten percent a swipe
+        ReadAudio();
+        if (g_vol[0] >= 0) { float v = std::clamp(g_vol[0] + (a == L"volup" ? .1f : -.1f), 0.f, 1.f); AudioSetLevel(0, v); g_vol[0] = v; Redraw(); }
+    }
+    else if (a == L"mute") { AudioAct(0, 0); ReadAudio(); Redraw(); }
+    else if (a == L"briup" || a == L"bridown") {
+        int cur = Brightness(0);
+        if (cur >= 0) { g_bri = Brightness(0, std::clamp(cur + (a == L"briup" ? 10 : -10), 0, 100)); Redraw(); }
+    }
+}
+static void FireHotCorner(int c) {
+    Wh_Log(L"Hot corner %d: %s", c, g_s.corner[c].c_str());
+    FireAction(g_s.corner[c], c);
 }
 
 // The Windows taskbar (one per monitor) is hidden while the mod runs; auto-hide would still pop it up at the screen
@@ -7097,6 +7163,18 @@ static void BarSlideStep() {
     g_barT = std::clamp(g_barT, 0.f, 1.f);
     PlaceBar();
     if (g_barT == g_barTarget && g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_BARSLIDE);
+}
+
+static bool FrontCoversScreen() {
+    HWND f = GetForegroundWindow();
+    if (!f || f == GetShellWindow() || f == GetDesktopWindow() || (GetWindowLongW(f, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+    WCHAR cls[32];
+    GetClassNameW(f, cls, 32);
+    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW")) return false;
+    RECT r;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetWindowRect(f, &r) || !GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
 }
 
 static void BarAutoHide() {
@@ -7257,7 +7335,7 @@ static void PollSnap() {
     SnapHide();
 }
 
-// Win+Alt+Left / Right: the focused window goes to the previous / next zone (the first or last if it is in none)
+// Ctrl+Alt+Left / Right: the focused window goes to the previous / next zone (the first or last if it is in none)
 static void SnapStep(int dir) {
     HWND w = GetForegroundWindow();
     if (!g_s.snapOn || !w || IsIconic(w) || w == GetShellWindow() || !(GetWindowLongW(w, GWL_STYLE) & WS_THICKFRAME)) return;
@@ -7274,6 +7352,217 @@ static void SnapStep(int dir) {
     }
     int next = cur < 0 ? (dir < 0 ? n - 1 : 0) : (cur + dir + n) % n;
     SnapPlace(w, ZoneRect(wa, zs[next], true));
+}
+
+// ---------------------------------------------------------------- touchpad gestures
+// Three and four finger swipes and taps on a Precision Touchpad, read from the raw touch data (Raw Input), so they can
+// run any hot-corner style action. Windows' own gestures for the same finger counts are switched off while ours are on
+// (GestHandOff) and put back afterwards, so a swipe is never handled twice.
+
+// ==gest-recogniser-begin
+struct GestTrack {
+    bool armed = true, active = false, fired = false;
+    int peak = 0, prevN = 0;
+    DWORD t0 = 0, tTouch = 0;
+    float sx = 0, sy = 0, cx = 0, cy = 0;  // where the gesture began and where it is, in pad widths
+    float px = 0, py = 0;                  // where the first fingers went down, to tell a scroll from a landing
+};
+// Feed one frame: n fingers down and their centre (in pad widths). Returns fingers * 10 + kind (1 tap, 2 left, 3 right, 4 up, 5 down),
+// or 0 while nothing is decided. A swipe fires as soon as it is long enough; a tap when the fingers lift quickly.
+static int GestFeed(GestTrack& g, int n, float cx, float cy, DWORD now, float swipe, float tall = 1.f) {
+    if (n > 0 && g.prevN == 0) g.tTouch = now;
+    if (n != g.prevN) { g.px = cx; g.py = cy; }  // the centre jumps when a finger lands or lifts: measure travel from there
+    g.prevN = n;
+    if (n == 0) g.armed = true;
+    bool three = n >= 3 && n <= 4;
+    // fingers that already travelled before the third one landed are a scroll or pinch, not a gesture
+    if (n > 0 && n < 3 && std::max(fabsf(cx - g.px), fabsf(cy - g.py)) > .06f) g.armed = false;
+    if (three && !g.active) {
+        if (g.armed && now - g.tTouch <= 600) {
+            g.active = true; g.fired = false; g.peak = n; g.t0 = now;
+            g.sx = g.cx = cx; g.sy = g.cy = cy;
+        }
+        g.armed = false;
+        return 0;
+    }
+    if (three) {
+        if (n > g.peak) { g.peak = n; g.sx = g.cx = cx; g.sy = g.cy = cy; return 0; }  // another finger landed: measure from here
+        if (n < g.peak) return 0;
+        g.cx = cx; g.cy = cy;
+        float dx = cx - g.sx, dy = cy - g.sy, ax = fabsf(dx), ay = fabsf(dy);
+        // the pad is shorter than it is wide (tall = height / width), so an up or down swipe needs less distance
+        float vs = swipe * tall * .75f;
+        if (!g.fired && ((ax >= swipe && ax >= 1.5f * ay) || (ay >= vs && ay >= 1.5f * ax))) {
+            g.fired = true;
+            return g.peak * 10 + (ax > ay ? (dx < 0 ? 2 : 3) : (dy < 0 ? 4 : 5));
+        }
+        return 0;
+    }
+    if (!g.active) return 0;
+    g.active = false;  // fewer than three (or five or more) fingers: the gesture is over
+    bool tap = !g.fired && n < 3 && now - g.t0 <= 350 && std::max(fabsf(g.cx - g.sx), fabsf(g.cy - g.sy)) < swipe * .4f;
+    return tap ? g.peak * 10 + 1 : 0;
+}
+// ==gest-recogniser-end
+
+struct TpInfo {
+    std::vector<BYTE> prep;
+    std::vector<USHORT> links, conf;  // the contact slots of a report, and those that carry a Confidence bit
+    LONG xl = 0, yl = 0;
+    float lx = 1, ly = 1, aspect = 1;
+    bool ok = false;
+};
+static std::map<HANDLE, TpInfo> g_tp;
+static GestTrack g_gt;
+static std::vector<std::pair<float, float>> g_gFrame;  // the fingers of the frame being collected
+static int g_gExpect, g_gSeen;
+
+static TpInfo* TpGet(HANDLE dev) {
+    auto it = g_tp.find(dev);
+    if (it != g_tp.end()) return it->second.ok ? &it->second : nullptr;
+    TpInfo& t = g_tp[dev];
+    UINT sz = 0;
+    GetRawInputDeviceInfoW(dev, RIDI_PREPARSEDDATA, nullptr, &sz);
+    if (!sz) return nullptr;
+    t.prep.resize(sz);
+    if (GetRawInputDeviceInfoW(dev, RIDI_PREPARSEDDATA, t.prep.data(), &sz) == (UINT)-1) return nullptr;
+    auto pp = (PHIDP_PREPARSED_DATA)t.prep.data();
+    HIDP_CAPS caps;
+    if (HidP_GetCaps(pp, &caps) != HIDP_STATUS_SUCCESS) return nullptr;
+    USHORT n = caps.NumberInputValueCaps;
+    std::vector<HIDP_VALUE_CAPS> vc(n);
+    if (!n || HidP_GetValueCaps(HidP_Input, vc.data(), &n, pp) != HIDP_STATUS_SUCCESS) return nullptr;
+    LONG xh = 0, yh = 0, xp = 0, yp = 0, yl = 0;
+    for (USHORT i = 0; i < n; i++) {
+        HIDP_VALUE_CAPS& c = vc[i];
+        if (c.IsRange || c.UsagePage != 0x01) continue;
+        if (c.NotRange.Usage == 0x30) { t.links.push_back(c.LinkCollection); t.xl = c.LogicalMin; xh = c.LogicalMax; xp = c.PhysicalMax - c.PhysicalMin; }
+        if (c.NotRange.Usage == 0x31) { yl = c.LogicalMin; yh = c.LogicalMax; yp = c.PhysicalMax - c.PhysicalMin; }
+    }
+    t.yl = yl;
+    if (t.links.empty() || xh <= t.xl || yh <= yl) return nullptr;
+    std::sort(t.links.begin(), t.links.end());
+    t.links.erase(std::unique(t.links.begin(), t.links.end()), t.links.end());
+    t.lx = (float)(xh - t.xl);
+    t.ly = (float)(yh - yl);
+    t.aspect = xp > 0 && yp > 0 ? (float)yp / xp : t.ly / t.lx;
+    USHORT bn = caps.NumberInputButtonCaps;
+    std::vector<HIDP_BUTTON_CAPS> bc(bn);
+    if (bn && HidP_GetButtonCaps(HidP_Input, bc.data(), &bn, pp) == HIDP_STATUS_SUCCESS)
+        for (USHORT i = 0; i < bn; i++)
+            if (!bc[i].IsRange && bc[i].UsagePage == 0x0D && bc[i].NotRange.Usage == 0x47) t.conf.push_back(bc[i].LinkCollection);
+    t.ok = true;
+    return &t;
+}
+
+static void GestRun(int code) {
+    int f = code / 10, k = code % 10;
+    if (f < 3 || f > 4 || k < 1 || k > 5) return;
+    const std::wstring& a = g_s.gestAct[f - 3][k - 1];
+    if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
+}
+
+static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
+    auto pp = (PHIDP_PREPARSED_DATA)t.prep.data();
+    ULONG cnt = 0;
+    bool haveCount = HidP_GetUsageValue(HidP_Input, 0x0D, 0, 0x54, &cnt, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS;
+    if (haveCount && cnt > 0) { g_gFrame.clear(); g_gExpect = (int)cnt; g_gSeen = 0; }  // the first report of a frame
+    else if (!haveCount) { g_gFrame.clear(); g_gExpect = (int)t.links.size(); g_gSeen = 0; }
+    if (g_gExpect <= 0) return;
+    int valid = std::min((int)t.links.size(), g_gExpect - g_gSeen);
+    ULONG maxU = HidP_MaxUsageListLength(HidP_Input, 0x0D, pp);
+    std::vector<USHORT> us(maxU ? maxU : 1);
+    for (int i = 0; i < valid; i++) {
+        USHORT link = t.links[i];
+        ULONG un = maxU;
+        bool tip = false, conf = std::find(t.conf.begin(), t.conf.end(), link) == t.conf.end();
+        if (HidP_GetUsages(HidP_Input, 0x0D, link, us.data(), &un, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS)
+            for (ULONG u = 0; u < un; u++) {
+                if (us[u] == 0x42) tip = true;
+                if (us[u] == 0x47) conf = true;
+            }
+        ULONG x = 0, y = 0;
+        if (tip && conf && HidP_GetUsageValue(HidP_Input, 0x01, link, 0x30, &x, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS &&
+            HidP_GetUsageValue(HidP_Input, 0x01, link, 0x31, &y, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS)
+            g_gFrame.push_back({((float)(LONG)x - t.xl) / t.lx, ((float)(LONG)y - t.yl) / t.ly * t.aspect});
+    }
+    g_gSeen += valid;
+    if (g_gSeen < g_gExpect) return;  // the rest comes in the next report
+    g_gExpect = 0;
+    float cx = 0, cy = 0;
+    for (auto& p : g_gFrame) { cx += p.first; cy += p.second; }
+    int n = (int)g_gFrame.size();
+    static int lastN = -1;
+    if (n != lastN) { Wh_Log(L"touchpad: %d finger(s) down", n); lastN = n; }
+    if (n) { cx /= n; cy /= n; }
+    bool was = g_gt.active;
+    DWORD now = GetTickCount();
+    int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, t.aspect);
+    if (was && !g_gt.active)
+        Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
+               code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");
+    GestRun(code);
+}
+
+static void GestInput(HRAWINPUT h) {
+    UINT sz = 0;
+    if (GetRawInputData(h, RID_INPUT, nullptr, &sz, sizeof(RAWINPUTHEADER)) || !sz) return;
+    std::vector<BYTE> buf(sz);
+    if (GetRawInputData(h, RID_INPUT, buf.data(), &sz, sizeof(RAWINPUTHEADER)) != sz) return;
+    RAWINPUT* ri = (RAWINPUT*)buf.data();
+    if (ri->header.dwType != RIM_TYPEHID || !g_s.gestOn) return;
+    TpInfo* t = TpGet(ri->header.hDevice);
+    if (!t) return;
+    for (DWORD i = 0; i < ri->data.hid.dwCount; i++) GestReport(*t, ri->data.hid.bRawData + i * ri->data.hid.dwSizeHid, ri->data.hid.dwSizeHid);
+}
+
+static bool GestUses(int f, bool tap) {
+    for (int j = 0; j < 5; j++) {
+        if ((j == 0) != tap) continue;
+        const std::wstring& a = g_s.gestAct[f - 3][j];
+        if (!a.empty() && a != L"none") return true;
+    }
+    return false;
+}
+
+// Windows' own gestures for a finger count are set to "Nothing" while ours use it; the old value is kept in state.ini
+// and written back when ours are off, when FrameShell quits, or on the next start after a crash.
+static void GestHandOff(bool quitting) {
+    struct W { PCWSTR name; int fingers; bool tap; };
+    static const W ws[] = {{L"ThreeFingerSlideEnabled", 3, false}, {L"ThreeFingerTapEnabled", 3, true},
+                           {L"FourFingerSlideEnabled", 4, false}, {L"FourFingerTapEnabled", 4, true}};
+    HKEY k;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad", 0, nullptr, 0, KEY_QUERY_VALUE | KEY_SET_VALUE,
+                        nullptr, &k, nullptr) != ERROR_SUCCESS)
+        return;
+    bool changed = false;
+    for (const W& w : ws) {
+        bool want = !quitting && g_s.gestOn && g_s.gestWin && GestUses(w.fingers, w.tap);
+        WCHAR bk[64], old[32] = L"";
+        swprintf_s(bk, L"gestBak_%s", w.name);
+        Wh_GetStringValue(bk, old, 32);
+        DWORD cur = 0, sz = sizeof(cur), ty = 0;
+        bool has = RegQueryValueExW(k, w.name, nullptr, &ty, (BYTE*)&cur, &sz) == ERROR_SUCCESS && ty == REG_DWORD;
+        if (want) {
+            if (!old[0]) Wh_SetStringValue(bk, has ? std::to_wstring(cur).c_str() : L"-");
+            if (!has || cur != 0) { DWORD z = 0; RegSetValueExW(k, w.name, 0, REG_DWORD, (BYTE*)&z, sizeof(z)); changed = true; }
+        } else if (old[0]) {
+            if (!wcscmp(old, L"-")) RegDeleteValueW(k, w.name);
+            else { DWORD v = (DWORD)_wtoi(old); RegSetValueExW(k, w.name, 0, REG_DWORD, (BYTE*)&v, sizeof(v)); }
+            Wh_SetStringValue(bk, L"");
+            changed = true;
+        }
+    }
+    RegCloseKey(k);
+    if (changed) SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 200, nullptr);
+}
+
+static void GestRegister(HWND h) {
+    RAWINPUTDEVICE d{0x0D, 0x05, h ? (DWORD)RIDEV_INPUTSINK : (DWORD)RIDEV_REMOVE, h};
+    RegisterRawInputDevices(&d, 1, sizeof(d));
+    g_gt = GestTrack();
+    g_gFrame.clear();
+    g_gExpect = 0;
 }
 
 static void PollHotCorner() {
@@ -7585,6 +7874,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 Redraw();
             }
             return 0;
+        case WM_INPUT:
+            GestInput((HRAWINPUT)l);
+            return DefWindowProcW(h, m, w, l);
         case WM_DISPLAYCHANGE:
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
@@ -7607,9 +7899,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (w == ID_REFRESH) {
                 // Full-screen apps and games hide the frame
+                // "Busy" alone is not enough: after Explorer restarts Windows can report it for a plain maximised window, which
+                // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.
                 QUERY_USER_NOTIFICATION_STATE qs;
                 bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
-                            (qs == QUNS_BUSY || qs == QUNS_RUNNING_D3D_FULL_SCREEN);
+                            (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen()));
                 ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 RefreshApps();
                 ReadAudio();
@@ -7721,6 +8015,8 @@ static void BuildStrips() {
     DrawStrip(g_strips[0]);
     if (g_s.spotHotkey && !RegisterHotKey(nullptr, 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE))
         Wh_Log(L"Alt+Space is taken by another program");
+    GestHandOff(false);
+    GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     if (g_s.snapOn) {
         if (!RegisterHotKey(nullptr, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_LEFT)) Wh_Log(L"Ctrl+Alt+Left is taken by another program");
         if (!RegisterHotKey(nullptr, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT)) Wh_Log(L"Ctrl+Alt+Right is taken by another program");
@@ -7740,6 +8036,7 @@ static void DestroyStrips() {
     UnregisterHotKey(nullptr, 1);
     UnregisterHotKey(nullptr, 2);
     UnregisterHotKey(nullptr, 3);
+    GestRegister(nullptr);
     SnapHide();
     g_snapWin = nullptr;
     for (auto& s : g_strips) {
@@ -7803,6 +8100,7 @@ static DWORD WINAPI UiThread(void*) {
     if (g_powerReq) { CloseHandle(g_powerReq); g_powerReq = nullptr; }
     WallStop();
     DestroyStrips();
+    GestHandOff(true);
     Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);
     Rel(g_panelRightFmt); Rel(g_panelSmallFmt); Rel(g_spotFmt); Rel(g_nameFmt);
     Rel(g_wbem);

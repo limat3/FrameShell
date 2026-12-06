@@ -30,6 +30,15 @@ static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under i
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 static const Opt kZones[] = {{L"halves", L"Two halves"}, {L"thirds", L"Three columns"}, {L"wide", L"Wide centre with two sides"},
     {L"mainside", L"Big window and a side column"}, {L"grid", L"Four quarters"}, {L"mainstack", L"Big window and two stacked"}};
+#define GEST_COMMON \
+    {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
+    {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"}, \
+    {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
+    {L"nextwall", L"Next wallpaper"}, {L"snapleft", L"Snap to the previous zone"}, {L"snapright", L"Snap to the next zone"}
+static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
+static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
+                             {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
+static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"off", L"Off"}, {L"particles", L"Glow and particles"}, {L"progress", L"Progress fill with sparks"}, {L"pulse", L"Pulse only"}};
@@ -79,6 +88,20 @@ static Field g_fields[] = {
     {L"snapOn", L"Snap windows into zones", T_CHK, nullptr, 0, 12},
     {L"snapLayout", L"Zone layout", T_CMB, OPTS(kZones), 12},
     {L"snapGap", L"Gap between zones (pixels)", T_NUM, nullptr, 0, 12, 0, 60},
+    {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 13},
+    {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 13},
+    {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 13},
+    {L"gestReload", L"Make Windows use the change now", T_BTN, nullptr, 0, 13, 0, 0, L"Restart Explorer"},
+    {L"g3Tap", L"Three-finger tap", T_CMB, OPTS(kGest3), 13},
+    {L"g3Left", L"Three-finger swipe left", T_CMB, OPTS(kGest3), 13},
+    {L"g3Right", L"Three-finger swipe right", T_CMB, OPTS(kGest3), 13},
+    {L"g3Up", L"Three-finger swipe up", T_CMB, OPTS(kGest3), 13},
+    {L"g3Down", L"Three-finger swipe down", T_CMB, OPTS(kGest3), 13},
+    {L"g4Tap", L"Four-finger tap", T_CMB, OPTS(kGest4), 13},
+    {L"g4Left", L"Four-finger swipe left", T_CMB, OPTS(kGest4), 13},
+    {L"g4Right", L"Four-finger swipe right", T_CMB, OPTS(kGest4), 13},
+    {L"g4Up", L"Four-finger swipe up", T_CMB, OPTS(kGest4), 13},
+    {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 13},
     {L"autoHide", L"Auto-hide the bar", T_CHK, nullptr, 0, 1},
     {L"smartHide", L"Smart hide (only on empty desktop)", T_CHK, nullptr, 0, 1},
     {L"hideOnDesktop", L"Hide on empty desktop, show with apps", T_CHK, nullptr, 0, 1},
@@ -153,8 +176,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons", L"Snap zones"};
-static const int kPageCount = 13, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons", L"Snap zones", L"Touchpad"};
+static const int kPageCount = 14, kPinsPage = 6;
 
 // ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -224,7 +247,7 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"snapOn", L"SHIFT + DRAG A WINDOW"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"snapOn", L"SHIFT + DRAG A WINDOW"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
@@ -236,11 +259,15 @@ static PCWSTR kPageDesc[] = {
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
     L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
-    L"Shift + drag a window to snap it; Ctrl+Alt+Left / Right cycles zones"};
+    L"Shift + drag a window to snap it; Ctrl+Alt+Left / Right cycles zones",
+    L"Three and four finger swipes and taps on a Precision Touchpad run the actions you choose"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
 
+// Pages longer than the window scroll with the mouse wheel: items are laid out from the top, then moved up by g_scroll.
+static int g_scroll, g_maxScroll;
+static const int kViewTop = 92, kViewBot = 708;
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
@@ -250,6 +277,9 @@ static void BuildItems() {
         g_items.push_back({i, nullptr, y});
         y += kRowStep;
     }
+    g_maxScroll = std::max(0, y + 8 - kViewBot);
+    g_scroll = std::clamp(g_scroll, 0, g_maxScroll);
+    for (auto& it : g_items) it.y -= g_scroll;
 }
 static RECT RowRect(int y) { return Dr(220, y, 920, y + kRowH); }
 static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
@@ -274,17 +304,36 @@ static COLORREF ParseHex(const std::wstring& s) {
 }
 
 // The three buttons live under the page list, so the last row of a page is never covered
-static RECT BtnSave() { return Dr(12, 496, 196, 532); }
-static RECT BtnClose() { return Dr(12, 540, 196, 576); }
-static RECT BtnUninstall() { return Dr(12, 604, 196, 640); }
-static RECT IgLink() { return Dr(12, 686, 196, 706); }
+static RECT BtnSave() { return Dr(12, 586, 196, 618); }
+static RECT BtnClose() { return Dr(12, 626, 100, 656); }
+static RECT BtnUninstall() { return Dr(108, 626, 196, 656); }
+static RECT IgLink() { return Dr(12, 698, 196, 716); }
+
+// The page list is grouped under small headings; the order here is what the user sees, the numbers are the page indexes.
+struct NavEnt { int page; PCWSTR head; };
+static const NavEnt kNavList[] = {
+    {-1, L"LOOK"}, {0, nullptr}, {10, nullptr}, {8, nullptr},
+    {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {7, nullptr}, {6, nullptr}, {3, nullptr},
+    {-1, L"CONTROLS"}, {4, nullptr}, {13, nullptr}, {12, nullptr}, {5, nullptr},
+    {-1, L"SYSTEM"}, {9, nullptr}};
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 76, kNavItem = 25, kNavHead = 30;
+static int NavY(int k) {
+    int y = kNavTop;
+    for (int j = 0; j < k; j++) y += kNavList[j].page < 0 ? kNavHead : kNavItem;
+    return y;
+}
+static RECT NavRect(int k) { return Dr(12, NavY(k), 196, NavY(k) + 23); }
+static int NavAt(int x, int y) {  // the page under a point, or -1
+    for (int k = 0; k < kNavCount; k++) if (kNavList[k].page >= 0 && In(NavRect(k), x, y)) return kNavList[k].page;
+    return -1;
+}
 
 static void LayoutEdits() {
     for (auto& f : g_fields) if (f.edit) ShowWindow(f.edit, SW_HIDE);
     for (auto& it : g_items) {
         if (it.f < 0) continue;
         Field& f = g_fields[it.f];
-        if (!f.edit) continue;
+        if (!f.edit || it.y < kViewTop || it.y + kRowH > kViewBot) continue;  // scrolled out of sight
         RECT c = CtlRect(f, it.y);
         int padL = Sc(f.type == T_CLR ? 36 : 12), h = Sc(20);  // the card around it is painted by Paint; the edit sits inside
         SetWindowPos(f.edit, nullptr, c.left + padL, c.top + ((c.bottom - c.top) - h) / 2, c.right - c.left - padL - Sc(10), h, SWP_NOZORDER | SWP_SHOWWINDOW);
@@ -304,11 +353,18 @@ static void Paint(HDC dc, int W, int H) {
     FillRect(dc, &div, lb);
     DeleteObject(bg); DeleteObject(nb); DeleteObject(lb);
     Txt(dc, L"FrameShell", Dr(24, 22, 200, 56), kText, g_fontT);
-    for (int i = 0; i < kPageCount; i++) {
-        RECT r = Dr(12, 84 + i * 30, 196, 84 + i * 30 + 28);
+    for (int k = 0; k < kNavCount; k++) {
+        RECT r = NavRect(k);
+        if (kNavList[k].page < 0) {
+            SetTextCharacterExtra(dc, Sc(1));
+            Txt(dc, kNavList[k].head, Dr(16, NavY(k) + 10, 196, NavY(k) + 28), kDim, g_fontH);
+            SetTextCharacterExtra(dc, 0);
+            continue;
+        }
+        int i = kNavList[k].page;
         if (i == g_page) {
             RR(dc, r, 8, kHover);
-            RR(dc, Dr(12, 84 + i * 30 + 6, 15, 84 + i * 30 + 22), 2, kAccent);
+            RR(dc, Dr(12, NavY(k) + 5, 15, NavY(k) + 18), 2, kAccent);
         } else if (i == g_hoverNav) RR(dc, r, 8, kPanel);
         RECT t = r;
         t.left += Sc(16);
@@ -322,6 +378,8 @@ static void Paint(HDC dc, int W, int H) {
         Txt(dc, L"Unsaved changes", Dr(802, 28, 918, 52), kAccent, g_fontS);
     }
     if (g_page == kPinsPage) RRX(dc, Dr(220, 100, 920, 520), 10, kBg, 255, g_focusEdit == g_pinsEdit ? kAccent : kLine);
+    HRGN view = CreateRectRgn(Sc(210), Sc(kViewTop), W, H);  // scrolled items disappear under the page title, not over it
+    SelectClipRgn(dc, view);
     for (int idx = 0; idx < (int)g_items.size(); idx++) {
         Item& it = g_items[idx];
         if (it.f < 0) {
@@ -380,6 +438,13 @@ static void Paint(HDC dc, int W, int H) {
             RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
         }
     }
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(view);
+    if (g_maxScroll > 0) {  // a thin scroll bar on the right edge of the page
+        int trackH = kViewBot - kViewTop - 8, thumbH = std::max(40, trackH * trackH / (trackH + g_maxScroll));
+        int ty = kViewTop + 4 + (trackH - thumbH) * g_scroll / g_maxScroll;
+        RRX(dc, Dr(926, ty, 930, ty + thumbH), 2, kBorder);
+    }
     if (g_page == kPinsPage) Txt(dc, L"Drag programs or shortcuts here, or type one .exe path per line", Dr(220, 530, 900, 554), kDim, g_fontS);
     RECT unin = BtnUninstall(), save = BtnSave(), close = BtnClose();
     RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(96, 62, 78));  // quiet until hovered: it is the destructive one
@@ -388,8 +453,8 @@ static void Paint(HDC dc, int W, int H) {
     Txt(dc, L"Save and apply", save, kBg, g_fontB, DT_CENTER);
     RRX(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Close", close, kText, g_font, DT_CENTER);
-    Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 646, 196, 666), kDim, g_fontS, DT_CENTER);
-    Txt(dc, L"by Tamilselvan", Dr(12, 666, 196, 686), kDim, g_fontS, DT_CENTER);
+    Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 662, 196, 682), kDim, g_fontS, DT_CENTER);
+    Txt(dc, L"by Tamilselvan", Dr(12, 681, 196, 701), kDim, g_fontS, DT_CENTER);
     Txt(dc, L"@itamilselvan7", IgLink(), g_hoverBtn == 4 ? kText : kAccent, g_fontS, DT_CENTER);
 }
 
@@ -415,6 +480,7 @@ static void Uninstall(HWND owner) {
 static void SetPage(int p) {
     g_page = p;
     g_hoverRow = -1;
+    g_scroll = 0;
     BuildItems();
     LayoutEdits();
     InvalidateRect(g_setWin, nullptr, FALSE);
@@ -471,6 +537,17 @@ static void SetAutostart(bool on) {
     RegCloseKey(k);
 }
 
+// Windows keeps the touchpad gesture settings in Explorer; it reads them again when Explorer starts. Windows restarts the shell by itself after it is ended.
+static void RestartExplorer(HWND owner) {
+    if (MessageBoxW(owner, L"Windows applies the touchpad gesture settings when Explorer starts.\n\nSave and apply first, then restart Explorer now? Open File Explorer windows will close.",
+                    L"Restart Explorer", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        return;
+    ShellExecuteW(nullptr, L"open", L"taskkill", L"/f /im explorer.exe", nullptr, SW_HIDE);
+    // Windows does not always bring the shell back by itself: wait for the taskbar window to go and return, else start Explorer
+    for (int i = 0; i < 20 && FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(150);
+    for (int i = 0; i < 20 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(150);
+    if (!FindWindowW(L"Shell_TrayWnd", nullptr)) ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+}
 // Asks the running sidebar to do something (restart, check for an update); starts it if it is not running.
 static void TellSidebar(UINT msg) {
     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
@@ -729,8 +806,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 30, 196, 84 + i * 30 + 28), x, y)) nav = i;
-            for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && In(RowRect(g_items[i].y), x, y)) row = i;
+            nav = NavAt(x, y);
+            for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && y >= Sc(kViewTop) && In(RowRect(g_items[i].y), x, y)) row = i;
             if (In(BtnSave(), x, y)) btn = 1;
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnUninstall(), x, y)) btn = 3;
@@ -746,20 +823,23 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDOWN: {
             SetFocus(h);  // takes the focus (and its ring) off any edit
-            for (int i = 0; i < kPageCount; i++) if (In(Dr(12, 84 + i * 30, 196, 84 + i * 30 + 28), x, y)) { SetPage(i); return 0; }
+            if (int pg = NavAt(x, y); pg >= 0) { SetPage(pg); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
             if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
             for (auto& it : g_items) {
-                if (it.f < 0 || !In(RowRect(it.y), x, y)) continue;
+                if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
                 if (f.type == T_CHK) {
                     f.val = f.val == L"true" ? L"false" : L"true";
                     g_dirty = true;
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
                 }
-                else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
+                else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
+                    if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
+                    else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
+                }
                 else if (f.type == T_CMB && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);
                 else if (f.type == T_NUM && In(CtlRect(f, it.y), x, y)) { g_dragField = it.f; SetCapture(h); SetNum(f, x, it.y); }
                 else if (f.type == T_CLR && In(SwatchRect(it.y), x, y)) PickColour(f);
@@ -775,9 +855,9 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
             bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
-            for (int i = 0; i < kPageCount && !hand; i++) hand = In(Dr(12, 84 + i * 30, 196, 84 + i * 30 + 28), cp.x, cp.y);
+            hand = hand || NavAt(cp.x, cp.y) >= 0;
             for (auto& it : g_items) {
-                if (it.f < 0 || hand || !In(RowRect(it.y), cp.x, cp.y)) continue;
+                if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = g_fields[it.f].type;
                 hand = t == T_CHK || ((t == T_CMB || t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
                        (t == T_CLR && In(SwatchRect(it.y), cp.x, cp.y));
@@ -788,6 +868,14 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEWHEEL: {  // over a slider row, the wheel moves it: about 2.5 % of its range a notch, at least 1
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
+            if (g_maxScroll > 0 && GetKeyState(VK_CONTROL) >= 0) {  // a long page scrolls; hold Ctrl to move a slider with the wheel
+                g_scroll = std::clamp(g_scroll - GET_WHEEL_DELTA_WPARAM(w) / 120 * 66, 0, g_maxScroll);
+                BuildItems();
+                LayoutEdits();
+                g_hoverRow = -1;
+                InvalidateRect(h, nullptr, FALSE);
+                return 0;
+            }
             for (auto& it : g_items) {
                 if (it.f < 0) continue;
                 Field& f = g_fields[it.f];

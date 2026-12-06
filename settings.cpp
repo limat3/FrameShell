@@ -28,14 +28,13 @@ static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"th
 static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
-static const Opt kZones[] = {{L"halves", L"Two halves"}, {L"thirds", L"Three columns"}, {L"wide", L"Wide centre with two sides"},
-    {L"mainside", L"Big window and a side column"}, {L"grid", L"Four quarters"}, {L"mainstack", L"Big window and two stacked"}};
 #define GEST_COMMON \
     {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"}, \
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
-    {L"nextwall", L"Next wallpaper"}, {L"snapleft", L"Snap to the previous zone"}, {L"snapright", L"Snap to the next zone"}, \
-    {L"switcher", L"Window switcher (cards follow your fingers)"}
+    {L"nextwall", L"Next wallpaper"}, \
+    {L"switcher", L"Window switcher"}
+
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
                              {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
@@ -89,27 +88,24 @@ static Field g_fields[] = {
     {L"weatherUnit", L"Temperature unit", T_CMB, OPTS(kWxUnit), 11},
     {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
     {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
-    {L"snapOn", L"Snap windows into zones", T_CHK, nullptr, 0, 12},
-    {L"snapLayout", L"Zone layout", T_CMB, OPTS(kZones), 12},
-    {L"snapGap", L"Gap between zones (pixels)", T_NUM, nullptr, 0, 12, 0, 60},
-    {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 13},
-    {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 13},
-    {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 13},
-    {L"gestReload", L"Make Windows use the change now", T_BTN, nullptr, 0, 13, 0, 0, L"Restart Explorer"},
-    {L"g3Tap", L"Three-finger tap", T_CMB, OPTS(kGest3), 13},
-    {L"g3Left", L"Three-finger swipe left", T_CMB, OPTS(kGest3), 13},
-    {L"g3Right", L"Three-finger swipe right", T_CMB, OPTS(kGest3), 13},
-    {L"g3Up", L"Three-finger swipe up", T_CMB, OPTS(kGest3), 13},
-    {L"g3Down", L"Three-finger swipe down", T_CMB, OPTS(kGest3), 13},
-    {L"g4Tap", L"Four-finger tap", T_CMB, OPTS(kGest4), 13},
-    {L"g4Left", L"Four-finger swipe left", T_CMB, OPTS(kGest4), 13},
-    {L"g4Right", L"Four-finger swipe right", T_CMB, OPTS(kGest4), 13},
-    {L"g4Up", L"Four-finger swipe up", T_CMB, OPTS(kGest4), 13},
-    {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 13},
-    {L"swStyle", L"Switcher style", T_CMB, OPTS(kSwStyle), 13},
-    {L"swSpeed", L"Switcher animation speed", T_CMB, OPTS(kSwSpeed), 13},
-    {L"swThumbs", L"Live window previews", T_CHK, nullptr, 0, 13},
-    {L"swWins", L"Windows to switch between", T_CMB, OPTS(kSwWins), 13},
+    {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 12},
+    {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 12},
+    {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 12},
+    {L"gestReload", L"Make Windows use the change now", T_BTN, nullptr, 0, 12, 0, 0, L"Restart Explorer"},
+    {L"g3Tap", L"Three-finger tap", T_CMB, OPTS(kGest3), 12},
+    {L"g3Left", L"Three-finger swipe left", T_CMB, OPTS(kGest3), 12},
+    {L"g3Right", L"Three-finger swipe right", T_CMB, OPTS(kGest3), 12},
+    {L"g3Up", L"Three-finger swipe up", T_CMB, OPTS(kGest3), 12},
+    {L"g3Down", L"Three-finger swipe down", T_CMB, OPTS(kGest3), 12},
+    {L"g4Tap", L"Four-finger tap", T_CMB, OPTS(kGest4), 12},
+    {L"g4Left", L"Four-finger swipe left", T_CMB, OPTS(kGest4), 12},
+    {L"g4Right", L"Four-finger swipe right", T_CMB, OPTS(kGest4), 12},
+    {L"g4Up", L"Four-finger swipe up", T_CMB, OPTS(kGest4), 12},
+    {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 12},
+    {L"swStyle", L"Switcher style", T_CMB, OPTS(kSwStyle), 12},
+    {L"swSpeed", L"Switcher animation speed", T_CMB, OPTS(kSwSpeed), 12},
+    {L"swThumbs", L"Live window previews", T_CHK, nullptr, 0, 12},
+    {L"swWins", L"Windows to switch between", T_CMB, OPTS(kSwWins), 12},
     {L"autoHide", L"Auto-hide the bar", T_CHK, nullptr, 0, 1},
     {L"smartHide", L"Smart hide (only on empty desktop)", T_CHK, nullptr, 0, 1},
     {L"hideOnDesktop", L"Hide on empty desktop, show with apps", T_CHK, nullptr, 0, 1},
@@ -184,8 +180,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons", L"Snap zones", L"Touchpad"};
-static const int kPageCount = 14, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons", L"Touchpad"};
+static const int kPageCount = 13, kPinsPage = 6;
 
 // ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -255,7 +251,7 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"snapOn", L"SHIFT + DRAG A WINDOW"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
@@ -267,7 +263,6 @@ static PCWSTR kPageDesc[] = {
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
     L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
-    L"Shift + drag a window to snap it; Ctrl+Alt+Left / Right cycles zones",
     L"Swipes and taps on a Precision Touchpad, and the window switcher"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
@@ -322,7 +317,7 @@ struct NavEnt { int page; PCWSTR head; };
 static const NavEnt kNavList[] = {
     {-1, L"LOOK"}, {0, nullptr}, {10, nullptr}, {8, nullptr},
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {7, nullptr}, {6, nullptr}, {3, nullptr},
-    {-1, L"CONTROLS"}, {4, nullptr}, {13, nullptr}, {12, nullptr}, {5, nullptr},
+    {-1, L"CONTROLS"}, {4, nullptr}, {12, nullptr}, {5, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
 static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 76, kNavItem = 25, kNavHead = 30;
 static int NavY(int k) {

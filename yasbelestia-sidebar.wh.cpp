@@ -213,19 +213,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Weather city (empty = find it automatically from your IP address)
 - launchPath: calc.exe
   $name: Quick-launch app (a program name or a full path)
-- snapOn: true
-  $name: Snap zones (hold Shift while dragging a window; Ctrl+Alt+Left/Right moves it between zones)
-- snapLayout: halves
-  $name: Zone layout
-  $options:
-  - halves: Two halves
-  - thirds: Three columns
-  - wide: Wide centre with two sides
-  - mainside: Big window and a side column
-  - grid: Four quarters
-  - mainstack: Big window and two stacked
-- snapGap: 8
-  $name: Gap between zones (pixels)
 - gestOn: false
   $name: Touchpad gestures (three and four finger swipes and taps run the actions below)
 - gestWin: true
@@ -489,9 +476,6 @@ struct Settings {
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
     std::wstring wxCity, launchPath;
-    bool snapOn = true;
-    int snapGap = 8;
-    std::wstring snapLayout;
     bool gestOn = false, gestWin = true;
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
@@ -743,9 +727,6 @@ static void LoadSettings() {
         g_s.launchPath = StrSetting(L"launchPath");
         if (g_s.launchPath.empty()) g_s.launchPath = L"calc.exe";
     }
-    g_s.snapOn = Wh_GetIntSetting(L"snapOn") != 0;
-    g_s.snapGap = std::clamp((int)Wh_GetIntSetting(L"snapGap"), 0, 60);
-    g_s.snapLayout = StrSetting(L"snapLayout");
     g_s.gestOn = Wh_GetIntSetting(L"gestOn") != 0;
     g_s.gestWin = Wh_GetIntSetting(L"gestWin") != 0;
     {
@@ -7112,7 +7093,6 @@ static void CornerPanel(int kind, int c) {
     TogglePanel(kind, bottom ? g_mon.bottom : g_mon.top, x);
 }
 
-static void SnapStep(int dir);
 // ---------------------------------------------------------------- window switcher
 // A full-screen overlay of the open windows (most recent first) in one of four styles, driven by one spring: `pos` is the
 // card in the middle, as a fraction. A three-finger swipe moves the target with the fingers (live scrub) and lifting picks
@@ -7478,8 +7458,6 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"pinnedapps" && c >= 0) CornerPanel(K_PINAPPS, c);
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
-    else if (a == L"snapleft") SnapStep(-1);
-    else if (a == L"snapright") SnapStep(1);
     else if (a == L"switcher") SwStep(1);
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
@@ -7574,166 +7552,6 @@ static void BarAutoHide() {
         g_barTarget = target;
         SetTimer(g_strips[0].hwnd, ID_BARSLIDE, 15, nullptr);
     }
-}
-
-// ---------------------------------------------------------------- snap zones
-// Hold Shift while dragging a window by its title bar: the zones of the chosen layout appear over the work area and the
-// window lands in the one under the pointer when the mouse is released. Ctrl+Alt+Left/Right moves the focused window
-// to the previous / next zone. Detection is by polling (GUI_INMOVESIZE), so no global hook runs and nothing is
-// injected into other programs.
-struct ZRect { float x, y, w, h; };
-struct ZLayout { PCWSTR id; std::vector<ZRect> z; };
-static const ZLayout kZoneLayouts[] = {
-    {L"halves", {{0, 0, .5f, 1}, {.5f, 0, .5f, 1}}},
-    {L"thirds", {{0, 0, 1 / 3.f, 1}, {1 / 3.f, 0, 1 / 3.f, 1}, {2 / 3.f, 0, 1 / 3.f, 1}}},
-    {L"wide", {{0, 0, .25f, 1}, {.25f, 0, .5f, 1}, {.75f, 0, .25f, 1}}},
-    {L"mainside", {{0, 0, .66f, 1}, {.66f, 0, .34f, 1}}},
-    {L"grid", {{0, 0, .5f, .5f}, {.5f, 0, .5f, .5f}, {0, .5f, .5f, .5f}, {.5f, .5f, .5f, .5f}}},
-    {L"mainstack", {{0, 0, .5f, 1}, {.5f, 0, .5f, .5f}, {.5f, .5f, .5f, .5f}}},
-};
-static HWND g_snapOv, g_snapWin;
-static int g_snapZone = -1;
-static RECT g_snapWa, g_snapStart;
-static bool g_snapZoomed;
-static const COLORREF kSnapKey = RGB(255, 0, 255);
-
-static const std::vector<ZRect>& SnapZones() {
-    for (auto& l : kZoneLayouts) if (g_s.snapLayout == l.id) return l.z;
-    return kZoneLayouts[0].z;
-}
-static RECT WorkAt(POINT p) {
-    MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi);
-    return mi.rcWork;
-}
-// the zone's rectangle inside the work area; inset = half the gap on every side, so zones sit a full gap apart
-static RECT ZoneRect(const RECT& wa, const ZRect& z, bool inset) {
-    int W = wa.right - wa.left, H = wa.bottom - wa.top;
-    RECT r{wa.left + (int)lroundf(z.x * W), wa.top + (int)lroundf(z.y * H), wa.left + (int)lroundf((z.x + z.w) * W),
-           wa.top + (int)lroundf((z.y + z.h) * H)};
-    if (inset) InflateRect(&r, -g_s.snapGap / 2, -g_s.snapGap / 2);
-    return r;
-}
-// the painted rectangle of a window (without its invisible resize borders)
-static RECT FrameRect(HWND w) {
-    RECT r;
-    GetWindowRect(w, &r);
-    RECT f;
-    if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &f, sizeof(f)))) return f;
-    return r;
-}
-static void SnapPlace(HWND w, RECT r) {
-    if (IsZoomed(w)) ShowWindow(w, SW_RESTORE);
-    RECT wr;
-    GetWindowRect(w, &wr);
-    RECT fr = FrameRect(w);
-    RECT d{wr.left - fr.left, wr.top - fr.top, wr.right - fr.right, wr.bottom - fr.bottom};  // the invisible borders
-    SetWindowPos(w, nullptr, r.left + d.left, r.top + d.top, r.right - r.left - d.left + d.right, r.bottom - r.top - d.top + d.bottom,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
-}
-
-static LRESULT CALLBACK SnapProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == WM_ERASEBKGND) return 1;
-    if (m == WM_PAINT) {
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(h, &ps);
-        RECT cr;
-        GetClientRect(h, &cr);
-        HBRUSH bg = CreateSolidBrush(kSnapKey);
-        FillRect(dc, &cr, bg);
-        DeleteObject(bg);
-        auto ch = [](float v) { return (int)std::clamp(v * 255.f, 0.f, 255.f); };
-        COLORREF acc = RGB(ch(g_s.accent.r), ch(g_s.accent.g), ch(g_s.accent.b));
-        COLORREF dim = RGB(ch(g_s.accent.r * .3f), ch(g_s.accent.g * .3f), ch(g_s.accent.b * .3f));
-        RECT local{0, 0, g_snapWa.right - g_snapWa.left, g_snapWa.bottom - g_snapWa.top};
-        auto& zs = SnapZones();
-        for (int i = 0; i < (int)zs.size(); i++) {
-            RECT r = ZoneRect(local, zs[i], true);
-            InflateRect(&r, -2, -2);
-            HBRUSH br = CreateSolidBrush(i == g_snapZone ? acc : dim);
-            HPEN pen = CreatePen(PS_SOLID, 3, acc);
-            HGDIOBJ ob = SelectObject(dc, br), op = SelectObject(dc, pen);
-            RoundRect(dc, r.left, r.top, r.right, r.bottom, 20, 20);
-            SelectObject(dc, ob);
-            SelectObject(dc, op);
-            DeleteObject(br);
-            DeleteObject(pen);
-        }
-        EndPaint(h, &ps);
-        return 0;
-    }
-    return DefWindowProcW(h, m, w, l);
-}
-
-static void SnapHide() {
-    if (g_snapOv && IsWindowVisible(g_snapOv)) ShowWindow(g_snapOv, SW_HIDE);
-}
-static void SnapShow(const RECT& wa, int zone) {
-    if (!g_snapOv) {
-        g_snapOv = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhSnapZones", L"",
-                                   WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-        if (!g_snapOv) return;
-        SetLayeredWindowAttributes(g_snapOv, kSnapKey, 150, LWA_COLORKEY | LWA_ALPHA);
-    }
-    bool changed = !IsWindowVisible(g_snapOv) || zone != g_snapZone || !EqualRect(&wa, &g_snapWa);
-    g_snapZone = zone;
-    g_snapWa = wa;
-    if (!changed) return;
-    SetWindowPos(g_snapOv, HWND_TOPMOST, wa.left, wa.top, wa.right - wa.left, wa.bottom - wa.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    InvalidateRect(g_snapOv, nullptr, TRUE);
-    UpdateWindow(g_snapOv);
-}
-
-static void PollSnap() {
-    if (!g_s.snapOn) { SnapHide(); g_snapWin = nullptr; return; }
-    HWND fg = GetForegroundWindow();
-    GUITHREADINFO gi{sizeof(gi)};
-    bool inDrag = fg && GetGUIThreadInfo(GetWindowThreadProcessId(fg, nullptr), &gi) && (gi.flags & GUI_INMOVESIZE) && (GetAsyncKeyState(VK_LBUTTON) & 0x8000);
-    bool moving = false;
-    if (inDrag) {
-        HWND w = gi.hwndMoveSize ? gi.hwndMoveSize : fg;
-        RECT r;
-        GetWindowRect(w, &r);
-        if (w != g_snapWin) { g_snapWin = w; g_snapStart = r; g_snapZoomed = IsZoomed(w) != 0; }
-        if (g_snapZoomed && !IsZoomed(w)) { g_snapStart = r; g_snapZoomed = false; }  // dragging a maximised window restores it first
-        moving = r.right - r.left == g_snapStart.right - g_snapStart.left && r.bottom - r.top == g_snapStart.bottom - g_snapStart.top;
-    }
-    if (inDrag && moving && (GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
-        POINT p;
-        GetCursorPos(&p);
-        RECT wa = WorkAt(p);
-        int zone = -1;
-        auto& zs = SnapZones();
-        for (int i = 0; i < (int)zs.size() && zone < 0; i++) {
-            RECT r = ZoneRect(wa, zs[i], false);
-            if (PtInRect(&r, p)) zone = i;
-        }
-        SnapShow(wa, zone);
-        return;
-    }
-    if (!inDrag && g_snapWin && g_snapZone >= 0 && IsWindow(g_snapWin)) SnapPlace(g_snapWin, ZoneRect(g_snapWa, SnapZones()[g_snapZone], true));
-    if (!inDrag) g_snapWin = nullptr;
-    g_snapZone = -1;
-    SnapHide();
-}
-
-// Ctrl+Alt+Left / Right: the focused window goes to the previous / next zone (the first or last if it is in none)
-static void SnapStep(int dir) {
-    HWND w = GetForegroundWindow();
-    if (!g_s.snapOn || !w || IsIconic(w) || w == GetShellWindow() || !(GetWindowLongW(w, GWL_STYLE) & WS_THICKFRAME)) return;
-    WCHAR cls[64];
-    GetClassNameW(w, cls, 64);
-    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd")) return;
-    RECT fr = FrameRect(w);
-    RECT wa = WorkAt({(fr.left + fr.right) / 2, (fr.top + fr.bottom) / 2});
-    auto& zs = SnapZones();
-    int n = (int)zs.size(), cur = -1;
-    for (int i = 0; i < n && cur < 0; i++) {
-        RECT r = ZoneRect(wa, zs[i], true);
-        if (abs(r.left - fr.left) < 12 && abs(r.top - fr.top) < 12 && abs(r.right - fr.right) < 12 && abs(r.bottom - fr.bottom) < 12) cur = i;
-    }
-    int next = cur < 0 ? (dir < 0 ? n - 1 : 0) : (cur + dir + n) % n;
-    SnapPlace(w, ZoneRect(wa, zs[next], true));
 }
 
 // ---------------------------------------------------------------- touchpad gestures
@@ -8313,7 +8131,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TipTick();
             } else if (w == ID_HOT) {
                 PollHotCorner();
-                PollSnap();
             } else if (w == ID_GLOW) {
                 if (g_s.nameGlow && g_shown && !g_fgName.empty() && !g_animOn) Redraw();  // animates the name's colour drift (only the glow uses it)
             } else if (w == ID_ANIM) {
@@ -8408,10 +8225,6 @@ static void BuildStrips() {
         Wh_Log(L"Alt+Space is taken by another program");
     GestHandOff(false);
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
-    if (g_s.snapOn) {
-        if (!RegisterHotKey(nullptr, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_LEFT)) Wh_Log(L"Ctrl+Alt+Left is taken by another program");
-        if (!RegisterHotKey(nullptr, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT)) Wh_Log(L"Ctrl+Alt+Right is taken by another program");
-    }
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
     SetTimer(g_strips[0].hwnd, ID_HOT, 40, nullptr);
     SetTimer(g_strips[0].hwnd, ID_GLOW, 100, nullptr);  // a 7 s colour cycle needs no more than 10 fps
@@ -8425,11 +8238,7 @@ static void DestroyStrips() {
     g_ovFocus = nullptr;
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
-    UnregisterHotKey(nullptr, 2);
-    UnregisterHotKey(nullptr, 3);
     GestRegister(nullptr);
-    SnapHide();
-    g_snapWin = nullptr;
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
         KillTimer(s.hwnd, ID_REFRESH);
@@ -8464,11 +8273,6 @@ static DWORD WINAPI UiThread(void*) {
     oc.lpszClassName = L"WhSidebarOverlay";
     oc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&oc);
-    WNDCLASSW sc{};
-    sc.lpfnWndProc = SnapProc;
-    sc.hInstance = GetModuleHandle(nullptr);
-    sc.lpszClassName = L"WhSnapZones";
-    RegisterClassW(&sc);
     WNDCLASSW swc{};
     swc.lpfnWndProc = SwProc;
     swc.hInstance = GetModuleHandle(nullptr);
@@ -8484,7 +8288,7 @@ static DWORD WINAPI UiThread(void*) {
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
         if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
-        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else SnapStep(msg.wParam == 2 ? -1 : 1); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
@@ -8507,8 +8311,6 @@ static DWORD WINAPI UiThread(void*) {
     if (g_batDev != INVALID_HANDLE_VALUE) { CloseHandle(g_batDev); g_batDev = INVALID_HANDLE_VALUE; }
     UnregisterClassW(L"WhSidebarFrame", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
-    if (g_snapOv) { DestroyWindow(g_snapOv); g_snapOv = nullptr; }
-    UnregisterClassW(L"WhSnapZones", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     CoUninitialize();
     return 0;

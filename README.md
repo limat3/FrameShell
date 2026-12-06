@@ -105,8 +105,8 @@ A coloured glow behind the quick-settings icons that shows what the PC is busy w
 ### Hot corners
 Hold the pointer in a screen corner for the delay you set. Each corner can run: Activities overview (live window grid), Spotlight search, Task View, Show desktop, Start menu, Lock the PC, Turn the display off, Previous app, Screenshot, or the Pinned apps list. They pause while a screenshot overlay is on screen.
 
-### Snap zones
-Hold **Shift** while dragging a window: zones appear and the window drops into the one under the pointer. **Ctrl+Alt+Left / Right** cycles the focused window through the zones. Pick one of six layouts and the gap in settings → **Snap zones**.
+### Snap zones and tiling (removed)
+FrameShell briefly had Shift + drag snap zones and a link to the GlazeWM tiling manager. This software could not handle tiling properly, so both were removed. If you want tiling, run a dedicated tiling manager such as GlazeWM or komorebi on its own.
 
 ### Wallpaper engine
 Point it at a folder of pictures (settings → **Wallpaper**) and the sidebar changes your desktop wallpaper on a timer, with a transition: **fade**, **wipe**, **grow from the pointer**, **slide** or random. Change it by hand with the hot corner action *Next wallpaper* or the tray menu. The transition plays in a click-through overlay for about a second, then the real Windows wallpaper stays — so it works on Windows 11 24H2 and nothing runs while idle. Turning it on replaces your current wallpaper.

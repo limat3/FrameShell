@@ -252,6 +252,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - slow: Slow
   - normal: Normal
   - fast: Fast
+- cursorTrail: false
+  $name: Cursor trail (a fading line behind the pointer)
+- trailMs: 350
+  $name: Cursor trail length in milliseconds
+- trailWidth: 6
+  $name: Cursor trail thickness in pixels
+- trailColor: ""
+  $name: Cursor trail colour (empty = accent colour)
 - swThumbs: true
   $name: Window switcher shows live previews (off = app icons only)
 - swWins: all
@@ -481,6 +489,9 @@ struct Settings {
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
     int swStyle = 0, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
     bool swThumbs = true;
+    bool trail = false;  // cursor trail
+    int trailMs = 350, trailW = 6;
+    D2D1_COLOR_F trailCol{};
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -741,6 +752,9 @@ static void LoadSettings() {
         g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : 1;
         g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
         g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
+        g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
+        g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
+        g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -813,6 +827,7 @@ static void LoadSettings() {
     g_s.datePattern = df == L"mmm_d" ? L"MMM d" : df == L"dd_mm" ? L"dd/MM" : df == L"mm_dd" ? L"MM/dd" : L"d MMM";
     g_s.bg = ParseColor(StrSetting(L"backgroundColor").c_str(), D2D1::ColorF(0x11111b));
     g_s.accent = ParseColor(StrSetting(L"accentColor").c_str(), D2D1::ColorF(0x89b4fa));
+    g_s.trailCol = ParseColor(StrSetting(L"trailColor").c_str(), g_s.accent);
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
         struct Theme { PCWSTR id; UINT bg, accent, text; };
@@ -7047,12 +7062,14 @@ static void WallTick() {  // from the 500 ms refresh
     if (g_s.wallMin > 0 && GetTickCount64() - g_wLast >= (ULONGLONG)g_s.wallMin * 60000) WallNext();
 }
 
+static void TrailApply();
 static void Reload() {
     DestroyStrips();
     LoadSettings();
     BuildStrips();
     WallApply();
     AutoColorsApply();
+    TrailApply();
 }
 
 static int HitTest(POINT p) {
@@ -7172,6 +7189,88 @@ static void OsdShow(int pct) {
     DeleteObject(bmp);
     DeleteDC(dc);
     ReleaseDC(nullptr, screen);
+}
+
+// ---------------------------------------------------------------- cursor trail
+// A click-through layered window that follows the pointer: the last few hundred milliseconds of positions, drawn as a line that
+// thins and fades towards the tail. The window is only as big as the line, so a still pointer costs one GetCursorPos per tick.
+static HWND g_trail;
+struct TrailPt { POINT p; ULONGLONG t; };
+static std::vector<TrailPt> g_trailPts;
+static ID2D1StrokeStyle* g_tStroke;
+static void TrailTick() {
+    ULONGLONG now = GetTickCount64();
+    POINT c;
+    if (GetCursorPos(&c) && (g_trailPts.empty() || c.x != g_trailPts.back().p.x || c.y != g_trailPts.back().p.y)) g_trailPts.push_back({c, now});
+    size_t drop = 0;
+    while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
+    g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
+    if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
+    int pad = g_s.trailW + 2;
+    RECT b{g_trailPts[0].p.x, g_trailPts[0].p.y, g_trailPts[0].p.x, g_trailPts[0].p.y};
+    for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
+    InflateRect(&b, pad, pad);
+    int W = b.right - b.left, H = b.bottom - b.top;
+    void* bits = nullptr;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB};
+    HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bmp) {
+        HGDIOBJ old = SelectObject(dc, bmp);
+        ID2D1DCRenderTarget* rt = nullptr;
+        D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
+        if (SUCCEEDED(g_d2d->CreateDCRenderTarget(&rp, &rt))) {
+            RECT rc{0, 0, W, H};
+            rt->BindDC(dc, &rc);
+            ID2D1SolidColorBrush* br = nullptr;
+            rt->CreateSolidColorBrush(g_s.trailCol, &br);
+            if (!g_tStroke) {
+                D2D1_STROKE_STYLE_PROPERTIES sp = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
+                g_d2d->CreateStrokeStyle(sp, nullptr, 0, &g_tStroke);
+            }
+            if (br) {
+                rt->BeginDraw();
+                rt->Clear(D2D1::ColorF(0, 0.f));
+                for (size_t i = 1; i < g_trailPts.size(); i++) {
+                    float f = 1.f - (float)(now - g_trailPts[i].t) / g_s.trailMs;  // 1 at the pointer, 0 at the tail
+                    f = std::clamp(f, 0.f, 1.f);
+                    br->SetOpacity(f * .9f);
+                    rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
+                                 D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top)), br, std::max(g_s.trailW * f, 1.f), g_tStroke);
+                }
+                rt->EndDraw();
+                br->Release();
+            }
+            rt->Release();
+        }
+        POINT pos{b.left, b.top}, src{0, 0};
+        SIZE sz{W, H};
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        UpdateLayeredWindow(g_trail, screen, &pos, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+        if (!IsWindowVisible(g_trail)) SetWindowPos(g_trail, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SelectObject(dc, old);
+        DeleteObject(bmp);
+    }
+    DeleteDC(dc);
+    ReleaseDC(nullptr, screen);
+}
+static LRESULT CALLBACK TrailProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { TrailTick(); return 0; }
+    if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    return DefWindowProcW(h, m, w, l);
+}
+static void TrailApply() {
+    if (g_s.trail) {
+        if (!g_trail) g_trail = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhTrail", L"", WS_POPUP,
+                                                0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        if (g_trail) SetTimer(g_trail, 1, 8, nullptr);
+    } else if (g_trail) {
+        KillTimer(g_trail, 1);
+        ShowWindow(g_trail, SW_HIDE);
+        g_trailPts.clear();
+    }
 }
 
 // ---------------------------------------------------------------- window switcher
@@ -8371,11 +8470,17 @@ static DWORD WINAPI UiThread(void*) {
     osc.hInstance = GetModuleHandle(nullptr);
     osc.lpszClassName = L"WhOsd";
     RegisterClassW(&osc);
+    WNDCLASSW tc{};
+    tc.lpfnWndProc = TrailProc;
+    tc.hInstance = GetModuleHandle(nullptr);
+    tc.lpszClassName = L"WhTrail";
+    RegisterClassW(&tc);
     StartWheelWorker();
     StartMedia();
     BuildStrips();
     WallApply();
     AutoColorsApply();
+    TrailApply();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
@@ -8406,6 +8511,9 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
+    if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
+    UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
+    Rel(g_tStroke);
     CoUninitialize();
     return 0;
 }

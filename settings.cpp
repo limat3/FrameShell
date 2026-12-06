@@ -175,6 +175,10 @@ static Field g_fields[] = {
     {L"glassBlur", L"Blur amount", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
+    {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
+    {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
+    {L"trailWidth", L"Trail thickness (px)", T_NUM, nullptr, 0, 10, 1, 40},
+    {L"trailColor", L"Trail colour (empty = accent)", T_CLR, nullptr, 0, 10},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
@@ -255,13 +259,13 @@ static const Grp kGroups[] = {
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
-    {L"glassBlur", L"TUNING"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
+    {L"glassBlur", L"TUNING"}, {L"cursorTrail", L"CURSOR TRAIL"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
 static PCWSTR kPageDesc[] = {
     L"Colours, theme and the shape of the bar and frame", L"How the bar behaves, and the clock",
     L"Bar icons and which quick-settings buttons to show", L"Hot corners and fine details of the bar",
     L"What the mouse wheel does over the bar", L"Tray, focus timer, calendar and Spotlight search", L"Programs pinned to the bar",
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
-    L"Startup, updates and maintenance", L"Frosted, clear, liquid or mica glass for the bar and panels",
+    L"Startup, updates and maintenance", L"Glass for the bar and panels, and the cursor trail",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad, and the window switcher"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading

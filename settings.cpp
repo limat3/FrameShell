@@ -207,6 +207,7 @@ static Field g_fields[] = {
     {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 5},
     {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 5},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
+    {L"copilotRightCtrl", L"Copilot key acts as Right Ctrl", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},

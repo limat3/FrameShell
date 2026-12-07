@@ -109,6 +109,7 @@
 {L"accentColor", L"#89b4fa"},
 {L"textColor", L"#cdd6f4"},
 {L"clock24h", L"true"},
+{L"copilotRightCtrl", L"false"},
 {L"hideTaskbar", L"true"},
 {L"wheelCycle", L"true"},
 {L"wheelSkipMinimized", L"false"},

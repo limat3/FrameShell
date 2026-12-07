@@ -361,6 +361,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Text and glyph colour (#RRGGBB)
 - clock24h: true
   $name: 24-hour clock
+- copilotRightCtrl: false
+  $name: The Copilot key acts as Right Ctrl (hold it for shortcuts)
 - hideTaskbar: true
   $name: Hide the Windows taskbar while this mod runs
   $description: >-
@@ -573,7 +575,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
-    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles;
+    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false;
     std::wstring browsers;  // exe names whose tabs the wheel steps through
     int ovMode;  // overview backdrop: 0 blurred wallpaper, 1 acrylic, 2 flat
     std::wstring datePattern;
@@ -938,6 +940,7 @@ static void LoadSettings() {
     g_s.spotFiles = Wh_GetIntSetting(L"spotlightEverything") != 0;
     g_s.spotQuiet = Wh_GetIntSetting(L"spotlightHideSystem") != 0;
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
+    g_s.copilotCtrl = Wh_GetIntSetting(L"copilotRightCtrl") != 0;
     g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
     g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
     g_s.wheelWrap = Wh_GetIntSetting(L"wheelWrapAround") != 0;
@@ -7817,6 +7820,54 @@ static void WallTick() {  // from the 500 ms refresh
 static void TrailApply();
 static void DlApply();
 static void IdxEnsure();
+// The Copilot key types Win+Shift+F23. With the setting on, a keyboard hook swallows F23, lets go of the Win and Shift the key
+// pressed (after a dummy key, so the Start menu does not open) and holds Right Ctrl until the key is released.
+// shortcut: works only while FrameShell runs; a hook that is slower than the system limit is dropped by Windows.
+static HHOOK g_ckHook;
+static bool g_ckWin, g_ckShift, g_ckOn;
+static const ULONG_PTR kCkTag = 0x46534350;
+static void CkeyS(WORD vk, bool up, bool ext) {
+    INPUT i{};
+    i.type = INPUT_KEYBOARD;
+    i.ki.wVk = vk;
+    i.ki.wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+    i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (ext ? KEYEVENTF_EXTENDEDKEY : 0);
+    i.ki.dwExtraInfo = kCkTag;
+    SendInput(1, &i, sizeof(INPUT));
+}
+static LRESULT CALLBACK CkeyProc(int n, WPARAM w, LPARAM l) {
+    auto* k = (KBDLLHOOKSTRUCT*)l;
+    if (n == HC_ACTION && k->dwExtraInfo != kCkTag) {
+        bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+        if (k->vkCode == VK_LWIN) { if (!down && g_ckOn) return 1; g_ckWin = down; }
+        else if (k->vkCode == VK_LSHIFT) { if (!down && g_ckOn) return 1; g_ckShift = down; }
+        else if (k->vkCode == VK_F23) {
+            if (down && !g_ckOn && g_ckWin && g_ckShift) {
+                g_ckOn = true;
+                CkeyS(0xE8, false, false);  // an unassigned key between Win down and up cancels the Start menu
+                CkeyS(0xE8, true, false);
+                CkeyS(VK_LSHIFT, true, false);
+                CkeyS(VK_LWIN, true, true);
+                CkeyS(VK_RCONTROL, false, true);
+                return 1;
+            }
+            if (g_ckOn) {
+                if (!down) { g_ckOn = false; CkeyS(VK_RCONTROL, true, true); }
+                return 1;
+            }
+        }
+    }
+    return CallNextHookEx(nullptr, n, w, l);
+}
+static void CopilotApply(bool on) {
+    if (on && !g_ckHook) g_ckHook = SetWindowsHookExW(WH_KEYBOARD_LL, CkeyProc, GetModuleHandleW(nullptr), 0);
+    else if (!on && g_ckHook) {
+        if (g_ckOn) { g_ckOn = false; CkeyS(VK_RCONTROL, true, true); }
+        UnhookWindowsHookEx(g_ckHook);
+        g_ckHook = nullptr;
+    }
+}
+
 static void Reload() {
     DestroyStrips();
     LoadSettings();
@@ -7826,6 +7877,7 @@ static void Reload() {
     TrailApply();
     DlApply();
     IdxEnsure();
+    CopilotApply(g_s.copilotCtrl);
 }
 
 static int HitTest(POINT p) {
@@ -9378,6 +9430,7 @@ static DWORD WINAPI UiThread(void*) {
     TrailApply();
     DlApply();
     IdxEnsure();
+    CopilotApply(g_s.copilotCtrl);
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
@@ -9386,6 +9439,7 @@ static DWORD WINAPI UiThread(void*) {
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
+    CopilotApply(false);
     if (g_phase != PH_IDLE) PomoEnter(PH_IDLE);  // gives Do Not Disturb back
     StopMedia();
     StopWheelWorker();

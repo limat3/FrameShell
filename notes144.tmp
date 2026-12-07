@@ -1,0 +1,6 @@
+# FrameShell v1.4.4
+
+## Added
+
+- **Copilot key as Right Ctrl** (General page, off by default). The Copilot key on newer keyboards becomes Right Ctrl: hold it for shortcuts such as Copilot+C and Copilot+V. It works while FrameShell is running.
+

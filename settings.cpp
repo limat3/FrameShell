@@ -41,6 +41,7 @@ static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown",
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
+static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
@@ -178,8 +179,9 @@ static Field g_fields[] = {
     {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
+    {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
     {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
-    {L"trailWidth", L"Trail thickness (px)", T_NUM, nullptr, 0, 10, 1, 40},
+    {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
     {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},

@@ -73,6 +73,7 @@
 {L"swStyle", L"carousel"},
 {L"swSpeed", L"normal"},
 {L"cursorTrail", L"false"},
+{L"trailStyle", L"line"},
 {L"trailMs", L"350"},
 {L"trailWidth", L"6"},
 {L"trailAccent", L"true"},

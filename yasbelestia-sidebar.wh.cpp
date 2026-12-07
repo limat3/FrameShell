@@ -260,6 +260,11 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - fast: Fast
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
+- trailStyle: line
+  $name: Cursor trail style
+  $options:
+  - line: Line (a thinning, fading line)
+  - ghost: Ghost cursors (faded copies of the pointer)
 - trailMs: 350
   $name: Cursor trail length in milliseconds
 - trailWidth: 6
@@ -499,6 +504,7 @@ struct Settings {
     bool swThumbs = true;
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
+    int trailStyle = 0;  // 0 line, 1 ghost cursors
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
@@ -765,6 +771,7 @@ static void LoadSettings() {
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
+        g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -7251,6 +7258,7 @@ static HWND g_trail;
 struct TrailPt { POINT p; ULONGLONG t; };
 static std::vector<TrailPt> g_trailPts;
 static ID2D1StrokeStyle* g_tStroke;
+static ID2D1PathGeometry* g_tArrow;  // the pointer shape of the ghost style, tip at 0,0
 static void TrailTick() {
     ULONGLONG now = GetTickCount64();
     POINT c;
@@ -7259,7 +7267,8 @@ static void TrailTick() {
     while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
-    int pad = g_s.trailW + 2;
+    const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
+    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailW + 2;
     RECT b{g_trailPts[0].p.x, g_trailPts[0].p.y, g_trailPts[0].p.x, g_trailPts[0].p.y};
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
@@ -7286,13 +7295,37 @@ static void TrailTick() {
             if (br) {
                 rt->BeginDraw();
                 rt->Clear(D2D1::ColorF(0, 0.f));
-                for (size_t i = 1; i < g_trailPts.size(); i++) {
+                if (g_s.trailStyle == 1 && !g_tArrow && SUCCEEDED(g_d2d->CreatePathGeometry(&g_tArrow))) {
+                    ID2D1GeometrySink* gk = nullptr;
+                    if (SUCCEEDED(g_tArrow->Open(&gk))) {
+                        const D2D1_POINT_2F a[] = {{0, 17}, {4, 13}, {7, 20}, {10, 19}, {7, 12}, {12, 12}};
+                        gk->BeginFigure(D2D1::Point2F(0, 0), D2D1_FIGURE_BEGIN_FILLED);
+                        gk->AddLines(a, ARRAYSIZE(a));
+                        gk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                        gk->Close();
+                        gk->Release();
+                    }
+                }
+                POINT last = g_trailPts.back().p;
+                for (size_t i = g_trailPts.size() - 1; i >= 1; i--) {
                     float f = 1.f - (float)(now - g_trailPts[i].t) / g_s.trailMs;  // 1 at the pointer, 0 at the tail
                     f = std::clamp(f, 0.f, 1.f);
+                    if (g_s.trailStyle == 1) {  // a copy every 16 px along the path, smaller and fainter towards the tail
+                        POINT q = g_trailPts[i].p;
+                        if (g_tArrow && hypot((double)(q.x - last.x), (double)(q.y - last.y)) >= 16 * gs) {
+                            last = q;
+                            br->SetOpacity(f * .8f);
+                            float sc = gs * (.4f + .6f * f);
+                            rt->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc) * D2D1::Matrix3x2F::Translation((float)(q.x - b.left), (float)(q.y - b.top)));
+                            rt->FillGeometry(g_tArrow, br);
+                        }
+                        continue;
+                    }
                     br->SetOpacity(f * .9f);
                     rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
                                  D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top)), br, std::max(g_s.trailW * f, 1.f), g_tStroke);
                 }
+                rt->SetTransform(D2D1::Matrix3x2F::Identity());
                 rt->EndDraw();
                 br->Release();
             }
@@ -8567,6 +8600,7 @@ static DWORD WINAPI UiThread(void*) {
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
     Rel(g_tStroke);
+    Rel(g_tArrow);
     CoUninitialize();
     return 0;
 }

@@ -1,3 +1,13 @@
+# FrameShell v1.5.2
+
+## Added
+
+- **Refresh button beside the AI model** (Focus and calendar settings, Quick tools): press the small refresh button to list the models your API key can use on the chosen service (Gemini, Claude or OpenAI) and pick one.
+
+## Changed
+
+- **Quick notes, Clipboard history and the AI answer pop-up now look like the bar's own flyouts**: the same rounded card, edge, colours, soft highlight and fonts.
+
 # FrameShell v1.5.1
 
 ## Added

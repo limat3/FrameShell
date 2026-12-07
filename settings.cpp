@@ -8,6 +8,9 @@
 #include <commdlg.h>
 #include <uxtheme.h>
 #include <gdiplus.h>
+#include <winhttp.h>
+#include <memory>
+#include <functional>
 #include "version.h"
 
 static const WCHAR kVerW[] = L"v" FS_VERSION;
@@ -242,6 +245,9 @@ static const COLORREF kBg = RGB(17, 17, 27),      // window
                       kDanger = RGB(243, 139, 168), kDangerBg = RGB(52, 32, 44);
 enum { ID_PINS = 300, ID_HIDE = 301, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
+static bool g_mdlBusy;
+static RECT RefreshRect(int y);
+static bool IsModelField(const Field& f);
 static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH;
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
@@ -338,7 +344,7 @@ static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
         case T_CMB: case T_BTN: return Dr(620, y + 5, 908, y + 35);
         case T_NUM: return Dr(580, y + 4, 864, y + 36);
         case T_CLR: return Dr(720, y + 5, 908, y + 35);
-        default: return Dr(540, y + 5, 908, y + 35);
+        default: return !wcscmp(f.key, L"aiAssistModel") ? Dr(540, y + 5, 872, y + 35) : Dr(540, y + 5, 908, y + 35);
     }
 }
 static RECT SwatchRect(int y) { return Dr(728, y + 10, 748, y + 30); }
@@ -529,6 +535,11 @@ static void Paint(HDC dc, int W, int H) {
             RRX(dc, SwatchRect(it.y), 5, ParseHex(f.val), 255, kBorder);
         } else if (f.type == T_TXT) {
             RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
+            if (IsModelField(f)) {  // refresh: list the models of the chosen service
+                RECT rb = RefreshRect(it.y);
+                RRX(dc, rb, 8, kAccent);
+                Txt(dc, g_mdlBusy ? L"\x2026" : L"\x21BB", rb, kBg, g_fontB, DT_CENTER);
+            }
         }
     }
     SelectClipRgn(dc, nullptr);
@@ -795,7 +806,7 @@ static LRESULT CALLBACK DropProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONUP: {
             int k = ((short)HIWORD(l) - Sc(4)) / Sc(30), i = k >= 0 && k < kDropMax ? g_dropTop + k : -1;
-            if (i >= 0 && i < f.nopts) { f.val = f.opts[i].val; g_dirty = true; }
+            if (i >= 0 && i < f.nopts) { f.val = f.opts[i].val; g_dirty = true; if (f.type == T_TXT && f.edit) SetWindowTextW(f.edit, f.val.c_str()); }
             DestroyWindow(h);
             InvalidateRect(g_setWin, nullptr, FALSE);
             return 0;
@@ -827,6 +838,114 @@ static void OpenDrop(int fi, int row) {
                              GetModuleHandle(nullptr), nullptr);
     ShowWindow(g_drop, SW_SHOW);
     SetFocus(g_drop);
+}
+
+// ---- the small refresh button beside the model: asks the chosen AI service which models this key can use
+static std::vector<std::wstring> g_mdlNames;
+static Opt g_mdlOpts[160];
+static int g_mdlFi = -1, g_mdlRow;
+
+static const UINT WM_MODELS = WM_APP + 50;
+static RECT RefreshRect(int y) { return Dr(876, y + 5, 908, y + 35); }
+static bool IsModelField(const Field& f) { return !wcscmp(f.key, L"aiAssistModel"); }
+static std::wstring FieldText(PCWSTR key) {
+    for (auto& f : g_fields) if (!wcscmp(f.key, key)) {
+        if (!f.edit) return f.val;
+        WCHAR b[512];
+        GetWindowTextW(f.edit, b, 512);
+        return b;
+    }
+    return L"";
+}
+// every value of "name": "..." in the reply (ids contain no escapes)
+static std::vector<std::string> JsonValues(const std::string& js, const char* name) {
+    std::vector<std::string> r;
+    std::string tag = std::string("\"") + name + "\"";
+    for (size_t p = js.find(tag); p != std::string::npos; p = js.find(tag, p + 1)) {
+        size_t i = p + tag.size();
+        while (i < js.size() && (js[i] == ' ' || js[i] == ':' || js[i] == '\n' || js[i] == '\r')) i++;
+        if (i >= js.size() || js[i] != '"') continue;
+        size_t e = js.find('"', i + 1);
+        if (e == std::string::npos) break;
+        r.push_back(js.substr(i + 1, e - i - 1));
+    }
+    return r;
+}
+struct ModelJob { std::wstring prov, key; };
+static DWORD WINAPI ModelThread(LPVOID p) {
+    std::unique_ptr<ModelJob> j((ModelJob*)p);
+    std::wstring host, path, hd;
+    if (j->prov == L"gemini") { host = L"generativelanguage.googleapis.com"; path = L"/v1beta/models?pageSize=200"; hd = L"x-goog-api-key: " + j->key; }
+    else if (j->prov == L"openai") { host = L"api.openai.com"; path = L"/v1/models"; hd = L"authorization: Bearer " + j->key; }
+    else { host = L"api.anthropic.com"; path = L"/v1/models?limit=100"; hd = L"anthropic-version: 2023-06-01\r\nx-api-key: " + j->key; }
+    std::string resp;
+    if (HINTERNET s = WinHttpOpen(L"FrameShell", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)) {
+        WinHttpSetTimeouts(s, 8000, 8000, 10000, 15000);
+        if (HINTERNET c = WinHttpConnect(s, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+            if (HINTERNET rq = WinHttpOpenRequest(c, L"GET", path.c_str(), nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)) {
+                if (WinHttpSendRequest(rq, hd.c_str(), (DWORD)-1, nullptr, 0, 0, 0) && WinHttpReceiveResponse(rq, nullptr)) {
+                    DWORD n;
+                    char buf[8192];
+                    while (WinHttpReadData(rq, buf, sizeof(buf), &n) && n) resp.append(buf, n);
+                }
+                WinHttpCloseHandle(rq);
+            }
+            WinHttpCloseHandle(c);
+        }
+        WinHttpCloseHandle(s);
+    }
+    auto* out = new std::vector<std::wstring>;
+    std::vector<std::string> ids;
+    if (j->prov == L"gemini") {  // "name": "models/gemini-..."; only the ones that can generate text
+        size_t pos = 0;
+        for (auto n : JsonValues(resp, "name")) {
+            size_t at = resp.find("\"" + n + "\"", pos), nx = resp.find("\"name\"", at + 1);
+            std::string seg = resp.substr(at, nx == std::string::npos ? std::string::npos : nx - at);
+            pos = at + 1;
+            if (n.rfind("models/", 0) != 0 || seg.find("generateContent") == std::string::npos) continue;
+            n = n.substr(7);
+            if (n.rfind("gemini", 0) == 0) ids.push_back(n);
+        }
+    } else ids = JsonValues(resp, "id");
+    for (auto& id : ids) {
+        bool ok = j->prov == L"openai" ? (id.rfind("gpt-", 0) == 0 || id.rfind("o1", 0) == 0 || id.rfind("o3", 0) == 0 || id.rfind("o4", 0) == 0) : j->prov == L"gemini" ? true : id.rfind("claude", 0) == 0;
+        for (const char* bad : {"audio", "realtime", "transcribe", "tts", "image", "search", "embedding", "instruct", "moderation", "codex", "live", "robotics", "computer"})
+            if (id.find(bad) != std::string::npos) ok = false;
+        if (ok) out->push_back(std::wstring(id.begin(), id.end()));
+    }
+    std::sort(out->begin(), out->end(), std::greater<std::wstring>());
+    out->erase(std::unique(out->begin(), out->end()), out->end());
+    if (out->empty()) {
+        std::vector<std::string> msg = JsonValues(resp, "message");
+        std::string m = msg.empty() ? (resp.empty() ? "Could not reach the service. Check the internet connection." : "No models were returned.") : msg[0];
+        out->push_back(L"!" + std::wstring(m.begin(), m.end()));
+    }
+    PostMessageW(g_setWin, WM_MODELS, 0, (LPARAM)out);
+    return 0;
+}
+static void ModelRefresh(int fi, int row) {
+    if (g_mdlBusy) return;
+    std::wstring key = FieldText(L"aiAssistKey");
+    if (key.empty()) { MessageBoxW(g_setWin, L"Paste the API key of the chosen AI service first.", L"FrameShell", MB_OK | MB_ICONINFORMATION); return; }
+    g_mdlFi = fi;
+    g_mdlRow = row;
+    g_mdlBusy = true;
+    InvalidateRect(g_setWin, nullptr, FALSE);
+    if (!CreateThread(nullptr, 0, ModelThread, new ModelJob{FieldText(L"aiAssistProvider"), key}, 0, nullptr)) g_mdlBusy = false;
+}
+static void ModelsArrived(std::vector<std::wstring>* v) {
+    std::unique_ptr<std::vector<std::wstring>> own(v);
+    g_mdlBusy = false;
+    InvalidateRect(g_setWin, nullptr, FALSE);
+    if (g_mdlFi < 0) return;
+    if (!own->empty() && (*own)[0][0] == L'!') { MessageBoxW(g_setWin, (*own)[0].c_str() + 1, L"The AI service said", MB_OK | MB_ICONWARNING); return; }
+    g_mdlNames = *own;
+    int n = (int)std::min<size_t>(g_mdlNames.size(), ARRAYSIZE(g_mdlOpts));
+    for (int i = 0; i < n; i++) g_mdlOpts[i] = {g_mdlNames[i].c_str(), g_mdlNames[i].c_str()};
+    g_fields[g_mdlFi].opts = g_mdlOpts;
+    g_fields[g_mdlFi].nopts = n;
+    g_fields[g_mdlFi].val = FieldText(L"aiAssistModel");
+    OpenDrop(g_mdlFi, g_mdlRow);
 }
 
 static void SetNum(Field& f, int x, int row) {
@@ -920,6 +1039,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     int x = (short)LOWORD(l), y = (short)HIWORD(l);
     switch (m) {
         case WM_DROPFILES: DropPins((HDROP)w); return 0;
+        case WM_MODELS: ModelsArrived((std::vector<std::wstring>*)l); return 0;
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(h, &ps);
@@ -1001,6 +1121,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 }
                 else if (f.type == T_CMB && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);
+                else if (f.type == T_TXT && IsModelField(f) && In(RefreshRect(it.y), x, y)) ModelRefresh(it.f, it.y);
                 else if (f.type == T_NUM && In(CtlRect(f, it.y), x, y)) { g_dragField = it.f; SetCapture(h); SetNum(f, x, it.y); }
                 else if (f.type == T_CLR && In(SwatchRect(it.y), x, y)) PickColour(f);
                 InvalidateRect(h, nullptr, FALSE);

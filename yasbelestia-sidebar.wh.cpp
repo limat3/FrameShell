@@ -8597,14 +8597,18 @@ static const UINT WM_QT_ANSWER = WM_APP + 41, WM_QT_OCR = WM_APP + 42, WM_QT_KEY
 static HWND g_qtWnd, g_qtEdit, g_qtList, g_qtHub, g_qtPrev;
 static int g_qtKind;
 static std::wstring g_qtTitle;
-static HFONT g_qtFont;
-static HBRUSH g_qtBg;
+static HFONT g_qtFont, g_qtFontB, g_qtFontS;
+static HBRUSH g_qtBg, g_qtField;
 static WNDPROC g_qtEditProc;
 static std::vector<std::wstring> g_clips;  // newest first
 static std::vector<int> g_clipShown;       // the entries of g_clips the search lets through
 static ULONGLONG g_ocrWait, g_clipSelf;
 static DWORD WINAPI QtOcrThread(LPVOID);
 
+// a colour part way from a to b: the same card, edge and field tints the bar's own flyouts use
+static COLORREF QtMixC(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t) {
+    return RGB((int)((a.r + (b.r - a.r) * t) * 255 + .5f), (int)((a.g + (b.g - a.g) * t) * 255 + .5f), (int)((a.b + (b.b - a.b) * t) * 255 + .5f));
+}
 static COLORREF QtRgb(const D2D1_COLOR_F& c) { return RGB((int)(c.r * 255 + .5f), (int)(c.g * 255 + .5f), (int)(c.b * 255 + .5f)); }
 
 static std::wstring QtNotesPath() {
@@ -8711,10 +8715,11 @@ static void QtLayout() {
     RECT rc;
     GetClientRect(g_qtWnd, &rc);
     int w = rc.right, h = rc.bottom;
+    SetWindowRgn(g_qtWnd, CreateRoundRectRgn(0, 0, w + 1, h + 1, 40, 40), TRUE);  // the flyouts' 20 px corners
     if (g_qtKind == QT_CLIP) {
-        MoveWindow(g_qtEdit, 12, 42, w - 24, 28, TRUE);
-        MoveWindow(g_qtList, 12, 80, w - 24, h - 92, TRUE);
-    } else MoveWindow(g_qtEdit, 12, 42, w - 24, h - 54, TRUE);
+        MoveWindow(g_qtEdit, 28, 47, w - 56, 22, TRUE);
+        MoveWindow(g_qtList, 10, 82, w - 20, h - 94, TRUE);
+    } else MoveWindow(g_qtEdit, 22, 54, w - 44, h - 74, TRUE);
 }
 
 static LRESULT CALLBACK QtEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -8737,16 +8742,53 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             RECT rc;
             GetClientRect(h, &rc);
             FillRect(dc, &rc, g_qtBg);
+            HPEN edge = CreatePen(PS_SOLID, 1, QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .16f));
+            HGDIOBJ op = SelectObject(dc, edge), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            RoundRect(dc, 0, 0, rc.right, rc.bottom, 40, 40);
+            if (g_qtKind == QT_CLIP) {  // the search field, a lighter rounded track like the flyout sliders
+                SelectObject(dc, GetStockObject(NULL_PEN));
+                SelectObject(dc, g_qtField);
+                RoundRect(dc, 12, 40, rc.right - 12, 76, 18, 18);
+            }
+            SelectObject(dc, op);
+            SelectObject(dc, ob);
+            DeleteObject(edge);
             SetBkMode(dc, TRANSPARENT);
-            SelectObject(dc, g_qtFont);
+            SelectObject(dc, g_qtFontB);
             SetTextColor(dc, QtRgb(g_s.text));
-            RECT t{14, 10, rc.right - 100, 36};
+            RECT t{20, 12, rc.right - 110, 38};
             DrawTextW(dc, g_qtTitle.c_str(), -1, &t, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-            SetTextColor(dc, QtRgb({g_s.text.r * .55f + g_s.bg.r * .45f, g_s.text.g * .55f + g_s.bg.g * .45f, g_s.text.b * .55f + g_s.bg.b * .45f, 1}));
-            RECT e{0, 10, rc.right - 14, 36};
+            SelectObject(dc, g_qtFontS);
+            SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
+            RECT e{0, 14, rc.right - 20, 38};
             DrawTextW(dc, L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
             EndPaint(h, &ps);
             return 0;
+        }
+        case WM_MEASUREITEM: ((MEASUREITEMSTRUCT*)l)->itemHeight = 36; return TRUE;
+        case WM_DRAWITEM: {
+            auto* d = (DRAWITEMSTRUCT*)l;
+            if (d->itemID == (UINT)-1) return TRUE;
+            FillRect(d->hDC, &d->rcItem, g_qtBg);
+            RECT r = d->rcItem;
+            InflateRect(&r, -2, -2);
+            if (d->itemState & ODS_SELECTED) {  // the flyouts' soft highlight
+                HBRUSH sb = CreateSolidBrush(QtMixC(g_s.bg, g_s.text, .12f));
+                HGDIOBJ op = SelectObject(d->hDC, GetStockObject(NULL_PEN)), ob = SelectObject(d->hDC, sb);
+                RoundRect(d->hDC, r.left, r.top, r.right, r.bottom, 16, 16);
+                SelectObject(d->hDC, op);
+                SelectObject(d->hDC, ob);
+                DeleteObject(sb);
+            }
+            WCHAR buf[200] = L"";
+            if (SendMessageW(g_qtList, LB_GETTEXTLEN, d->itemID, 0) < 200) SendMessageW(g_qtList, LB_GETTEXT, d->itemID, (LPARAM)buf);
+            SetBkMode(d->hDC, TRANSPARENT);
+            SelectObject(d->hDC, g_qtFont);
+            SetTextColor(d->hDC, QtRgb(g_s.text));
+            r.left += 12;
+            r.right -= 8;
+            DrawTextW(d->hDC, buf, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+            return TRUE;
         }
         case WM_NCHITTEST: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
@@ -8754,10 +8796,12 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (p.y >= 0 && p.y < 38) return HTCAPTION;
             break;
         }
-        case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
+            bool field = (HWND)l == g_qtEdit && g_qtKind == QT_CLIP;
             SetTextColor((HDC)w, QtRgb(g_s.text));
-            SetBkColor((HDC)w, QtRgb(g_s.bg));
-            return (LRESULT)g_qtBg;
+            SetBkColor((HDC)w, field ? QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f) : QtRgb(g_s.bg));
+            return (LRESULT)(field ? g_qtField : g_qtBg);
+        }
         case WM_COMMAND:
             if ((HWND)l == g_qtEdit && HIWORD(w) == EN_CHANGE) {
                 if (g_qtKind == QT_NOTES) SetTimer(h, 1, 800, nullptr);
@@ -8797,7 +8841,13 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
         RegisterClassW(&wc);
         reg = true;
     }
-    if (!g_qtFont) g_qtFont = CreateFontW(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    if (!g_qtFont) {
+        g_qtFont = CreateFontW(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+        g_qtFontB = CreateFontW(-17, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+        g_qtFontS = CreateFontW(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    }
+    if (g_qtField) DeleteObject(g_qtField);
+    g_qtField = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f));
     if (g_qtBg) DeleteObject(g_qtBg);
     g_qtBg = CreateSolidBrush(QtRgb(g_s.bg));
     int w = kind == QT_CLIP ? 520 : 580, h = kind == QT_CLIP ? 440 : 420;
@@ -8805,7 +8855,7 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
     g_qtKind = kind;
     g_qtTitle = title;
     g_qtPrev = prev;
-    g_qtWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kQtClass, title.c_str(), WS_POPUP | WS_THICKFRAME, x, y, w, h, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    g_qtWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kQtClass, title.c_str(), WS_POPUP, x, y, w, h, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!g_qtWnd) { g_qtKind = 0; return; }
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_qtWnd, 20, &dark, sizeof(dark));
@@ -8815,10 +8865,12 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
     SendMessageW(g_qtEdit, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
     g_qtEditProc = (WNDPROC)SetWindowLongPtrW(g_qtEdit, GWLP_WNDPROC, (LONG_PTR)QtEditProc);
     if (kind == QT_CLIP) {
-        g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(g_qtList, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
         QtClipFill();
     } else SetWindowTextW(g_qtEdit, kind == QT_NOTES ? QtReadNotes().c_str() : body.c_str());
+    if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
+        for (HWND c : {g_qtEdit, g_qtList}) if (c) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     QtLayout();
     ShowWindow(g_qtWnd, SW_SHOW);
     Focus(g_qtWnd);

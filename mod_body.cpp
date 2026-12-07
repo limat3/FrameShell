@@ -265,6 +265,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - line: Line (a thinning, fading line)
   - ghost: Ghost cursors (faded copies of the pointer)
+- trailGradient: true
+  $name: Line trail fades to the text colour at its tail
 - trailMs: 350
   $name: Cursor trail length in milliseconds
 - trailWidth: 6
@@ -505,6 +507,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
+    bool trailGrad = true;
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
@@ -772,6 +775,7 @@ static void LoadSettings() {
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
+        g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -7320,6 +7324,10 @@ static void TrailTick() {
                             rt->FillGeometry(g_tArrow, br);
                         }
                         continue;
+                    }
+                    if (g_s.trailGrad) {  // accent at the pointer, the text colour at the tail
+                        D2D1_COLOR_F h = g_s.trailAccent ? g_s.accent : g_s.trailCol, t = g_s.text;
+                        br->SetColor(D2D1::ColorF(t.r + (h.r - t.r) * f, t.g + (h.g - t.g) * f, t.b + (h.b - t.b) * f));
                     }
                     br->SetOpacity(f * .9f);
                     rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),

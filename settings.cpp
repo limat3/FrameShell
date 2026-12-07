@@ -180,6 +180,7 @@ static Field g_fields[] = {
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
+    {L"trailGradient", L"Line trail fades to the text colour at its tail", T_CHK, nullptr, 0, 10},
     {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},

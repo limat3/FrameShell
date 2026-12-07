@@ -37,7 +37,9 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
     {L"nextwall", L"Next wallpaper"}, \
     {L"switcher", L"Window switcher"}, \
-    {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}
+    {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
+    {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes"}, {L"clipboard", L"Clipboard history"}, \
+    {L"ocr", L"Screenshot and read its text"}, {L"askai", L"Ask AI about the selected text"}
 
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
@@ -168,6 +170,10 @@ static Field g_fields[] = {
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
+    {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
+    {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
+    {L"aiAssistKey", L"Anthropic API key (Ask AI gesture; stored in sidebar.ini)", T_TXT, nullptr, 0, 13},
+    {L"aiAssistModel", L"Model for Ask AI", T_TXT, nullptr, 0, 13},
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
     {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},
@@ -285,7 +291,7 @@ static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
     {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"aiLabel", L"AI USAGE"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
-    {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
+    {L"calendarFeeds", L"CALENDAR"}, {L"clipHistory", L"QUICK TOOLS"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
     {L"glassBlur", L"TUNING"}, {L"cursorTrail", L"CURSOR TRAIL"}, {L"organiseDownloads", L"DOWNLOADS"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
 static PCWSTR kPageDesc[] = {

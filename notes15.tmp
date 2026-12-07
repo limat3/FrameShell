@@ -1,0 +1,7 @@
+# FrameShell v1.5
+
+## Added
+
+- **Five new touchpad actions** for any three or four finger gesture (Touchpad page): **Focus mode** (starts the focus timer and silences notifications; the next gesture ends it), **Quick notes** (a floating notepad that autosaves), **Clipboard history** (searchable list of what you copied, Enter pastes; kept in memory only, switch on in Focus and calendar settings), **Screenshot and read its text** (Win+Shift+S, then the text of the snip is shown and copied) and **Ask AI about the selected text** (uses your own Anthropic API key from settings; the answer opens in a pop-up).
+- Meeting mode and Research mode are not included yet.
+

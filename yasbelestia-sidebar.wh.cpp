@@ -362,6 +362,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - clock24h: true
   $name: 24-hour clock
 - copilotRightCtrl: false
+- clipHistory: false
+  $name: Remember what you copy (clipboard history, kept in memory only)
+- clipKeep: 30
+  $name: Clipboard entries to keep
+- aiAssistKey: ""
+  $name: Anthropic API key for the Ask AI gesture
+- aiAssistModel: claude-sonnet-5-5
+  $name: Model for the Ask AI gesture
   $name: The Copilot key acts as Right Ctrl (hold it for shortcuts)
 - hideTaskbar: true
   $name: Hide the Windows taskbar while this mod runs
@@ -496,6 +504,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <exception>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Media.Ocr.h>
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winhttp.h>
 #include <wbemidl.h>
 #include <highlevelmonitorconfigurationapi.h>
@@ -575,7 +586,9 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
-    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false;
+    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
+    int clipKeep = 30;
+    std::wstring askKey, askModel;
     std::wstring browsers;  // exe names whose tabs the wheel steps through
     int ovMode;  // overview backdrop: 0 blurred wallpaper, 1 acrylic, 2 flat
     std::wstring datePattern;
@@ -941,6 +954,10 @@ static void LoadSettings() {
     g_s.spotQuiet = Wh_GetIntSetting(L"spotlightHideSystem") != 0;
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
     g_s.copilotCtrl = Wh_GetIntSetting(L"copilotRightCtrl") != 0;
+    g_s.clipHistory = Wh_GetIntSetting(L"clipHistory") != 0;
+    g_s.clipKeep = std::clamp((int)Wh_GetIntSetting(L"clipKeep"), 5, 200);
+    g_s.askKey = StrSetting(L"aiAssistKey");
+    g_s.askModel = StrSetting(L"aiAssistModel");
     g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
     g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
     g_s.wheelWrap = Wh_GetIntSetting(L"wheelWrapAround") != 0;
@@ -2546,6 +2563,7 @@ static void Focus(HWND h) {
 }
 
 static void SendChord(std::initializer_list<WORD> keys);
+static void QtHub();
 
 // Wheel notches are handled on a worker thread: reading a browser's tab strip over UI Automation can take a while
 // and must not stall the sidebar. The UI thread snapshots the window sequence; the worker owns the stepping.
@@ -7878,6 +7896,7 @@ static void Reload() {
     DlApply();
     IdxEnsure();
     CopilotApply(g_s.copilotCtrl);
+    QtHub();
 }
 
 static int HitTest(POINT p) {
@@ -8556,6 +8575,402 @@ static void SwStep(int dir) {
     SetTimer(g_sw, 2, 1100, nullptr);
 }
 
+// ---------------------------------------------------------------- quick tools: notes, clipboard history, screenshot text, ask AI
+// Small windows opened by touchpad gestures. The clipboard history lives in memory only (never written to disk) and skips what
+// password managers mark as private. shortcut: text only, no images; the AI answer is one non-streamed reply of up to 1024 tokens.
+enum { QT_NOTES = 1, QT_CLIP, QT_ANSWER };
+static const WCHAR kQtClass[] = L"FsQuickTool";
+static const UINT WM_QT_ANSWER = WM_APP + 41, WM_QT_OCR = WM_APP + 42, WM_QT_KEY = WM_APP + 43;
+static HWND g_qtWnd, g_qtEdit, g_qtList, g_qtHub, g_qtPrev;
+static int g_qtKind;
+static std::wstring g_qtTitle;
+static HFONT g_qtFont;
+static HBRUSH g_qtBg;
+static WNDPROC g_qtEditProc;
+static std::vector<std::wstring> g_clips;  // newest first
+static std::vector<int> g_clipShown;       // the entries of g_clips the search lets through
+static ULONGLONG g_ocrWait, g_clipSelf;
+static DWORD WINAPI QtOcrThread(LPVOID);
+
+static COLORREF QtRgb(const D2D1_COLOR_F& c) { return RGB((int)(c.r * 255 + .5f), (int)(c.g * 255 + .5f), (int)(c.b * 255 + .5f)); }
+
+static std::wstring QtNotesPath() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
+    std::wstring d = std::wstring(p) + L"\\FrameShell";
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d + L"\\notes.txt";
+}
+static std::wstring QtReadNotes() {
+    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    DWORD n = GetFileSize(h, nullptr), got = 0;
+    std::string b(n, 0);
+    if (n) ReadFile(h, b.data(), n, &got, nullptr);
+    CloseHandle(h);
+    int w = MultiByteToWideChar(CP_UTF8, 0, b.data(), (int)got, nullptr, 0);
+    std::wstring t(w, 0), r;
+    MultiByteToWideChar(CP_UTF8, 0, b.data(), (int)got, t.data(), w);
+    for (size_t i = 0; i < t.size(); i++) {  // the edit control wants CR LF
+        if (t[i] == L'\n' && (i == 0 || t[i - 1] != L'\r')) r += L'\r';
+        r += t[i];
+    }
+    return r;
+}
+static void QtSaveNotes() {
+    if (g_qtKind != QT_NOTES || !g_qtEdit) return;
+    int n = GetWindowTextLengthW(g_qtEdit);
+    std::wstring t(n + 1, 0);
+    GetWindowTextW(g_qtEdit, t.data(), n + 1);
+    t.resize(n);
+    int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, nullptr, 0, nullptr, nullptr);
+    std::string b(u, 0);
+    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, b.data(), u, nullptr, nullptr);
+    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w;
+    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
+    CloseHandle(h);
+}
+static void QtClose() {
+    if (!g_qtWnd) return;
+    QtSaveNotes();
+    HWND w = g_qtWnd;
+    g_qtWnd = g_qtEdit = g_qtList = nullptr;
+    g_qtKind = 0;
+    DestroyWindow(w);
+}
+
+static void QtSetClipboard(const std::wstring& t) {
+    g_clipSelf = GetTickCount64();
+    for (int i = 0; i < 10; i++) {
+        if (!OpenClipboard(g_qtHub)) { Sleep(15); continue; }
+        EmptyClipboard();
+        size_t bytes = (t.size() + 1) * sizeof(WCHAR);
+        if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+            memcpy(GlobalLock(g), t.c_str(), bytes);
+            GlobalUnlock(g);
+            if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
+        }
+        CloseClipboard();
+        return;
+    }
+}
+static std::wstring QtGetClipboardText() {
+    std::wstring r;
+    for (int i = 0; i < 10; i++) {
+        if (!OpenClipboard(nullptr)) { Sleep(15); continue; }
+        if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const WCHAR*)GlobalLock(h)) { r = p; GlobalUnlock(h); }
+        CloseClipboard();
+        break;
+    }
+    return r;
+}
+
+static void QtClipFill() {
+    WCHAR q[256] = L"";
+    GetWindowTextW(g_qtEdit, q, 256);
+    std::wstring ql = Lower(q);
+    SendMessageW(g_qtList, LB_RESETCONTENT, 0, 0);
+    g_clipShown.clear();
+    for (size_t i = 0; i < g_clips.size(); i++) {
+        if (!ql.empty() && Lower(g_clips[i]).find(ql) == std::wstring::npos) continue;
+        std::wstring line = g_clips[i].substr(0, 140);
+        for (auto& c : line) if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
+        SendMessageW(g_qtList, LB_ADDSTRING, 0, (LPARAM)line.c_str());
+        g_clipShown.push_back((int)i);
+    }
+    if (g_clipShown.empty()) SendMessageW(g_qtList, LB_ADDSTRING, 0, (LPARAM)(g_s.clipHistory ? L"Nothing copied yet" : L"Clipboard history is off: turn it on in settings (Focus and calendar)"));
+    else SendMessageW(g_qtList, LB_SETCURSEL, 0, 0);
+}
+static void QtClipPick() {
+    int sel = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
+    if (sel < 0 || sel >= (int)g_clipShown.size()) return;
+    std::wstring t = g_clips[g_clipShown[sel]];
+    HWND prev = g_qtPrev;
+    QtClose();
+    QtSetClipboard(t);
+    if (prev && IsWindow(prev)) { Focus(prev); Sleep(120); SendChord({VK_CONTROL, 'V'}); }
+}
+
+static void QtLayout() {
+    if (!g_qtWnd) return;
+    RECT rc;
+    GetClientRect(g_qtWnd, &rc);
+    int w = rc.right, h = rc.bottom;
+    if (g_qtKind == QT_CLIP) {
+        MoveWindow(g_qtEdit, 12, 42, w - 24, 28, TRUE);
+        MoveWindow(g_qtList, 12, 80, w - 24, h - 92, TRUE);
+    } else MoveWindow(g_qtEdit, 12, 42, w - 24, h - 54, TRUE);
+}
+
+static LRESULT CALLBACK QtEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_KEYDOWN) {
+        if (w == VK_ESCAPE) { PostMessageW(g_qtWnd, WM_CLOSE, 0, 0); return 0; }
+        if (w == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+        if (g_qtKind == QT_CLIP && (w == VK_UP || w == VK_DOWN || w == VK_RETURN)) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
+    }
+    if (m == WM_CHAR && g_qtKind == QT_CLIP && w == VK_RETURN) return 0;
+    return CallWindowProcW(g_qtEditProc, h, m, w, l);
+}
+
+static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_SIZE: QtLayout(); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            RECT rc;
+            GetClientRect(h, &rc);
+            FillRect(dc, &rc, g_qtBg);
+            SetBkMode(dc, TRANSPARENT);
+            SelectObject(dc, g_qtFont);
+            SetTextColor(dc, QtRgb(g_s.text));
+            RECT t{14, 10, rc.right - 100, 36};
+            DrawTextW(dc, g_qtTitle.c_str(), -1, &t, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+            SetTextColor(dc, QtRgb({g_s.text.r * .55f + g_s.bg.r * .45f, g_s.text.g * .55f + g_s.bg.g * .45f, g_s.text.b * .55f + g_s.bg.b * .45f, 1}));
+            RECT e{0, 10, rc.right - 14, 36};
+            DrawTextW(dc, L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_NCHITTEST: {
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            ScreenToClient(h, &p);
+            if (p.y >= 0 && p.y < 38) return HTCAPTION;
+            break;
+        }
+        case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC:
+            SetTextColor((HDC)w, QtRgb(g_s.text));
+            SetBkColor((HDC)w, QtRgb(g_s.bg));
+            return (LRESULT)g_qtBg;
+        case WM_COMMAND:
+            if ((HWND)l == g_qtEdit && HIWORD(w) == EN_CHANGE) {
+                if (g_qtKind == QT_NOTES) SetTimer(h, 1, 800, nullptr);
+                else if (g_qtKind == QT_CLIP) QtClipFill();
+            } else if ((HWND)l == g_qtList && HIWORD(w) == LBN_DBLCLK) QtClipPick();
+            return 0;
+        case WM_TIMER:
+            KillTimer(h, 1);
+            QtSaveNotes();
+            return 0;
+        case WM_QT_KEY:
+            if (w == VK_RETURN) QtClipPick();
+            else if (g_qtList) {
+                int n = (int)SendMessageW(g_qtList, LB_GETCOUNT, 0, 0), s = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
+                if (n > 0) SendMessageW(g_qtList, LB_SETCURSEL, std::clamp(s + (w == VK_DOWN ? 1 : -1), 0, n - 1), 0);
+            }
+            return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(w) == WA_INACTIVE && g_qtKind == QT_CLIP) PostMessageW(h, WM_CLOSE, 0, 0);
+            return 0;
+        case WM_CLOSE: QtClose(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void QtOpen(int kind, const std::wstring& title, const std::wstring& body = L"") {
+    if (g_qtWnd && g_qtKind == kind && kind != QT_ANSWER) { QtClose(); return; }
+    HWND prev = GetForegroundWindow();
+    QtClose();
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = QtProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = kQtClass;
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    if (!g_qtFont) g_qtFont = CreateFontW(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    if (g_qtBg) DeleteObject(g_qtBg);
+    g_qtBg = CreateSolidBrush(QtRgb(g_s.bg));
+    int w = kind == QT_CLIP ? 520 : 580, h = kind == QT_CLIP ? 440 : 420;
+    int x = (g_mon.left + g_mon.right - w) / 2, y = (g_mon.top + g_mon.bottom - h) / 2 - 40;
+    g_qtKind = kind;
+    g_qtTitle = title;
+    g_qtPrev = prev;
+    g_qtWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kQtClass, title.c_str(), WS_POPUP | WS_THICKFRAME, x, y, w, h, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!g_qtWnd) { g_qtKind = 0; return; }
+    int dark = 1, round = 2;
+    DwmSetWindowAttribute(g_qtWnd, 20, &dark, sizeof(dark));
+    DwmSetWindowAttribute(g_qtWnd, 33, &round, sizeof(round));
+    DWORD es = WS_CHILD | WS_VISIBLE | (kind == QT_CLIP ? ES_AUTOHSCROLL : WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) | (kind == QT_ANSWER ? ES_READONLY : 0);
+    g_qtEdit = CreateWindowExW(0, L"EDIT", L"", es, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(g_qtEdit, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
+    g_qtEditProc = (WNDPROC)SetWindowLongPtrW(g_qtEdit, GWLP_WNDPROC, (LONG_PTR)QtEditProc);
+    if (kind == QT_CLIP) {
+        g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(g_qtList, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
+        QtClipFill();
+    } else SetWindowTextW(g_qtEdit, kind == QT_NOTES ? QtReadNotes().c_str() : body.c_str());
+    QtLayout();
+    ShowWindow(g_qtWnd, SW_SHOW);
+    Focus(g_qtWnd);
+    SetFocus(g_qtEdit);
+    if (kind == QT_NOTES) SendMessageW(g_qtEdit, EM_SETSEL, -1, -1);
+}
+
+// ---- the clipboard watcher (also how a screenshot is noticed for the text reader)
+static void QtClipChanged() {
+    if (GetTickCount64() - g_clipSelf < 600) return;
+    static const UINT fmtPrivate = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+    if (g_ocrWait && GetTickCount64() < g_ocrWait && IsClipboardFormatAvailable(CF_DIB)) {
+        g_ocrWait = 0;
+        auto* dib = new std::vector<BYTE>;
+        for (int i = 0; i < 10 && dib->empty(); i++) {
+            if (!OpenClipboard(g_qtHub)) { Sleep(20); continue; }
+            if (HANDLE h = GetClipboardData(CF_DIB)) if (auto* p = (const BYTE*)GlobalLock(h)) { dib->assign(p, p + GlobalSize(h)); GlobalUnlock(h); }
+            CloseClipboard();
+            break;
+        }
+        if (dib->size() < sizeof(BITMAPINFOHEADER) || !CreateThread(nullptr, 0, QtOcrThread, dib, 0, nullptr)) { delete dib; PostMessageW(g_qtHub, WM_QT_OCR, 0, (LPARAM) new std::wstring()); }
+        return;
+    }
+    if (!g_s.clipHistory || !IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(fmtPrivate)) return;
+    std::wstring t = QtGetClipboardText();
+    if (t.empty() || t.size() > 200000) return;
+    g_clips.erase(std::remove(g_clips.begin(), g_clips.end(), t), g_clips.end());
+    g_clips.insert(g_clips.begin(), t);
+    if ((int)g_clips.size() > g_s.clipKeep) g_clips.resize(g_s.clipKeep);
+}
+
+static DWORD WINAPI QtOcrThread(LPVOID p) {
+    auto* dib = (std::vector<BYTE>*)p;
+    std::wstring out;
+    try {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        using namespace winrt::Windows::Storage::Streams;
+        using namespace winrt::Windows::Graphics::Imaging;
+        BITMAPINFOHEADER bi;
+        memcpy(&bi, dib->data(), sizeof(bi));
+        DWORD colors = bi.biBitCount <= 8 ? (bi.biClrUsed ? bi.biClrUsed : 1u << bi.biBitCount) : bi.biClrUsed;
+        DWORD offs = 14 + bi.biSize + (bi.biCompression == BI_BITFIELDS && bi.biSize == 40 ? 12 : 0) + colors * 4;
+        std::vector<BYTE> bmp(14 + dib->size());
+        bmp[0] = 'B'; bmp[1] = 'M';
+        *(DWORD*)&bmp[2] = (DWORD)bmp.size();
+        *(DWORD*)&bmp[10] = offs;
+        memcpy(&bmp[14], dib->data(), dib->size());
+        InMemoryRandomAccessStream st;
+        DataWriter dw(st);
+        dw.WriteBytes(winrt::array_view<const uint8_t>(bmp.data(), bmp.data() + bmp.size()));
+        dw.StoreAsync().get();
+        dw.DetachStream();
+        st.Seek(0);
+        auto dec = BitmapDecoder::CreateAsync(st).get();
+        auto sb = dec.GetSoftwareBitmapAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied).get();
+        auto eng = winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages();
+        if (eng) out = eng.RecognizeAsync(sb).get().Text().c_str();
+    } catch (...) {}
+    delete dib;
+    PostMessageW(g_qtHub, WM_QT_OCR, 0, (LPARAM) new std::wstring(out));
+    return 0;
+}
+
+static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
+    if (m == WM_QT_OCR) {
+        std::unique_ptr<std::wstring> t((std::wstring*)l);
+        if (t->empty()) QtOpen(QT_ANSWER, L"Screenshot text", L"No text found in the screenshot.");
+        else { QtSetClipboard(*t); QtOpen(QT_ANSWER, L"Text from the screenshot (copied)", *t); }
+        return 0;
+    }
+    if (m == WM_QT_ANSWER) {
+        std::unique_ptr<std::wstring> t((std::wstring*)l);
+        if (g_qtWnd && g_qtKind == QT_ANSWER) SetWindowTextW(g_qtEdit, t->c_str());
+        else QtOpen(QT_ANSWER, L"Ask AI", *t);
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void QtHub() {
+    if (g_qtHub) return;
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = QtHubProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"FsQuickHub";
+    RegisterClassW(&wc);
+    g_qtHub = CreateWindowExW(0, L"FsQuickHub", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+    if (g_qtHub) AddClipboardFormatListener(g_qtHub);
+}
+
+// ---- ask AI about the selected text (the user's own Anthropic API key, from settings)
+static std::string QtJson(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string u(n, 0), o;
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), u.data(), n, nullptr, nullptr);
+    for (unsigned char c : u) {
+        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+        else if (c == '\n') o += "\\n";
+        else if (c == '\r') o += "\\r";
+        else if (c == '\t') o += "\\t";
+        else if (c < 0x20) { char b[8]; sprintf_s(b, "\\u%04x", c); o += b; }
+        else o += (char)c;
+    }
+    return o;
+}
+static std::wstring QtAskApi(const std::wstring& key, const std::wstring& model, const std::wstring& text) {
+    std::string body = "{\"model\":\"" + QtJson(model) + "\",\"max_tokens\":1024,\"system\":\"The user selected this text on their screen. If it is a question, answer it; otherwise explain it or help with it, briefly and plainly.\","
+                       "\"messages\":[{\"role\":\"user\",\"content\":\"" + QtJson(text.substr(0, 8000)) + "\"}]}";
+    std::string resp;
+    HINTERNET s = WinHttpOpen(L"FrameShell", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    if (!s) return L"Could not start the connection.";
+    WinHttpSetTimeouts(s, 10000, 10000, 15000, 60000);
+    if (HINTERNET c = WinHttpConnect(s, L"api.anthropic.com", INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+        if (HINTERNET rq = WinHttpOpenRequest(c, L"POST", L"/v1/messages", nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)) {
+            std::wstring hd = L"content-type: application/json\r\nanthropic-version: 2023-06-01\r\nx-api-key: " + key;
+            if (WinHttpSendRequest(rq, hd.c_str(), (DWORD)-1, (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) && WinHttpReceiveResponse(rq, nullptr)) {
+                DWORD n;
+                char buf[8192];
+                while (WinHttpReadData(rq, buf, sizeof(buf), &n) && n) resp.append(buf, n);
+            }
+            WinHttpCloseHandle(rq);
+        }
+        WinHttpCloseHandle(c);
+    }
+    WinHttpCloseHandle(s);
+    if (resp.empty()) return L"No answer: check the internet connection.";
+    size_t p = resp.find("\"text\":\"");
+    if (p != std::string::npos && resp.find("\"error\"") == std::string::npos) { p += 7; return JsonStr(resp, p); }
+    p = resp.find("\"message\":\"");
+    if (p != std::string::npos) { p += 10; return L"The AI service said: " + JsonStr(resp, p); }
+    return L"No answer was returned.";
+}
+struct QtAsk { std::wstring key, model; };
+static DWORD WINAPI QtAskThread(LPVOID p) {
+    std::unique_ptr<QtAsk> a((QtAsk*)p);
+    DWORD seq = GetClipboardSequenceNumber();
+    SendChord({VK_CONTROL, 'C'});
+    for (int i = 0; i < 20 && GetClipboardSequenceNumber() == seq; i++) Sleep(40);
+    std::wstring sel = GetClipboardSequenceNumber() != seq ? QtGetClipboardText() : L"", res;
+    if (sel.empty()) res = L"Select some text first, then do the gesture again.";
+    else {
+        PostMessageW(g_qtHub, WM_QT_ANSWER, 0, (LPARAM) new std::wstring(L"Thinking\x2026"));
+        res = QtAskApi(a->key, a->model, sel);
+    }
+    PostMessageW(g_qtHub, WM_QT_ANSWER, 0, (LPARAM) new std::wstring(res));
+    return 0;
+}
+static void QtAskAi() {
+    QtHub();
+    if (g_s.askKey.empty()) { QtOpen(QT_ANSWER, L"Ask AI", L"Add your Anthropic API key in settings (Focus and calendar, Quick tools), then select text and do the gesture."); return; }
+    auto* a = new QtAsk{g_s.askKey, g_s.askModel.empty() ? L"claude-sonnet-5-5" : g_s.askModel};
+    if (!CreateThread(nullptr, 0, QtAskThread, a, 0, nullptr)) delete a;
+}
+
+static void QtFocus() {  // one gesture starts a focus session with notifications silenced, the next ends it
+    if (g_phase == PH_IDLE) { PomoEnter(PH_WORK); if (!g_s.pomoDnd) SetDnd(true); }
+    else { PomoEnter(PH_IDLE); if (!g_s.pomoDnd) SetDnd(false); }
+    Redraw();
+}
+static void QtOcr() {
+    QtHub();
+    g_ocrWait = GetTickCount64() + 60000;  // the next picture copied within a minute is the one to read
+    SendChord({VK_LWIN, VK_SHIFT, 'S'});
+}
+
 // c = the corner the action comes from (anchors the pinned lists), or -1 when a touchpad gesture runs it
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
@@ -8571,6 +8986,11 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
     else if (a == L"switcher") SwStep(1);
+    else if (a == L"focus") QtFocus();
+    else if (a == L"notes") QtOpen(QT_NOTES, L"Quick notes");
+    else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
+    else if (a == L"ocr") QtOcr();
+    else if (a == L"askai") QtAskAi();
     else if (a == L"middleclick") {  // the middle mouse button where the pointer is (a click on a link opens a new tab, on a tab closes it)
         INPUT in[2] = {};
         in[0].type = in[1].type = INPUT_MOUSE;

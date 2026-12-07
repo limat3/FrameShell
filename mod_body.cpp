@@ -437,6 +437,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - solid: Flat frame colour
 - spotlightEverything: true
   $name: Spotlight lists files from anywhere (built-in index or the Everything app)
+- searchHidden: ""
+  $name: Files and folders hidden from Spotlight file search (| between entries; use the settings window)
 - builtinIndex: false
   $name: Use the built-in file index (needs its administrator helper, set up once below)
   $description: Needs the voidtools Everything app running in the tray; adds its top matches after apps and windows.
@@ -519,6 +521,7 @@ struct Settings {
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
     bool dlOrg = false, dlSiteFirst = false, idx = false;
+    std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     bool trailGrad = true;
     D2D1_COLOR_F trailCol{};
@@ -791,6 +794,19 @@ static void LoadSettings() {
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
         g_s.idx = Wh_GetIntSetting(L"builtinIndex") != 0;
+        g_s.hide.clear();
+        {
+            std::wstring hs = StrSetting(L"searchHidden");
+            for (size_t i = 0; i <= hs.size();) {
+                size_t j = hs.find(L'|', i);
+                if (j == std::wstring::npos) j = hs.size();
+                std::wstring e = hs.substr(i, j - i);
+                for (auto& c : e) { c = towlower(c); if (c == L'/') c = L'\\'; }
+                while (!e.empty() && e.back() == L'\\') e.pop_back();
+                if (!e.empty()) g_s.hide.push_back(e);
+                i = j + 1;
+            }
+        }
         g_s.dlRoot = StrSetting(L"downloadsFolder");
         g_s.dlSiteFirst = StrSetting(L"downloadsLayout") == L"sitedate";
     }
@@ -6569,6 +6585,17 @@ static void IdxQuery(const std::wstring& q, int max) {
     }
 }
 
+static bool SearchHidden(const std::wstring& path) {
+    std::wstring lp = path;
+    for (auto& c : lp) c = towlower(c);
+    for (auto& e : g_s.hide) {
+        if (e.find_first_of(L"\\:") != std::wstring::npos) {  // a path: that item or anything inside it
+            if (lp == e || (lp.size() > e.size() && lp.starts_with(e) && lp[e.size()] == L'\\')) return true;
+        } else if (lp.find(L"\\" + e + L"\\") != std::wstring::npos || lp.ends_with(L"\\" + e)) return true;  // a name anywhere in the path
+    }
+    return false;
+}
+
 static void SpotSearch() {
     g_spotRes.clear();
     g_spotSel = 0;
@@ -6591,8 +6618,11 @@ static void SpotSearch() {
         if (int r = Rank(name, q); r >= 0) all.push_back({r + 1, {name, f, f, 2}});
     }
     if (g_s.spotFiles && q.size() >= 2) {
-        if (g_s.idx) IdxQuery(g_spotQ, 6);
-        if (g_evPaths.empty() || !g_s.idx) EverythingQuery(g_spotQ, 6);
+        int want = g_s.hide.empty() ? 6 : 30;  // ask for more when some results will be dropped
+        if (g_s.idx) IdxQuery(g_spotQ, want);
+        if (g_evPaths.empty() || !g_s.idx) EverythingQuery(g_spotQ, want);
+        if (!g_s.hide.empty()) g_evPaths.erase(std::remove_if(g_evPaths.begin(), g_evPaths.end(), SearchHidden), g_evPaths.end());
+        if (g_evPaths.size() > 6) g_evPaths.resize(6);
         for (auto& f : g_evPaths) all.push_back({9, {PathFindFileNameW(f.c_str()), f, f, 2}});
     }
     std::stable_sort(all.begin(), all.end(), [](const Scored& a, const Scored& b) {

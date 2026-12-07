@@ -116,6 +116,7 @@
 {L"hotCornerBottomRight", L"taskview"},
 {L"overviewBackground", L"wallpaper"},
 {L"spotlightEverything", L"true"},
+{L"searchHidden", L""},
 {L"builtinIndex", L"false"},
 {L"spotlightEngine", L"builtin"},
 {L"spotlightHotkey", L"true"},

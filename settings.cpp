@@ -3,6 +3,7 @@
 // Values live in g_fields while the window is open and are written to sidebar.ini by Save.
 #include <dwmapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <shlwapi.h>
 #include <commdlg.h>
 #include <uxtheme.h>
@@ -198,8 +199,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Hot corners", L"Mouse wheel", L"Search and files", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar"};
-static const int kPageCount = 14, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Hot corners", L"Mouse wheel", L"Search and files", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar", L"Hidden from search"};
+static const int kPageCount = 15, kPinsPage = 6, kHidePage = 14;
 
 // ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -213,8 +214,8 @@ static const COLORREF kBg = RGB(17, 17, 27),      // window
                       kText = RGB(205, 214, 244), kDim = RGB(127, 132, 156),
                       kAccent = RGB(137, 180, 250), kAccentHi = RGB(165, 199, 252),
                       kDanger = RGB(243, 139, 168), kDangerBg = RGB(52, 32, 44);
-enum { ID_PINS = 300, ID_EDIT0 = 400 };
-static HWND g_setWin, g_pinsEdit, g_drop, g_focusEdit;
+enum { ID_PINS = 300, ID_HIDE = 301, ID_EDIT0 = 400 };
+static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
 static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH;
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
@@ -282,7 +283,8 @@ static PCWSTR kPageDesc[] = {
     L"Startup, updates and maintenance", L"Glass for the bar and panels, and the cursor trail",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad, and the window switcher",
-    L"Tray apps, the focus timer, Do Not Disturb and calendar links"};
+    L"Tray apps, the focus timer, Do Not Disturb and calendar links",
+    L"Files and folders that never show up in Spotlight file search"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
@@ -337,7 +339,7 @@ static const NavEnt kNavList[] = {
     {-1, L"LOOK"}, {0, nullptr}, {8, nullptr}, {10, nullptr},
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {7, nullptr}, {6, nullptr},
     {-1, L"CONTROLS"}, {4, nullptr}, {12, nullptr}, {3, nullptr},
-    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr},
+    {-1, L"TOOLS"}, {5, nullptr}, {14, nullptr}, {13, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
 static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 24, kNavHead = 28;
 static int NavY(int k) {
@@ -365,6 +367,47 @@ static void LayoutEdits() {
         RECT c = Dr(234, 112, 906, 508);
         SetWindowPos(g_pinsEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
     } else ShowWindow(g_pinsEdit, SW_HIDE);
+    if (g_page == kHidePage) {
+        RECT c = Dr(234, 112, 906, 420);
+        SetWindowPos(g_hideEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
+    } else ShowWindow(g_hideEdit, SW_HIDE);
+}
+
+static RECT HideFolderBtn() { return Dr(220, 432, 360, 464); }
+static RECT HideFileBtn() { return Dr(372, 432, 512, 464); }
+
+// The Windows folder or file picker; "" when cancelled
+static std::wstring PickPath(HWND owner, bool folder) {
+    std::wstring r;
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IFileOpenDialog* d = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) {
+        DWORD o = 0;
+        d->GetOptions(&o);
+        d->SetOptions(o | FOS_FORCEFILESYSTEM | (folder ? FOS_PICKFOLDERS : 0));
+        if (SUCCEEDED(d->Show(owner))) {
+            IShellItem* it = nullptr;
+            PWSTR p = nullptr;
+            if (SUCCEEDED(d->GetResult(&it))) {
+                if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &p))) { r = p; CoTaskMemFree(p); }
+                it->Release();
+            }
+        }
+        d->Release();
+    }
+    return r;
+}
+
+// Adds a line to the hidden-from-search box unless it is already there
+static void HideAdd(const std::wstring& p) {
+    if (p.empty()) return;
+    std::vector<WCHAR> buf(GetWindowTextLengthW(g_hideEdit) + 2);
+    GetWindowTextW(g_hideEdit, buf.data(), (int)buf.size());
+    std::wstring all = buf.data();
+    if (StrStrIW((L"\r\n" + all + L"\r\n").c_str(), (L"\r\n" + p + L"\r\n").c_str())) return;
+    if (!all.empty() && all.back() != L'\n') all += L"\r\n";
+    SetWindowTextW(g_hideEdit, (all + p + L"\r\n").c_str());
+    g_dirty = true;
 }
 
 static void Paint(HDC dc, int W, int H) {
@@ -401,6 +444,7 @@ static void Paint(HDC dc, int W, int H) {
         Txt(dc, L"Unsaved changes", Dr(802, 28, 918, 52), kAccent, g_fontS);
     }
     if (g_page == kPinsPage) RRX(dc, Dr(220, 100, 920, 520), 10, kBg, 255, g_focusEdit == g_pinsEdit ? kAccent : kLine);
+    if (g_page == kHidePage) RRX(dc, Dr(220, 100, 920, 428), 10, kBg, 255, g_focusEdit == g_hideEdit ? kAccent : kLine);
     HRGN view = CreateRectRgn(Sc(210), Sc(kViewTop), W, H);  // scrolled items disappear under the page title, not over it
     SelectClipRgn(dc, view);
     for (int idx = 0; idx < (int)g_items.size(); idx++) {
@@ -469,6 +513,15 @@ static void Paint(HDC dc, int W, int H) {
         RRX(dc, Dr(926, ty, 930, ty + thumbH), 2, kBorder);
     }
     if (g_page == kPinsPage) Txt(dc, L"Drag programs or shortcuts here, or type one .exe path per line", Dr(220, 530, 900, 554), kDim, g_fontS);
+    if (g_page == kHidePage) {
+        RECT a = HideFolderBtn(), b = HideFileBtn();
+        RRX(dc, a, 8, g_hoverBtn == 5 ? kHover : kPanel, 255, kLine);
+        Txt(dc, L"Add a folder...", a, kText, g_font, DT_CENTER);
+        RRX(dc, b, 8, g_hoverBtn == 6 ? kHover : kPanel, 255, kLine);
+        Txt(dc, L"Add a file...", b, kText, g_font, DT_CENTER);
+        Txt(dc, L"One entry per line; drag files and folders onto this window too. Delete a line to show it again, then Save and apply.", Dr(220, 474, 920, 496), kDim, g_fontS);
+        Txt(dc, L"A path hides that file or folder and everything in it. A plain name (like node_modules) hides every file or folder with that name.", Dr(220, 496, 920, 518), kDim, g_fontS);
+    }
     RECT unin = BtnUninstall(), save = BtnSave(), close = BtnClose();
     RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(96, 62, 78));  // quiet until hovered: it is the destructive one
     Txt(dc, L"Uninstall", unin, kDanger, g_font, DT_CENTER);
@@ -616,6 +669,9 @@ static void FillSettings() {
         pins += v + L"\r\n";
     }
     SetWindowTextW(g_pinsEdit, pins.c_str());
+    std::wstring hid = Unquote(ShimGet(L"searchHidden"));
+    for (size_t p = 0; (p = hid.find(L'|', p)) != std::wstring::npos; p += 2) hid.replace(p, 1, L"\r\n");
+    SetWindowTextW(g_hideEdit, hid.empty() ? L"" : (hid + L"\r\n").c_str());
     BuildFontOpts();
     g_dirty = false;
 }
@@ -647,6 +703,19 @@ static void SaveSettings() {
             WritePrivateProfileStringW(L"settings", k, line.c_str(), ini.c_str());
         }
         line.clear();
+    }
+    {   // the hidden list is one value, entries joined by |
+        std::vector<WCHAR> hb(GetWindowTextLengthW(g_hideEdit) + 2);
+        GetWindowTextW(g_hideEdit, hb.data(), (int)hb.size());
+        std::wstring joined, ln;
+        for (WCHAR c : std::wstring(hb.data()) + L"\n") {
+            if (c != L'\n') { if (c != L'\r') ln += c; continue; }
+            while (!ln.empty() && (ln.front() == L' ' || ln.front() == L'"')) ln.erase(ln.begin());
+            while (!ln.empty() && (ln.back() == L' ' || ln.back() == L'"')) ln.pop_back();
+            if (!ln.empty()) joined += (joined.empty() ? L"" : L"|") + ln;
+            ln.clear();
+        }
+        WritePrivateProfileStringW(L"settings", L"searchHidden", joined.c_str(), ini.c_str());
     }
     for (int i = n; i < 64; i++) {  // drop the old tail
         WCHAR k[32];
@@ -755,6 +824,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 // Files dropped on the window become lines of the pinned-apps box (.exe, or the target of a shortcut).
 static void DropPins(HDROP d) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (g_page == kHidePage) {  // on the hidden-from-search page everything dropped is added as it is
+        for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
+            WCHAR p[MAX_PATH];
+            if (DragQueryFileW(d, i, p, ARRAYSIZE(p))) HideAdd(p);
+        }
+        DragFinish(d);
+        return;
+    }
     std::vector<WCHAR> buf(GetWindowTextLengthW(g_pinsEdit) + 2);
     GetWindowTextW(g_pinsEdit, buf.data(), (int)buf.size());
     std::wstring all = buf.data();
@@ -855,6 +932,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnUninstall(), x, y)) btn = 3;
             else if (In(IgLink(), x, y)) btn = 4;
+            else if (g_page == kHidePage && In(HideFolderBtn(), x, y)) btn = 5;
+            else if (g_page == kHidePage && In(HideFileBtn(), x, y)) btn = 6;
             if (g_dragField >= 0) {
                 for (auto& it : g_items) if (it.f == g_dragField) SetNum(g_fields[g_dragField], x, it.y);
                 InvalidateRect(h, nullptr, FALSE);
@@ -871,6 +950,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
+            if (g_page == kHidePage && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
+            if (g_page == kHidePage && In(HideFileBtn(), x, y)) { HideAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
             for (auto& it : g_items) {
                 if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
@@ -901,7 +982,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
             bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
-            hand = hand || NavAt(cp.x, cp.y) >= 0;
+            hand = hand || NavAt(cp.x, cp.y) >= 0 || (g_page == kHidePage && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = g_fields[it.f].type;
@@ -985,6 +1066,8 @@ static void ShowSettings(HINSTANCE inst) {
     for (auto& f : g_fields) f.edit = (f.type == T_TXT || f.type == T_CLR) ? mkEdit(ES_AUTOHSCROLL, id++) : nullptr;
     g_pinsEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_PINS);
     SetWindowTheme(g_pinsEdit, L"DarkMode_Explorer", nullptr);  // dark scrollbar for the pinned-apps box
+    g_hideEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_HIDE);
+    SetWindowTheme(g_hideEdit, L"DarkMode_Explorer", nullptr);
     FillSettings();
     BuildItems();
     LayoutEdits();

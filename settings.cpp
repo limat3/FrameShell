@@ -42,6 +42,7 @@ static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
+static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
@@ -186,6 +187,7 @@ static Field g_fields[] = {
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
     {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
     {L"organiseDownloads", L"Put new downloads in Date\\Site folders", T_CHK, nullptr, 0, 9},
+    {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 9},
     {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 9},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},

@@ -260,6 +260,11 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - fast: Fast
 - organiseDownloads: false
   $name: Put new downloads in Date\\Site folders
+- downloadsLayout: datesite
+  $name: Download folder layout
+  $options:
+  - datesite: Date, then website (Downloads\\2026-12-07\\github.com)
+  - sitedate: Website, then date (Downloads\\github.com\\2026-12-07)
 - downloadsFolder: ""
   $name: Downloads folder (empty = the Windows Downloads folder)
 - cursorTrail: false
@@ -511,7 +516,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false;
+    bool dlOrg = false, dlSiteFirst = false;
     std::wstring dlRoot;
     bool trailGrad = true;
     D2D1_COLOR_F trailCol{};
@@ -784,6 +789,7 @@ static void LoadSettings() {
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
         g_s.dlRoot = StrSetting(L"downloadsFolder");
+        g_s.dlSiteFirst = StrSetting(L"downloadsLayout") == L"sitedate";
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -1197,11 +1203,13 @@ static void ToggleWifi() {
 
 // A PC can list several Wi-Fi interfaces (a second card, the Wi-Fi Direct virtual adapter). The one that is connected wins, else the first
 // with its radio on, else the first; the radio counts as on when any of them is.
-static void ReadWifi() {
-    if (!g_wlan) {
-        DWORD ver;
-        if (WlanOpenHandle(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; }
-    }
+static bool WifiIfUp();  // defined with the other adapter-table code
+
+static void ReadWifiApi() {
+    // A fresh handle each time: after the radio is switched off and on (or the WLAN service restarts) an old one can keep answering with errors
+    if (g_wlan) { WlanCloseHandle(g_wlan, nullptr); g_wlan = nullptr; }
+    DWORD ver;
+    if (WlanOpenHandle(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; }
     g_wifiHas = g_wifiOn = g_wlanGuidOk = g_wifiRadio = false;
     g_wifiSsid.clear();
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
@@ -1238,6 +1246,12 @@ static void ReadWifi() {
         g_wlanGuid = list->InterfaceInfo[best < 0 ? 0 : best].InterfaceGuid;
     }
     WlanFreeMemory(list);
+}
+
+static void ReadWifi() {
+    ReadWifiApi();
+    // If the WLAN API says nothing useful, an operational Wi-Fi adapter in the network table still means connected
+    if (!g_wifiOn && WifiIfUp()) g_wifiHas = g_wifiOn = g_wifiRadio = true;
 }
 
 static void ReadBluetooth() {
@@ -3115,6 +3129,22 @@ struct FsIpRow { DWORD addr, index, mask, bcast, reasm; WORD u1, type; };
 
 static ULONGLONG FtU(const FILETIME& f) { return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
 
+static bool WifiIfUp() {
+    static HMODULE ip = LoadLibraryW(L"iphlpapi.dll");
+    typedef DWORD(WINAPI * TableFn)(void*, PULONG, BOOL);
+    static TableFn getIf = ip ? (TableFn)GetProcAddress(ip, "GetIfTable") : nullptr;
+    if (!getIf) return false;
+    ULONG sz = 0;
+    getIf(nullptr, &sz, FALSE);
+    std::vector<BYTE> buf(sz ? sz : 1);
+    if (!sz || getIf(buf.data(), &sz, FALSE) != 0) return false;
+    DWORD n = *(DWORD*)buf.data();
+    FsIfRow* rows = (FsIfRow*)(buf.data() + 4);
+    for (DWORD i = 0; i < n; i++)
+        if (rows[i].type == 71 && rows[i].oper == 5) return true;  // IEEE 802.11, operational
+    return false;
+}
+
 static void LiveSample() {
     static ULONGLONG pi, pk, pu, lastMs;
     static DWORD prevIn[64], prevOut[64], prevIdx[64];
@@ -4837,7 +4867,7 @@ static std::vector<Row> BuildRows() {
             std::wstring ssid;
             ssid = g_wifiSsid;
             for (auto& n : g_nets) if (ssid.empty() && n.connected) ssid = n.ssid;
-            add(R_TITLE, L"Wi-Fi", !g_wifiRadio ? L"Off" : ssid.empty() ? L"Not connected" : ssid);
+            add(R_TITLE, L"Wi-Fi", !g_wifiRadio ? L"Off" : ssid.empty() ? (g_wifiOn ? L"Connected" : L"Not connected") : ssid);
             Row& t = add(R_TOGGLE, L"Wi-Fi");
             t.on = g_wifiRadio; t.act = A_WIFITOG;
             if (g_wifiRadio) {
@@ -7351,7 +7381,7 @@ static DWORD WINAPI DlThread(LPVOID p) {
             GetLocalTime(&st);
             WCHAR day[16];
             swprintf_s(day, L"%04d-%02d-%02d", st.wYear, st.wMonth, st.wDay);
-            std::wstring dir = root + L"\\" + day + L"\\" + site;
+            std::wstring dir = root + L"\\" + (g_s.dlSiteFirst ? site + L"\\" + day : std::wstring(day) + L"\\" + site);
             SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
             size_t dot = n.find_last_of(L'.');
             std::wstring stem = dot == std::wstring::npos || dot == 0 ? n : n.substr(0, dot), ext = stem.size() == n.size() ? L"" : n.substr(dot);

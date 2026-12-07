@@ -1,3 +1,11 @@
+# FrameShell v1.3.3
+
+## Changed
+
+- **Spotlight results redesigned.** The name sits on the first line and the path under it, shortened in the middle when it is long, so nothing overlaps. Up to 10 results, 7 visible, scroll with the arrow keys or the wheel.
+- **File rows show size and date.** Ctrl+Enter shows the file in Explorer.
+- **Hide Windows system folders from file search** (on by default, Search and files page): results inside Windows, WindowsApps, WinSxS, ProgramData and the Recycle Bin are dropped.
+
 # FrameShell v1.3.2
 
 ## Fixed

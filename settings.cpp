@@ -158,6 +158,7 @@ static Field g_fields[] = {
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
     {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},
+    {L"spotlightHideSystem", L"Hide Windows system folders from file search", T_CHK, nullptr, 0, 5},
     {L"setupIndex", L"Set up the index helper (asks for administrator once)", T_BTN, nullptr, 0, 5, 0, 0, L"Set up"},
     {L"removeIndex", L"Remove the index helper", T_BTN, nullptr, 0, 5, 0, 0, L"Remove"},
     {L"activeBarStyle", L"Glow style behind the icons", T_CMB, OPTS(kActive), 7},

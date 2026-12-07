@@ -435,6 +435,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - wallpaper: Blurred wallpaper (sharp to blurred as windows glide)
   - acrylic: Blurred live desktop (experimental, drawn by Windows)
   - solid: Flat frame colour
+- spotlightHideSystem: true
+  $name: Hide Windows system folders from Spotlight file search (WindowsApps, Windows, ProgramData, Recycle Bin)
 - spotlightEverything: true
   $name: Spotlight lists files from anywhere (built-in index)
 - searchHidden: ""
@@ -517,7 +519,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false, dlSiteFirst = false;
+    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     bool trailGrad = true;
@@ -862,6 +864,7 @@ static void LoadSettings() {
     g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
     g_s.spotEverything = StrSetting(L"spotlightEngine") == L"startmenu";
     g_s.spotFiles = Wh_GetIntSetting(L"spotlightEverything") != 0;
+    g_s.spotQuiet = Wh_GetIntSetting(L"spotlightHideSystem") != 0;
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
     g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
     g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
@@ -959,7 +962,7 @@ static ID2D1Factory* g_d2d;
 static IDWriteFactory* g_dw;
 static IWICImagingFactory* g_wic;
 static IDWriteTextFormat *g_glyphFmt, *g_clockFmt, *g_symFmt, *g_smallFmt, *g_panelFmt, *g_panelTitleFmt,
-    *g_panelRightFmt, *g_panelSmallFmt, *g_spotFmt, *g_nameFmt;
+    *g_panelRightFmt, *g_panelSmallFmt, *g_spotFmt, *g_nameFmt, *g_spotSubFmt;
 static Strip g_panel;          // the flyout beside the sidebar (edge 4)
 static Strip g_spot;           // the Spotlight search box (edge 5)
 static Strip g_tip;            // the small "42%" label shown while the wheel changes a level (edge 6)
@@ -6425,16 +6428,16 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 }
 
 // ---------------------------------------------------------------- Spotlight
-struct Entry { std::wstring name, sub, path; int kind = 0; HWND win = nullptr; };  // 0 app, 1 window, 2 file, 3 maths
+struct Entry { std::wstring name, sub, path; int kind = 0; HWND win = nullptr; std::wstring meta; };  // 0 app, 1 window, 2 file, 3 maths
 
 static std::vector<Entry> g_appIndex;
 static bool g_appIndexed;
 static std::wstring g_spotQ;
 static std::vector<Entry> g_spotRes;
-static int g_spotSel;
+static int g_spotSel, g_spotTop;  // the selected row and the first row shown
 static ULONGLONG g_spotOpened;
 static std::map<std::wstring, ID2D1Bitmap*> g_spotBmp;
-static const int kSpotW = 640, kSpotRow = 46;
+static const int kSpotW = 640, kSpotRow = 54, kSpotVis = 7, kSpotMax = 10;
 
 static void ScanLnk(const std::wstring& dir) {
     WIN32_FIND_DATAW fd;
@@ -6566,9 +6569,42 @@ static bool SearchHidden(const std::wstring& path) {
     return false;
 }
 
+// Folders full of files nobody searches for: Windows itself, Store app packages, program data, the recycle bin
+static bool SystemNoise(const std::wstring& path) {
+    std::wstring lp = path;
+    for (auto& c : lp) c = towlower(c);
+    if (lp.size() > 3 && lp[1] == L':') {
+        std::wstring r = lp.substr(2);
+        for (PCWSTR p : {L"\\windows\\", L"\\programdata\\", L"\\$recycle.bin\\", L"\\system volume information\\"})
+            if (r.starts_with(p)) return true;
+    }
+    return lp.find(L"\\windowsapps\\") != std::wstring::npos || lp.find(L"\\winsxs\\") != std::wstring::npos;
+}
+
+// "12.3 MB  \x00B7  3 Dec 2026" for the right end of a file row
+static std::wstring FileMeta(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return L"";
+    FILETIME lf;
+    SYSTEMTIME st;
+    FileTimeToLocalFileTime(&d.ftLastWriteTime, &lf);
+    FileTimeToSystemTime(&lf, &st);
+    static const PCWSTR mon[] = {L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec"};
+    WCHAR b[64], sz[32] = L"Folder";
+    if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        double n = (double)(((ULONGLONG)d.nFileSizeHigh << 32) | d.nFileSizeLow);
+        if (n < 1024) swprintf_s(sz, L"%d B", (int)n);
+        else if (n < 1048576) swprintf_s(sz, L"%.0f KB", n / 1024);
+        else if (n < 1073741824.0) swprintf_s(sz, L"%.1f MB", n / 1048576);
+        else swprintf_s(sz, L"%.1f GB", n / 1073741824.0);
+    }
+    swprintf_s(b, L"%s  \x00B7  %d %s %d", sz, st.wDay, mon[(st.wMonth + 11) % 12], st.wYear);
+    return b;
+}
+
 static void SpotSearch() {
     g_spotRes.clear();
-    g_spotSel = 0;
+    g_spotSel = g_spotTop = 0;
     if (g_spotQ.empty()) return;
     std::wstring calc;
     if (Evaluate(g_spotQ, calc)) g_spotRes.push_back({L"= " + calc, L"Press Enter to copy", calc, 3});
@@ -6588,16 +6624,23 @@ static void SpotSearch() {
         if (int r = Rank(name, q); r >= 0) all.push_back({r + 1, {name, f, f, 2}});
     }
     if (g_s.spotFiles && q.size() >= 2) {
-        int want = g_s.hide.empty() ? 6 : 30;  // ask for more when some results will be dropped
+        int want = g_s.hide.empty() && !g_s.spotQuiet ? kSpotMax : 40;  // ask for more when some results will be dropped
         IdxQuery(g_spotQ, want);
         if (!g_s.hide.empty()) g_evPaths.erase(std::remove_if(g_evPaths.begin(), g_evPaths.end(), SearchHidden), g_evPaths.end());
-        if (g_evPaths.size() > 6) g_evPaths.resize(6);
+        if (g_s.spotQuiet) g_evPaths.erase(std::remove_if(g_evPaths.begin(), g_evPaths.end(), SystemNoise), g_evPaths.end());
+        if (g_evPaths.size() > kSpotMax) g_evPaths.resize(kSpotMax);
         for (auto& f : g_evPaths) all.push_back({9, {PathFindFileNameW(f.c_str()), f, f, 2}});
     }
     std::stable_sort(all.begin(), all.end(), [](const Scored& a, const Scored& b) {
         return a.rank != b.rank ? a.rank < b.rank : a.e.name.size() < b.e.name.size();
     });
-    for (auto& s : all) if (g_spotRes.size() < 7) g_spotRes.push_back(s.e);
+    for (auto& s : all) if (g_spotRes.size() < kSpotMax) g_spotRes.push_back(s.e);
+    for (auto& e : g_spotRes) if (e.kind == 2) e.meta = FileMeta(e.path);
+}
+
+static void SpotClamp() {  // keep the selected row inside the visible part of the list
+    if (g_spotSel < g_spotTop) g_spotTop = g_spotSel;
+    if (g_spotSel >= g_spotTop + kSpotVis) g_spotTop = g_spotSel - kSpotVis + 1;
 }
 
 static void ClearSpotIcons() {
@@ -6607,7 +6650,8 @@ static void ClearSpotIcons() {
 
 static void DrawSpot(float anim = 1) {
     if (!g_spot.hwnd) return;
-    int rows = (int)g_spotRes.size();
+    int total = (int)g_spotRes.size();
+    int rows = std::min(total, kSpotVis);
     int H = 66 + (rows ? rows * kSpotRow + 10 : 0);
     if (H != g_spot.rc.bottom - g_spot.rc.top) {
         ClearSpotIcons();
@@ -6651,11 +6695,11 @@ static void DrawSpot(float anim = 1) {
     }
     if (rows) rt->DrawLine(D2D1::Point2F(16, 66), D2D1::Point2F(kSpotW - 16, 66), edge, 1);
     for (int i = 0; i < rows; i++) {
-        const Entry& e = g_spotRes[i];
+        const Entry& e = g_spotRes[g_spotTop + i];
         float y = 72 + i * kSpotRow;
-        if (i == g_spotSel)
+        if (g_spotTop + i == g_spotSel)
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(8, y, kSpotW - 8, y + kSpotRow - 4), 12, 12), sel);
-        D2D1_RECT_F ir = D2D1::RectF(20, y + 7, 52, y + 7 + 32);
+        D2D1_RECT_F ir = D2D1::RectF(20, y + 9, 52, y + 9 + 32);
         if (e.kind == 3) {
             Text(rt, g_glyphFmt, L"\xE8EF", ir, ac);
         } else {
@@ -6664,8 +6708,17 @@ static void DrawSpot(float anim = 1) {
             if (e.kind == 1) a.winIcon = WindowIcon(e.win); else a.exe = e.path;
             if (ID2D1Bitmap* b = IconBitmap(rt, a, g_spotBmp)) rt->DrawBitmap(b, ir);
         }
-        Text(rt, g_panelFmt, e.name.c_str(), D2D1::RectF(64, y, kSpotW - 220, y + kSpotRow - 4), tx);
-        Text(rt, g_panelRightFmt, e.sub.c_str(), D2D1::RectF(kSpotW - 330, y, kSpotW - 20, y + kSpotRow - 4), dim);
+        Text(rt, g_panelFmt, e.name.c_str(), D2D1::RectF(64, y + 2, kSpotW - 24, y + 28), tx);
+        // the path goes under the name, shortened in the middle to fit (about 6.5 px a character)
+        float room = kSpotW - 64 - 24 - (e.meta.empty() ? 0 : 150);
+        WCHAR line[MAX_PATH];
+        PathCompactPathExW(line, e.sub.c_str(), (UINT)(room / 6.5f), 0);
+        Text(rt, g_spotSubFmt, line, D2D1::RectF(64, y + 26, 64 + room, y + kSpotRow - 6), dim);
+        if (!e.meta.empty()) Text(rt, g_panelRightFmt, e.meta.c_str(), D2D1::RectF(kSpotW - 190, y + 26, kSpotW - 24, y + kSpotRow - 6), dim);
+    }
+    if (total > rows) {  // a thin scroll bar when more results wait below or above
+        float th = rows * kSpotRow, top = 72 + th * g_spotTop / total, len = th * rows / total;
+        rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(kSpotW - 9, top, kSpotW - 6, top + len), 1.5f, 1.5f), dim);
     }
     Rel(bg); Rel(tx); Rel(dim); Rel(ac); Rel(edge); Rel(sel);
     rt->EndDraw();
@@ -6704,7 +6757,7 @@ static void OpenSpot() {
     SetTimer(g_spot.hwnd, 3, 15, nullptr);
 }
 
-static void SpotRun() {
+static void SpotRun(bool reveal = false) {
     if (g_spotRes.empty()) return;
     Entry e = g_spotRes[g_spotSel];
     HideSpot();
@@ -6722,7 +6775,8 @@ static void SpotRun() {
         }
         return;
     }
-    ShellExecuteW(nullptr, L"open", e.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reveal) ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + e.path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+    else ShellExecuteW(nullptr, L"open", e.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 // Key and timer messages of the Spotlight window
@@ -6738,11 +6792,19 @@ static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_KEYDOWN:
             if (w == VK_ESCAPE) HideSpot();
-            else if (w == VK_DOWN && !g_spotRes.empty()) { g_spotSel = (g_spotSel + 1) % (int)g_spotRes.size(); DrawSpot(); }
-            else if (w == VK_UP && !g_spotRes.empty()) { g_spotSel = (g_spotSel + (int)g_spotRes.size() - 1) % (int)g_spotRes.size(); DrawSpot(); }
+            else if (w == VK_DOWN && !g_spotRes.empty()) { g_spotSel = (g_spotSel + 1) % (int)g_spotRes.size(); SpotClamp(); DrawSpot(); }
+            else if (w == VK_UP && !g_spotRes.empty()) { g_spotSel = (g_spotSel + (int)g_spotRes.size() - 1) % (int)g_spotRes.size(); SpotClamp(); DrawSpot(); }
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (!g_spotRes.empty()) {
+                g_spotSel = std::clamp(g_spotSel + ((short)HIWORD(w) > 0 ? -1 : 1), 0, (int)g_spotRes.size() - 1);
+                SpotClamp();
+                DrawSpot();
+            }
             return 0;
         case WM_CHAR:
             if (w == 13) { SpotRun(); return 0; }
+            if (w == 10) { SpotRun(true); return 0; }  // Ctrl+Enter
             if (w == 8) { if (!g_spotQ.empty()) g_spotQ.pop_back(); }
             else if (w >= 32 && w != 127) g_spotQ += (WCHAR)w;
             else return 0;
@@ -6750,8 +6812,8 @@ static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             DrawSpot();
             return 0;
         case WM_LBUTTONDOWN: {
-            int row = ((short)HIWORD(l) - 72) / kSpotRow;
-            if (row >= 0 && row < (int)g_spotRes.size()) { g_spotSel = row; SpotRun(); }
+            int row = ((short)HIWORD(l) - 72) / kSpotRow + g_spotTop;
+            if ((short)HIWORD(l) >= 72 && row >= 0 && row < (int)g_spotRes.size()) { g_spotSel = row; SpotRun(); }
             return 0;
         }
     }
@@ -8659,8 +8721,9 @@ static void BuildStrips() {
             ellipsis->Release();
         }
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 22, false, &g_spotFmt);
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 12, false, &g_spotSubFmt);
         g_spotFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-        for (auto* f : {g_panelFmt, g_panelRightFmt, g_panelTitleFmt, g_panelSmallFmt})
+        for (auto* f : {g_panelFmt, g_panelRightFmt, g_panelTitleFmt, g_panelSmallFmt, g_spotSubFmt})
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
     const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};

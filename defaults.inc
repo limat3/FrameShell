@@ -115,6 +115,7 @@
 {L"hotCornerBottomLeft", L"pinnedapps"},
 {L"hotCornerBottomRight", L"taskview"},
 {L"overviewBackground", L"wallpaper"},
+{L"spotlightHideSystem", L"true"},
 {L"spotlightEverything", L"true"},
 {L"searchHidden", L""},
 {L"spotlightEngine", L"builtin"},

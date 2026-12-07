@@ -135,28 +135,32 @@ static Field g_fields[] = {
     {L"hotCornerBottomLeft", L"Bottom-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerBottomRight", L"Bottom-right corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerDelayMs", L"Dwell time (ms)", T_NUM, nullptr, 0, 3, 0, 1000},
-    {L"buttonOrder", L"Button order (names, commas)", T_TXT, nullptr, 0, 3},
-    {L"barBlur", L"Blur behind a see-through bar", T_CHK, nullptr, 0, 3},
-    {L"nameSlideMs", L"App name slide time (ms)", T_NUM, nullptr, 0, 3, 0, 2000},
-    {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 3},
-    {L"nameGlow", L"Neon glow on the active app name", T_CHK, nullptr, 0, 3},
-    {L"overviewBackground", L"Overview backdrop", T_CMB, OPTS(kOverview), 3},
+    {L"buttonOrder", L"Button order (names, commas)", T_TXT, nullptr, 0, 2},
+    {L"barBlur", L"Blur behind a see-through bar", T_CHK, nullptr, 0, 1},
+    {L"nameSlideMs", L"App name slide time (ms)", T_NUM, nullptr, 0, 1, 0, 2000},
+    {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 1},
+    {L"nameGlow", L"Neon glow on the active app name", T_CHK, nullptr, 0, 1},
+    {L"overviewBackground", L"Overview backdrop", T_CMB, OPTS(kOverview), 1},
     {L"wheelCycle", L"Wheel over apps cycles windows", T_CHK, nullptr, 0, 4},
     {L"wheelSkipMinimized", L"Skip minimized windows", T_CHK, nullptr, 0, 4},
     {L"wheelWrapAround", L"Wrap around at the ends", T_CHK, nullptr, 0, 4},
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
     {L"wheelBrowsers", L"Browser exes", T_TXT, nullptr, 0, 4},
-    {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 5},
-    {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 5},
-    {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 5, 1, 180},
-    {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 5, 1, 60},
-    {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 5},
-    {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 5},
-    {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 5},
+    {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 13},
+    {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 13},
+    {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 13, 1, 180},
+    {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
+    {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
+    {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
+    {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
-    {L"spotlightEverything", L"Spotlight lists Everything files", T_CHK, nullptr, 0, 5},
+    {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},
+    {L"builtinIndex", L"Use the built-in file index (instead of Everything)", T_CHK, nullptr, 0, 5},
+    {L"setupIndex", L"Set up the index helper (asks for administrator once)", T_BTN, nullptr, 0, 5, 0, 0, L"Set up"},
+    {L"removeIndex", L"Remove the index helper", T_BTN, nullptr, 0, 5, 0, 0, L"Remove"},
+    {L"installEverything", L"Install Everything (free file search by voidtools)", T_BTN, nullptr, 0, 5, 0, 0, L"Install"},
     {L"activeBarStyle", L"Glow style behind the icons", T_CMB, OPTS(kActive), 7},
     {L"activeFillMotion", L"Progress fill motion", T_CMB, OPTS(kMotion), 7},
     {L"activeCharge", L"Battery charging", T_CHK, nullptr, 0, 7},
@@ -186,16 +190,16 @@ static Field g_fields[] = {
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
     {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
-    {L"organiseDownloads", L"Put new downloads in Date\\Site folders", T_CHK, nullptr, 0, 9},
-    {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 9},
-    {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 9},
+    {L"organiseDownloads", L"Put new downloads in Date\\Site folders", T_CHK, nullptr, 0, 5},
+    {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 5},
+    {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 5},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Corners and order", L"Mouse wheel", L"Search and focus", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass", L"Live buttons", L"Touchpad"};
-static const int kPageCount = 13, kPinsPage = 6;
+static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Hot corners", L"Mouse wheel", L"Search and files", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar"};
+static const int kPageCount = 14, kPinsPage = 6;
 
 // ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -265,19 +269,20 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"BAR DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
     {L"glassBlur", L"TUNING"}, {L"cursorTrail", L"CURSOR TRAIL"}, {L"organiseDownloads", L"DOWNLOADS"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
 static PCWSTR kPageDesc[] = {
-    L"Colours, theme and the shape of the bar and frame", L"How the bar behaves, and the clock",
-    L"Bar icons and which quick-settings buttons to show", L"Hot corners and fine details of the bar",
-    L"What the mouse wheel does over the bar", L"Tray, focus timer, calendar and Spotlight search", L"Programs pinned to the bar",
+    L"Colours, theme and the shape of the bar and frame", L"How the bar behaves, the clock and fine details of the bar",
+    L"Icon style, which buttons to show, and their order", L"What happens when the pointer rests in a screen corner",
+    L"What the mouse wheel does over the bar", L"Spotlight, finding files anywhere, and download folders", L"Programs pinned to the bar",
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
     L"Startup, updates and maintenance", L"Glass for the bar and panels, and the cursor trail",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
-    L"Swipes and taps on a Precision Touchpad, and the window switcher"};
+    L"Swipes and taps on a Precision Touchpad, and the window switcher",
+    L"Tray apps, the focus timer, Do Not Disturb and calendar links"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
@@ -329,11 +334,12 @@ static RECT IgLink() { return Dr(12, 698, 196, 716); }
 // The page list is grouped under small headings; the order here is what the user sees, the numbers are the page indexes.
 struct NavEnt { int page; PCWSTR head; };
 static const NavEnt kNavList[] = {
-    {-1, L"LOOK"}, {0, nullptr}, {10, nullptr}, {8, nullptr},
-    {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {7, nullptr}, {6, nullptr}, {3, nullptr},
-    {-1, L"CONTROLS"}, {4, nullptr}, {12, nullptr}, {5, nullptr},
+    {-1, L"LOOK"}, {0, nullptr}, {8, nullptr}, {10, nullptr},
+    {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {7, nullptr}, {6, nullptr},
+    {-1, L"CONTROLS"}, {4, nullptr}, {12, nullptr}, {3, nullptr},
+    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 76, kNavItem = 25, kNavHead = 30;
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 24, kNavHead = 28;
 static int NavY(int k) {
     int y = kNavTop;
     for (int j = 0; j < k; j++) y += kNavList[j].page < 0 ? kNavHead : kNavItem;
@@ -552,6 +558,26 @@ static void SetAutostart(bool on) {
         RegSetValueExW(k, L"YasbSidebar", 0, REG_SZ, (const BYTE*)p.c_str(), (DWORD)((p.size() + 1) * sizeof(WCHAR)));
     } else RegDeleteValueW(k, L"YasbSidebar");
     RegCloseKey(k);
+}
+
+// fsindex.exe sits next to this program; /install and /remove need administrator, which Windows asks for here
+static void IndexHelper(PCWSTR arg) {
+    WCHAR me[MAX_PATH];
+    GetModuleFileNameW(nullptr, me, MAX_PATH);
+    std::wstring exe = me;
+    exe = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"fsindex.exe";
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) { MessageBoxW(nullptr, L"fsindex.exe was not found next to FrameShell.", L"FrameShell", MB_OK | MB_ICONWARNING); return; }
+    ShellExecuteW(nullptr, L"runas", exe.c_str(), arg, nullptr, SW_HIDE);
+}
+
+// Installs the voidtools Everything app with winget (a console shows the progress) and starts it in the tray, which Spotlight then queries
+static void InstallEverything() {
+    ShellExecuteW(nullptr, L"open", L"powershell.exe",
+        L"-NoProfile -Command \"winget install --id voidtools.Everything -e --accept-package-agreements --accept-source-agreements; "
+        L"$e = Get-ChildItem 'C:\\Program Files\\Everything*\\Everything*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1; "
+        L"if ($e) { Start-Process $e.FullName '-startup'; 'Everything is running in the tray. You can close this window.' } "
+        L"else { 'Everything was not found. Install it from voidtools.com.' }; Start-Sleep 6\"",
+        nullptr, SW_SHOWNORMAL);
 }
 
 // Windows keeps the touchpad gesture settings in Explorer; it reads them again when Explorer starts. Windows restarts the shell by itself after it is ended.
@@ -855,6 +881,9 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
                     if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
+                    else if (!wcscmp(f.key, L"installEverything")) InstallEverything();
+                    else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
+                    else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 }
                 else if (f.type == T_CMB && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);

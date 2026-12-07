@@ -241,6 +241,7 @@ static DWORD WINAPI UpdWork(LPVOID) {
         L"if %n% geq 15 goto fail\nif %n% equ 8 taskkill /f /im frameshell.exe >nul 2>&1\ngoto wait\n"
         L":ok\nset k=0\n:sl\ntaskkill /f /im settings.exe >nul 2>&1\nping -n 2 127.0.0.1 >nul\n"  // an open settings window locks settings.exe
         L"copy /y " + s + L"settings.exe\" " + e + L"settings.exe\" >nul 2>&1 && goto sd\nset /a k+=1\nif %k% lss 8 goto sl\n:sd\n"
+        L"if exist " + s + L"fsindex.exe\" (taskkill /f /im fsindex.exe >nul 2>&1 & ping -n 2 127.0.0.1 >nul & copy /y " + s + L"fsindex.exe\" " + e + L"fsindex.exe\" >nul 2>&1)\n"  // the helper is started again by FrameShell
         L"del /q " + e + L"sidebar.exe\" 2>nul\n"  // sidebar.exe is the old name
         L"start \"\" " + e + L"frameshell.exe\"\nexit /b\n"
         L":fail\npowershell -NoProfile -Command \"Add-Type -AssemblyName PresentationFramework; [void][Windows.MessageBox]::Show("

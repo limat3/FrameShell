@@ -436,7 +436,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - acrylic: Blurred live desktop (experimental, drawn by Windows)
   - solid: Flat frame colour
 - spotlightEverything: true
-  $name: Spotlight lists files from the Everything app
+  $name: Spotlight lists files from anywhere (built-in index or the Everything app)
+- builtinIndex: false
+  $name: Use the built-in file index (needs its administrator helper, set up once below)
   $description: Needs the voidtools Everything app running in the tray; adds its top matches after apps and windows.
 - spotlightEngine: builtin
   $name: Spotlight search engine
@@ -516,7 +518,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false, dlSiteFirst = false;
+    bool dlOrg = false, dlSiteFirst = false, idx = false;
     std::wstring dlRoot;
     bool trailGrad = true;
     D2D1_COLOR_F trailCol{};
@@ -788,6 +790,7 @@ static void LoadSettings() {
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
+        g_s.idx = Wh_GetIntSetting(L"builtinIndex") != 0;
         g_s.dlRoot = StrSetting(L"downloadsFolder");
         g_s.dlSiteFirst = StrSetting(L"downloadsLayout") == L"sitedate";
     }
@@ -6498,11 +6501,25 @@ static LRESULT CALLBACK EvReplyProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
+// An installed but closed Everything is started once, hidden in the tray, so the next search finds it.
+// shortcut: only the Program Files install locations; a copy kept elsewhere has to be started by hand.
+static void EverythingStart() {
+    static bool tried;
+    if (tried) return;
+    tried = true;
+    WCHAR pf[MAX_PATH];
+    if (!ExpandEnvironmentStringsW(L"%ProgramFiles%", pf, MAX_PATH)) return;
+    for (PCWSTR rel : {L"\Everything\Everything.exe", L"\Everything 1.5a\Everything64.exe", L"\Everything\Everything64.exe", L"\Everything\EverythingARM64.exe"}) {
+        std::wstring exe = std::wstring(pf) + rel;
+        if (GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES) { ShellExecuteW(nullptr, L"open", exe.c_str(), L"-startup", nullptr, SW_HIDE); return; }
+    }
+}
+
 static void EverythingQuery(const std::wstring& q, int max) {
     g_evPaths.clear();
     HWND ev = FindWindowW(L"EVERYTHING", nullptr);
     if (!ev) ev = FindWindowW(L"EVERYTHING_(1.5a)", nullptr);
-    if (!ev) return;
+    if (!ev) { EverythingStart(); return; }
     static HWND reply;
     if (!reply) {
         WNDCLASSW wc{};
@@ -6521,6 +6538,35 @@ static void EverythingQuery(const std::wstring& q, int max) {
     COPYDATASTRUCT cd{2 /* EVERYTHING_IPC_COPYDATA_QUERYW */, (DWORD)buf.size(), buf.data()};
     DWORD_PTR res;
     SendMessageTimeoutW(ev, WM_COPYDATA, (WPARAM)reply, (LPARAM)&cd, SMTO_ABORTIFHUNG, 300, &res);
+}
+
+// The built-in file index: fsindex.exe (an administrator helper started at logon by a scheduled task) answers over a private pipe.
+// shortcut: the helper is started with the task the Settings button creates; without it this does nothing and Everything is used.
+static void IdxEnsure() {
+    static ULONGLONG last;
+    if (!g_s.idx || GetTickCount64() - last < 30000) return;
+    last = GetTickCount64();
+    if (!WaitNamedPipeW(L"\\\\.\\pipe\\FrameShellIndex", 1) && GetLastError() == ERROR_FILE_NOT_FOUND)
+        ShellExecuteW(nullptr, L"open", L"schtasks.exe", L"/run /tn FrameShellIndex", nullptr, SW_HIDE);
+}
+
+static void IdxQuery(const std::wstring& q, int max) {
+    g_evPaths.clear();
+    std::wstring req = std::to_wstring(max) + L"\t" + q;
+    static WCHAR out[16384];
+    DWORD got = 0;
+    if (!CallNamedPipeW(L"\\\\.\\pipe\\FrameShellIndex", (void*)req.c_str(), (DWORD)(req.size() * sizeof(WCHAR)), out, sizeof out - 2, &got, 250)) {
+        IdxEnsure();
+        return;
+    }
+    out[got / 2] = 0;
+    for (WCHAR* a = out; *a;) {
+        WCHAR* e = wcschr(a, L'\n');
+        if (e) *e = 0;
+        if (*a) g_evPaths.push_back(a);
+        if (!e) break;
+        a = e + 1;
+    }
 }
 
 static void SpotSearch() {
@@ -6545,7 +6591,8 @@ static void SpotSearch() {
         if (int r = Rank(name, q); r >= 0) all.push_back({r + 1, {name, f, f, 2}});
     }
     if (g_s.spotFiles && q.size() >= 2) {
-        EverythingQuery(g_spotQ, 6);
+        if (g_s.idx) IdxQuery(g_spotQ, 6);
+        if (g_evPaths.empty() || !g_s.idx) EverythingQuery(g_spotQ, 6);
         for (auto& f : g_evPaths) all.push_back({9, {PathFindFileNameW(f.c_str()), f, f, 2}});
     }
     std::stable_sort(all.begin(), all.end(), [](const Scored& a, const Scored& b) {
@@ -7183,6 +7230,7 @@ static void WallTick() {  // from the 500 ms refresh
 
 static void TrailApply();
 static void DlApply();
+static void IdxEnsure();
 static void Reload() {
     DestroyStrips();
     LoadSettings();
@@ -7191,6 +7239,7 @@ static void Reload() {
     AutoColorsApply();
     TrailApply();
     DlApply();
+    IdxEnsure();
 }
 
 static int HitTest(POINT p) {
@@ -8727,6 +8776,7 @@ static DWORD WINAPI UiThread(void*) {
     AutoColorsApply();
     TrailApply();
     DlApply();
+    IdxEnsure();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }

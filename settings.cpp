@@ -40,6 +40,7 @@ static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown",
                              {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
+static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
@@ -114,6 +115,7 @@ static Field g_fields[] = {
     {L"fontName", L"Font", T_CMB, nullptr, 0, 0},
     {L"hideTaskbar", L"Hide the Windows taskbar", T_CHK, nullptr, 0, 1},
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
+    {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
     {L"clockShowDay", L"Clock shows the day of the week", T_CHK, nullptr, 0, 1},
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},
@@ -178,7 +180,8 @@ static Field g_fields[] = {
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
     {L"trailWidth", L"Trail thickness (px)", T_NUM, nullptr, 0, 10, 1, 40},
-    {L"trailColor", L"Trail colour (empty = accent)", T_CLR, nullptr, 0, 10},
+    {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
+    {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},

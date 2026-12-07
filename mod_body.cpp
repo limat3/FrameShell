@@ -179,6 +179,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Glass edge highlight (0-100)
 - showClock: true
   $name: Show the clock
+- clockPos: end
+  $name: Where the clock sits on the bar
+  $options:
+  - end: End of the bar (right / bottom)
+  - start: Start of the bar (left / top)
+  - center: Centre of the bar
 - showCpu: false
   $name: Show the CPU and memory button (live load; right-click for details)
 - showNet: false
@@ -258,8 +264,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Cursor trail length in milliseconds
 - trailWidth: 6
   $name: Cursor trail thickness in pixels
+- trailAccent: true
+  $name: Cursor trail uses the accent colour (follows the wallpaper colours too)
 - trailColor: ""
-  $name: Cursor trail colour (empty = accent colour)
+  $name: Cursor trail colour when it does not follow the accent
 - swThumbs: true
   $name: Window switcher shows live previews (off = app icons only)
 - swWins: all
@@ -492,6 +500,8 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     D2D1_COLOR_F trailCol{};
+    bool trailAccent = true;
+    int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -828,6 +838,11 @@ static void LoadSettings() {
     g_s.bg = ParseColor(StrSetting(L"backgroundColor").c_str(), D2D1::ColorF(0x11111b));
     g_s.accent = ParseColor(StrSetting(L"accentColor").c_str(), D2D1::ColorF(0x89b4fa));
     g_s.trailCol = ParseColor(StrSetting(L"trailColor").c_str(), g_s.accent);
+    g_s.trailAccent = Wh_GetIntSetting(L"trailAccent") != 0;
+    {
+        std::wstring cp = StrSetting(L"clockPos");
+        g_s.clockPos = cp == L"start" ? 1 : cp == L"center" ? 2 : 0;
+    }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
         struct Theme { PCWSTR id; UINT bg, accent, text; };
@@ -3764,7 +3779,8 @@ static void DrawStrip(Strip& st) {
 
         // The stack at the far end, built backwards: clock, then caffeine, mic, volume, brightness, Bluetooth, Wi-Fi, battery
         float clockLen = !g_s.showClock ? 0 : oneLine ? 150 : hz ? 64 : 44 + (g_s.showDay ? 15 : 0) + (g_s.showDate ? 15 : 0);
-        float y = M - endM - 8 - clockLen;
+        const int cpos = g_s.showClock ? g_s.clockPos : 0;  // 0 end of the bar, 1 start, 2 centre
+        float y = M - endM - 8 - (cpos == 0 ? clockLen : 0);
         SYSTEMTIME t;
         GetLocalTime(&t);
         int hr = t.wHour;
@@ -3772,7 +3788,7 @@ static void DrawStrip(Strip& st) {
         WCHAR clk[16];
         if (hz) swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
         else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
-        const float yc = y;  // the clock is drawn after the activity glow, which now runs under it
+        const float yc = cpos == 0 ? y : cpos == 1 ? startM + 8 : std::round((M - clockLen) / 2);  // the clock is drawn after the activity glow, which runs under it when the clock ends the bar
         auto drawClock = [&]() { if (g_s.showClock) {
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
@@ -3863,8 +3879,8 @@ static void DrawStrip(Strip& st) {
                 if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
                 tot += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
             }
-            float half = g_s.showClock ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
-            float end = g_s.showClock ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
+            float half = g_s.showClock && cpos == 0 ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
+            float end = g_s.showClock && cpos == 0 ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
             if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
         drawClock();
@@ -3927,10 +3943,12 @@ static void DrawStrip(Strip& st) {
         // apps, from the start of the bar, clipped before the stack
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
-        float ay = startM + 8, listTop = ay;
-        if (hz) g_listRect = {(LONG)startM, 0, (LONG)(stackTop - 4), (LONG)B};
-        else g_listRect = {(LONG)ox, (LONG)startM, (LONG)(B + ox), (LONG)(stackTop - 4)};
-        rt->PushAxisAlignedClip(Rc(startM, 0, stackTop - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
+        const float appsTop = cpos == 1 ? yc + clockLen + 4 : startM;                    // a clock at the start pushes the apps down
+        const float appsEnd = cpos == 2 ? std::min(stackTop, yc - 4) : stackTop;         // one in the middle cuts the list short
+        float ay = appsTop + 8, listTop = ay;
+        if (hz) g_listRect = {(LONG)appsTop, 0, (LONG)(appsEnd - 4), (LONG)B};
+        else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
+        rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         int ai = -1;  // the active app: its name opens a gap after its icon
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
         if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
@@ -7225,7 +7243,7 @@ static void TrailTick() {
             RECT rc{0, 0, W, H};
             rt->BindDC(dc, &rc);
             ID2D1SolidColorBrush* br = nullptr;
-            rt->CreateSolidColorBrush(g_s.trailCol, &br);
+            rt->CreateSolidColorBrush(g_s.trailAccent ? g_s.accent : g_s.trailCol, &br);
             if (!g_tStroke) {
                 D2D1_STROKE_STYLE_PROPERTIES sp = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
                 g_d2d->CreateStrokeStyle(sp, nullptr, 0, &g_tStroke);

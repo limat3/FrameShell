@@ -102,11 +102,22 @@ static DWORD WINAPI ApplyThread(LPVOID) {
         L"frameshell-x86";
 #endif
     RunHidden(L"cmd.exe /c rd /s /q \"" + d + L"\" & mkdir \"" + d + L"\"", true);
-    bool ok = g_updUrl.rfind(kRepoUrl, 0) == 0 && Download(g_updUrl, d + L"u.zip");  // only ever fetches from this repo
-    if (ok) RunHidden(L"powershell.exe -NoProfile -Command \"Expand-Archive -LiteralPath '" + d + L"u.zip' -DestinationPath '" + d + L"' -Force\"", true);
-    std::wstring src = d + sub + L"\\";
-    if (!ok || GetFileAttributesW((src + L"frameshell.exe").c_str()) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(nullptr, L"The update could not be downloaded or unpacked. Nothing was changed.", L"FrameShell update", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    auto exists = [](const std::wstring& f) { return GetFileAttributesW(f.c_str()) != INVALID_FILE_ATTRIBUTES; };
+    std::wstring src = d + sub + L"\\", zip = d + L"u.zip";
+    bool ok = g_updUrl.rfind(kRepoUrl, 0) == 0;  // only ever fetches from this repo
+    // Each step has a second way in case the first is missing or blocked: URLDownloadToFile or curl.exe, PowerShell or tar.exe.
+    if (ok && !Download(g_updUrl, zip)) {
+        RunHidden(L"curl.exe -L -s -o \"" + zip + L"\" \"" + g_updUrl + L"\"", true);
+        ok = exists(zip);
+    }
+    const WCHAR* step = L"downloaded";
+    if (ok) {
+        step = L"unpacked";
+        RunHidden(L"powershell.exe -NoProfile -Command \"Expand-Archive -LiteralPath '" + zip + L"' -DestinationPath '" + d + L"' -Force\"", true);
+        if (!exists(src + L"frameshell.exe")) RunHidden(L"tar.exe -xf \"" + zip + L"\" -C \"" + d + L"\"", true);
+    }
+    if (!ok || !exists(src + L"frameshell.exe")) {
+        MessageBoxW(nullptr, (std::wstring(L"The update could not be ") + step + L". Nothing was changed.").c_str(), L"FrameShell update", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
         return 0;
     }
     std::wstring bat = d + L"u.cmd";
@@ -117,8 +128,9 @@ static DWORD WINAPI ApplyThread(LPVOID) {
         L"@echo off\nset n=0\n:wait\nping -n 2 127.0.0.1 >nul\nset /a n+=1\n"
         L"copy /y " + s + L"frameshell.exe\" " + e + L"frameshell.exe\" >nul 2>&1 && goto ok\n"
         L"if %n% geq 15 goto fail\nif %n% equ 8 taskkill /f /im frameshell.exe >nul 2>&1\ngoto wait\n"
-        L":ok\ntaskkill /f /im settings.exe >nul 2>&1\nping -n 2 127.0.0.1 >nul\n"
-        L"copy /y " + s + L"settings.exe\" " + e + L"settings.exe\" >nul 2>&1\ndel /q " + e + L"sidebar.exe\" 2>nul\n"  // sidebar.exe is the old name
+        L":ok\nset k=0\n:sl\ntaskkill /f /im settings.exe >nul 2>&1\nping -n 2 127.0.0.1 >nul\n"  // an open settings window locks settings.exe
+        L"copy /y " + s + L"settings.exe\" " + e + L"settings.exe\" >nul 2>&1 && goto sd\nset /a k+=1\nif %k% lss 8 goto sl\n:sd\n"
+        L"del /q " + e + L"sidebar.exe\" 2>nul\n"  // sidebar.exe is the old name
         L"start \"\" " + e + L"frameshell.exe\"\nexit /b\n"
         L":fail\npowershell -NoProfile -Command \"Add-Type -AssemblyName PresentationFramework; [void][Windows.MessageBox]::Show("
         L"'The update could not replace FrameShell. Close it and run it again, or move FrameShell to a folder that does not need administrator rights.','FrameShell update')\"\n"

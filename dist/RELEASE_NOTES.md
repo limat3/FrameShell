@@ -1,3 +1,9 @@
+# FrameShell v1.3.4
+
+## Fixed
+
+- **The bar and frame stayed on top of full-screen videos** in Electron and other Chromium-based browsers. FrameShell now also hides when the front window is exactly as big as its monitor, instead of relying only on the "busy" state Windows reports.
+
 # FrameShell v1.3.3
 
 ## Changed

@@ -8066,15 +8066,17 @@ static void BarSlideStep() {
     if (g_barT == g_barTarget && g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_BARSLIDE);
 }
 
-static bool FrontCoversScreen() {
+// exact: the window is exactly the monitor, the way Chromium and Electron make an HTML5 full-screen video (Windows does not always report those as "busy")
+static bool FrontCoversScreen(bool exact = false) {
     HWND f = GetForegroundWindow();
-    if (!f || f == GetShellWindow() || f == GetDesktopWindow() || (GetWindowLongW(f, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+    if (!f || f == GetShellWindow() || f == GetDesktopWindow() || (!exact && (GetWindowLongW(f, GWL_STYLE) & WS_CAPTION) == WS_CAPTION)) return false;
     WCHAR cls[32];
     GetClassNameW(f, cls, 32);
     if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW")) return false;
     RECT r;
     MONITORINFO mi{sizeof(mi)};
     if (!GetWindowRect(f, &r) || !GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+    if (exact) return r.left == mi.rcMonitor.left && r.top == mi.rcMonitor.top && r.right == mi.rcMonitor.right && r.bottom == mi.rcMonitor.bottom;
     return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
 }
 
@@ -8653,7 +8655,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.
                 QUERY_USER_NOTIFICATION_STATE qs;
                 bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
-                            (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen()));
+                            (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen())) ||
+                            FrontCoversScreen(true);
                 ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 RefreshApps();
                 ReadAudio();

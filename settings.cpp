@@ -28,7 +28,7 @@ static const Opt kIconStyle[] = {{L"line", L"Line (macOS)"}, {L"filled", L"Fille
 static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"thin", L"Thin"}, {L"bold", L"Bold"}, {L"heavy", L"Heavy (chunky)"}};
 static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
-static const Opt kAiLabel[] = {{L"percent", L"Percent of the 5-hour allowance"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
+static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
@@ -96,7 +96,10 @@ static Field g_fields[] = {
     {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
     {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
     {L"aiLabel", L"AI usage button shows", T_CMB, OPTS(kAiLabel), 11},
-    {L"aiPlan", L"Claude plan (estimated 5-hour allowance)", T_CMB, OPTS(kAiPlan), 11},
+    {L"aiSessionPct", L"Session % used on claude.ai (type it to match)", T_NUM, nullptr, 0, 11, 0, 100},
+    {L"aiWeekPct", L"Weekly % used on claude.ai (type it to match)", T_NUM, nullptr, 0, 11, 0, 100},
+    {L"aiWeekReset", L"Week resets on claude.ai (like Fri 4:30 AM)", T_TXT, nullptr, 0, 11},
+    {L"aiPlan", L"Claude plan (estimate until matched)", T_CMB, OPTS(kAiPlan), 11},
     {L"aiCapK", L"Own allowance, thousand tokens (0 = plan)", T_NUM, nullptr, 0, 11, 0, 1000000},
     {L"aiWarn", L"Amber at percent", T_NUM, nullptr, 0, 11, 1, 100},
     {L"aiCrit", L"Red at percent", T_NUM, nullptr, 0, 11, 1, 100},

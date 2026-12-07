@@ -196,9 +196,15 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - aiLabel: percent
   $name: AI usage button shows
   $options:
-  - percent: Percent of the 5-hour allowance
+  - percent: Percent used (the higher of session and week)
   - tokens: Tokens today
   - cost: Estimated cost today
+- aiSessionPct: 0
+  $name: Session percent used on claude.ai, typed to match it (0 = none)
+- aiWeekPct: 0
+  $name: Weekly percent used on claude.ai, typed to match it (0 = none)
+- aiWeekReset: ""
+  $name: When the week resets on claude.ai, for example Fri 4:30 AM
 - aiPlan: max5
   $name: Claude plan (sets the estimated 5-hour allowance)
   $options:
@@ -547,7 +553,7 @@ struct Settings {
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true;
-    int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95;
+    int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     bool trailGrad = true;
@@ -756,6 +762,9 @@ static void OvrSave(PCWSTR key, const std::wstring& cur, const std::wstring& val
     Wh_SetStringValue((std::wstring(L"ovrb_") + key).c_str(), cur.c_str());
 }
 
+static double g_aiCap5, g_aiCapW;  // AI usage: calibrated allowances in tokens, 0 = not calibrated
+static int g_aiCal5, g_aiCalW;     // percentages typed in settings and not yet applied
+
 static void SaveOrder() {
     Wh_SetStringValue(L"orderOver", OrderToString().c_str());
     Wh_SetStringValue(L"orderBase", g_btnOrderBase.c_str());
@@ -799,6 +808,31 @@ static void LoadSettings() {
         g_s.aiWarn = std::clamp((int)Wh_GetIntSetting(L"aiWarn"), 1, 100);
         g_s.aiCrit = std::clamp((int)Wh_GetIntSetting(L"aiCrit"), g_s.aiWarn, 100);
         g_s.aiNotify = Wh_GetIntSetting(L"aiNotify") != 0;
+        g_s.aiSessionPct = std::clamp((int)Wh_GetIntSetting(L"aiSessionPct"), 0, 100);
+        g_s.aiWeekPct = std::clamp((int)Wh_GetIntSetting(L"aiWeekPct"), 0, 100);
+        {   // a typed percent that differs from the one already applied calibrates the allowance once the logs are read
+            WCHAR b[64] = L"";
+            Wh_GetStringValue(L"aiCap5", b, 64); g_aiCap5 = _wtof(b);
+            Wh_GetStringValue(L"aiCapW", b, 64); g_aiCapW = _wtof(b);
+            b[0] = 0; Wh_GetStringValue(L"aiCal5", b, 64);
+            g_aiCal5 = g_s.aiSessionPct > 0 && g_s.aiSessionPct != _wtoi(b) ? g_s.aiSessionPct : 0;
+            b[0] = 0; Wh_GetStringValue(L"aiCalW", b, 64);
+            g_aiCalW = g_s.aiWeekPct > 0 && g_s.aiWeekPct != _wtoi(b) ? g_s.aiWeekPct : 0;
+        }
+        g_s.aiResetDow = -1;
+        {   // "Fri 4:30 AM": the weekday and the time of day
+            std::wstring w = StrSetting(L"aiWeekReset");
+            for (auto& c : w) c = towlower(c);
+            static const PCWSTR days[] = {L"sun", L"mon", L"tue", L"wed", L"thu", L"fri", L"sat"};
+            for (int d = 0; d < 7; d++) if (w.find(days[d]) != std::wstring::npos) g_s.aiResetDow = d;
+            size_t c = w.find(L':');
+            if (g_s.aiResetDow >= 0 && c != std::wstring::npos && c > 0) {
+                int h = _wtoi(w.substr(c >= 2 ? c - 2 : 0, c >= 2 ? 2 : 1).c_str()), mi = _wtoi(w.c_str() + c + 1);
+                if (w.find(L"pm") != std::wstring::npos && h < 12) h += 12;
+                if (w.find(L"am") != std::wstring::npos && h == 12) h = 0;
+                g_s.aiResetMin = std::clamp(h, 0, 23) * 60 + std::clamp(mi, 0, 59);
+            } else if (g_s.aiResetDow >= 0) g_s.aiResetMin = 0;
+        }
     }
     {
         std::wstring ls = StrSetting(L"liveStyle");
@@ -3523,7 +3557,9 @@ struct AiSum {
     bool ready = false;
     unsigned long long w5Tok = 0, day = 0, week = 0, mon = 0, perMin = 0, src[3] = {};
     double w5Cost = 0, dayCost = 0, weekCost = 0, monCost = 0;
-    long long w5Start = 0, w5End = 0, lastT = 0;
+    unsigned long long wkTok = 0;
+    double wkCost = 0;
+    long long w5Start = 0, w5End = 0, lastT = 0, wkEnd = 0;
     std::wstring proj;
     std::vector<std::pair<std::wstring, unsigned long long>> models;  // the busiest in the last 30 days
 };
@@ -3704,7 +3740,18 @@ static void AiSummarise() {  // g_aiMu held
     long long bs = 0, be = 0;
     unsigned long long bt = 0;
     double bc = 0;
+    // the week the user's plan counts: it ends at the reset time they typed (else it is the last 7 days)
+    long long wkEnd = 0, wkStart = week0;
+    if (g_s.aiResetDow >= 0) {
+        long long loc = now - bias, mid = loc / 86400 * 86400;
+        int dow = (int)((loc / 86400 + 4) % 7), mins = (int)(loc % 86400 / 60);
+        int ahead = (g_s.aiResetDow - dow + 7) % 7;
+        if (ahead == 0 && mins >= g_s.aiResetMin) ahead = 7;
+        wkEnd = mid + ahead * 86400LL + g_s.aiResetMin * 60LL + bias;
+        wkStart = wkEnd - 7 * 86400;
+    }
     for (const AiRec& a : g_aiRecs) {
+        if (a.src == 0 && a.t >= wkStart && a.t <= now) { s.wkTok += a.tok; s.wkCost += a.cost; }
         if (a.t >= mon0) {
             s.mon += a.tok; s.monCost += a.cost; s.src[a.src] += a.tok; perModel[a.model] += a.tok;
             if (a.t >= week0) { s.week += a.tok; s.weekCost += a.cost; }
@@ -3712,12 +3759,13 @@ static void AiSummarise() {  // g_aiMu held
             if (a.t >= now - 300) s.perMin += a.tok;
         }
         if (a.src == 0 && a.t >= now - 36 * 3600) {  // the 5-hour block opens with the first message after the last one ended
-            if (a.t >= be) { bs = a.t / 3600 * 3600; be = bs + 5 * 3600; bt = 0; bc = 0; }
+            if (a.t >= be) { bs = a.t; be = bs + 5 * 3600; bt = 0; bc = 0; }
             bt += a.tok; bc += a.cost;
         }
     }
     if (now < be) { s.w5Tok = bt; s.w5Cost = bc; s.w5Start = bs; s.w5End = be; }
     s.perMin /= 5;
+    s.wkEnd = wkEnd;
     s.lastT = g_aiNewest;
     s.proj = g_aiProj;
     for (auto& [i, v] : perModel) s.models.emplace_back(g_aiModels[i], v);
@@ -3765,24 +3813,43 @@ static DWORD WINAPI AiThread(LPVOID) {
 }
 
 static AiSum AiGet() { std::lock_guard<std::mutex> lk(g_aiMu); return g_aiSum; }
-// the 5-hour allowance in tokens (input, output and cache writes): the plan's estimate, or the user's own number; 0 = none
-static double AiCap() {
+// The allowances come from the numbers typed from claude.ai (kept in state), else the plan's rough estimate, else the user's own number.
+// shortcut: Anthropic publishes no token allowances; typing the claude.ai percentages makes the figures match it for Claude Code use.
+static double AiCap5() {
+    if (g_aiCap5 > 0) return g_aiCap5;
     if (g_s.aiCapK > 0) return g_s.aiCapK * 1000.0;
-    static const double plan[] = {1.0e6, 5.0e6, 20.0e6, 0};  // shortcut: rough guesses, Anthropic does not publish token allowances
+    static const double plan[] = {1.0e6, 5.0e6, 20.0e6, 0};
     return plan[std::clamp(g_s.aiPlan, 0, 3)];
 }
-static float AiPct() {
-    double cap = AiCap();
-    if (cap <= 0) return -1;
+static double AiCapW() { return g_aiCapW > 0 ? g_aiCapW : AiCap5() * 8; }  // a guess until calibrated
+// session and week percent used; -1 when there is no allowance to measure against
+static void AiPcts(float& ses, float& wk) {
     AiSum s = AiGet();
-    return (float)std::min(999.0, s.w5Tok * 100.0 / cap);
+    double c5 = AiCap5(), cw = AiCapW();
+    ses = c5 > 0 ? (float)std::min(999.0, s.w5Tok * 100.0 / c5) : -1;
+    wk = cw > 0 ? (float)std::min(999.0, s.wkTok * 100.0 / cw) : -1;
 }
+static float AiPct() { float a, b; AiPcts(a, b); return std::max(a, b); }
 static std::wstring AiTok(double v) {
     WCHAR b[24];
     if (v >= 1e9) swprintf_s(b, L"%.1fB", v / 1e9);
     else if (v >= 1e6) swprintf_s(b, L"%.1fM", v / 1e6);
     else if (v >= 1e3) swprintf_s(b, L"%.0fK", v / 1e3);
     else swprintf_s(b, L"%.0f", v);
+    return b;
+}
+static long long AiBias() {
+    TIME_ZONE_INFORMATION tz;
+    DWORD r = GetTimeZoneInformation(&tz);
+    return (tz.Bias + (r == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightBias : 0)) * 60LL;
+}
+// "6:40 PM", or with the weekday "Fri 4:30 AM"
+static std::wstring AiWhen(long long t, bool day) {
+    static const PCWSTR dn[] = {L"Sun", L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat"};
+    long long loc = t - AiBias();
+    int mins = (int)(loc % 86400 / 60), h = mins / 60 % 12;
+    WCHAR b[40];
+    swprintf_s(b, L"%s%d:%02d %s", day ? (std::wstring(dn[(loc / 86400 + 4) % 7]) + L" ").c_str() : L"", h ? h : 12, mins % 60, mins / 60 < 12 ? L"AM" : L"PM");
     return b;
 }
 static std::wstring AiMoney(double v) {
@@ -3801,16 +3868,34 @@ static void AiTick(bool force = false) {
     g_aiBusy = true;
     if (HANDLE t = CreateThread(nullptr, 0, AiThread, nullptr, 0, nullptr)) CloseHandle(t);
     else g_aiBusy = false;
+    AiSum cal = AiGet();
+    if (cal.ready && (g_aiCal5 > 0 || g_aiCalW > 0)) {  // match claude.ai: the allowance that makes the logged tokens equal the typed percent
+        if (g_aiCal5 > 0 && cal.w5Tok > 0) {
+            g_aiCap5 = cal.w5Tok * 100.0 / g_aiCal5;
+            Wh_SetStringValue(L"aiCap5", std::to_wstring(g_aiCap5).c_str());
+            Wh_SetStringValue(L"aiCal5", std::to_wstring(g_aiCal5).c_str());
+            g_aiCal5 = 0;
+        }
+        if (g_aiCalW > 0 && cal.wkTok > 0) {
+            g_aiCapW = cal.wkTok * 100.0 / g_aiCalW;
+            Wh_SetStringValue(L"aiCapW", std::to_wstring(g_aiCapW).c_str());
+            Wh_SetStringValue(L"aiCalW", std::to_wstring(g_aiCalW).c_str());
+            g_aiCalW = 0;
+        }
+    }
     if (g_s.aiNotify) {
         float pct = AiPct();
         AiSum s = AiGet();
-        if (pct >= 90 && s.w5Start && s.w5Start != g_aiNotified) {
-            g_aiNotified = s.w5Start;
+        float ses, wk;
+        AiPcts(ses, wk);
+        long long key = wk >= 90 && wk >= ses ? s.wkEnd + 1 : s.w5Start;
+        if (pct >= 90 && key && key != g_aiNotified) {
+            g_aiNotified = key;
             WCHAR cmd[1200];
             // a plain toast through the PowerShell app id, which Windows always allows to notify
             swprintf_s(cmd, L"-NoProfile -WindowStyle Hidden -Command \"[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]; "
                             L"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1); "
-                            L"[void]$t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode('FrameShell: Claude Code has used %d%% of its estimated 5-hour allowance.')); "
+                            L"[void]$t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode('FrameShell: Claude Code has used %d%% of a usage limit.')); "
                             L"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))\"",
                        (int)pct);
             ShellExecuteW(nullptr, L"open", L"powershell.exe", cmd, nullptr, SW_HIDE);
@@ -4915,7 +5000,7 @@ static void TrayMenu(HWND owner, std::wstring exe) {  // by value: the list it c
 // A panel is a list of rows (title, slider, switch, item, label) rebuilt from live state on every draw.
 static void SendWinKey(WORD vk);
 
-enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH };
+enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
           A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS };
@@ -5261,42 +5346,49 @@ static std::vector<Row> BuildRows() {
                 options(false, 2, K_WEATHER);
             } else if (g_panelKind == K_AI) {
                 AiSum a = AiGet();
-                float pct = AiPct();
-                double cap = AiCap();
-                if (!a.ready) { add(R_TITLE, L"AI usage", L"Reading the logs\x2026"); break; }
-                std::wstring ts = AiTok((double)a.day) + L" today";
-                if (pct >= 0) { swprintf_s(b, L"%d%%", (int)(pct + .5f)); ts = b; }
-                add(R_TITLE, L"AI usage", ts);
-                if (a.w5End) {
-                    long long left = a.w5End - (long long)time(nullptr);
-                    swprintf_s(b, L"5-hour window  %s%s%s", AiTok((double)a.w5Tok).c_str(), cap > 0 ? L" of " : L"", cap > 0 ? AiTok(cap).c_str() : L"");
-                    add(R_LABEL, b);
-                    swprintf_s(b, L"Resets in %lld h %lld min  \x00B7  %s (est.)", left / 3600, left / 60 % 60, AiMoney(a.w5Cost).c_str());
-                    add(R_LABEL, b);
-                } else add(R_LABEL, L"No Claude Code use in the last 5 hours");
+                float ses, wk;
+                AiPcts(ses, wk);
+                if (!a.ready) { add(R_TITLE, L"Claude usage", L"Reading the logs\x2026"); break; }
+                auto used = [](float p) { WCHAR x[24]; swprintf_s(x, L"%d%% used", (int)(p + .5f)); return std::wstring(x); };
+                auto left = [](float p) { return std::to_wstring(std::max(0, 100 - (int)(p + .5f))) + L"% left"; };
+                auto level = [&](float p) { return p >= g_s.aiCrit ? 2 : p >= g_s.aiWarn ? 1 : 0; };
+                add(R_TITLE, L"Claude usage", wk >= 0 ? left(wk) + L" this week" : AiTok((double)a.day) + L" today");
+                if (ses >= 0) {
+                    Row& r = add(R_BAR, L"Current session", used(ses));
+                    r.val = ses / 100;
+                    r.arg = level(ses);
+                    r.url = a.w5End ? L"Resets at " + AiWhen(a.w5End, false) + L"  \x00B7  " + left(ses) : L"No session running  \x00B7  100% left";
+                }
+                if (wk >= 0) {
+                    Row& r = add(R_BAR, L"This week", used(wk));
+                    r.val = wk / 100;
+                    r.arg = level(wk);
+                    r.url = (a.wkEnd ? L"Resets " + AiWhen(a.wkEnd, true) : std::wstring(L"Last 7 days")) + L"  \x00B7  " + left(wk);
+                }
+                if (!g_aiCap5 || !g_aiCapW || !a.wkEnd) add(R_ITEM, L"Match claude.ai\x2026").act = A_SETTINGS;  // the numbers are estimates until the percentages are typed in
+                add(R_LABEL, L"Used by Claude Code on this PC");
                 auto period = [&](PCWSTR name, unsigned long long tok, double cost) {
                     Row& r = add(R_ITEM, name);
-                    r.sub = AiTok((double)tok) + L"  \x00B7  " + AiMoney(cost);
+                    r.sub = AiTok((double)tok) + L" tokens  \x00B7  " + AiMoney(cost);
                 };
                 period(L"Today", a.day, a.dayCost);
                 period(L"Last 7 days", a.week, a.weekCost);
+                if (!g_panelDetail) { add(R_ITEM, L"Refresh now").act = A_AIREFRESH; break; }
                 period(L"Last 30 days", a.mon, a.monCost);
                 if (a.perMin && time(nullptr) - a.lastT < 600) {
-                    swprintf_s(b, L"Now  %s tokens a minute%s%s", AiTok((double)a.perMin).c_str(), a.proj.empty() ? L"" : L"  \x00B7  ", a.proj.c_str());
+                    swprintf_s(b, L"Right now  %s tokens a minute%s%s", AiTok((double)a.perMin).c_str(), a.proj.empty() ? L"" : L"  \x00B7  ", a.proj.c_str());
                     add(R_LABEL, b);
                 }
-                if (!g_panelDetail) { add(R_ITEM, L"Refresh now").act = A_AIREFRESH; break; }
-                add(R_LABEL, L"By model, last 30 days");
+                add(R_LABEL, L"Busiest models, last 30 days");
                 for (auto& [name, tok] : a.models) {
                     Row& r = add(R_ITEM, name.size() > 26 ? name.substr(0, 25) + L"\x2026" : name);
                     swprintf_s(b, L"%s  \x00B7  %d%%", AiTok((double)tok).c_str(), a.mon ? (int)(tok * 100 / a.mon) : 0);
                     r.sub = b;
                 }
-                add(R_LABEL, L"By tool, last 30 days");
+                add(R_LABEL, L"Read from");
                 for (int i = 0; i < 3; i++) if (a.src[i]) add(R_ITEM, kAiSrc[i]).sub = AiTok((double)a.src[i]);
-                add(R_LABEL, L"Costs and allowances are estimates from the logs on this PC");
                 add(R_ITEM, L"Refresh now").act = A_AIREFRESH;
-                add(R_ITEM, L"Plan and limits\x2026").act = A_SETTINGS;
+                add(R_ITEM, L"Match claude.ai\x2026").act = A_SETTINGS;
                 options(false, 0, K_AI);
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
@@ -5669,6 +5761,7 @@ static float RowHeight(RowType t) {
         case R_MEDIA: return 118;
         case R_CLOCK: return ClockH();
         case R_GRAPH: return 82;
+        case R_BAR: return 66;
         default: return 26;
     }
 }
@@ -5791,6 +5884,18 @@ static void DrawPanel() {
                 break;
             }
             case R_CLOCK: ClockDraw(rt, r.y, W, tx, dim, ac, track, hov); break;
+            case R_BAR: {  // a limit: name and "42% used", the bar, then when it resets
+                Text(rt, g_panelFmt, r.text.c_str(), D2D1::RectF(16, r.y + 2, W - 16, r.y + 26), tx);
+                Text(rt, g_panelRightFmt, r.sub.c_str(), D2D1::RectF(W / 2 - 20, r.y + 2, W - 16, r.y + 26), tx);
+                const float by = r.y + 30;
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, by, W - 16, by + 8), 4, 4), track);
+                ID2D1SolidColorBrush* fb = nullptr;
+                rt->CreateSolidColorBrush(r.arg == 2 ? D2D1::ColorF(1.f, 0.42f, 0.42f) : r.arg == 1 ? D2D1::ColorF(1.f, 0.78f, 0.28f) : g_s.accent, &fb);
+                if (fb && r.val > 0.005f) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, by, 16 + (W - 32) * std::clamp(r.val, 0.f, 1.f), by + 8), 4, 4), fb);
+                Rel(fb);
+                Text(rt, g_panelSmallFmt, r.url.c_str(), D2D1::RectF(16, by + 12, W - 16, by + 34), dim);
+                break;
+            }
             case R_GRAPH: {  // the last minute of CPU, memory or network traffic
                 D2D1_RECT_F box = D2D1::RectF(16, r.y + 4, W - 16, r.y + r.h - 4);
                 rt->FillRoundedRectangle(D2D1::RoundedRect(box, 10, 10), track);

@@ -436,12 +436,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - acrylic: Blurred live desktop (experimental, drawn by Windows)
   - solid: Flat frame colour
 - spotlightEverything: true
-  $name: Spotlight lists files from anywhere (built-in index or the Everything app)
+  $name: Spotlight lists files from anywhere (built-in index)
 - searchHidden: ""
   $name: Files and folders hidden from Spotlight file search (| between entries; use the settings window)
-- builtinIndex: false
-  $name: Use the built-in file index (needs its administrator helper, set up once below)
-  $description: Needs the voidtools Everything app running in the tray; adds its top matches after apps and windows.
 - spotlightEngine: builtin
   $name: Spotlight search engine
   $description: >-
@@ -520,7 +517,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false, dlSiteFirst = false, idx = false;
+    bool dlOrg = false, dlSiteFirst = false;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     bool trailGrad = true;
@@ -793,7 +790,6 @@ static void LoadSettings() {
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
-        g_s.idx = Wh_GetIntSetting(L"builtinIndex") != 0;
         g_s.hide.clear();
         {
             std::wstring hs = StrSetting(L"searchHidden");
@@ -6497,70 +6493,14 @@ static int Rank(const std::wstring& name, const std::wstring& q) {  // lower is 
     return p == 0 ? 0 : n[p - 1] == L' ' ? 1 : 2;
 }
 
-// Files from the voidtools Everything app, over its IPC window (the app must be running in the tray)
+// Paths found by the built-in index for the current Spotlight query
 static std::vector<std::wstring> g_evPaths;
-static LRESULT CALLBACK EvReplyProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    auto* cd = (COPYDATASTRUCT*)l;
-    if (m == WM_COPYDATA && cd && cd->dwData == 0x57E1 && cd->cbData >= 28) {
-        // EVERYTHING_IPC_LISTW: 7 DWORDs (numitems at +20), then items {flags, filename_offset, path_offset}
-        const BYTE* b = (const BYTE*)cd->lpData;
-        DWORD num = *(const DWORD*)(b + 20);
-        for (DWORD i = 0; i < num && 28 + (i + 1) * 12 <= cd->cbData; i++) {
-            const DWORD* it = (const DWORD*)(b + 28 + i * 12);
-            if (it[1] >= cd->cbData || it[2] >= cd->cbData) continue;
-            std::wstring p = (const WCHAR*)(b + it[2]);
-            std::wstring n = (const WCHAR*)(b + it[1]);
-            g_evPaths.push_back(p.empty() ? n : p + L"\\" + n);
-        }
-        return TRUE;
-    }
-    return DefWindowProcW(h, m, w, l);
-}
-
-// An installed but closed Everything is started once, hidden in the tray, so the next search finds it.
-// shortcut: only the Program Files install locations; a copy kept elsewhere has to be started by hand.
-static void EverythingStart() {
-    static bool tried;
-    if (tried) return;
-    tried = true;
-    WCHAR pf[MAX_PATH];
-    if (!ExpandEnvironmentStringsW(L"%ProgramFiles%", pf, MAX_PATH)) return;
-    for (PCWSTR rel : {L"\Everything\Everything.exe", L"\Everything 1.5a\Everything64.exe", L"\Everything\Everything64.exe", L"\Everything\EverythingARM64.exe"}) {
-        std::wstring exe = std::wstring(pf) + rel;
-        if (GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES) { ShellExecuteW(nullptr, L"open", exe.c_str(), L"-startup", nullptr, SW_HIDE); return; }
-    }
-}
-
-static void EverythingQuery(const std::wstring& q, int max) {
-    g_evPaths.clear();
-    HWND ev = FindWindowW(L"EVERYTHING", nullptr);
-    if (!ev) ev = FindWindowW(L"EVERYTHING_(1.5a)", nullptr);
-    if (!ev) { EverythingStart(); return; }
-    static HWND reply;
-    if (!reply) {
-        WNDCLASSW wc{};
-        wc.lpfnWndProc = EvReplyProc;
-        wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = L"WhSidebarEverythingReply";
-        RegisterClassW(&wc);
-        reply = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
-        if (!reply) return;
-    }
-    // EVERYTHING_IPC_QUERYW: reply_hwnd, reply_copydata_message, search_flags, offset, max_results, search_string
-    std::vector<BYTE> buf(20 + (q.size() + 1) * sizeof(WCHAR));
-    DWORD* d = (DWORD*)buf.data();
-    d[0] = (DWORD)(UINT_PTR)reply; d[1] = 0x57E1; d[2] = 0; d[3] = 0; d[4] = (DWORD)max;
-    memcpy(buf.data() + 20, q.c_str(), (q.size() + 1) * sizeof(WCHAR));
-    COPYDATASTRUCT cd{2 /* EVERYTHING_IPC_COPYDATA_QUERYW */, (DWORD)buf.size(), buf.data()};
-    DWORD_PTR res;
-    SendMessageTimeoutW(ev, WM_COPYDATA, (WPARAM)reply, (LPARAM)&cd, SMTO_ABORTIFHUNG, 300, &res);
-}
 
 // The built-in file index: fsindex.exe (an administrator helper started at logon by a scheduled task) answers over a private pipe.
-// shortcut: the helper is started with the task the Settings button creates; without it this does nothing and Everything is used.
+// shortcut: the helper is started with the task the Settings button creates; without it file search finds nothing.
 static void IdxEnsure() {
     static ULONGLONG last;
-    if (!g_s.idx || GetTickCount64() - last < 30000) return;
+    if (GetTickCount64() - last < 30000) return;
     last = GetTickCount64();
     if (!WaitNamedPipeW(L"\\\\.\\pipe\\FrameShellIndex", 1) && GetLastError() == ERROR_FILE_NOT_FOUND)
         ShellExecuteW(nullptr, L"open", L"schtasks.exe", L"/run /tn FrameShellIndex", nullptr, SW_HIDE);
@@ -6619,8 +6559,7 @@ static void SpotSearch() {
     }
     if (g_s.spotFiles && q.size() >= 2) {
         int want = g_s.hide.empty() ? 6 : 30;  // ask for more when some results will be dropped
-        if (g_s.idx) IdxQuery(g_spotQ, want);
-        if (g_evPaths.empty() || !g_s.idx) EverythingQuery(g_spotQ, want);
+        IdxQuery(g_spotQ, want);
         if (!g_s.hide.empty()) g_evPaths.erase(std::remove_if(g_evPaths.begin(), g_evPaths.end(), SearchHidden), g_evPaths.end());
         if (g_evPaths.size() > 6) g_evPaths.resize(6);
         for (auto& f : g_evPaths) all.push_back({9, {PathFindFileNameW(f.c_str()), f, f, 2}});

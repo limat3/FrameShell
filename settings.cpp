@@ -158,10 +158,8 @@ static Field g_fields[] = {
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
     {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},
-    {L"builtinIndex", L"Use the built-in file index (instead of Everything)", T_CHK, nullptr, 0, 5},
     {L"setupIndex", L"Set up the index helper (asks for administrator once)", T_BTN, nullptr, 0, 5, 0, 0, L"Set up"},
     {L"removeIndex", L"Remove the index helper", T_BTN, nullptr, 0, 5, 0, 0, L"Remove"},
-    {L"installEverything", L"Install Everything (free file search by voidtools)", T_BTN, nullptr, 0, 5, 0, 0, L"Install"},
     {L"activeBarStyle", L"Glow style behind the icons", T_CMB, OPTS(kActive), 7},
     {L"activeFillMotion", L"Progress fill motion", T_CMB, OPTS(kMotion), 7},
     {L"activeCharge", L"Battery charging", T_CHK, nullptr, 0, 7},
@@ -619,18 +617,24 @@ static void IndexHelper(PCWSTR arg) {
     GetModuleFileNameW(nullptr, me, MAX_PATH);
     std::wstring exe = me;
     exe = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"fsindex.exe";
-    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) { MessageBoxW(nullptr, L"fsindex.exe was not found next to FrameShell.", L"FrameShell", MB_OK | MB_ICONWARNING); return; }
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {  // an update from an older version does not bring it: fetch the one for this CPU from the latest release
+#if defined(__aarch64__)
+        PCWSTR cpu = L"arm64";
+#elif defined(__x86_64__)
+        PCWSTR cpu = L"x64";
+#else
+        PCWSTR cpu = L"x86";
+#endif
+        typedef HRESULT(WINAPI * Fn)(LPUNKNOWN, LPCWSTR, LPCWSTR, DWORD, LPVOID);
+        HMODULE um = LoadLibraryW(L"urlmon.dll");
+        Fn dl = um ? (Fn)GetProcAddress(um, "URLDownloadToFileW") : nullptr;
+        std::wstring url = std::wstring(L"https://github.com/limat3/FrameShell/releases/latest/download/fsindex-") + cpu + L".exe";
+        HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        bool ok = dl && dl(nullptr, url.c_str(), exe.c_str(), 0, nullptr) == S_OK;
+        SetCursor(old);
+        if (!ok) { DeleteFileW(exe.c_str()); MessageBoxW(nullptr, L"fsindex.exe was not found next to FrameShell and could not be downloaded. Check the internet connection and try again.", L"FrameShell", MB_OK | MB_ICONWARNING); return; }
+    }
     ShellExecuteW(nullptr, L"runas", exe.c_str(), arg, nullptr, SW_HIDE);
-}
-
-// Installs the voidtools Everything app with winget (a console shows the progress) and starts it in the tray, which Spotlight then queries
-static void InstallEverything() {
-    ShellExecuteW(nullptr, L"open", L"powershell.exe",
-        L"-NoProfile -Command \"winget install --id voidtools.Everything -e --accept-package-agreements --accept-source-agreements; "
-        L"$e = Get-ChildItem 'C:\\Program Files\\Everything*\\Everything*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1; "
-        L"if ($e) { Start-Process $e.FullName '-startup'; 'Everything is running in the tray. You can close this window.' } "
-        L"else { 'Everything was not found. Install it from voidtools.com.' }; Start-Sleep 6\"",
-        nullptr, SW_SHOWNORMAL);
 }
 
 // Windows keeps the touchpad gesture settings in Explorer; it reads them again when Explorer starts. Windows restarts the shell by itself after it is ended.
@@ -962,7 +966,6 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
                     if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
-                    else if (!wcscmp(f.key, L"installEverything")) InstallEverything();
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);

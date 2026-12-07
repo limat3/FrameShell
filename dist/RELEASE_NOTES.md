@@ -1,3 +1,13 @@
+# FrameShell v1.3.1
+
+## Fixed
+
+- **"fsindex.exe was not found"** when setting up the file index after updating from an older version. The settings window now downloads the helper by itself.
+
+## Changed
+
+- **File search is built in only.** The Everything integration, its install button and the built-in-index switch are removed; Spotlight lists files from FrameShell's own index (set up the helper once in Search and files).
+
 # FrameShell v1.3
 
 ## Added

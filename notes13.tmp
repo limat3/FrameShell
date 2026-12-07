@@ -1,6 +1,0 @@
-# FrameShell v1.3
-
-## Added
-
-- **Hidden from search** page (Tools). Pick files and folders, or drag them onto the window, and they never show up in Spotlight file search. A full path hides that item and everything inside it; a plain name such as node_modules hides it everywhere. Delete a line to show it again.
-

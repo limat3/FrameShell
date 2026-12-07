@@ -1,0 +1,8 @@
+# FrameShell v1.5.1
+
+## Added
+
+- **Smart write** (any three or four finger gesture, Touchpad page): select text in any app, do the gesture, and it is rewritten in place. Choose **Fix spelling and grammar**, **Professional tone**, **Friendly tone** or **Shorter**. Ctrl+Z in the app undoes it.
+- **Meeting mode** (opens your calendar and the notepad with a dated heading) and **Research mode** (opens an AI page in the browser and the notepad). The calendar page and the AI page can be set in the Focus and calendar settings.
+- **Choose the AI service** for Ask AI and Smart write: Google Gemini (default), Anthropic Claude or OpenAI, with your own API key and an optional model.
+

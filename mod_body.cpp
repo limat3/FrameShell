@@ -366,10 +366,20 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Remember what you copy (clipboard history, kept in memory only)
 - clipKeep: 30
   $name: Clipboard entries to keep
+- meetingCalendar: ""
+  $name: Calendar page for Meeting mode (empty opens the Windows Calendar app)
+- researchUrl: https://claude.ai/new
+  $name: AI page for Research mode
+- aiAssistProvider: gemini
+  $name: AI service for Ask AI and Smart write
+  $options:
+  - gemini: Google Gemini
+  - anthropic: Anthropic Claude
+  - openai: OpenAI
 - aiAssistKey: ""
-  $name: Anthropic API key for the Ask AI gesture
-- aiAssistModel: claude-sonnet-5-5
-  $name: Model for the Ask AI gesture
+  $name: API key of that service
+- aiAssistModel: ""
+  $name: Model (empty = a good default for the service)
   $name: The Copilot key acts as Right Ctrl (hold it for shortcuts)
 - hideTaskbar: true
   $name: Hide the Windows taskbar while this mod runs
@@ -588,7 +598,7 @@ struct Settings {
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
     bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
-    std::wstring askKey, askModel;
+    std::wstring askKey, askModel, askProv, meetingCal, researchUrl;
     std::wstring browsers;  // exe names whose tabs the wheel steps through
     int ovMode;  // overview backdrop: 0 blurred wallpaper, 1 acrylic, 2 flat
     std::wstring datePattern;
@@ -958,6 +968,9 @@ static void LoadSettings() {
     g_s.clipKeep = std::clamp((int)Wh_GetIntSetting(L"clipKeep"), 5, 200);
     g_s.askKey = StrSetting(L"aiAssistKey");
     g_s.askModel = StrSetting(L"aiAssistModel");
+    g_s.askProv = StrSetting(L"aiAssistProvider");
+    g_s.meetingCal = StrSetting(L"meetingCalendar");
+    g_s.researchUrl = StrSetting(L"researchUrl");
     g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
     g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
     g_s.wheelWrap = Wh_GetIntSetting(L"wheelWrapAround") != 0;
@@ -8911,16 +8924,46 @@ static std::string QtJson(const std::wstring& w) {
     }
     return o;
 }
-static std::wstring QtAskApi(const std::wstring& key, const std::wstring& model, const std::wstring& text) {
-    std::string body = "{\"model\":\"" + QtJson(model) + "\",\"max_tokens\":1024,\"system\":\"The user selected this text on their screen. If it is a question, answer it; otherwise explain it or help with it, briefly and plainly.\","
-                       "\"messages\":[{\"role\":\"user\",\"content\":\"" + QtJson(text.substr(0, 8000)) + "\"}]}";
+// The reply text of the JSON after the first `"name": "` (spaces allowed, as Gemini and OpenAI pretty-print)
+static bool QtField(const std::string& js, const char* name, std::wstring& out) {
+    std::string tag = std::string("\"") + name + "\"";
+    for (size_t p = js.find(tag); p != std::string::npos; p = js.find(tag, p + 1)) {
+        size_t i = p + tag.size();
+        while (i < js.size() && (js[i] == ' ' || js[i] == ':' || js[i] == '\n' || js[i] == '\r')) i++;
+        if (i < js.size() && js[i] == '"') { out = JsonStr(js, i); return true; }
+    }
+    return false;
+}
+// provider: anthropic, gemini or openai (also any OpenAI-compatible service would only need another host)
+static std::wstring QtAskApi(const std::wstring& prov, const std::wstring& key, const std::wstring& model, const std::wstring& text, const std::wstring& sys, bool& ok) {
+    ok = false;
+    std::string user = QtJson(text.substr(0, 8000)), sy = QtJson(sys), mdl = QtJson(model), body;
+    std::wstring host, path, hd = L"content-type: application/json\r\n";
+    const char* field = "text";
+    if (prov == L"gemini") {
+        host = L"generativelanguage.googleapis.com";
+        path = L"/v1beta/models/" + model + L":generateContent";
+        hd += L"x-goog-api-key: " + key;
+        body = "{\"systemInstruction\":{\"parts\":[{\"text\":\"" + sy + "\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"" + user +
+               "\"}]}],\"generationConfig\":{\"temperature\":0.4,\"maxOutputTokens\":2048}}";
+    } else if (prov == L"openai") {
+        host = L"api.openai.com";
+        path = L"/v1/chat/completions";
+        hd += L"authorization: Bearer " + key;
+        field = "content";
+        body = "{\"model\":\"" + mdl + "\",\"messages\":[{\"role\":\"system\",\"content\":\"" + sy + "\"},{\"role\":\"user\",\"content\":\"" + user + "\"}]}";
+    } else {
+        host = L"api.anthropic.com";
+        path = L"/v1/messages";
+        hd += L"anthropic-version: 2023-06-01\r\nx-api-key: " + key;
+        body = "{\"model\":\"" + mdl + "\",\"max_tokens\":2048,\"system\":\"" + sy + "\",\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":\"" + user + "\"}]}";
+    }
     std::string resp;
     HINTERNET s = WinHttpOpen(L"FrameShell", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!s) return L"Could not start the connection.";
     WinHttpSetTimeouts(s, 10000, 10000, 15000, 60000);
-    if (HINTERNET c = WinHttpConnect(s, L"api.anthropic.com", INTERNET_DEFAULT_HTTPS_PORT, 0)) {
-        if (HINTERNET rq = WinHttpOpenRequest(c, L"POST", L"/v1/messages", nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)) {
-            std::wstring hd = L"content-type: application/json\r\nanthropic-version: 2023-06-01\r\nx-api-key: " + key;
+    if (HINTERNET c = WinHttpConnect(s, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+        if (HINTERNET rq = WinHttpOpenRequest(c, L"POST", path.c_str(), nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)) {
             if (WinHttpSendRequest(rq, hd.c_str(), (DWORD)-1, (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) && WinHttpReceiveResponse(rq, nullptr)) {
                 DWORD n;
                 char buf[8192];
@@ -8932,13 +8975,12 @@ static std::wstring QtAskApi(const std::wstring& key, const std::wstring& model,
     }
     WinHttpCloseHandle(s);
     if (resp.empty()) return L"No answer: check the internet connection.";
-    size_t p = resp.find("\"text\":\"");
-    if (p != std::string::npos && resp.find("\"error\"") == std::string::npos) { p += 7; return JsonStr(resp, p); }
-    p = resp.find("\"message\":\"");
-    if (p != std::string::npos) { p += 10; return L"The AI service said: " + JsonStr(resp, p); }
+    std::wstring r;
+    if (resp.find("\"error\"") == std::string::npos && QtField(resp, field, r) && !r.empty()) { ok = true; return r; }
+    if (QtField(resp, "message", r)) return L"The AI service said: " + r;
     return L"No answer was returned.";
 }
-struct QtAsk { std::wstring key, model; };
+struct QtAsk { std::wstring prov, key, model, how; };  // how: how to rewrite the selection; empty = answer it
 static DWORD WINAPI QtAskThread(LPVOID p) {
     std::unique_ptr<QtAsk> a((QtAsk*)p);
     DWORD seq = GetClipboardSequenceNumber();
@@ -8948,15 +8990,23 @@ static DWORD WINAPI QtAskThread(LPVOID p) {
     if (sel.empty()) res = L"Select some text first, then do the gesture again.";
     else {
         PostMessageW(g_qtHub, WM_QT_ANSWER, 0, (LPARAM) new std::wstring(L"Thinking\x2026"));
-        res = QtAskApi(a->key, a->model, sel);
+        bool ok;
+        res = QtAskApi(a->prov, a->key, a->model, sel, a->how.empty() ? L"The user selected this text on their screen. If it is a question, answer it; otherwise explain it or help with it, briefly and plainly." : a->how, ok);
+        if (ok && !a->how.empty()) {  // smart write: the rewrite replaces the selection
+            QtSetClipboard(res);
+            Sleep(80);
+            SendChord({VK_CONTROL, 'V'});
+            return 0;
+        }
     }
     PostMessageW(g_qtHub, WM_QT_ANSWER, 0, (LPARAM) new std::wstring(res));
     return 0;
 }
-static void QtAskAi() {
+static void QtAskAi(const std::wstring& how = L"") {
     QtHub();
-    if (g_s.askKey.empty()) { QtOpen(QT_ANSWER, L"Ask AI", L"Add your Anthropic API key in settings (Focus and calendar, Quick tools), then select text and do the gesture."); return; }
-    auto* a = new QtAsk{g_s.askKey, g_s.askModel.empty() ? L"claude-sonnet-5-5" : g_s.askModel};
+    if (g_s.askKey.empty()) { QtOpen(QT_ANSWER, L"Ask AI", L"Add your AI service API key in settings (Focus and calendar, Quick tools), then select text and do the gesture."); return; }
+    const bool gem = g_s.askProv == L"gemini", oai = g_s.askProv == L"openai";
+    auto* a = new QtAsk{g_s.askProv, g_s.askKey, g_s.askModel.empty() ? (gem ? L"gemini-2.5-flash" : oai ? L"gpt-4.1-mini" : L"claude-sonnet-5-5") : g_s.askModel, how};
     if (!CreateThread(nullptr, 0, QtAskThread, a, 0, nullptr)) delete a;
 }
 
@@ -8964,6 +9014,26 @@ static void QtFocus() {  // one gesture starts a focus session with notification
     if (g_phase == PH_IDLE) { PomoEnter(PH_WORK); if (!g_s.pomoDnd) SetDnd(true); }
     else { PomoEnter(PH_IDLE); if (!g_s.pomoDnd) SetDnd(false); }
     Redraw();
+}
+// Meeting mode and Research mode: open the notepad with a dated heading, plus the calendar or the browser with an AI page.
+static void QtNotesStamp(PCWSTR what) {
+    if (!(g_qtWnd && g_qtKind == QT_NOTES)) QtOpen(QT_NOTES, L"Quick notes");
+    if (!g_qtEdit) return;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    WCHAR b[96];
+    swprintf_s(b, L"\r\n\r\n--- %s %04d-%02d-%02d %02d:%02d ---\r\n", what, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    int n = GetWindowTextLengthW(g_qtEdit);
+    SendMessageW(g_qtEdit, EM_SETSEL, n, n);
+    SendMessageW(g_qtEdit, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
+}
+static void QtMeeting() {
+    ShellExecuteW(nullptr, L"open", g_s.meetingCal.empty() ? L"outlookcal:" : g_s.meetingCal.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    QtNotesStamp(L"Meeting");
+}
+static void QtResearch() {
+    ShellExecuteW(nullptr, L"open", g_s.researchUrl.empty() ? L"https://claude.ai/new" : g_s.researchUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    QtNotesStamp(L"Research");
 }
 static void QtOcr() {
     QtHub();
@@ -8990,7 +9060,18 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"notes") QtOpen(QT_NOTES, L"Quick notes");
     else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
     else if (a == L"ocr") QtOcr();
+    else if (a == L"meeting") QtMeeting();
+    else if (a == L"research") QtResearch();
     else if (a == L"askai") QtAskAi();
+    else if (a.rfind(L"write", 0) == 0) {  // smart write: rewrite the selected text in place
+        static const PCWSTR tail = L" You are an expert editor. Reply with only the rewritten text: no quotes, no preface, no explanation. Use the same language, keep the meaning, names, numbers, links and line breaks, and make it read naturally, like a skilled human writer, not like a template.";
+        PCWSTR how = a == L"writefix" ? L"Fix spelling, grammar and punctuation. Change nothing else."
+                   : a == L"writepro" ? L"Rewrite the text in a clear, professional, polite tone suitable for work."
+                   : a == L"writefriendly" ? L"Rewrite the text in a warm, friendly, natural tone."
+                   : a == L"writeshort" ? L"Rewrite the text shorter and more direct, without losing the point."
+                   : nullptr;
+        if (how) QtAskAi(std::wstring(how) + tail);
+    }
     else if (a == L"middleclick") {  // the middle mouse button where the pointer is (a click on a link opens a new tab, on a tab closes it)
         INPUT in[2] = {};
         in[0].type = in[1].type = INPUT_MOUSE;

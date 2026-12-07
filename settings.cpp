@@ -29,6 +29,7 @@ static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"th
 static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
+static const Opt kAiSvc[] = {{L"gemini", L"Google Gemini"}, {L"anthropic", L"Anthropic Claude"}, {L"openai", L"OpenAI"}};
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
@@ -39,7 +40,10 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"switcher", L"Window switcher"}, \
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
     {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes"}, {L"clipboard", L"Clipboard history"}, \
-    {L"ocr", L"Screenshot and read its text"}, {L"askai", L"Ask AI about the selected text"}
+    {L"ocr", L"Screenshot and read its text"}, {L"askai", L"Ask AI about the selected text"}, \
+    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser, notes and AI)"}, \
+    {L"writefix", L"Smart write: fix spelling and grammar"}, {L"writepro", L"Smart write: professional tone"}, \
+    {L"writefriendly", L"Smart write: friendly tone"}, {L"writeshort", L"Smart write: shorter"}
 
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
@@ -172,8 +176,11 @@ static Field g_fields[] = {
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
-    {L"aiAssistKey", L"Anthropic API key (Ask AI gesture; stored in sidebar.ini)", T_TXT, nullptr, 0, 13},
-    {L"aiAssistModel", L"Model for Ask AI", T_TXT, nullptr, 0, 13},
+    {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
+    {L"researchUrl", L"Research mode AI page", T_TXT, nullptr, 0, 13},
+    {L"aiAssistProvider", L"AI service for Ask AI and Smart write", T_CMB, OPTS(kAiSvc), 13},
+    {L"aiAssistKey", L"API key of that service (stored in sidebar.ini)", T_TXT, nullptr, 0, 13},
+    {L"aiAssistModel", L"Model (empty = default for the service)", T_TXT, nullptr, 0, 13},
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
     {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},

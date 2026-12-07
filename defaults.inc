@@ -101,7 +101,7 @@
 {L"clock24h", L"true"},
 {L"hideTaskbar", L"true"},
 {L"wheelCycle", L"true"},
-{L"wheelSkipMinimized", L"true"},
+{L"wheelSkipMinimized", L"false"},
 {L"wheelWrapAround", L"true"},
 {L"wheelBrowserTabs", L"true"},
 {L"wheelBrowsers", L"msedge.exe,firefox.exe,helium.exe"},

@@ -340,7 +340,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Scroll over the app icons to cycle windows
   $description: >-
     Each notch focuses the next or previous window: the running apps in sidebar order, an app's windows together.
-- wheelSkipMinimized: true
+- wheelSkipMinimized: false
   $name: Wheel - skip minimized windows
 - wheelWrapAround: true
   $name: Wheel - wrap around at the ends
@@ -1993,7 +1993,22 @@ static std::wstring ExeOf(HWND h) {
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!p) return L"";
+    if (!p) {  // shortcut: only programs in System32 (Task Manager, regedit...) are found this way
+        std::wstring r;
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap != INVALID_HANDLE_VALUE) {
+            PROCESSENTRY32W pe{sizeof(pe)};
+            for (BOOL ok = Process32FirstW(snap, &pe); ok && r.empty(); ok = Process32NextW(snap, &pe)) {
+                if (pe.th32ProcessID != pid) continue;
+                WCHAR sys[MAX_PATH];
+                UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+                std::wstring f = std::wstring(sys, n) + L"\\" + pe.szExeFile;
+                if (GetFileAttributesW(f.c_str()) != INVALID_FILE_ATTRIBUTES) r = f;
+            }
+            CloseHandle(snap);
+        }
+        return r;
+    }
     WCHAR buf[MAX_PATH * 2];
     DWORD n = ARRAYSIZE(buf);
     std::wstring r;
@@ -2089,6 +2104,7 @@ static HICON ShellIcon(const std::wstring& path, bool* generic = nullptr) {
 // The icon Windows shows for an app in its Start menu, found through the window's app id (AppUserModelID). This is
 // the only way to the icon of a packaged (Store) app, whose exe is unreadable and whose window is a host's frame.
 // Returns a 64 px 32-bit bitmap the caller deletes, or null.
+static HBITMAP AumidImage(const std::wstring& id);
 static HBITMAP AumidBitmap(HWND h) {
     static const PROPERTYKEY kAumid = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
     IPropertyStore* ps = nullptr;
@@ -2100,6 +2116,10 @@ static HBITMAP AumidBitmap(HWND h) {
         PropVariantClear(&v);
         ps->Release();
     }
+    return AumidImage(id);
+}
+
+static HBITMAP AumidImage(const std::wstring& id) {
     if (id.empty()) return nullptr;
     HBITMAP hb = nullptr;
     IShellItemImageFactory* f = nullptr;
@@ -2280,26 +2300,24 @@ static bool SameExe(const std::wstring& pin, const std::wstring& run, int pass) 
 // A Store app's exe (Program Files\WindowsApps\<name>_<version>_<arch>__<publisher>\x.exe) cannot be started by path, and the folder
 // changes with every update. It is started by its AppUserModelID instead, found in the Apps folder by the package family
 // (name + publisher) taken from that folder name. shortcut: starts the package's first app.
-static bool RunPackaged(const std::wstring& exe) {
+static std::wstring PackagedId(const std::wstring& exe) {  // the Apps-folder id (AppUserModelID) of a Store app's exe, or empty
     std::wstring low = Lower(exe);
     size_t w = low.find(L"\\windowsapps\\");
-    if (w == std::wstring::npos) return false;
+    if (w == std::wstring::npos) return L"";
     size_t a = w + 13, b = low.find(L'\\', a);
     std::wstring dir = low.substr(a, b == std::wstring::npos ? b : b - a);
     size_t u1 = dir.find(L'_'), u2 = dir.rfind(L'_');
-    if (u1 == std::wstring::npos || u1 == u2) return false;
-    std::wstring fam = dir.substr(0, u1) + dir.substr(u2) + L"!";
-    bool ok = false;
+    if (u1 == std::wstring::npos || u1 == u2) return L"";
+    std::wstring fam = dir.substr(0, u1) + dir.substr(u2) + L"!", found;
     IShellItem* f = nullptr;
     if (SUCCEEDED(SHCreateItemFromParsingName(L"shell:AppsFolder", nullptr, IID_PPV_ARGS(&f)))) {
         IEnumShellItems* en = nullptr;
         if (SUCCEEDED(f->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(&en)))) {
             IShellItem* it;
-            while (!ok && en->Next(1, &it, nullptr) == S_OK) {
+            while (found.empty() && en->Next(1, &it, nullptr) == S_OK) {
                 PWSTR id = nullptr;
                 if (SUCCEEDED(it->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &id))) {
-                    if (!_wcsnicmp(id, fam.c_str(), fam.size()))
-                        ok = (INT_PTR)ShellExecuteW(nullptr, L"open", (L"shell:AppsFolder\\" + std::wstring(id)).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+                    if (!_wcsnicmp(id, fam.c_str(), fam.size())) found = id;
                     CoTaskMemFree(id);
                 }
                 it->Release();
@@ -2308,7 +2326,12 @@ static bool RunPackaged(const std::wstring& exe) {
         }
         f->Release();
     }
-    return ok;
+    return found;
+}
+
+static bool RunPackaged(const std::wstring& exe) {
+    std::wstring id = PackagedId(exe);
+    return !id.empty() && (INT_PTR)ShellExecuteW(nullptr, L"open", (L"shell:AppsFolder\\" + id).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
 }
 
 static void ShellRun(PCWSTR verb, const std::wstring& file, PCWSTR args) {
@@ -2426,7 +2449,8 @@ static bool RefreshApps() {
 }
 
 static void Focus(HWND h) {
-    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    // An elevated window (Task Manager, an admin tool) ignores ShowWindow from this process; SwitchToThisWindow is what Alt+Tab uses and is not blocked
+    if (IsIconic(h)) { ShowWindow(h, SW_RESTORE); if (IsIconic(h)) SwitchToThisWindow(h, TRUE); }
     // We just received the wheel or click, so a plain call is normally allowed. A tapped Alt key opens Office's ribbon
     // key tips (Excel, Word) and swallows the switch, so it is only the last resort.
     if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
@@ -2440,6 +2464,7 @@ static void Focus(HWND h) {
     keybd_event(VK_MENU, 0, 0, 0);  // lets SetForegroundWindow through
     keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
     SetForegroundWindow(h);
+    if (GetForegroundWindow() != h) SwitchToThisWindow(h, TRUE);
 }
 
 static void SendChord(std::initializer_list<WORD> keys);
@@ -2630,6 +2655,7 @@ static ID2D1Bitmap* IconBitmap(ID2D1RenderTarget* rt, const App& a,
     HBITMAP hb = nullptr;
     bool packaged = Lower(a.exe).find(L"\\windowsapps\\") != std::wstring::npos;
     if ((!ic || generic || packaged) && !a.pwa && !a.wins.empty()) hb = AumidBitmap(a.wins[0]);
+    if (!hb && packaged && !a.pwa) hb = AumidImage(PackagedId(a.exe));  // the window has no app id: look the package up in the Apps folder
     if (!hb && (generic || packaged) && !a.pwa && !a.wins.empty())
         if (HICON w = a.winIcon ? a.winIcon : WindowIcon(a.wins[0])) { if (own) DestroyIcon(ic); ic = w; own = false; }
     if (!hb && !ic) ic = a.winIcon;
@@ -4528,6 +4554,7 @@ struct BtDev { std::wstring name; bool connected; };
 static std::vector<Row> g_rows;
 static bool g_panelDetail;  // the open flyout is the right-click details version
 static std::vector<Net> g_nets;
+static bool g_netsBlind;  // Windows 11 24H2 returns no network names to desktop apps while Location access is off
 static std::vector<BtDev> g_btDevs;
 static int g_drag = -1, g_rowHover = -1, g_bri = -1;
 static int g_medHot;  // the media button under the pointer: -1 previous, 0 play, 1 next
@@ -4559,20 +4586,22 @@ static std::wstring Utf8(const UCHAR* s, ULONG n) {
 
 static void ReadNetworks() {
     g_nets.clear();
+    g_netsBlind = false;
     if (!g_wlan || !g_wlanGuidOk) return;
     WLAN_AVAILABLE_NETWORK_LIST* list = nullptr;
-    if (WlanGetAvailableNetworkList(g_wlan, &g_wlanGuid, 0, nullptr, &list) != ERROR_SUCCESS) return;
+    if (WlanGetAvailableNetworkList(g_wlan, &g_wlanGuid, 0, nullptr, &list) != ERROR_SUCCESS) { g_netsBlind = g_wifiOn; return; }
     for (DWORD i = 0; i < list->dwNumberOfItems; i++) {
         const WLAN_AVAILABLE_NETWORK& n = list->Network[i];
         Net x{Utf8(n.dot11Ssid.ucSSID, n.dot11Ssid.uSSIDLength), n.strProfileName, (int)n.wlanSignalQuality,
               n.bSecurityEnabled != 0, (n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED) != 0,
               (n.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE) != 0};
-        if (x.ssid.empty()) continue;
+        if (x.ssid.empty()) { g_netsBlind = true; continue; }
         if (x.ssid == g_wifiSsid) x.connected = true;  // the scan list can lag behind a reconnect
         auto dup = std::find_if(g_nets.begin(), g_nets.end(), [&](const Net& o) { return o.ssid == x.ssid; });
         if (dup == g_nets.end()) g_nets.push_back(x);
         else if (x.quality > dup->quality || x.connected) *dup = x;
     }
+    if (!list->dwNumberOfItems && g_wifiOn) g_netsBlind = true;
     WlanFreeMemory(list);
     std::sort(g_nets.begin(), g_nets.end(), [](const Net& a, const Net& b) {
         return a.connected != b.connected ? a.connected : a.quality > b.quality;
@@ -4893,6 +4922,7 @@ static std::vector<Row> BuildRows() {
                     Row& r = add(R_ITEM, n.ssid, b);
                     r.on = n.connected; r.act = A_NET; r.arg = (int)i;
                 }
+                if (g_nets.empty() && g_netsBlind) link(L"Names hidden: turn on Location access", L"ms-settings:privacy-location");
             }
             link(L"Wi-Fi settings\x2026", L"ms-settings:network-wifi");
             break;

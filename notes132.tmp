@@ -1,0 +1,8 @@
+# FrameShell v1.3.2
+
+## Fixed
+
+- **Wi-Fi networks missing** on Windows 11 24H2: when Windows hides network names because Location access is off, the Wi-Fi panel now says so and links to the Location setting.
+- **Minimized windows** did not come back with the mouse wheel or the three-finger switcher. The wheel no longer skips minimized windows by default, and admin windows (such as Task Manager) are brought back with the same call Alt+Tab uses.
+- **Generic icons** for Task Manager and for Store apps such as WhatsApp. Elevated System32 programs are now found by name, and a Store app without an app id gets its icon from the Apps folder.
+

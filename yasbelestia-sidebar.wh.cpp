@@ -2214,7 +2214,42 @@ static bool SameExe(const std::wstring& pin, const std::wstring& run, int pass) 
 
 // Starts a program or file. A 32-bit build cannot see 64-bit-only programs in System32 (they are not in SysWOW64), so those go through
 // Sysnative, the way a 32-bit process reaches the real System32.
+// A Store app's exe (Program Files\WindowsApps\<name>_<version>_<arch>__<publisher>\x.exe) cannot be started by path, and the folder
+// changes with every update. It is started by its AppUserModelID instead, found in the Apps folder by the package family
+// (name + publisher) taken from that folder name. shortcut: starts the package's first app.
+static bool RunPackaged(const std::wstring& exe) {
+    std::wstring low = Lower(exe);
+    size_t w = low.find(L"\\windowsapps\\");
+    if (w == std::wstring::npos) return false;
+    size_t a = w + 13, b = low.find(L'\\', a);
+    std::wstring dir = low.substr(a, b == std::wstring::npos ? b : b - a);
+    size_t u1 = dir.find(L'_'), u2 = dir.rfind(L'_');
+    if (u1 == std::wstring::npos || u1 == u2) return false;
+    std::wstring fam = dir.substr(0, u1) + dir.substr(u2) + L"!";
+    bool ok = false;
+    IShellItem* f = nullptr;
+    if (SUCCEEDED(SHCreateItemFromParsingName(L"shell:AppsFolder", nullptr, IID_PPV_ARGS(&f)))) {
+        IEnumShellItems* en = nullptr;
+        if (SUCCEEDED(f->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(&en)))) {
+            IShellItem* it;
+            while (!ok && en->Next(1, &it, nullptr) == S_OK) {
+                PWSTR id = nullptr;
+                if (SUCCEEDED(it->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &id))) {
+                    if (!_wcsnicmp(id, fam.c_str(), fam.size()))
+                        ok = (INT_PTR)ShellExecuteW(nullptr, L"open", (L"shell:AppsFolder\\" + std::wstring(id)).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+                    CoTaskMemFree(id);
+                }
+                it->Release();
+            }
+            en->Release();
+        }
+        f->Release();
+    }
+    return ok;
+}
+
 static void ShellRun(PCWSTR verb, const std::wstring& file, PCWSTR args) {
+    if (!_wcsicmp(verb, L"open") && RunPackaged(file)) return;
     std::wstring f = file;
     BOOL wow = FALSE;
     if (IsWow64Process(GetCurrentProcess(), &wow) && wow) {

@@ -8519,6 +8519,17 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
     else if (a == L"switcher") SwStep(1);
+    else if (a == L"middleclick") {  // the middle mouse button where the pointer is (a click on a link opens a new tab, on a tab closes it)
+        INPUT in[2] = {};
+        in[0].type = in[1].type = INPUT_MOUSE;
+        in[0].mi.dwFlags = MOUSEEVENTF_MIDDLEDOWN;
+        in[1].mi.dwFlags = MOUSEEVENTF_MIDDLEUP;
+        SendInput(2, in, sizeof(INPUT));
+    }
+    else if (a == L"playpause") {
+        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, 0);
+        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+    }
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
     else if (a == L"volup" || a == L"voldown") {  // ten percent a swipe

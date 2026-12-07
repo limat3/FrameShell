@@ -702,6 +702,8 @@ static void SaveSettings() {
         if (f.type == T_BTN) continue;
         if (!wcscmp(f.key, L"autostart")) { SetAutostart(f.val == L"true"); continue; }
         WritePrivateProfileStringW(L"settings", f.key, v.c_str(), ini.c_str());
+        // a choice made in a bar button's right-click menu (Hide this button, units, refresh) gives way to what is saved here, even when the value is the same
+        WritePrivateProfileStringW(L"state", (std::wstring(L"ovr_") + f.key).c_str(), nullptr, ShimState().c_str());
     }
     std::vector<WCHAR> buf(GetWindowTextLengthW(g_pinsEdit) + 2);
     GetWindowTextW(g_pinsEdit, buf.data(), (int)buf.size());

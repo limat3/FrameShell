@@ -1,3 +1,9 @@
+# FrameShell v1.4.1
+
+## Fixed
+
+- **A button hidden from its right-click menu stayed hidden** after turning it back on in settings. Save and apply now clears the right-click choices (Hide this button, units, refresh), so the settings window decides.
+
 # FrameShell v1.4
 
 ## Added

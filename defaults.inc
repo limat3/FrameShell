@@ -72,6 +72,8 @@
 {L"g4Down", L"none"},
 {L"swStyle", L"carousel"},
 {L"swSpeed", L"normal"},
+{L"organiseDownloads", L"false"},
+{L"downloadsFolder", L""},
 {L"cursorTrail", L"false"},
 {L"trailStyle", L"line"},
 {L"trailGradient", L"true"},

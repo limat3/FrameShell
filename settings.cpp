@@ -185,6 +185,8 @@ static Field g_fields[] = {
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
     {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
+    {L"organiseDownloads", L"Put new downloads in Date\\Site folders", T_CHK, nullptr, 0, 9},
+    {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 9},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
@@ -265,7 +267,7 @@ static const Grp kGroups[] = {
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
-    {L"glassBlur", L"TUNING"}, {L"cursorTrail", L"CURSOR TRAIL"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
+    {L"glassBlur", L"TUNING"}, {L"cursorTrail", L"CURSOR TRAIL"}, {L"organiseDownloads", L"DOWNLOADS"}, {L"autostart", L"STARTUP"}, {L"updateNow", L"MAINTENANCE"}};
 static PCWSTR kPageDesc[] = {
     L"Colours, theme and the shape of the bar and frame", L"How the bar behaves, and the clock",
     L"Bar icons and which quick-settings buttons to show", L"Hot corners and fine details of the bar",

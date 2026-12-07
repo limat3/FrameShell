@@ -258,6 +258,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - slow: Slow
   - normal: Normal
   - fast: Fast
+- organiseDownloads: false
+  $name: Put new downloads in Date\\Site folders
+- downloadsFolder: ""
+  $name: Downloads folder (empty = the Windows Downloads folder)
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -507,6 +511,8 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
+    bool dlOrg = false;
+    std::wstring dlRoot;
     bool trailGrad = true;
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
@@ -776,6 +782,8 @@ static void LoadSettings() {
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
+        g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
+        g_s.dlRoot = StrSetting(L"downloadsFolder");
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -1161,25 +1169,25 @@ static void ReadBattery(bool detail) {
 // ---------------------------------------------------------------- Wi-Fi, Bluetooth
 static HANDLE g_wlan;
 static bool g_wifiHas, g_wifiOn, g_wifiRadio, g_btSeen, g_btOn;
-static GUID g_wlanGuid;  // the first Wi-Fi adapter
+static GUID g_wlanGuid;  // the Wi-Fi adapter in use
+static std::wstring g_wifiSsid;  // the network it is connected to
 static bool g_wlanGuidOk;
 
-// Switches the first Wi-Fi adapter's software radio on or off
+// Switches the software radio of every Wi-Fi adapter on or off (off when any is on)
 static void ToggleWifi() {
     if (!g_wlan) return;
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
     if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
-    if (list->dwNumberOfItems) {
-        GUID guid = list->InterfaceInfo[0].InterfaceGuid;
+    bool turnOn = !g_wifiRadio;
+    for (DWORD k = 0; k < list->dwNumberOfItems; k++) {
+        GUID guid = list->InterfaceInfo[k].InterfaceGuid;
         WLAN_RADIO_STATE* rs = nullptr;
         DWORD sz = 0;
-        if (WlanQueryInterface(g_wlan, &guid, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) ==
-            ERROR_SUCCESS) {
-            bool wasOn = rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on;
+        if (WlanQueryInterface(g_wlan, &guid, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) == ERROR_SUCCESS) {
             for (DWORD i = 0; i < rs->dwNumberOfPhys; i++) {
-                WLAN_PHY_RADIO_STATE s{i, wasOn ? dot11_radio_state_off : dot11_radio_state_on, dot11_radio_state_unknown};
+                WLAN_PHY_RADIO_STATE s{i, turnOn ? dot11_radio_state_on : dot11_radio_state_off, dot11_radio_state_unknown};
                 DWORD err = WlanSetInterface(g_wlan, &guid, wlan_intf_opcode_radio_state, sizeof(s), &s, nullptr);
-                Wh_Log(L"Wi-Fi radio %s: %lu", wasOn ? L"off" : L"on", err);
+                Wh_Log(L"Wi-Fi radio %s: %lu", turnOn ? L"on" : L"off", err);
             }
             WlanFreeMemory(rs);
         }
@@ -1187,32 +1195,47 @@ static void ToggleWifi() {
     WlanFreeMemory(list);
 }
 
+// A PC can list several Wi-Fi interfaces (a second card, the Wi-Fi Direct virtual adapter). The one that is connected wins, else the first
+// with its radio on, else the first; the radio counts as on when any of them is.
 static void ReadWifi() {
     if (!g_wlan) {
         DWORD ver;
         if (WlanOpenHandle(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; }
     }
-    g_wifiHas = g_wifiOn = g_wlanGuidOk = false;
+    g_wifiHas = g_wifiOn = g_wlanGuidOk = g_wifiRadio = false;
+    g_wifiSsid.clear();
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
     if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
-    if (list->dwNumberOfItems) {
-        g_wifiHas = g_wlanGuidOk = true;
-        g_wlanGuid = list->InterfaceInfo[0].InterfaceGuid;
-        WLAN_CONNECTION_ATTRIBUTES* attr = nullptr;
+    int best = -1;
+    for (DWORD i = 0; i < list->dwNumberOfItems; i++) {
+        GUID g = list->InterfaceInfo[i].InterfaceGuid;
         DWORD sz = 0;
-        if (WlanQueryInterface(g_wlan, &g_wlanGuid, wlan_intf_opcode_current_connection, nullptr, &sz, (void**)&attr,
-                               nullptr) == ERROR_SUCCESS) {
-            g_wifiOn = attr->isState == wlan_interface_state_connected;
+        bool conn = false, radioOn = true;
+        std::wstring ssid;
+        WLAN_CONNECTION_ATTRIBUTES* attr = nullptr;
+        if (WlanQueryInterface(g_wlan, &g, wlan_intf_opcode_current_connection, nullptr, &sz, (void**)&attr, nullptr) == ERROR_SUCCESS) {
+            conn = attr->isState == wlan_interface_state_connected;
+            if (conn) {
+                const DOT11_SSID& d = attr->wlanAssociationAttributes.dot11Ssid;
+                int len = MultiByteToWideChar(CP_UTF8, 0, (PCSTR)d.ucSSID, (int)d.uSSIDLength, nullptr, 0);
+                ssid.assign(len, 0);
+                MultiByteToWideChar(CP_UTF8, 0, (PCSTR)d.ucSSID, (int)d.uSSIDLength, ssid.data(), len);
+            }
             WlanFreeMemory(attr);
         }
         WLAN_RADIO_STATE* rs = nullptr;
-        g_wifiRadio = true;
-        if (WlanQueryInterface(g_wlan, &g_wlanGuid, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs,
-                               nullptr) == ERROR_SUCCESS) {
-            g_wifiRadio = rs->dwNumberOfPhys && rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on &&
-                          rs->PhyRadioState[0].dot11HardwareRadioState == dot11_radio_state_on;
+        if (WlanQueryInterface(g_wlan, &g, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) == ERROR_SUCCESS) {
+            radioOn = rs->dwNumberOfPhys && rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on &&
+                      rs->PhyRadioState[0].dot11HardwareRadioState == dot11_radio_state_on;
             WlanFreeMemory(rs);
         }
+        g_wifiRadio |= radioOn || conn;
+        if (conn && !g_wifiOn) { g_wifiOn = true; g_wifiSsid = ssid; best = (int)i; }
+        else if (best < 0 && radioOn) best = (int)i;
+    }
+    if (list->dwNumberOfItems) {
+        g_wifiHas = g_wlanGuidOk = true;
+        g_wlanGuid = list->InterfaceInfo[best < 0 ? 0 : best].InterfaceGuid;
     }
     WlanFreeMemory(list);
 }
@@ -4500,6 +4523,7 @@ static void ReadNetworks() {
               n.bSecurityEnabled != 0, (n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED) != 0,
               (n.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE) != 0};
         if (x.ssid.empty()) continue;
+        if (x.ssid == g_wifiSsid) x.connected = true;  // the scan list can lag behind a reconnect
         auto dup = std::find_if(g_nets.begin(), g_nets.end(), [&](const Net& o) { return o.ssid == x.ssid; });
         if (dup == g_nets.end()) g_nets.push_back(x);
         else if (x.quality > dup->quality || x.connected) *dup = x;
@@ -4811,7 +4835,8 @@ static std::vector<Row> BuildRows() {
         }
         case K_WIFI: {
             std::wstring ssid;
-            for (auto& n : g_nets) if (n.connected) ssid = n.ssid;
+            ssid = g_wifiSsid;
+            for (auto& n : g_nets) if (ssid.empty() && n.connected) ssid = n.ssid;
             add(R_TITLE, L"Wi-Fi", !g_wifiRadio ? L"Off" : ssid.empty() ? L"Not connected" : ssid);
             Row& t = add(R_TOGGLE, L"Wi-Fi");
             t.on = g_wifiRadio; t.act = A_WIFITOG;
@@ -7127,6 +7152,7 @@ static void WallTick() {  // from the 500 ms refresh
 }
 
 static void TrailApply();
+static void DlApply();
 static void Reload() {
     DestroyStrips();
     LoadSettings();
@@ -7134,6 +7160,7 @@ static void Reload() {
     WallApply();
     AutoColorsApply();
     TrailApply();
+    DlApply();
 }
 
 static int HitTest(POINT p) {
@@ -7253,6 +7280,100 @@ static void OsdShow(int pct) {
     DeleteObject(bmp);
     DeleteDC(dc);
     ReleaseDC(nullptr, screen);
+}
+
+// ---------------------------------------------------------------- download folders
+// A file that finishes in the Downloads folder moves to <Downloads>\YYYY-MM-DD\<site>. The site is the page it was downloaded from, read from the
+// Zone.Identifier stream that Chrome, Edge, Brave and Firefox write; a file without one is left alone. Only files that appear after
+// FrameShell started are touched. shortcut: polls the top of the folder every 3 s, sites come from the stream text as ASCII.
+static volatile LONG g_dlGen;
+
+static std::wstring DlSite(const std::wstring& file) {
+    HANDLE h = CreateFileW((file + L":Zone.Identifier").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    char b[2048];
+    DWORD n = 0;
+    ReadFile(h, b, sizeof b - 1, &n, nullptr);
+    CloseHandle(h);
+    b[n] = 0;
+    std::string z = b;
+    for (const char* key : {"ReferrerUrl=", "HostUrl="}) {  // the page first, then the file's own address
+        size_t p = z.find(key);
+        if (p == std::string::npos) continue;
+        p += strlen(key);
+        std::string url = z.substr(p, z.find_first_of("\r\n", p) - p);
+        size_t sch = url.find("://");
+        if (sch == std::string::npos) continue;
+        std::string host = url.substr(sch + 3);
+        host = host.substr(0, host.find_first_of("/:?#"));
+        if (host.starts_with("www.")) host.erase(0, 4);
+        std::wstring w;
+        for (char c : host) w += (isalnum((unsigned char)c) || c == '.' || c == '-') ? (WCHAR)tolower((unsigned char)c) : L'_';
+        if (!w.empty()) return w;
+    }
+    return L"";
+}
+
+
+static DWORD WINAPI DlThread(LPVOID p) {
+    auto* a = (std::pair<LONG, std::wstring>*)p;
+    LONG gen = a->first;
+    std::wstring root = a->second;
+    delete a;
+    FILETIME t0;
+    GetSystemTimeAsFileTime(&t0);
+    ULONGLONG start = FtU(t0);
+    while (gen == g_dlGen) {
+        Sleep(3000);
+        FILETIME tn;
+        GetSystemTimeAsFileTime(&tn);
+        std::vector<std::wstring> names;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
+            if (FtU(fd.ftCreationTime) < start || FtU(tn) - FtU(fd.ftLastWriteTime) < 30000000ULL) continue;  // older than we started, or still changing (3 s)
+            std::wstring n = Lower(fd.cFileName);
+            bool partial = false;
+            for (PCWSTR e : {L".crdownload", L".part", L".tmp", L".download", L".opdownload"}) partial |= n.ends_with(e);
+            if (!partial) names.push_back(fd.cFileName);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+        for (auto& n : names) {
+            std::wstring src = root + L"\\" + n;
+            HANDLE f = CreateFileW(src.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);  // fails while the browser still holds it
+            if (f == INVALID_HANDLE_VALUE) continue;
+            CloseHandle(f);
+            std::wstring site = DlSite(src);
+            if (site.empty()) continue;
+            SYSTEMTIME st;
+            GetLocalTime(&st);
+            WCHAR day[16];
+            swprintf_s(day, L"%04d-%02d-%02d", st.wYear, st.wMonth, st.wDay);
+            std::wstring dir = root + L"\\" + day + L"\\" + site;
+            SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+            size_t dot = n.find_last_of(L'.');
+            std::wstring stem = dot == std::wstring::npos || dot == 0 ? n : n.substr(0, dot), ext = stem.size() == n.size() ? L"" : n.substr(dot);
+            std::wstring dst = dir + L"\\" + n;
+            for (int i = 2; GetFileAttributesW(dst.c_str()) != INVALID_FILE_ATTRIBUTES && i < 1000; i++) dst = dir + L"\\" + stem + L" (" + std::to_wstring(i) + L")" + ext;
+            MoveFileExW(src.c_str(), dst.c_str(), 0);
+        }
+    }
+    return 0;
+}
+
+static void DlApply() {
+    InterlockedIncrement(&g_dlGen);  // stops the previous thread, if any
+    if (!g_s.dlOrg) return;
+    std::wstring root = g_s.dlRoot;
+    if (root.empty()) {
+        PWSTR k = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &k))) { root = k; CoTaskMemFree(k); }
+    }
+    while (!root.empty() && root.back() == L'\\') root.pop_back();
+    if (root.empty()) return;
+    if (HANDLE t = CreateThread(nullptr, 0, DlThread, new std::pair<LONG, std::wstring>(g_dlGen, root), 0, nullptr)) CloseHandle(t);
 }
 
 // ---------------------------------------------------------------- cursor trail
@@ -8575,6 +8696,7 @@ static DWORD WINAPI UiThread(void*) {
     WallApply();
     AutoColorsApply();
     TrailApply();
+    DlApply();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
@@ -8607,6 +8729,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
+    InterlockedIncrement(&g_dlGen);
     Rel(g_tStroke);
     Rel(g_tArrow);
     CoUninitialize();

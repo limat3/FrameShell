@@ -28,6 +28,8 @@ static const Opt kIconStyle[] = {{L"line", L"Line (macOS)"}, {L"filled", L"Fille
 static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"thin", L"Thin"}, {L"bold", L"Bold"}, {L"heavy", L"Heavy (chunky)"}};
 static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
+static const Opt kAiLabel[] = {{L"percent", L"Percent of the 5-hour allowance"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
+static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
     {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
@@ -86,12 +88,19 @@ static Field g_fields[] = {
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
     {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
+    {L"showAi", L"AI usage button", T_CHK, nullptr, 0, 11},
     {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},
     {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
     {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
     {L"weatherUnit", L"Temperature unit", T_CMB, OPTS(kWxUnit), 11},
     {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
     {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
+    {L"aiLabel", L"AI usage button shows", T_CMB, OPTS(kAiLabel), 11},
+    {L"aiPlan", L"Claude plan (estimated 5-hour allowance)", T_CMB, OPTS(kAiPlan), 11},
+    {L"aiCapK", L"Own allowance, thousand tokens (0 = plan)", T_NUM, nullptr, 0, 11, 0, 1000000},
+    {L"aiWarn", L"Amber at percent", T_NUM, nullptr, 0, 11, 1, 100},
+    {L"aiCrit", L"Red at percent", T_NUM, nullptr, 0, 11, 1, 100},
+    {L"aiNotify", L"Notify at 90 percent", T_CHK, nullptr, 0, 11},
     {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 12},
     {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 12},
     {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 12},
@@ -269,7 +278,7 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"aiLabel", L"AI USAGE"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
@@ -280,7 +289,7 @@ static PCWSTR kPageDesc[] = {
     L"What the mouse wheel does over the bar", L"Spotlight, finding files anywhere, and download folders", L"Programs pinned to the bar",
     L"The glow behind the icons that follows real progress", L"Wallpaper engine, transitions and wallpaper-matched colours",
     L"Startup, updates and maintenance", L"Glass for the bar and panels, and the cursor trail",
-    L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
+    L"CPU and memory, network speed, weather, AI usage and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad, and the window switcher",
     L"Tray apps, the focus timer, Do Not Disturb and calendar links",
     L"Files and folders that never show up in Spotlight file search"};

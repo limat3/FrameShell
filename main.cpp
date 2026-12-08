@@ -7,7 +7,20 @@ static void StandaloneSettings() {
     ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-enum { WM_TRAY = WM_APP + 20, CMD_RELOAD = 1, CMD_EDIT, CMD_AUTOSTART, CMD_QUIT, CMD_SETTINGS, CMD_NEXTWALL, CMD_RESTART, CMD_UPDATE };
+static void StandaloneWizard() {
+    ShellExecuteW(nullptr, L"open", (ShimDir() + L"settings.exe").c_str(), L"--welcome", nullptr, SW_SHOWNORMAL);
+}
+// The wizard opens by itself once, on the first start with no saved settings. An install that already has a sidebar.ini just gets the flag.
+static void MaybeWelcome() {
+    WCHAR b[8];
+    std::wstring st = ShimState();
+    GetPrivateProfileStringW(L"state", L"welcomeDone", L"", b, ARRAYSIZE(b), st.c_str());
+    if (b[0]) return;
+    if (GetFileAttributesW(ShimIni().c_str()) != INVALID_FILE_ATTRIBUTES) WritePrivateProfileStringW(L"state", L"welcomeDone", L"1", st.c_str());
+    else StandaloneWizard();
+}
+
+enum { WM_TRAY = WM_APP + 20, CMD_RELOAD = 1, CMD_EDIT, CMD_AUTOSTART, CMD_QUIT, CMD_SETTINGS, CMD_NEXTWALL, CMD_RESTART, CMD_UPDATE, CMD_WIZARD };
 #include "upd.inc"
 static const WCHAR kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -38,6 +51,7 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_UPDRES) { OnUpdateResult((int)w); return 0; }
     if (m == WM_QUITNOW) { PostQuitMessage(0); return 0; }
     if (m == WM_TIMER && w == 7) { KillTimer(h, 7); CheckForUpdate(false); return 0; }
+    if (m == WM_TIMER && w == 8) { KillTimer(h, 8); MaybeWelcome(); return 0; }
     if (m == WM_TRAY && l == WM_LBUTTONUP) { StandaloneSettings(); return 0; }
     if (m == WM_TRAY && l == WM_RBUTTONUP) {
         HMENU menu = CreatePopupMenu();
@@ -47,6 +61,7 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         AppendMenuW(menu, MF_STRING, CMD_EDIT, L"Open sidebar.ini");
         AppendMenuW(menu, MF_STRING | (Autostart(-1) ? MF_CHECKED : 0), CMD_AUTOSTART, L"Start with Windows");
         AppendMenuW(menu, MF_STRING, CMD_UPDATE, L"Check for updates");
+        AppendMenuW(menu, MF_STRING, CMD_WIZARD, L"Setup wizard...");
         AppendMenuW(menu, MF_STRING, CMD_RESTART, L"Restart");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, CMD_QUIT, L"Quit");
@@ -73,6 +88,7 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         } else if (c == CMD_AUTOSTART) Autostart(Autostart(-1) ? 0 : 1);
         else if (c == CMD_RESTART) RestartSelf();
         else if (c == CMD_UPDATE) CheckForUpdate(true);
+        else if (c == CMD_WIZARD) StandaloneWizard();
         else if (c == CMD_QUIT) PostQuitMessage(0);
         return 0;
     }
@@ -92,6 +108,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     g_trayWnd = h;
     if (Autostart(-1)) Autostart(1);  // keeps the startup entry pointing at this exe (renamed from sidebar.exe, or moved)
     { std::wstring cu = ShimGet(L"checkUpdates"); if (cu != L"false" && cu != L"0") SetTimer(h, 7, 30000, nullptr); }  // quiet check 30 s after start
+    SetTimer(h, 8, 1500, nullptr);  // first run: the wizard, once the bar is up
     NOTIFYICONDATAW nid{sizeof(nid)};
     nid.hWnd = h;
     nid.uID = 1;

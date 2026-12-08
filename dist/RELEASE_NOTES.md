@@ -1,3 +1,9 @@
+# FrameShell v1.8.0
+
+## Added
+
+- **First-run setup wizard.** The first time FrameShell starts with no saved settings, a short wizard opens: which edge the bar sits on and its style, a colour theme and a glass effect, and a few switches (start with Windows, hide the Windows taskbar, desktop widget, Alt+Space Spotlight, touchpad gestures, update check). The real bar changes behind the window as you pick. **Skip setup**, Esc or closing the window puts everything back as it was. It opens once; an install that already has a `sidebar.ini` is never interrupted. Run it again any time from the tray menu (**Setup wizard...**).
+
 # FrameShell v1.7.0
 
 ## Added

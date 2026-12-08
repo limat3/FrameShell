@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.7.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.8.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -14,7 +14,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Screenshots
 
-All of these were taken on FrameShell v1.7.0, on wallpapers drawn for the purpose.
+All of these were taken on FrameShell v1.8.0, on wallpapers drawn for the purpose.
 
 ![The desktop: the bar along the bottom, the thin frame and the music disc widget](docs/img/hero.jpg)
 
@@ -89,7 +89,7 @@ All of these were taken on FrameShell v1.7.0, on wallpapers drawn for the purpos
    | `x86` | 32-bit Windows |
    | `next` | Windows on ARM (Snapdragon) — the ARM64 build |
 
-3. Run **`frameshell.exe`**.
+3. Run **`frameshell.exe`**. The first time, a short **setup wizard** opens: pick the bar's edge, a theme and glass effect, and a few switches. The real bar changes as you choose. Run it again from the tray menu (**Setup wizard...**).
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `%APPDATA%\FrameShell\sidebar.ini`, so updating keeps them (an older `sidebar.ini` next to the exe is copied there on first start).
 

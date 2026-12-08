@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrameShell: a slim bar and a thin frame for Windows 11</title>
+<meta name="description" content="FrameShell replaces the Windows taskbar with a slim bar and a thin screen frame. Native, tiny, for ARM64, x64 and x86. Flyouts, glass effects, touchpad gestures, a window switcher, a desktop clock and a music visualizer.">
+<meta property="og:title" content="FrameShell">
+<meta property="og:description" content="A slim bar and a thin frame for your Windows 11 screen.">
+<meta property="og:image" content="img/widget-disc.jpg">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to the content</a>
+
+<aside class="side" aria-label="Site">
+  <a class="brand" href="#home"><img src="img/icon.png" alt="" width="28" height="28"><span>FrameShell</span></a>
+  <nav aria-label="Sections">
+    <a href="#home" class="on">Home</a>
+    <a href="#bar">The bar</a>
+    <a href="#look">Looks</a>
+    <a href="#widget">Desktop widget</a>
+    <a href="#control">Windows and gestures</a>
+    <a href="#tools">Small tools</a>
+    <a href="#settings">Settings</a>
+    <a href="#install">Install</a>
+    <a href="#manual">Cheat sheet</a>
+    <a href="#limits">Limits</a>
+    <a href="#credits">Credits</a>
+  </nav>
+  <div class="side-foot">
+    <div class="swatches" role="radiogroup" aria-label="Page colour">
+      <button type="button" role="radio" aria-checked="true" data-c="blue" aria-label="Blue" style="--s:#7aa7ff"></button>
+      <button type="button" role="radio" aria-checked="false" data-c="mint" aria-label="Mint" style="--s:#6fd6b0"></button>
+      <button type="button" role="radio" aria-checked="false" data-c="violet" aria-label="Violet" style="--s:#b99bff"></button>
+      <button type="button" role="radio" aria-checked="false" data-c="amber" aria-label="Amber" style="--s:#f0b95a"></button>
+      <button type="button" role="radio" aria-checked="false" data-c="rose" aria-label="Rose" style="--s:#f08aa8"></button>
+    </div>
+    <div class="clock" aria-hidden="true"><b id="clk">--:--</b><span id="day"></span></div>
+  </div>
+</aside>
+
+<main id="main">
+
+<section id="home" class="hero">
+  <div class="hero-text">
+    <p class="eyebrow">Windows 11 · ARM64, x64 and x86</p>
+    <h1>A slim bar and a thin frame for your screen.</h1>
+    <p class="lead">FrameShell sits where the taskbar was. Your apps, quick settings and clock live on a slim bar, and a thin frame with rounded corners runs round the edge of the screen, the way it does on the tiling desktops people build on Linux. It is a single native program, and the rest of this page is a tour of what it does.</p>
+    <p class="cta">
+      <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v1.7.0</a>
+      <a class="btn ghost" href="https://github.com/limat3/FrameShell">Source on GitHub</a>
+    </p>
+    <p class="note">About 3 MB. Unzip it and run <code>frameshell.exe</code>. Nothing to install.</p>
+  </div>
+  <figure class="hero-shot">
+    <img src="img/widget-disc.jpg" alt="The desktop widget as a round music disc, with the clock, the weather and the play buttons inside a ring of bars." width="1600" height="1000">
+    <figcaption>The music disc widget, one of three desktop widget styles.</figcaption>
+  </figure>
+  <dl class="facts">
+    <div><dt>Version</dt><dd>1.7.0</dd></div>
+    <div><dt>Built with</dt><dd>C++ and Direct2D, no runtime</dd></div>
+    <div><dt>Files</dt><dd>frameshell, settings, fsindex</dd></div>
+    <div><dt>Runs on</dt><dd>Windows 11, three CPU types</dd></div>
+  </dl>
+</section>
+
+<section id="bar">
+  <h2>The bar</h2>
+  <p class="sec-lead">Apps on one side, quick settings and the clock on the other. Put it on any edge of the screen.</p>
+  <div class="two">
+    <figure class="shot wide"><img src="img/bar-left.png" alt="The left half of the bar: pinned and running app icons, and the name of the active window with a glow." loading="lazy"><figcaption>Apps, and the name of the window you are in.</figcaption></figure>
+    <figure class="shot wide"><img src="img/bar-right.png" alt="The right half of the bar: microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine and the clock." loading="lazy"><figcaption>Quick settings and the clock.</figcaption></figure>
+  </div>
+
+  <div class="cols">
+    <article>
+      <h3>Apps</h3>
+      <ul>
+        <li>Pinned apps come first, then the ones that are running, one icon for each window.</li>
+        <li>A dot marks a running app, a pill marks the focused one, and a dimmed icon is minimized.</li>
+        <li>The active app’s name sits next to its icon, in a neon glow that slowly changes colour.</li>
+        <li>Scroll the mouse wheel over the icons to cycle through windows.</li>
+        <li>Drag a program, shortcut, file or folder onto the bar to pin it.</li>
+        <li>Right-click an icon, or the window title, for CPU and memory use, pin, window controls, always on top and end task.</li>
+        <li>Apps, quick settings and the clock can each sit at the start, centre or end of the bar.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Quick settings</h3>
+      <p>Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, a Pomodoro timer, media controls and the clock with its calendar. Each button opens a flyout with its own sliders, switches and lists.</p>
+      <ul>
+        <li>Sound has an output and input device picker, with a tick on the current one.</li>
+        <li>Every slider takes the mouse wheel and dragging.</li>
+        <li>Caffeine keeps the PC awake for 30 minutes, 1 hour, 2 hours or until you turn it off.</li>
+        <li>Battery shows power draw, health, cycles and time left.</li>
+        <li>Shift and drag a button to reorder it.</li>
+      </ul>
+    </article>
+  </div>
+
+  <div class="three">
+    <figure class="shot"><img src="img/sound-devices.png" alt="The sound flyout with a volume slider and a list of output devices." loading="lazy"><figcaption>The sound flyout.</figcaption></figure>
+    <figure class="shot"><img src="img/app-menu.png" alt="The right-click menu of an app with CPU and memory and window actions." loading="lazy"><figcaption>Right-click an app.</figcaption></figure>
+    <figure class="shot"><img src="img/tray-apps.png" alt="The tray apps list with an eject row for USB drives." loading="lazy"><figcaption>Tray apps, with eject for USB drives.</figcaption></figure>
+  </div>
+  <p class="small">The tray chevron lists the running tray apps, an <b>Eject</b> row for each pendrive or USB disk, and a <b>Printers</b> entry. Right-click a tray app to open it, pin it to the bar, open its folder or end it.</p>
+
+  <h3 class="mt">Activity glow</h3>
+  <p>A coloured glow behind the quick-settings icons shows what the PC is busy with.</p>
+  <div class="glow">
+    <figure class="shot"><img src="img/activity-glow-progress.png" alt="The progress style of the activity glow filling the bar to a real percentage." loading="lazy"><figcaption>The progress style, a simulated copy from 0 to 100%.</figcaption></figure>
+    <table>
+      <thead><tr><th>Activity</th><th>Colour</th><th>Percentage comes from</th></tr></thead>
+      <tbody>
+        <tr><td>Charging</td><td>green</td><td>battery level</td></tr>
+        <tr><td>Download</td><td>blue</td><td>a sweeping bar (browsers give no percentage)</td></tr>
+        <tr><td>File copy, heavy disk use</td><td>yellow</td><td>the Explorer copy dialog, phone and network copies too</td></tr>
+        <tr><td>Busy terminal, editor or server</td><td>violet</td><td>the <code>NN%</code> printed in the terminal</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small">Three styles: particles, progress and pulse. Progress can be simple, a liquid wave with bubbles, or a glow with particles. It also shows when something is paused (yellow breathing), failed (red shake), finished (a flash and a check mark) or cancelled (it drains away). Every colour is yours to change.</p>
+</section>
+
+<section id="look">
+  <h2>Looks</h2>
+  <p class="sec-lead">Change how the bar is drawn, how much glass is in it, and where the colours come from.</p>
+
+  <div class="cols">
+    <article>
+      <h3>Floating islands</h3>
+      <p>Instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule. The capsules hang from the screen edge and flow into the frame with a soft curve, and the wallpaper shows between them. They are filled with your accent colour; a switch turns that off for the glass look. Works on all four sides, at any frame thickness.</p>
+    </article>
+    <article>
+      <h3>Colours from the wallpaper</h3>
+      <p>Turn on <i>Colours follow the wallpaper</i> and the background, accent and text colours are picked from the picture. When the wallpaper changes, the three colours blend over the same time as the transition. Text turns near-white on a dark theme and near-black on a light one, so it stays readable.</p>
+    </article>
+  </div>
+
+  <h3 class="mt">Four kinds of glass</h3>
+  <p>One setting for the bar, the frame, the flyouts and Spotlight: blur amount, tint strength and edge highlight. The glass shows a blurred, tinted copy of your wallpaper.</p>
+  <div class="four">
+    <figure class="shot"><img src="img/glass-frosted.png" alt="Frosted glass: acrylic with grain." loading="lazy"><figcaption><b>Frosted</b>, acrylic with grain</figcaption></figure>
+    <figure class="shot"><img src="img/glass-clear.png" alt="Clear glass: a light tint and a bright edge." loading="lazy"><figcaption><b>Clear</b>, light tint, bright edge</figcaption></figure>
+    <figure class="shot"><img src="img/glass-liquid.png" alt="Liquid glass: livelier colours and an inner glow." loading="lazy"><figcaption><b>Liquid</b>, livelier, inner glow</figcaption></figure>
+    <figure class="shot"><img src="img/glass-mica.png" alt="Mica, a tinted glass." loading="lazy"><figcaption><b>Mica</b>, tinted</figcaption></figure>
+  </div>
+
+  <div class="cols">
+    <article>
+      <h3>Wallpaper engine</h3>
+      <p>Point it at a folder of pictures and the bar changes your wallpaper on a timer, with a transition: fade, wipe, grow from the pointer, slide, or a random one. Change it by hand from a hot corner or the tray menu. The transition plays in a click-through overlay for about a second and then the real Windows wallpaper stays, so nothing runs while idle.</p>
+    </article>
+    <article>
+      <h3>Everything else you can set</h3>
+      <p>Bar on the left, right, top or bottom. Width, corner radius, font, accent colour, icon style (line, filled, duotone, Windows glyphs), blur, auto-hide, smart-hide, and hiding the bar on the desktop.</p>
+    </article>
+  </div>
+</section>
+
+<section id="widget">
+  <h2>Desktop widget and music visualizer</h2>
+  <p class="sec-lead">A clock, the day and the date on the desktop, behind your windows. It is off until you turn it on, and so is every part of it.</p>
+
+  <div class="widgets">
+    <figure class="shot"><img src="img/widget-clock.jpg" alt="The big clock widget with the day, date and weather centred over a city wallpaper." loading="lazy"><figcaption><b>Big clock</b>, with the day and date under it.</figcaption></figure>
+    <figure class="shot"><img src="img/widget-card.jpg" alt="The glass card widget over a blue sky wallpaper." loading="lazy"><figcaption><b>Glass card</b>, on a rounded panel.</figcaption></figure>
+    <figure class="shot"><img src="img/widget-disc-sky.jpg" alt="The music disc widget with a progress arc round its rim." loading="lazy"><figcaption><b>Music disc</b>, round, with the song.</figcaption></figure>
+  </div>
+
+  <div class="cols">
+    <article>
+      <h3>The widget</h3>
+      <ul>
+        <li>Starts in the middle of the screen. Right-click it to move it (it remembers the spot) or to centre it again.</li>
+        <li>Colours follow the wallpaper: a gradient of the picture’s own hues, light or dark to suit it. Or use your accent colour, or plain light and dark.</li>
+        <li>The text has an outline in whichever of light and dark contrasts with it.</li>
+        <li>Optional seconds and weather. Pick any installed font from a dropdown.</li>
+        <li>It stays visible when you use Show desktop or the three-finger swipe down.</li>
+        <li>A small folder button opens one menu with your pinned apps and your pinned files and folders.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>The music disc</h3>
+      <ul>
+        <li>A ring of bars that moves with the sound, around a glass disc.</li>
+        <li>Inside: the clock, the date, the weather, the song and the artist. The song can be hidden.</li>
+        <li>A progress arc runs round the rim of the disc as the song plays.</li>
+        <li>Previous, play or pause, and next. They talk to the Windows media session, so Spotify, browsers and most players work. If an app has no session, the media key is sent instead.</li>
+      </ul>
+    </article>
+  </div>
+  <figure class="shot fonts"><img src="img/widget-fonts.jpg" alt="The music disc drawn in three different fonts, all lined up the same." loading="lazy"><figcaption>The same disc in three fonts. Everything stays lined up.</figcaption></figure>
+
+  <h3 class="mt">The visualizer</h3>
+  <p>It listens to whatever your PC plays, not to a microphone. Show it in any of three places, each with its own switch:</p>
+  <ul class="plain">
+    <li><b>In the widget</b>, as the ring of the disc or a strip under the clock.</li>
+    <li><b>On the bar</b>, faintly, behind the app icons.</li>
+    <li><b>Along the frame</b>, as a thin line that glows and swells with the bass.</li>
+  </ul>
+  <p>Five looks (rounded bars, mirrored bars, a waveform line, a filled wave, dots) and a sensitivity setting.</p>
+</section>
+
+<section id="control">
+  <h2>Windows and gestures</h2>
+  <p class="sec-lead">Find a window, switch to it, or get rid of the rest, with the mouse, the keyboard or the touchpad.</p>
+
+  <div class="cols">
+    <article>
+      <h3>Window switcher and Alt+Tab</h3>
+      <p>A full-screen overlay of your open windows with live previews. A three-finger swipe follows your fingers, and lifting picks the card in the middle. The picked card then morphs into its real window while the rest fade away.</p>
+      <ul>
+        <li><b>Seven styles:</b> card carousel, coverflow, icon strip, stacked deck, Flip 3D, fan and filmstrip.</li>
+        <li><b>Alt+Tab:</b> hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the same style as the gesture or its own.</li>
+        <li>Choose the animation speed, live previews or icons only, and which windows count: all, one per app, or this virtual desktop.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Activities overview</h3>
+      <p>A live grid of your windows. Type to filter, move with the arrows, press Enter or click, and the tile glides back onto the real window. Open it from a hot corner or a gesture.</p>
+      <h3>Spotlight search</h3>
+      <p>One box for apps, open windows, pinned files and quick maths. Open it with a corner, a gesture or Alt+Space. File search uses <code>fsindex.exe</code>, a helper that indexes your files, and you can hide any file or folder from it.</p>
+    </article>
+  </div>
+
+  <div class="cols">
+    <article>
+      <h3>Hot corners</h3>
+      <p>Hold the pointer in a screen corner for the delay you set. Each corner can run:</p>
+      <p class="chips"><span>Activities overview</span><span>Spotlight</span><span>Task view</span><span>Show desktop</span><span>Start menu</span><span>Lock the PC</span><span>Turn the display off</span><span>Previous app</span><span>Screenshot</span><span>Pinned apps list</span><span>Pinned files list</span></p>
+      <p class="small">Corners pause while a screenshot overlay is up.</p>
+    </article>
+    <article>
+      <h3>Touchpad gestures</h3>
+      <p>On a Precision Touchpad, three-finger and four-finger taps and swipes (left, right, up, down) can each run an action. Pick from any hot-corner action, plus next wallpaper, the window switcher, middle click, play or pause, the quick tools below, and, with four fingers, volume and brightness. Swipe sensitivity is low, medium or high.</p>
+    </article>
+  </div>
+</section>
+
+<section id="tools">
+  <h2>Small tools</h2>
+  <p class="sec-lead">Each of these can be put on a gesture or a corner.</p>
+  <div class="tools">
+    <article><h3>Focus mode</h3><p>Starts the Pomodoro timer and silences notifications. The next gesture ends it.</p></article>
+    <article><h3>Quick notes</h3><p>A small notepad, kept as plain text in <code>%APPDATA%\FrameShell\notes.txt</code>.</p></article>
+    <article><h3>Clipboard history</h3><p>The last things you copied, held in memory only and never written to disk. Items that password managers mark private are skipped.</p></article>
+    <article><h3>Screenshot and read the text</h3><p>Snip an area. Windows OCR reads its text and copies it.</p></article>
+    <article><h3>Meeting mode</h3><p>Opens your calendar and the notepad with a dated heading.</p></article>
+    <article><h3>Research mode</h3><p>Opens a page you chose and the notepad.</p></article>
+    <article><h3>Sort my downloads</h3><p>Off by default. Each finished file moves into <code>Downloads\2026-12\website</code> (or website first). Files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app’s name. A file with no known source stays put, and only files that appear after FrameShell starts are moved.</p></article>
+    <article><h3>Updates</h3><p>30 seconds after it starts, FrameShell looks at the latest release of this repo. If there is a newer one it asks, downloads it, replaces its own files and restarts. You can turn that off, or press <i>Check now</i>.</p></article>
+  </div>
+</section>
+
+<section id="settings">
+  <h2>The settings window</h2>
+  <p class="sec-lead">Right-click an empty part of the bar, or the tray icon. Changes apply when you press <i>Save and apply</i>.</p>
+  <p>Pages are grouped under Look, Bar, Controls, Tools and System. The search box (or Ctrl+F) finds a setting by name on any page. A neutral graphite theme with one blue accent.</p>
+  <div class="strip-ctl"><button type="button" data-d="-1" aria-label="Previous screenshots">&#8249;</button><button type="button" data-d="1" aria-label="Next screenshots">&#8250;</button></div>
+  <div class="strip" id="strip" tabindex="0" role="group" aria-label="Screenshots of the settings pages, scroll sideways">
+    <figure><img src="img/settings-theme.png" alt="Settings: theme and colours." loading="lazy"><figcaption>Theme and colours</figcaption></figure>
+    <figure><img src="img/settings-barframe.png" alt="Settings: bar and frame." loading="lazy"><figcaption>Bar and frame</figcaption></figure>
+    <figure><img src="img/settings-glow.png" alt="Settings: icons and glow." loading="lazy"><figcaption>Icons and glow</figcaption></figure>
+    <figure><img src="img/settings-glass.png" alt="Settings: glass and trail." loading="lazy"><figcaption>Glass and trail</figcaption></figure>
+    <figure><img src="img/settings-wallpaper.png" alt="Settings: wallpaper." loading="lazy"><figcaption>Wallpaper</figcaption></figure>
+    <figure><img src="img/settings-bar.png" alt="Settings: layout and clock." loading="lazy"><figcaption>Layout and clock</figcaption></figure>
+    <figure><img src="img/settings-buttons.png" alt="Settings: buttons." loading="lazy"><figcaption>Buttons</figcaption></figure>
+    <figure><img src="img/settings-live.png" alt="Settings: live buttons." loading="lazy"><figcaption>Live buttons</figcaption></figure>
+    <figure><img src="img/settings-touchpad.png" alt="Settings: touchpad." loading="lazy"><figcaption>Touchpad</figcaption></figure>
+    <figure><img src="img/settings-switcher.png" alt="Settings: window switcher." loading="lazy"><figcaption>Window switcher</figcaption></figure>
+    <figure><img src="img/settings-corners.png" alt="Settings: mouse and corners." loading="lazy"><figcaption>Mouse and corners</figcaption></figure>
+    <figure><img src="img/settings-files.png" alt="Settings: search and files." loading="lazy"><figcaption>Search and files</figcaption></figure>
+    <figure><img src="img/settings-tools.png" alt="Settings: focus and calendar." loading="lazy"><figcaption>Focus and calendar</figcaption></figure>
+    <figure><img src="img/settings-general.png" alt="Settings: general." loading="lazy"><figcaption>General</figcaption></figure>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <ol class="steps">
+    <li><b>Download</b> the <a href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">zip</a> and unzip it somewhere you can write to.</li>
+    <li><b>Open the folder for your PC.</b>
+      <table class="mini"><tbody>
+        <tr><td><code>frameshell-x64</code></td><td>64-bit Intel or AMD. Almost every PC.</td></tr>
+        <tr><td><code>frameshell-x86</code></td><td>32-bit Windows.</td></tr>
+        <tr><td><code>frameshell-arm64</code></td><td>Windows on ARM, such as Snapdragon.</td></tr>
+      </tbody></table>
+    </li>
+    <li><b>Run <code>frameshell.exe</code>.</b></li>
+    <li>In Windows Settings turn on <b>Personalization → Taskbar → Automatically hide the taskbar</b>. The bar takes its place.</li>
+    <li><b>Right-click an empty part of the bar</b> to open the settings. They are saved in <code>%APPDATA%\FrameShell\sidebar.ini</code>, so updating keeps them.</li>
+  </ol>
+  <p>To start with Windows, turn on <i>General → Start FrameShell with Windows</i>. To quit, press <i>Exit</i> in the settings window or use the tray menu.</p>
+  <p class="small">If you would rather build it yourself, <code>bash build-all.sh</code> builds all three versions with the clang that ships with Windhawk. No Visual Studio needed. The same source also works as a Windhawk mod.</p>
+</section>
+
+<section id="manual">
+  <h2>Cheat sheet</h2>
+  <div class="two-t">
+    <div>
+      <h3>On the bar</h3>
+      <table>
+        <tbody>
+          <tr><td>Left-click an app</td><td>launch, focus or minimize it</td></tr>
+          <tr><td>Middle-click an app</td><td>close its window</td></tr>
+          <tr><td>Right-click an app or the title</td><td>the app menu</td></tr>
+          <tr><td>Scroll over the apps</td><td>cycle through windows</td></tr>
+          <tr><td>Drag a .exe or shortcut on</td><td>pin that app</td></tr>
+          <tr><td>Drag a file or folder on</td><td>pin it after a divider</td></tr>
+          <tr><td>Shift and drag a button</td><td>reorder it</td></tr>
+          <tr><td>Right-click an empty spot</td><td>open settings</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Quick-settings buttons</h3>
+      <table>
+        <thead><tr><th></th><th>Click</th><th>Middle</th><th>Right</th></tr></thead>
+        <tbody>
+          <tr><td>Mic, volume</td><td>flyout</td><td>mute</td><td>sound settings</td></tr>
+          <tr><td>Brightness</td><td>flyout</td><td></td><td>display settings</td></tr>
+          <tr><td>Wi-Fi, Bluetooth</td><td>flyout</td><td>on / off</td><td>Windows page</td></tr>
+          <tr><td>Battery</td><td>details</td><td></td><td>battery settings</td></tr>
+          <tr><td>Media</td><td>flyout</td><td>play / pause</td><td></td></tr>
+          <tr><td>Clock</td><td>calendar</td><td></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>Limits, honestly</h2>
+  <ul class="limits">
+    <li>Primary monitor only. The bar hides while a full-screen app runs.</li>
+    <li>Windows 11 keeps tray icons inside Explorer, so the tray menu is the bar’s own, not the app’s real one.</li>
+    <li>Browser downloads show a sweeping bar, not a real percentage.</li>
+    <li>Made and tested on Windows on ARM64. The x64 and x86 builds are less tested.</li>
+    <li>The wallpaper transition covers the screen (click-through) for about a second. Windows 11 24H2 gives no way to draw behind the icons.</li>
+    <li>Glass shows the wallpaper, not the windows behind the bar. Wallpaper colours react to FrameShell’s own wallpaper engine, not to wallpaper changes made in Windows.</li>
+    <li>Tiling and snap zones were tried and removed. If you want tiling, run GlazeWM or komorebi next to it.</li>
+    <li>The Alt+Tab switcher does not work over windows running as administrator.</li>
+    <li>Updating needs a folder you can write to, and internet access to github.com.</li>
+  </ul>
+</section>
+
+<section id="get" class="band">
+  <h2>Try it. It is a folder you can delete.</h2>
+  <p>FrameShell does not install anything. Run it, see if you like it, and quit it from the tray if you do not.</p>
+  <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v1.7.0</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>
+</section>
+
+<section id="credits">
+  <h2>Credits</h2>
+  <p>Made by <b>Tamilselvan</b>, <a href="https://www.instagram.com/itamilselvan7/">@itamilselvan7</a> on Instagram. Built with Claude.</p>
+  <p>Inspired by the Windhawk mod <i>Mac Island &amp; Dock</i>, Caelestia and yasbelestia, and the Hyprland desktop on Linux.</p>
+  <p class="small">FrameShell is an independent project and is not made, endorsed or supported by Microsoft. Windows is a trademark of the Microsoft group of companies. Found a problem? Open an issue on <a href="https://github.com/limat3/FrameShell/issues">GitHub</a>.</p>
+</section>
+
+</main>
+<script src="site.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.6.1** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.6.2** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
 
@@ -84,12 +84,14 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - Mouse wheel over the icons cycles through windows.
 - Right-click menu with CPU / memory, pin, window controls, always on top and more.
 - Drag and drop to pin programs, shortcuts, files and folders.
+- **Place it where you like**: settings → Bar → *Apps position* puts the apps at the start, centre or end of the bar (like the clock).
 
 ### Quick settings
 Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, Pomodoro timer, media controls (previous / play / next), clock with calendar, and a tray-apps list.
 - Every button opens a **flyout panel** (sliders, switches, network and device lists).
 - **Sound device picker**: output and input lists with a tick on the current device, like macOS.
 - **Mouse wheel and drag** both work on every slider.
+- **Place it where you like**: settings → Bar → *Quick-settings buttons position* puts the stack at the start, centre or end of the bar. The blocks (apps, quick settings, clock) keep clear of each other.
 
 ### Activity glow
 A coloured glow behind the quick-settings icons that shows what the PC is busy with:

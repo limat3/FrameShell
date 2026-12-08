@@ -50,6 +50,7 @@ static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown",
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
     {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
+static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
@@ -141,6 +142,8 @@ static Field g_fields[] = {
     {L"hideTaskbar", L"Hide the Windows taskbar", T_CHK, nullptr, 0, 1},
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
     {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 1},
+    {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
+    {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
     {L"clockShowDay", L"Clock shows the day of the week", T_CHK, nullptr, 0, 1},
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},

@@ -1,0 +1,5 @@
+# FrameShell v1.6.2
+
+## Added
+
+- **Choose where the apps and the quick-settings buttons sit** (settings → Bar → *Apps position* and *Quick-settings buttons position*): start, centre or end of the bar, the same choice the clock already had. Defaults are unchanged (apps at the start, quick settings at the end). The three blocks are kept clear of each other, and the apps list shortens to fit the space that is left.

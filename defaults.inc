@@ -47,6 +47,8 @@
 {L"glassEdge", L"50"},
 {L"showClock", L"true"},
 {L"clockPos", L"end"},
+{L"appsPos", L"start"},
+{L"qsPos", L"end"},
 {L"showCpu", L"false"},
 {L"showNet", L"false"},
 {L"showWeather", L"false"},

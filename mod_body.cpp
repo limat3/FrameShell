@@ -185,6 +185,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - end: End of the bar (right / bottom)
   - start: Start of the bar (left / top)
   - center: Centre of the bar
+- appsPos: start
+  $name: Where the apps sit on the bar
+  $options:
+  - start: Start of the bar (left / top)
+  - center: Centre of the bar
+  - end: End of the bar (right / bottom)
+- qsPos: end
+  $name: Where the quick-settings buttons sit on the bar
+  $options:
+  - start: Start of the bar (left / top)
+  - center: Centre of the bar
+  - end: End of the bar (right / bottom)
 - showCpu: false
   $name: Show the CPU and memory button (live load; right-click for details)
 - showNet: false
@@ -590,6 +602,7 @@ struct Settings {
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
+    int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
@@ -998,6 +1011,9 @@ static void LoadSettings() {
     {
         std::wstring cp = StrSetting(L"clockPos");
         g_s.clockPos = cp == L"start" ? 1 : cp == L"center" ? 2 : 0;
+        std::wstring ap = StrSetting(L"appsPos"), qp = StrSetting(L"qsPos");
+        g_s.appsPos = ap == L"center" ? 1 : ap == L"end" ? 2 : 0;
+        g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
@@ -4427,8 +4443,7 @@ static void DrawStrip(Strip& st) {
 
         // The stack at the far end, built backwards: clock, then caffeine, mic, volume, brightness, Bluetooth, Wi-Fi, battery
         float clockLen = !g_s.showClock ? 0 : oneLine ? 150 : hz ? 64 : 44 + (g_s.showDay ? 15 : 0) + (g_s.showDate ? 15 : 0);
-        const int cpos = g_s.showClock ? g_s.clockPos : 0;  // 0 end of the bar, 1 start, 2 centre
-        float y = M - endM - 8 - (cpos == 0 ? clockLen : 0);
+        float y = 0;  // where the quick-settings stack ends; set when the blocks are placed, below
         SYSTEMTIME t;
         GetLocalTime(&t);
         int hr = t.wHour;
@@ -4436,7 +4451,7 @@ static void DrawStrip(Strip& st) {
         WCHAR clk[16];
         if (hz) swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
         else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
-        const float yc = cpos == 0 ? y : cpos == 1 ? startM + 8 : std::round((M - clockLen) / 2);  // the clock is drawn after the activity glow, which runs under it when the clock ends the bar
+        float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
@@ -4510,6 +4525,59 @@ static void DrawStrip(Strip& st) {
             {K_BAT, 0, g_bat.charging ? L"\xE83E" : L"\xE83F", g_glyphFmt, true, false,
              g_bat.present && g_s.showBat, batLabel, g_bat.charging ? (ID2D1Brush*)green : lowBat ? (ID2D1Brush*)warn : (ID2D1Brush*)ac},
         };
+        int ai = -1;  // the active app: its name opens a gap after its icon
+        for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
+        if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
+            g_namePrev = g_nameCur;
+            g_namePrevW = g_nameW;
+            g_nameCur = g_fgName;
+            g_nameW = std::min(TextWidth(g_nameFmt, g_nameCur), 160.f);
+            g_nameT0 = GetTickCount64();
+        }
+        float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
+        // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
+        // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
+        float qLen = (float)g_trayPins.size() * (btn + gap);
+        for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
+            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
+            qLen += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
+        }
+        const int nA = (int)std::min<size_t>(g_apps.size(), 256);
+        float aLen = nA * (item + gap) + (ai >= 0 ? extra : 0.f);
+        if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
+        if (aLen > 0) aLen -= gap;
+        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0};
+        const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2;
+        auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
+        float regTot[3] = {0, 0, 0}, regAt[3];
+        std::vector<char> seq[3];
+        for (int r = 0; r < 3; r++)
+            for (const char* p = r == 0 ? "CAQ" : "AQC"; *p; p++) {
+                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : rC;
+                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : bC.len;
+                if (rr != r || len <= 0) continue;
+                if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
+                regTot[r] += len;
+                seq[r].push_back(*p);
+            }
+        regAt[0] = startM + 8;
+        regAt[2] = M - endM - 8 - regTot[2];
+        const float lo = regTot[0] > 0 ? regAt[0] + regTot[0] + 6 : startM + 8, hi = (regTot[2] > 0 ? regAt[2] - 6 : M - endM - 8) - regTot[1];
+        regAt[1] = hi < lo ? lo : std::clamp(std::round((M - regTot[1]) / 2), lo, hi);
+        for (int r = 0; r < 3; r++) {
+            float p = regAt[r];
+            char prev = 0;
+            for (char c : seq[r]) {
+                if (prev) p += gapBetween(prev, c);
+                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : bC;
+                b.at = p;
+                p += b.len;
+                prev = c;
+            }
+        }
+        yc = bC.at;
+        y = bQ.at + bQ.len;
+        const bool clockAfterQ = g_s.showClock && rC == rQ && rC != 0 && qLen > 0;  // the clock follows the stack: the glow runs on into it
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
@@ -4528,8 +4596,8 @@ static void DrawStrip(Strip& st) {
                 if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
                 tot += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
             }
-            float half = g_s.showClock && cpos == 0 ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
-            float end = g_s.showClock && cpos == 0 ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
+            float half = clockAfterQ ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
+            float end = clockAfterQ ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
             if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
         drawClock();
@@ -4587,27 +4655,20 @@ static void DrawStrip(Strip& st) {
         }
         Rel(warn);
         Rel(green);
-        float stackTop = y;
 
         // apps, from the start of the bar, clipped before the stack
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
-        const float appsTop = cpos == 1 ? yc + clockLen + 4 : startM;                    // a clock at the start pushes the apps down
-        const float appsEnd = cpos == 2 ? std::min(stackTop, yc - 4) : stackTop;         // one in the middle cuts the list short
-        float ay = appsTop + 8, listTop = ay;
+        float appsTop = startM, appsEnd = M - endM;  // the free stretch the apps may use: from the block before them to the block after
+        for (const Blk* o : {&bQ, &bC}) {
+            if (o->len <= 0) continue;
+            if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
+            else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
+        }
+        float ay = bA.at, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, 0, (LONG)(appsEnd - 4), (LONG)B};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
-        int ai = -1;  // the active app: its name opens a gap after its icon
-        for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
-        if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
-            g_namePrev = g_nameCur;
-            g_namePrevW = g_nameW;
-            g_nameCur = g_fgName;
-            g_nameW = std::min(TextWidth(g_nameFmt, g_nameCur), 160.f);
-            g_nameT0 = GetTickCount64();
-        }
-        float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
         float activeY = -1, tys[256];
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             tys[i] = listTop + i * (item + gap) + (ai >= 0 && (int)i > ai ? extra : 0);

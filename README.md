@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.6.2** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.6.3** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
 
@@ -35,24 +35,27 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it.
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it.
 
-| Touchpad gestures | Window switcher and Alt+Tab | Quick tools |
+| Theme and colours | Bar and frame | Icons and glow |
 |---|---|---|
-| ![Touchpad](screenshots/settings-touchpad.png) | ![Switcher](screenshots/settings-switcher.png) | ![Quick tools](screenshots/settings-tools.png) |
+| ![Theme and colours](screenshots/settings-theme.png) | ![Bar and frame](screenshots/settings-barframe.png) | ![Icons and glow](screenshots/settings-glow.png) |
 
-
-| Appearance | Bar | Buttons |
+| Glass and trail | Wallpaper | Layout and clock |
 |---|---|---|
-| ![Appearance](screenshots/settings-appearance.png) | ![Bar](screenshots/settings-bar.png) | ![Buttons](screenshots/settings-buttons.png) |
+| ![Glass and trail](screenshots/settings-glass.png) | ![Wallpaper](screenshots/settings-wallpaper.png) | ![Layout and clock](screenshots/settings-bar.png) |
 
-| Corners and order | Mouse wheel | Active glow |
+| Buttons | Live buttons | Touchpad |
 |---|---|---|
-| ![Corners and order](screenshots/settings-corners.png) | ![Mouse wheel](screenshots/settings-wheel.png) | ![Active glow](screenshots/settings-glow.png) |
+| ![Buttons](screenshots/settings-buttons.png) | ![Live buttons](screenshots/settings-live.png) | ![Touchpad](screenshots/settings-touchpad.png) |
 
-| Wallpaper | General (start with Windows, updates, restart) | Glass |
+| Window switcher | Mouse and corners | Search and files |
 |---|---|---|
-| ![Wallpaper](screenshots/settings-wallpaper.png) | ![General](screenshots/settings-general.png) | ![Glass](screenshots/settings-glass.png) |
+| ![Window switcher](screenshots/settings-switcher.png) | ![Mouse and corners](screenshots/settings-corners.png) | ![Search and files](screenshots/settings-files.png) |
+
+| Focus and calendar | General |
+|---|---|
+| ![Focus and calendar](screenshots/settings-tools.png) | ![General](screenshots/settings-general.png) |
 
 ---
 
@@ -151,6 +154,10 @@ Each can be put on any gesture:
 - **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Look
+- **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own glass capsule and the wallpaper shows between them.
+- **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
+- **Bright by default**: the active app's capsule and the clock use a bright version of your accent colour.
+
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
 
 ---
@@ -192,7 +199,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages: Appearance · Wallpaper · Glass and trail · Bar · Buttons · Live buttons · Active glow · Mouse wheel · Touchpad · Hot corners · Search and files · Hidden from search · Focus and calendar · General · Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
+`settings.exe` pages, grouped: **Look** (Theme and colours · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and calendar · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
 
 ---
 

@@ -96,8 +96,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - accent: Accent colour
   - colourful: Colourful (each icon its own colour)
   - neon: Neon glow (accent colour with a glow)
-- iconTile: false
-  $name: Rounded tile behind each bar icon
 - accentButtons: true
   $name: Accent buttons behind the bar icons (filled when on)
 - activeBarStyle: particles
@@ -197,6 +195,11 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - start: Start of the bar (left / top)
   - center: Centre of the bar
   - end: End of the bar (right / bottom)
+- barStyle: solid
+  $name: Look of the bar
+  $options:
+  - solid: One solid bar
+  - islands: Floating islands
 - showCpu: false
   $name: Show the CPU and memory button (live load; right-click for details)
 - showNet: false
@@ -580,7 +583,7 @@ struct Settings {
     int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameSlideMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
-    bool autoHide, smartHide, hideOnDesktop, barBlur, iconTile, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
+    bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
     float iconW = 1.7f;               // stroke width of the line icons
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, netBits = false, wxF = false;
@@ -602,6 +605,7 @@ struct Settings {
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
+    bool islands = false;  // floating islands instead of one bar
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
@@ -837,7 +841,6 @@ static void LoadSettings() {
         if (is == L"bold") iw = L"bold";  // the old "Bold line" style is now the Bold weight
         g_s.iconW = iw == L"hairline" ? 1.15f : iw == L"bold" ? 2.5f : iw == L"heavy" ? 3.4f : 1.7f;
         g_s.iconColor = ic == L"accent" ? 1 : ic == L"colourful" ? 2 : ic == L"neon" ? 3 : 0;
-        g_s.iconTile = Wh_GetIntSetting(L"iconTile") != 0;
     }
     auto flag = [](PCWSTR k) { return Ovr(k, std::to_wstring(Wh_GetIntSetting(k) != 0)) == L"1"; };
     g_s.showCpu = flag(L"showCpu");
@@ -1014,6 +1017,7 @@ static void LoadSettings() {
         std::wstring ap = StrSetting(L"appsPos"), qp = StrSetting(L"qsPos");
         g_s.appsPos = ap == L"center" ? 1 : ap == L"end" ? 2 : 0;
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
+        g_s.islands = StrSetting(L"barStyle") == L"islands";
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
@@ -4297,14 +4301,6 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
     ID2D1SolidColorBrush *tb = nullptr, *aux = nullptr;
     if (own) { rt->CreateSolidColorBrush(c, &tb); if (!tb) own = false; }
     ID2D1Brush* use = own ? (ID2D1Brush*)tb : br;
-    if (g_s.iconTile && !onDisc) {
-        c.a = own ? 0.18f : 0.10f;
-        rt->CreateSolidColorBrush(c, &aux);
-        c.a = 1;
-        if (aux) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF((rf.left + rf.right) / 2 - 14, (rf.top + rf.bottom) / 2 - 14, (rf.left + rf.right) / 2 + 14, (rf.top + rf.bottom) / 2 + 14), 8, 8), aux);
-        Rel(aux);
-        aux = nullptr;
-    }
     if (own && g_s.iconColor == 3) {  // neon: a wide, faint copy underneath
         c.a = 0.22f;
         rt->CreateSolidColorBrush(c, &aux);
@@ -4367,6 +4363,25 @@ static bool AnimsUnsettled() {
     return un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
+// The accent at full brightness (a grey accent stays white): the active app's pill and the clock use it
+static D2D1_COLOR_F Bright(D2D1_COLOR_F c) {
+    float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b});
+    float s = mx > 0 ? (mx - mn) / mx : 0;
+    if (s < 0.05f) return D2D1::ColorF(1, 1, 1);
+    s = std::max(s, 0.5f);
+    float h;
+    if (mx == c.r) h = std::fmod((c.g - c.b) / (mx - mn), 6.f);
+    else if (mx == c.g) h = (c.b - c.r) / (mx - mn) + 2;
+    else h = (c.r - c.g) / (mx - mn) + 4;
+    if (h < 0) h += 6;
+    float x = 1 - std::fabs(std::fmod(h, 2.f) - 1), m = 1 - s;  // value 1, saturation s
+    float r = 1, g = x, b = 0;
+    int k = (int)h;
+    if (k == 1) { r = x; g = 1; b = 0; } else if (k == 2) { r = 0; g = 1; b = x; } else if (k == 3) { r = 0; g = x; b = 1; }
+    else if (k == 4) { r = x; g = 0; b = 1; } else if (k == 5) { r = 1; g = 0; b = x; }
+    return D2D1::ColorF(r * s + m, g * s + m, b * s + m);
+}
+
 static void DrawStrip(Strip& st) {
     ID2D1DCRenderTarget* rt = st.rt;
     int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
@@ -4389,6 +4404,7 @@ static void DrawStrip(Strip& st) {
     // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
     ID2D1Brush* glass = GlassBrush(st, rt, g_s.barOpacity / 100.f);
     auto paintBar = [&](ID2D1Brush* fb) {
+        if (g_s.islands && bar) return;  // islands: the capsules are painted behind the blocks instead
         if (side == 1 || side == 3) {
             rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), fb);
         } else if (side == 2) {
@@ -4405,7 +4421,7 @@ static void DrawStrip(Strip& st) {
         if (ID2D1Brush* old = GlassPrev(rt)) paintBar(old);
         paintBar(glass);
     } else paintBar(bg);  // the flat colour
-    if (glass && g_s.glassEdge > 0) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
+    if (glass && g_s.glassEdge > 0 && !(g_s.islands && bar)) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
         ID2D1SolidColorBrush* wb = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.55f * g_s.glassEdge / 100.f), &wb);
         if (wb) {
@@ -4453,6 +4469,8 @@ static void DrawStrip(Strip& st) {
         else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
+            ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
+            rt->CreateSolidColorBrush(Bright(g_s.accent), &ck);
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
             float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
@@ -4471,22 +4489,23 @@ static void DrawStrip(Strip& st) {
                 GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &t, g_s.clock24h ? L"HH:mm" : L"h:mm tt", t1, ARRAYSIZE(t1));
                 WCHAR one[80];
                 swprintf_s(one, L"%s%s%s", g_s.showDay || g_s.showDate ? d1 : L"", g_s.showDay || g_s.showDate ? L"  " : L"", t1);
-                Text(rt, g_clockFmt, one, rf, tx);
+                Text(rt, g_clockFmt, one, rf, ck);
             } else if (hz) {
                 bool sub = g_s.showDay || g_s.showDate;
-                Text(rt, g_clockFmt, clk, sub ? D2D1::RectF(yc, cx - 19, yc + clockLen, cx + 1) : rf, tx);
+                Text(rt, g_clockFmt, clk, sub ? D2D1::RectF(yc, cx - 19, yc + clockLen, cx + 1) : rf, ck);
                 WCHAR both[64];
                 swprintf_s(both, L"%s%s%s", day, day[0] && date[0] ? L" " : L"", date);
-                if (sub) Text(rt, g_smallFmt, both, D2D1::RectF(yc, cx + 1, yc + clockLen, cx + 17), g_s.showDay ? ac : tx);
+                if (sub) Text(rt, g_smallFmt, both, D2D1::RectF(yc, cx + 1, yc + clockLen, cx + 17), ck);
             } else {
-                Text(rt, g_clockFmt, clk, D2D1::RectF(4, yc, B - 4, yc + 44), tx);
+                Text(rt, g_clockFmt, clk, D2D1::RectF(4, yc, B - 4, yc + 44), ck);
                 float ly = yc + 44;
                 if (g_s.showDay) {
-                    Text(rt, g_smallFmt, day, D2D1::RectF(0, ly, B, ly + 15), ac);
+                    Text(rt, g_smallFmt, day, D2D1::RectF(0, ly, B, ly + 15), ck);
                     ly += 15;
                 }
-                if (g_s.showDate) Text(rt, g_smallFmt, date, D2D1::RectF(0, ly, B, ly + 15), tx);
+                if (g_s.showDate) Text(rt, g_smallFmt, date, D2D1::RectF(0, ly, B, ly + 15), ck);
             }
+            Rel(ck);
         } };
 
         ID2D1SolidColorBrush* warn = nullptr;
@@ -4578,6 +4597,25 @@ static void DrawStrip(Strip& st) {
         yc = bC.at;
         y = bQ.at + bQ.len;
         const bool clockAfterQ = g_s.showClock && rC == rQ && rC != 0 && qLen > 0;  // the clock follows the stack: the glow runs on into it
+        if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
+            struct Sp { float a, b; int r; };
+            std::vector<Sp> sp;
+            const Blk* bl[3] = {&bA, &bQ, &bC};
+            const int rg[3] = {rA, rQ, rC};
+            for (int k = 0; k < 3; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
+            std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
+            for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
+                if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
+            }
+            const float cr = std::min((B - 6) / 2, 16.f);
+            ID2D1Brush* old = glass ? GlassPrev(rt) : nullptr;
+            for (auto& s : sp) {
+                D2D1_ROUNDED_RECT rr{Rc(s.a, 3, s.b, B - 3), cr, cr};
+                if (old) rt->FillRoundedRectangle(rr, old);
+                rt->FillRoundedRectangle(rr, glass ? glass : (ID2D1Brush*)bg);
+                if (glass) GlassRim(rt, rr);
+            }
+        }
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
@@ -4682,19 +4720,15 @@ static void DrawStrip(Strip& st) {
         }
         if (activeY >= 0) Track(g_pillY, activeY);
         float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
-        // The pill takes the active app's icon colour (the accent when it has none), easing from one app's colour to the next
-        static D2D1_COLOR_F pillCol = g_s.accent;
-        D2D1_COLOR_F want = g_s.accent;
-        if (ai >= 0) {
-            auto ic = g_iconCol.find(g_apps[ai].ikey.empty() ? g_apps[ai].key : g_apps[ai].ikey);
-            if (ic != g_iconCol.end()) want = ic->second;
-        }
+        // The pill is a bright version of the accent colour, easing to a new one when the accent changes
+        static D2D1_COLOR_F pillCol = Bright(g_s.accent);
+        D2D1_COLOR_F want = Bright(g_s.accent);
         pillCol = D2D1::ColorF(pillCol.r + (want.r - pillCol.r) * 0.2f, pillCol.g + (want.g - pillCol.g) * 0.2f, pillCol.b + (want.b - pillCol.b) * 0.2f);
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
             float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
             D2D1_RECT_F pr = Rc(g_pillY.x, cx - item / 2, g_pillY.x + pl, cx + item / 2);
-            Tint(rt, pr, pillCol, 0.34f * pillOp, item / 2);
+            Tint(rt, pr, pillCol, 0.5f * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
@@ -5925,10 +5959,14 @@ static void DrawPanel() {
             case R_TITLE:
                 Text(rt, g_panelTitleFmt, r.text.c_str(), line, tx);
                 Text(rt, g_panelRightFmt, r.sub.c_str(), D2D1::RectF(W / 2 - 20, r.y, W - 16, r.y + r.h), dim);
+                rt->DrawLine(D2D1::Point2F(16, r.y + r.h - 1), D2D1::Point2F(W - 16, r.y + r.h - 1), edge, 1);
                 break;
-            case R_LABEL:
-                Text(rt, g_panelSmallFmt, r.text.c_str(), line, dim);
+            case R_LABEL: {
+                std::wstring cap = r.text;
+                for (auto& c : cap) c = towupper(c);
+                Text(rt, g_panelSmallFmt, cap.c_str(), line, dim);
                 break;
+            }
             case R_SLIDER: {
                 float cy = r.y + r.h / 2, tl = kTrackL, tr = W - kTrackPad;
                 if (g_s.macIcons && (r.act == A_VOL || r.act == A_MIC || r.act == A_BRI))
@@ -5942,8 +5980,9 @@ static void DrawPanel() {
                 break;
             }
             case R_TOGGLE: {
-                Text(rt, g_panelFmt, r.text.c_str(), line, tx);
-                float cy = r.y + r.h / 2, sr = W - 16, sl = sr - 46;
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(8, r.y + 1, W - 8, r.y + r.h - 1), 12, 12), hov);
+                Text(rt, g_panelFmt, r.text.c_str(), D2D1::RectF(24, r.y, W - 16, r.y + r.h), tx);
+                float cy = r.y + r.h / 2, sr = W - 20, sl = sr - 46;
                 rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sl, cy - 13, sr, cy + 13), 13, 13),
                                          r.on ? ac : track);
                 rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.on ? sr - 13 : sl + 13, cy), 10, 10), white);
@@ -7310,7 +7349,7 @@ static void DrawSpot(float anim = 1) {
     rt->CreateSolidColorBrush(g_s.accent, &ac);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
     rt->CreateSolidColorBrush(Alpha(g_s.accent, 0.28f), &sel);
-    D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kSpotW - 0.5f, (float)H - 0.5f), 22, 22);
+    D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kSpotW - 0.5f, (float)H - 0.5f), 20, 20);
     ID2D1Brush* glass = GlassBrush(g_spot, rt, 1.f);
     if (glass) {
         if (ID2D1Brush* old = GlassPrev(rt)) rt->FillRoundedRectangle(card, old);
@@ -7353,6 +7392,7 @@ static void DrawSpot(float anim = 1) {
         PathCompactPathExW(line, e.sub.c_str(), (UINT)(room / 6.5f), 0);
         Text(rt, g_spotSubFmt, line, D2D1::RectF(64, y + 26, 64 + room, y + kSpotRow - 6), dim);
         if (!e.meta.empty()) Text(rt, g_panelRightFmt, e.meta.c_str(), D2D1::RectF(kSpotW - 190, y + 26, kSpotW - 24, y + kSpotRow - 6), dim);
+        if (g_spotTop + i == g_spotSel) Text(rt, g_panelRightFmt, e.kind == 1 ? L"Switch \x21B5" : e.kind == 3 ? L"Copy \x21B5" : L"Open \x21B5", D2D1::RectF(kSpotW - 190, y + 2, kSpotW - 24, y + 28), ac);
     }
     if (total > rows) {  // a thin scroll bar when more results wait below or above
         float th = rows * kSpotRow, top = 72 + th * g_spotTop / total, len = th * rows / total;

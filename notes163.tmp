@@ -1,0 +1,16 @@
+# FrameShell v1.6.3
+
+## Added
+
+- **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, the apps, the quick-settings buttons and the clock each get their own glass capsule, with the wallpaper showing between them. Groups in the same region share a capsule. The bar opacity and glass settings apply to each capsule.
+- **Search in the settings window**: type in the box at the top right, or press Ctrl+F, to find any setting by name across every page. Results are grouped under their page names.
+- **Flyouts and Spotlight**: section labels are in capitals and switch rows sit on a card, as in the settings window; the selected Spotlight row says what Enter does (Open, Switch or Copy).
+
+## Changed
+
+- **The settings pages are reorganised** into five groups: Look (Theme and colours, Bar and frame, Icons and glow, Glass and trail, Wallpaper), Bar (Layout and clock, Buttons, Live buttons, Pinned apps), Controls (Touchpad, Window switcher, Mouse and corners), Tools (Search and files, Focus and calendar, Hidden from search) and System (General). The window switcher options moved off the Touchpad page, and the mouse wheel and hot corners share a page.
+- **The active app's capsule and the clock text are bright**: a vivid version of your accent colour, instead of the icon's own colour and the plain text colour.
+
+## Removed
+
+- **"Tile behind each icon"** is gone from the settings.

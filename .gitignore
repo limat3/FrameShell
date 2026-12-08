@@ -2,3 +2,9 @@
 sidebar.log
 /frameshell.exe
 /settings.exe
+
+# working folders for screenshots and release notes drafts
+screenshots/
+notes*.tmp
+shots/
+/fsindex.exe

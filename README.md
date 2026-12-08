@@ -1,6 +1,6 @@
 # FrameShell
 
-A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners, touchpad gestures, a window switcher with Alt+Tab, and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
+A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners, touchpad gestures, a window switcher with Alt+Tab, Spotlight search, a desktop clock with a music visualizer, and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
@@ -14,50 +14,67 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Screenshots
 
-**The bar** — apps with the active window's name (left), quick settings, tray chevron and clock (right):
+All of these were taken on FrameShell v1.7.0, on wallpapers drawn for the purpose.
 
-![Bar, apps side](screenshots/bar-left.png)
-![Bar, quick settings side](screenshots/bar-right.png)
+![The desktop: the bar along the bottom, the thin frame and the music disc widget](docs/img/hero.jpg)
 
-| Right-click an app or its title | Sound panel with device picker | Tray apps |
+**The bar** — the clock (left), your apps (middle), quick settings, tray chevron and weather (right), as floating islands:
+
+![Bar, clock end](docs/img/bar-left.jpg)
+![Bar, apps](docs/img/bar-middle.jpg)
+![Bar, quick settings end](docs/img/bar-right.jpg)
+
+**Flyouts** — sound with a device picker, battery details, the calendar, tray apps, and one menu for pinned apps and files:
+
+| Sound | Battery | Calendar | Tray apps | Pinned apps and files |
+|---|---|---|---|---|
+| ![Sound](docs/img/flyout-sound.jpg) | ![Battery](docs/img/flyout-battery.jpg) | ![Calendar](docs/img/flyout-calendar.jpg) | ![Tray apps](docs/img/flyout-tray.jpg) | ![Pinned apps and files](docs/img/flyout-pinned.jpg) |
+
+**Desktop widget** — the music disc, the big clock and the glass card, each with the colours of the wallpaper:
+
+| Music disc | Big clock | Glass card |
 |---|---|---|
-| ![App menu](screenshots/app-menu.png) | ![Sound devices](screenshots/sound-devices.png) | ![Tray apps](screenshots/tray-apps.png) |
+| ![Music disc](docs/img/widget-disc.jpg) | ![Big clock](docs/img/widget-clock.jpg) | ![Glass card](docs/img/widget-card.jpg) |
 
-**Activity glow, progress style** — the fill length follows the real percentage (a simulated copy from 0 to 100%):
+**Music visualizer** — a ring of bars around the disc, also available behind the app icons and along the frame edge:
 
-![Activity glow progress](screenshots/activity-glow-progress.png)
+![The music disc with the visualizer](docs/img/widget-disc-vis.jpg)
 
-**Glass effects** — frosted, clear, liquid and mica on the bar, frame and flyout panels:
+**Activity glow, progress style** — the fill length follows the real percentage (a simulated copy from 0 to 100%, on a vertical bar):
+
+![Activity glow progress](docs/img/activity-glow-progress.png)
+
+**Glass effects** — frosted, clear, liquid and mica on the bar, frame and flyout panels (the sound flyout in each):
 
 | Frosted | Clear | Liquid | Mica |
 |---|---|---|---|
-| ![Frosted](screenshots/glass-frosted.png) | ![Clear](screenshots/glass-clear.png) | ![Liquid](screenshots/glass-liquid.png) | ![Mica](screenshots/glass-mica.png) |
+| ![Frosted](docs/img/glass-frosted.jpg) | ![Clear](docs/img/glass-clear.jpg) | ![Liquid](docs/img/glass-liquid.jpg) | ![Mica](docs/img/glass-mica.jpg) |
 
 ---
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it.
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
 | Theme and colours | Bar and frame | Icons and glow |
 |---|---|---|
-| ![Theme and colours](screenshots/settings-theme.png) | ![Bar and frame](screenshots/settings-barframe.png) | ![Icons and glow](screenshots/settings-glow.png) |
+| ![Theme and colours](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and glow](docs/img/settings-glow.png) |
 
-| Glass and trail | Wallpaper | Layout and clock |
+| Glass and trail | Layout and clock | Buttons |
 |---|---|---|
-| ![Glass and trail](screenshots/settings-glass.png) | ![Wallpaper](screenshots/settings-wallpaper.png) | ![Layout and clock](screenshots/settings-bar.png) |
+| ![Glass and trail](docs/img/settings-glass.png) | ![Layout and clock](docs/img/settings-layout.png) | ![Buttons](docs/img/settings-buttons.png) |
 
-| Buttons | Live buttons | Touchpad |
+| Live buttons | Touchpad | Window switcher |
 |---|---|---|
-| ![Buttons](screenshots/settings-buttons.png) | ![Live buttons](screenshots/settings-live.png) | ![Touchpad](screenshots/settings-touchpad.png) |
+| ![Live buttons](docs/img/settings-live.png) | ![Touchpad](docs/img/settings-touchpad.png) | ![Window switcher](docs/img/settings-switcher.png) |
 
-| Window switcher | Mouse and corners | Search and files |
+| Mouse and corners | Search and files | Focus and calendar |
 |---|---|---|
-| ![Window switcher](screenshots/settings-switcher.png) | ![Mouse and corners](screenshots/settings-corners.png) | ![Search and files](screenshots/settings-files.png) |
+| ![Mouse and corners](docs/img/settings-corners.png) | ![Search and files](docs/img/settings-files.png) | ![Focus and calendar](docs/img/settings-focus.png) |
 
-| Focus and calendar | General |
+| Desktop widget | General |
 |---|---|
-| ![Focus and calendar](screenshots/settings-tools.png) | ![General](screenshots/settings-general.png) |
+| ![Desktop widget](docs/img/settings-widget.png) | ![General](docs/img/settings-general.png) |
 
 ---
 
@@ -150,6 +167,9 @@ A full-screen overlay of your open windows with live previews. A three-finger sw
 ### Activities overview
 A live grid of your windows (hot corner or gesture). Pick one and its tile glides back onto the real window.
 
+### Spotlight search
+One box for apps, open windows, pinned files and quick maths. Open it from a hot corner, a gesture or **Alt+Space** (switch in settings → Search and files). File search uses `fsindex.exe`, which indexes your files once (it asks for administrator rights the first time; **Set up the index helper** in settings). Windows system folders are left out by default, and **Hidden from search** lists any files or folders you never want to see.
+
 ### Quick tools
 Each can be put on any gesture:
 - **Focus mode** — starts the Pomodoro timer and silences notifications; the next gesture ends it.
@@ -167,6 +187,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 ### Look
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.
 - **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
+- **Bright or dark text** (settings → Theme and colours): on a dark background the text goes nearly white, on a light one nearly black, in the bar, flyouts, Spotlight and both overlays. On by default.
 - **Bright by default**: the active app's capsule and the clock use a bright version of your accent colour.
 
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.

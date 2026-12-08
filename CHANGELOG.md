@@ -1,0 +1,543 @@
+# FrameShell v1.7.0
+
+## Added
+
+- **Desktop widget** (settings → Desktop widget, off by default): a clock with the day and date drawn on the desktop behind your windows, centred on the screen the first time. Three styles: **Big clock**, **Glass card** and the round **Music disc**. Its colours come from the wallpaper (a gradient in light or dark to suit it, your accent colour, or plain), with an outline that contrasts with the text. Optional seconds and weather, and your own **font** from a dropdown. Right-click it to move it (the spot is remembered) or to centre it again. It stays visible when you use Show desktop or the three-finger swipe down.
+- **Music disc**: a ring of bars that dance to the sound around a glass disc with the clock, date, weather, the song and artist (switch to hide them), a progress arc round the rim that follows the song, and previous, play/pause and next buttons that work with Spotify, browsers and any app that reports to Windows (the media key is used when none does).
+- **Pinned apps button** (a small folder icon in every widget style, switch in the same page): opens one menu with your pinned apps and your pinned files and folders.
+- **Music visualizer**: reacts to whatever your PC plays. Show it in the widget, faintly behind the app icons on the bar, and as a thin line along the frame edge that glows with the bass. Five looks (rounded bars, mirrored bars, waveform, filled wave, dots) and a sensitivity setting. Each part has its own switch and everything is off by default.
+
+# FrameShell v1.6.6
+
+## Changed
+
+- **Floating islands hang from the screen edge.** Each island (clock, apps, quick settings) is flush with the edge the bar sits on and flares out into it with a smooth curve, with rounded far corners. The first and last islands run into the frame with no gap, at any frame thickness, on all four sides.
+- **Islands are filled with the accent colour.** Text and icons on them switch to dark or white, whichever reads best on your accent.
+
+## Added
+
+- **"Fill the floating islands with the accent colour"** (settings → Bar and frame): on by default; turn it off for the glass look.
+
+# FrameShell v1.6.5
+
+## Added
+
+- **Download sorting knows Microsoft apps and WhatsApp** (settings → Search and files → *Organise downloads*, off by default): a file that came from Teams, Outlook, SharePoint, OneDrive, Office or WhatsApp is filed under the app's name instead of a web address, for example `Downloads\2026-12-08\Teams`. Files named "WhatsApp Image / Video / Audio ..." go in a `WhatsApp` folder. As before, only files that appear after FrameShell starts are moved, and a file with no known source is left alone.
+
+# FrameShell v1.6.4
+
+## Changed
+
+- **The Activities overlay and the window switcher have a new look**, in your theme colours: a veil in the background colour over the wallpaper so cards and text read on any picture, a plate behind each window preview, an accent ring with a soft halo on the selected one, and its name on a rounded label. The Activities search box matches, and turns accent-coloured while you type. All seven switcher styles (Card carousel, Coverflow, Icon strip, Stacked deck, Flip 3D, Fan, Filmstrip) share it.
+- **Text is brighter**: on a dark background it goes nearly white, on a light one nearly black, in the clock, flyouts, Spotlight and both overlays. Dimmed labels are brighter too.
+
+## Added
+
+- **"Bright or dark text to suit the background"** (settings → Theme and colours): on by default; turn it off to use your exact text colour.
+
+# FrameShell v1.6.3
+
+## Added
+
+- **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, the apps, the quick-settings buttons and the clock each get their own glass capsule, with the wallpaper showing between them. Groups in the same region share a capsule. The bar opacity and glass settings apply to each capsule.
+- **Search in the settings window**: type in the box at the top right, or press Ctrl+F, to find any setting by name across every page. Results are grouped under their page names.
+- **Flyouts and Spotlight**: section labels are in capitals and switch rows sit on a card, as in the settings window; the selected Spotlight row says what Enter does (Open, Switch or Copy).
+
+## Changed
+
+- **The settings pages are reorganised** into five groups: Look (Theme and colours, Bar and frame, Icons and glow, Glass and trail, Wallpaper), Bar (Layout and clock, Buttons, Live buttons, Pinned apps), Controls (Touchpad, Window switcher, Mouse and corners), Tools (Search and files, Focus and calendar, Hidden from search) and System (General). The window switcher options moved off the Touchpad page, and the mouse wheel and hot corners share a page.
+- **The active app's capsule and the clock text are bright**: a vivid version of your accent colour, instead of the icon's own colour and the plain text colour.
+
+## Removed
+
+- **"Tile behind each icon"** is gone from the settings.
+# FrameShell v1.6.2
+
+## Added
+
+- **Choose where the apps and the quick-settings buttons sit** (settings → Bar → *Apps position* and *Quick-settings buttons position*): start, centre or end of the bar, the same choice the clock already had. Defaults are unchanged (apps at the start, quick settings at the end). The three blocks are kept clear of each other, and the apps list shortens to fit the space that is left.
+
+# FrameShell v1.6.1
+
+## Changed
+
+- **A maintenance release with no change in behaviour.** The version number and the README are updated, and a stray experimental folder that was never part of FrameShell was removed from the project folder.
+
+# FrameShell v1.6.0
+
+## Added
+
+- **Alt+Tab opens the FrameShell window switcher** (Settings → Touchpad → Window switcher → "Use this switcher for Alt+Tab", off by default). Hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel.
+- **Three new switcher styles: Flip 3D, Fan and Filmstrip**, joining Card carousel, Coverflow, Icon strip and Stacked deck.
+- **Alt+Tab can have its own style.** Turn off "Alt+Tab uses the same style as the gestures" to choose a separate one; while the two are the same, that row is greyed out.
+- **The picked card morphs into its real window**: after a three-finger swipe or Alt+Tab, the chosen card flies into the window's exact place while the other cards and the backdrop fade, instead of a crossfade.
+
+## Changed
+
+- **A new settings colour scheme**: neutral graphite with one blue accent, brighter text and a softer red for Uninstall.
+- **README refreshed**: touchpad gestures, the window switcher, Alt+Tab, Activities and the quick tools are documented, and the settings screenshots show the new look.
+
+## Fixed
+
+- **A small step at the end of a switch**: the switcher now waits until the card has fully landed on the window (and the window is in front) before it disappears.
+- **Clipboard history now starts at launch**; it used to begin only after a settings reload.
+
+# FrameShell v1.5.4
+
+## Fixed
+
+- **A small bump when picking a window in Activities.** The window tile flew back to the window's full rectangle, which includes its invisible resize border (about 9 px a side), so it landed slightly off and the picture jumped when the overview closed. It now uses the window's visible bounds, both when the overview opens and when it closes.
+- **The Activities overview closes about a quarter of a second sooner**: it no longer waits for the last, invisible part of the backdrop fade.
+
+# FrameShell v1.5.3
+
+## Added
+
+- **Exit button in settings**, beside Uninstall: it quits the FrameShell bar and closes the settings window.
+- **A proper app icon** (a magnifier on a blue tile): on `frameshell.exe` and `settings.exe`, in the tray, the taskbar and the settings window.
+
+## Changed
+
+- **Settings window polish**: an icon header with the app name, a tidier button row (Close, Exit, Uninstall) and footer, and the window now opens centred on the screen.
+- **The AI gestures were removed** (Ask AI and Smart write), along with their settings. Research mode now opens a page of your choice (Google by default) with the notepad.
+
+# FrameShell v1.5.2
+
+## Added
+
+- **Refresh button beside the AI model** (Focus and calendar settings, Quick tools): press the small refresh button to list the models your API key can use on the chosen service (Gemini, Claude or OpenAI) and pick one.
+
+## Changed
+
+- **Quick notes, Clipboard history and the AI answer pop-up now look like the bar's own flyouts**: the same rounded card, edge, colours, soft highlight and fonts.
+
+# FrameShell v1.5.1
+
+## Added
+
+- **Smart write** (any three or four finger gesture, Touchpad page): select text in any app, do the gesture, and it is rewritten in place. Choose **Fix spelling and grammar**, **Professional tone**, **Friendly tone** or **Shorter**. Ctrl+Z in the app undoes it.
+- **Meeting mode** (opens your calendar and the notepad with a dated heading) and **Research mode** (opens an AI page in the browser and the notepad). The calendar page and the AI page can be set in the Focus and calendar settings.
+- **Choose the AI service** for Ask AI and Smart write: Google Gemini (default), Anthropic Claude or OpenAI, with your own API key and an optional model.
+
+# FrameShell v1.5
+
+## Added
+
+- **Five new touchpad actions** for any three or four finger gesture (Touchpad page): **Focus mode** (starts the focus timer and silences notifications; the next gesture ends it), **Quick notes** (a floating notepad that autosaves), **Clipboard history** (searchable list of what you copied, Enter pastes; kept in memory only, switch on in Focus and calendar settings), **Screenshot and read its text** (Win+Shift+S, then the text of the snip is shown and copied) and **Ask AI about the selected text** (uses your own Anthropic API key from settings; the answer opens in a pop-up).
+- Meeting mode and Research mode are not included yet.
+
+# FrameShell v1.4.4
+
+## Added
+
+- **Copilot key as Right Ctrl** (General page, off by default). The Copilot key on newer keyboards becomes Right Ctrl: hold it for shortcuts such as Copilot+C and Copilot+V. It works while FrameShell is running.
+
+# FrameShell v1.4.3
+
+## Added
+
+- **Two new touchpad actions** for any three or four finger gesture (Touchpad page): **Middle mouse button click** (a three-finger tap then behaves like pressing the scroll wheel: open a link in a new tab, close a tab) and **Play or pause media** (for example a four-finger tap).
+
+# FrameShell v1.4.2
+
+## Changed
+
+- **AI usage matches claude.ai.** Type the session percent, the weekly percent and the weekly reset time you see on claude.ai (Live buttons, AI usage) and FrameShell scales its allowance to match. The button shows the higher of session and week.
+- **Easier AI usage flyout.** Left-click shows two bars, Current session and This week, each with "0sed", " 0.000000e+00ft" and when it resets, with Claude Code tokens and estimated cost below. Right-click adds the last 30 days and the busiest models.
+
+## Notes
+
+- Only Claude Code use on this PC is counted, so chats on claude.ai can make the figures drift; type the new percentages again to re-match.
+
+# FrameShell v1.4.1
+
+## Fixed
+
+- **A button hidden from its right-click menu stayed hidden** after turning it back on in settings. Save and apply now clears the right-click choices (Hide this button, units, refresh), so the settings window decides.
+
+# FrameShell v1.4
+
+## Added
+
+- **AI usage button** (Live buttons page). Shows how much you are using Claude Code, Codex and Antigravity, read from their log files on this PC: nothing is uploaded and no key is needed. The button can show the percent of an estimated 5-hour allowance, tokens today or estimated cost today, and turns amber and red at levels you choose. Left-click for the 5-hour window, when it resets, and today, 7-day and 30-day totals; right-click for the busiest models and tools. An optional notification appears once per 5-hour block above 90 percent.
+- Settings for it: what the button shows, your Claude plan (Pro, Max 5x, Max 20x or your own allowance), the amber and red levels and the notification.
+
+## Notes
+
+- Allowances and costs are estimates: Anthropic does not publish token allowances, and prices come from a rough table by model family. Cursor and the Gemini CLI keep no token counts on disk, so they are not read.
+
+# FrameShell v1.3.4
+
+## Fixed
+
+- **The bar and frame stayed on top of full-screen videos** in Electron and other Chromium-based browsers. FrameShell now also hides when the front window is exactly as big as its monitor, instead of relying only on the "busy" state Windows reports.
+
+# FrameShell v1.3.3
+
+## Changed
+
+- **Spotlight results redesigned.** The name sits on the first line and the path under it, shortened in the middle when it is long, so nothing overlaps. Up to 10 results, 7 visible, scroll with the arrow keys or the wheel.
+- **File rows show size and date.** Ctrl+Enter shows the file in Explorer.
+- **Hide Windows system folders from file search** (on by default, Search and files page): results inside Windows, WindowsApps, WinSxS, ProgramData and the Recycle Bin are dropped.
+
+# FrameShell v1.3.2
+
+## Fixed
+
+- **Wi-Fi networks missing** on Windows 11 24H2: when Windows hides network names because Location access is off, the Wi-Fi panel now says so and links to the Location setting.
+- **Minimized windows** did not come back with the mouse wheel or the three-finger switcher. The wheel no longer skips minimized windows by default, and admin windows (such as Task Manager) are brought back with the same call Alt+Tab uses.
+- **Generic icons** for Task Manager and for Store apps such as WhatsApp. Elevated System32 programs are now found by name, and a Store app without an app id gets its icon from the Apps folder.
+
+# FrameShell v1.3.1
+
+## Fixed
+
+- **"fsindex.exe was not found"** when setting up the file index after updating from an older version. The settings window now downloads the helper by itself.
+
+## Changed
+
+- **File search is built in only.** The Everything integration, its install button and the built-in-index switch are removed; Spotlight lists files from FrameShell's own index (set up the helper once in Search and files).
+
+# FrameShell v1.3
+
+## Added
+
+- **Hidden from search** page (Tools). Pick files and folders, or drag them onto the window, and they never show up in Spotlight file search. A full path hides that item and everything inside it; a plain name such as node_modules hides it everywhere. Delete a line to show it again.
+
+# FrameShell v1.2.19
+
+## Added
+
+- **Built-in file index for Spotlight** (Search and files page). Type a name in Spotlight and find files anywhere on your NTFS drives, without any other app. A small helper, `fsindex.exe`, runs as administrator (one Windows prompt when you click "Set up the index helper") and keeps a live index: about 60 MB, 18 to 50 ms searches, new, renamed and deleted files show up within seconds. Off by default; FrameShell itself stays non-admin. Everything still works as a fallback.
+- **Install Everything** button (Search and files page): installs the voidtools Everything app with winget. FrameShell also starts an installed Everything when Spotlight finds it closed.
+
+## Changed
+
+- **Settings menu reorganised** into Look, Bar, Controls, Tools and System. The bar details moved to the Bar page, button order to Buttons, download folders to Search and files, and the tray, focus timer, Do Not Disturb and calendar to a new Focus and calendar page.
+
+## Notes
+
+- The index is not saved between logons (a rescan takes about 3 seconds), and drives plugged in later are indexed after the next logon.
+- An update cannot replace `fsindex.exe` while the helper runs; log off and on once after updating to use the new helper.
+
+# FrameShell v1.2.18
+
+## Fixed
+
+- **Wi-Fi icon and panel after switching Wi-Fi off and on.** FrameShell now opens a fresh connection to the Windows Wi-Fi service on every read, and if that reports nothing useful it falls back to the network adapter list, so a connected Wi-Fi adapter shows as connected (the panel says "Connected" when the network name cannot be read).
+
+## Added
+
+- **Download folder layout** (General page, DOWNLOADS): choose Date, then website, or Website, then date.
+
+# FrameShell v1.2.17
+
+## Fixed
+
+- **Wi-Fi icon and panel with several adapters.** A PC can list more than one Wi-Fi interface (a second card, a dongle, the Wi-Fi Direct virtual adapter). FrameShell only read the first, so it could show "Not connected" while online. It now reads all of them and uses the connected one; the Wi-Fi switch applies to every adapter.
+
+## Added
+
+- **Download folders** (General page, DOWNLOADS): new downloads from Chrome, Edge, Brave and Firefox move into `Downloads\Date\Site` folders, named from the page you downloaded from. Off by default; only files that appear after FrameShell starts are moved, and files without source info are left alone.
+
+# FrameShell v1.2.16
+
+## Added
+
+- **Update progress window.** After you agree to an update, a small window shows the steps (downloading, unpacking, installing, restarting) with a progress bar.
+- **Gradient line trail.** The line cursor trail fades from the accent colour at the pointer to the text colour at its tail (Glass page, CURSOR TRAIL; untick to keep one colour).
+
+# FrameShell v1.2.15
+
+## Added
+
+- **Cursor trail styles** (Glass page, CURSOR TRAIL): choose the existing fading line, or ghost cursors, faded copies of the pointer that shrink and fade along the path. Trail length, thickness (ghost size) and colour apply to both.
+
+# FrameShell v1.2.14
+
+## Fixed
+
+- **Pinned Store apps start when closed.** Apps such as WhatsApp (and any other Microsoft Store app) did nothing when clicked while not running, because Windows blocks starting them by exe path. They are now started through their package ID, which also survives app updates.
+
+## Notes
+
+- Run as administrator still uses the old way for these apps (Store apps do not support it).
+
+# FrameShell v1.2.13
+
+## Fixed
+
+- **Updates now replace every file.** The old updater waited 2 seconds and hid copy errors, so an open settings window (or a slow exit) left the old `frameshell.exe` or `settings.exe` in place. It now closes settings, retries the copies for about 15 seconds, force-closes FrameShell if needed, and says so if it still cannot replace them. Download falls back to curl.exe and unpacking to tar.exe.
+
+## Added
+
+- **Clock position** (Bar page, CLOCK): end, start or centre of the bar.
+- **The cursor trail follows the accent colour** (including colours picked from the wallpaper); untick the option to use its own colour.
+
+## Notes
+
+- Installs of v1.2.12 or older still have the old updater: copy the new exes in by hand once, then updates work.
+- x64 and x86 builds are tested under emulation only.
+
+# FrameShell v1.2.12
+
+## Added
+
+- **Cursor trail** (off by default): a line that fades and thins behind the pointer. Settings, Glass page, CURSOR TRAIL: on/off, length (ms), thickness (px) and colour (empty = accent). Inspired by the Simple Cursor Trail Windhawk mod.
+
+## Notes
+
+- A very fast diagonal flick across a large screen makes the trail window large; not measured for stutter.
+- It can sit under fullscreen games and the Start menu.
+- x64 and x86 builds are tested under emulation only.
+
+# FrameShell v1.2.11
+
+## Changed
+
+- **Brightness gestures move 5 points a swipe** (they moved 10). A panel whose brightness levels are further apart than 5 moves one level instead.
+- **A brightness popup** (icon, level bar and number, bottom centre) shows after each brightness gesture. Windows has no call that raises its own brightness popup, so this is FrameShell's own.
+
+## Notes
+
+- The volume gestures are unchanged: Windows shows its own popup for those.
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.10
+
+## Removed
+
+- **Snap zones** (Shift + drag) and the Ctrl+Alt+Left/Right hotkeys, together with the **Snap to zone** gesture actions. The page list is shorter as a result.
+- The short-lived **GlazeWM tiling link**. This software could not handle tiling properly, so tiling is left to dedicated tiling managers such as GlazeWM or komorebi.
+
+## Notes
+
+- Touchpad gestures and the window switcher are unchanged. Gesture actions saved as a snap zone action do nothing; pick another action on the **Touchpad** page.
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.9
+
+## New
+
+- **Window switcher** for the touchpad. Choose **Window switcher** for a three-finger swipe left/right (or any other gesture) on the **Touchpad** page. With three fingers the cards follow your fingers and lifting picks the window in the middle; a tap or four-finger swipe moves one card and picks it after a short pause.
+- Four looks: **card carousel**, **coverflow**, **icon strip** and **stacked deck**, with a springy slide, scale and fade over a blurred wallpaper.
+- Settings: style, animation speed (slow, normal, fast), live previews on or off (icons only), and which windows to switch between (every window, one per app, or this virtual desktop only).
+
+## Changed
+
+- The Touchpad page has a new **Window switcher** section. New installs default the three-finger left/right swipes to it; your saved gesture choices are kept.
+- The settings window has a grouped page list (Look, Bar, Controls, System) with more spacing, and long pages scroll.
+
+## Notes
+
+- Live finger tracking could not be tested with real swipes on the build machine. x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.8
+
+## New
+
+- **Touchpad gestures** (new **Touchpad** settings page, off by default). Three and four finger swipes and taps on a Precision Touchpad run any hot-corner style action, plus snap left/right, Alt+Tab, volume and brightness. Windows' own gestures for the same finger counts are switched off while yours are on and put back afterwards.
+
+## Fixed
+
+- **Scrolling over the bar's app icons now switches windows when Excel (or another Office program) is in front.** FrameShell used to tap the Alt key to get focus, which Office reads as a ribbon key-tip press and swallowed the switch. It now only uses Alt as a last resort.
+- **The bar no longer stays hidden after Explorer restarts.** Windows could keep reporting a full-screen app for a plain maximised window; the bar now hides only when the front window really covers the whole screen without a title bar.
+
+## Notes
+
+- A screen recording that captures only one window (Xbox Game Bar) never shows the bar. Use a full-screen recorder (Snipping Tool video, OBS Display Capture, ShareX).
+- The Excel fix could not be tested with Excel on the ARM64 test PC. x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.7
+
+## New
+
+- **Snap zones.** Hold **Shift** while dragging a window by its title bar: the zones of your layout appear over the usable screen area and the window lands in the one under the pointer when you let go. Release Shift first to cancel.
+- **Ctrl+Alt+Left / Right** moves the focused window to the previous or next zone.
+- New **Snap zones** settings page: on/off, six layouts (two halves, three columns, wide centre with two sides, big window plus side column, four quarters, big window plus two stacked) and the gap between zones.
+- Windows line up exactly with the zone edges (their invisible resize borders are accounted for). It only watches for a window being dragged, so no global hook runs.
+
+## Notes
+
+- Primary monitor only. With auto-hide on, the bar reserves no space, so zones cover the whole screen.
+- Not included yet: spanning several zones, a custom zone editor, restoring a window's old size when dragged out.
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.6
+
+## Fixed
+
+- **Wallpaper transition glitch on some x64 PCs:** the old picture stayed frozen, the bar changed colour, and the new wallpaper then snapped in with no animation. The transition overlay now draws through a software bitmap, the same way the bar does, instead of a GPU window target that some graphics drivers show as nothing.
+
+## Notes
+
+- This fix is based on a screen recording; the glitch could not be reproduced on the ARM64 test PC. If the transition still snaps on your PC, please report it.
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.5
+
+## New
+
+- **Four new bar buttons** (off by default; turn them on in the new **Live buttons** settings page). Each one opens a quick flyout on left-click and a details flyout on right-click:
+  - **CPU and memory:** live "CPU/RAM" numbers, a one-minute graph, the busiest programs by CPU and memory, uptime, links to Task Manager and Resource Monitor.
+  - **Network speed:** live download speed, an up/down graph, adapter name, IP address and data moved since start.
+  - **Weather:** Open-Meteo, no account or key. The place is found from your IP address (ipwho.is) unless you type a city. Current conditions, feels-like, humidity, wind and a 3-day forecast.
+  - **Quick launch:** one app of your choice (default Calculator). Right-click: run as administrator, show in folder.
+- **Look of the live buttons:** icon with the number under it, icon tinted by load, or a ring gauge. Refresh every 1, 2 or 5 seconds; MB/s or Mbps; Celsius or Fahrenheit.
+- Every details flyout has **Button options** (refresh rate, units, hide this button).
+
+## Changed
+
+- **Settings now survive updates.** The standalone app keeps `sidebar.ini` and `state.ini` in `%APPDATA%\FrameShell` instead of next to the exe. Older files next to the exe are copied there on first start. All copies of FrameShell on one PC share these settings.
+- The settings window's page list is a little tighter to fit the new page.
+
+## Notes
+
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.4
+
+## New
+
+- **Icon styles for the bar and flyouts.** Pick a look: Line, Filled (solid), Duotone (outline with a soft fill), Windows glyphs, or Windows glyphs (heavy).
+- **Icon weight** for the line styles: Hairline, Thin, Bold, Heavy.
+- **Icon colour:** theme, accent, Colourful (each icon gets its own colour), or Neon glow.
+- **Tile behind each icon** (rounded square) as an on/off switch.
+- The sound, microphone, brightness and media icons in the flyouts follow the chosen style.
+- **Redesigned settings window:** cleaner cards and headings, rounded controls, scrolling, mouse wheel and keyboard support.
+
+## Notes
+
+- An old "Bold line" setting is read as Line with Bold weight.
+- "Windows glyphs (heavy)" thickens the glyph font by drawing it a few times a hair apart; the font has no true filled set.
+- x64 and x86 builds are tested under emulation only.
+
+---
+
+# FrameShell v1.2.3
+
+## New
+
+- **Eject from the tray flyout:** every removable drive (pendrive, memory card) and USB hard disk is listed as "Eject <name> (X:)". It dismounts the drive and tells you when it is safe to remove, or that it is still in use.
+- **Printers entry** in the tray flyout (shown when a printer is installed); it opens the Windows printer settings.
+- Works in the ARM64, x64 and x86 builds.
+
+---
+
+# FrameShell v1.2.2
+
+## Fixed
+
+- **x86 and x64: middle-click now closes pinned apps, and pinned apps start again after being closed.** A pinned program and its running window were matched by exact path, so differences in case, slashes or the 32-bit view of System32 (SysWOW64) left the window without its pinned icon. Paths are now compared the way Windows sees them, with a file-name fallback.
+- **x86: pinned programs that only exist in 64-bit System32** (for example Mobility Center) now start.
+- **Smoother wallpaper changes with glass:** the glass picture cross-fades with the transition instead of jumping at the end, and the bar and frame redraw together.
+
+---
+
+# FrameShell v1.2.1
+
+## New
+
+- The settings window now shows the **version**, the developer's name and a clickable **Instagram link** (@itamilselvan7) under the page list.
+- Refreshed README and settings screenshots, including the new Glass page and the four glass effects.
+
+---
+
+# FrameShell v1.2.0
+
+## New
+
+- **Glass effects** on the bar, frame and flyout panels: Frosted (acrylic), Clear, Liquid (Apple style) and Mica. New **Glass** settings page with blur amount, tint strength and edge highlight sliders. It shows a blurred, tinted copy of your wallpaper.
+- **Colours follow the wallpaper**: background, accent and text colours are picked from the wallpaper and blend smoothly while it changes. Toggle on the Wallpaper page.
+- *Grow from the pointer* is now the default wallpaper transition.
+
+## Fixed
+
+- **Start with Windows** did nothing (wrong registry path). It now works and applies as soon as you click the switch.
+
+## Known limits
+
+- Glass shows the wallpaper, not the windows behind the bar.
+- Wallpaper colours react to FrameShell's own wallpaper engine (and to start/reload), not to wallpaper changes made in Windows.
+
+---
+
+# FrameShell v1.1.2
+
+## Changed
+
+- The activity glow now fills by the real percentage in **every** style (particles, progress, pulse), and runs from the top button down to the end of the clock and time.
+
+---
+
+# FrameShell v1.1.1
+
+## Fixed
+
+- The bar and frame no longer disappear while the wallpaper changes: the transition overlay was being treated as a full-screen app.
+
+---
+
+# FrameShell v1.1.0
+
+## New
+
+- **Renamed to FrameShell** (was "Hyprland_windows"). The program is now `frameshell.exe`; your startup entry is moved to it automatically and the updater removes the old `sidebar.exe`. Settings (`sidebar.ini`) are unchanged.
+
+- **Wallpaper engine**: a folder of pictures, a change timer, and transitions (fade, wipe, grow from the pointer, slide, random). Hot corner action and tray item *Next wallpaper*.
+- **General settings page**: start with Windows, restart the sidebar, check GitHub for updates.
+- **Auto update from GitHub**: checks the latest release at start (can be turned off), asks first, then replaces `frameshell.exe` / `settings.exe` and restarts. **Check now** button and tray item.
+- Tray menu: *Check for updates* and *Restart*.
+- README: screenshots of every settings page.
+
+---
+
+# FrameShell (was Hyprland_windows) v1.0.0
+
+A Caelestia-style bar and thin frame for Windows 11. Standalone (no Windhawk) for **ARM64, x64 and x86**, plus the Windhawk mod source.
+
+By **Tamilselvan** — Instagram [@itamilselvan7](https://instagram.com/itamilselvan7)
+
+## Download
+
+`SidebarFrame-all-platforms.zip` → open the folder for your PC (`sidebar-x64`, `sidebar-x86` or `sidebar-arm64`) → run `sidebar.exe`. Right-click the bar for settings.
+
+## Highlights
+
+- **Activity glow** behind the quick-settings icons for charging, downloads, file copy and busy terminals, each with its own colour; progress fill follows the real percentage.
+- **Right-click menu on app icons and on the window title**: window controls, Always on top, pin, file location, bar settings.
+- **Tray apps** with a right-click menu and **Pin to bar**.
+- **Sound device picker** for output and input, and **mouse-wheel** control of every flyout slider.
+- **Drag and drop** programs, shortcuts, files and folders to pin them.
+- Hot corners pause during screenshots.
+
+## Fixes
+
+- Copy progress now detects phone / network copies ("Copying…" dialogs).
+- Fixed glow flicker: brief missed detections no longer restart the fill or fire a false "finished" flash.
+
+## Known limits
+
+- Tested on Windows on ARM64; x64 and x86 builds are less tested.
+- Tray menu is the bar's own (Windows 11 does not expose the app's real tray menu).
+- Windhawk mod is compile-checked only.
+
+## Suggested GitHub release
+
+- Tag: `v1.0.0`
+- Title: `FrameShell (was Hyprland_windows) v1.0.0`
+- Attach: `SidebarFrame-all-platforms.zip`

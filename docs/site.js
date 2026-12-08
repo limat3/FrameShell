@@ -9,7 +9,7 @@
   }
   var saved = null;
   try { saved = localStorage.getItem('fs-colour'); } catch (e) {}
-  if (saved) pick(saved);
+  if (saved && document.querySelector('.swatches button[data-c="' + saved + '"]')) pick(saved);
   sw.forEach(function (b) { b.addEventListener('click', function () { pick(b.dataset.c); }); });
 
   var clk = document.getElementById('clk'), day = document.getElementById('day');

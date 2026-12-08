@@ -137,6 +137,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Change the wallpaper every this many minutes (0 = only from a hot corner or the tray menu)
 - wallpaperTransition: grow
   $name: Wallpaper transition
+- vividText: true
+  $name: Bright text on a dark background, dark text on a light one (picked from the background colour)
 - autoColors: false
   $name: Pick the background, accent and text colours from the wallpaper (they blend smoothly as it changes)
   $options:
@@ -611,6 +613,7 @@ struct Settings {
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
     int wallMin = 10, wallMs = 900;
+    bool vividText = true;  // text pushed to bright or dark by the background
     bool autoCol = false;  // colours follow the wallpaper
     int glassFx = 0, glassBlur = 60, glassTint = 50, glassEdge = 50;  // glass: 0 off 1 frosted 2 clear 3 liquid 4 mica
     int actStyle = 1;  // 0 off 1 particles 2 progress 3 pulse
@@ -819,6 +822,12 @@ static void SaveOrder() {
     Wh_SetStringValue(L"orderBase", g_btnOrderBase.c_str());
 }
 
+// Text on a dark background goes nearly white, on a light one nearly black, keeping a trace of its own hue
+static D2D1_COLOR_F Vivid(D2D1_COLOR_F t, D2D1_COLOR_F bg) {
+    if (!g_s.vividText) return t;
+    float lum = .2126f * bg.r + .7152f * bg.g + .0722f * bg.b, k = lum < .5f ? 1.f : 0.f, m = lum < .5f ? .72f : .8f;
+    return D2D1::ColorF(t.r + (k - t.r) * m, t.g + (k - t.g) * m, t.b + (k - t.b) * m, 1);
+}
 static void LoadSettings() {
     {
         std::wstring bs = StrSetting(L"barSide");
@@ -1031,7 +1040,9 @@ static void LoadSettings() {
         for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
     }
     g_s.autoCol = Wh_GetIntSetting(L"autoColors") != 0;
+    g_s.vividText = Wh_GetIntSetting(L"vividText") != 0;
     if (g_s.autoCol && g_acHave) { g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2]; }  // a reload keeps the wallpaper colours
+    g_s.text = Vivid(g_s.text, g_s.bg);
     g_s.corner[0] = StrSetting(L"hotCornerTopLeft");
     g_s.corner[1] = StrSetting(L"hotCornerTopRight");
     g_s.corner[2] = StrSetting(L"hotCornerBottomLeft");
@@ -5936,7 +5947,7 @@ static void DrawPanel() {
                          *edge = nullptr, *hov = nullptr;
     rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.96f), &bg);
     rt->CreateSolidColorBrush(g_s.text, &tx);
-    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.6f), &dim);
+    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.75f), &dim);
     rt->CreateSolidColorBrush(g_s.accent, &ac);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &white);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.16f), &track);
@@ -7002,6 +7013,49 @@ static int TileAt(POINT p) {
     return -1;
 }
 
+// The look both full-screen overlays share, all from the theme: a veil over the wallpaper, a plate behind each card,
+// an accent ring on the selected one and a pill for its name
+static COLORREF MixC(COLORREF a, COLORREF b, float t) {
+    t = std::clamp(t, 0.f, 1.f);
+    return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t), (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
+               (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
+}
+static void UiBox(HDC m, RECT r, COLORREF fill, COLORREF line, int lw, int rad) {
+    HBRUSH br = fill == CLR_NONE ? (HBRUSH)GetStockObject(NULL_BRUSH) : CreateSolidBrush(fill);
+    HPEN pen = line == CLR_NONE ? (HPEN)GetStockObject(NULL_PEN) : CreatePen(PS_SOLID, lw, line);
+    HGDIOBJ ob = SelectObject(m, br), op = SelectObject(m, pen);
+    RoundRect(m, r.left, r.top, r.right, r.bottom, rad, rad);
+    SelectObject(m, ob); SelectObject(m, op);
+    if (fill != CLR_NONE) DeleteObject(br);
+    if (line != CLR_NONE) DeleteObject(pen);
+}
+static void UiVeil(HDC m, int W, int H, float a) {  // the theme background over what is already drawn, a = 0..1
+    if (a < .01f) return;
+    HDC t = CreateCompatibleDC(m);
+    HBITMAP b = CreateCompatibleBitmap(m, 1, 1);
+    HGDIOBJ ob = SelectObject(t, b);
+    SetPixel(t, 0, 0, Cr(g_s.bg));
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(std::clamp(a, 0.f, 1.f) * 255), 0};
+    AlphaBlend(m, 0, 0, W, H, t, 0, 0, 1, 1, bf);
+    SelectObject(t, ob); DeleteObject(b); DeleteDC(t);
+}
+// A plate that frames a card (the live thumbnail is laid over it by DWM); sel adds the accent ring and a soft halo
+static void UiPlate(HDC m, RECT r, bool sel, float op) {
+    COLORREF bg = Cr(g_s.bg), tx = Cr(g_s.text), ac = Cr(g_s.accent);
+    if (sel) {
+        RECT h{r.left - 5, r.top - 5, r.right + 5, r.bottom + 5};
+        UiBox(m, h, CLR_NONE, MixC(bg, ac, .35f * op), 1, 26);
+        UiBox(m, r, MixC(bg, ac, .2f * op), MixC(bg, ac, op), 2, 20);
+    } else UiBox(m, r, MixC(bg, tx, .07f * op), MixC(bg, tx, .16f * op), 1, 20);
+}
+static void UiPill(HDC m, RECT r, const std::wstring& txt, bool sel) {  // a name on a rounded chip
+    COLORREF bg = Cr(g_s.bg), tx = Cr(g_s.text);
+    UiBox(m, r, MixC(bg, tx, .1f), MixC(bg, tx, .2f), 1, r.bottom - r.top);
+    SetTextColor(m, sel ? tx : MixC(bg, tx, .82f));
+    RECT t{r.left + 14, r.top, r.right - 14, r.bottom};
+    DrawTextW(m, txt.c_str(), -1, &t, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
 static void PaintOverlay(HWND h) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(h, &ps);
@@ -7023,20 +7077,18 @@ static void PaintOverlay(HWND h) {
         FillRect(m, &rc, bg);
         DeleteObject(bg);
     }
+    if (g_s.ovMode == 0 && g_bgSharp) UiVeil(m, rc.right, rc.bottom, .45f * g_ovBg);  // a theme-coloured veil so cards and text read on any wallpaper
     SetBkMode(m, TRANSPARENT);
     HGDIOBJ oldFont = SelectObject(m, g_ovFont);
 
     if (!g_ovClosing) {  // search box
         RECT sb{rc.right / 2 - 260, 48, rc.right / 2 + 260, 100};
-        HBRUSH box = CreateSolidBrush(RGB(0x24, 0x24, 0x34));
-        HGDIOBJ ob = SelectObject(m, box), op = SelectObject(m, GetStockObject(NULL_PEN));
-        RoundRect(m, sb.left, sb.top, sb.right, sb.bottom, 26, 26);
-        SelectObject(m, ob); SelectObject(m, op);
-        DeleteObject(box);
-        SelectObject(m, g_ovBold);
-        RECT tr{sb.left + 22, sb.top, sb.right - 22, sb.bottom};
         bool empty = g_query.empty();
-        SetTextColor(m, empty ? RGB(0x88, 0x88, 0x99) : Cr(g_s.text));
+        COLORREF bg = Cr(g_s.bg), tx = Cr(g_s.text);
+        UiBox(m, sb, MixC(bg, tx, .1f), empty ? MixC(bg, tx, .2f) : Cr(g_s.accent), empty ? 1 : 2, 52);
+        SelectObject(m, g_ovBold);
+        RECT tr{sb.left + 24, sb.top, sb.right - 24, sb.bottom};
+        SetTextColor(m, empty ? MixC(bg, tx, .55f) : tx);
         DrawTextW(m, empty ? L"Type to filter windows" : g_query.c_str(), -1, &tr,
                   DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
         SelectObject(m, g_ovFont);
@@ -7044,16 +7096,14 @@ static void PaintOverlay(HWND h) {
     for (size_t i = 0; i < g_tiles.size(); i++) {
         const Tile& t = g_tiles[i];
         if (!t.match || t.op < 0.3f) continue;
-        if ((int)i == g_sel && !g_ovClosing) {
-            HPEN pen = CreatePen(PS_SOLID, 3, Cr(g_s.accent));
-            HGDIOBJ op = SelectObject(m, pen), ob = SelectObject(m, GetStockObject(NULL_BRUSH));
-            RoundRect(m, (int)t.x - 7, (int)t.y - 7, (int)(t.x + t.w) + 7, (int)(t.y + t.h) + 7, 14, 14);
-            SelectObject(m, op); SelectObject(m, ob);
-            DeleteObject(pen);
-        }
-        SetTextColor(m, Cr(g_s.text));
-        RECT tr{(int)t.x, (int)(t.y + t.h) + 10, (int)(t.x + t.w), (int)(t.y + t.h) + 34};
+        bool sel = (int)i == g_sel && !g_ovClosing;
+        UiPlate(m, {(int)t.x - 6, (int)t.y - 6, (int)(t.x + t.w) + 6, (int)(t.y + t.h) + 6}, sel, std::min(t.op, 1.f));
+        if (sel) SelectObject(m, g_ovBold);
+        COLORREF bgc = Cr(g_s.bg), txc = Cr(g_s.text);
+        SetTextColor(m, sel ? txc : MixC(bgc, txc, .82f));
+        RECT tr{(int)t.x - 6, (int)(t.y + t.h) + 14, (int)(t.x + t.w) + 6, (int)(t.y + t.h) + 38};
         DrawTextW(m, t.title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        if (sel) SelectObject(m, g_ovFont);
     }
     SelectObject(m, oldFont);
     BitBlt(dc, 0, 0, rc.right, rc.bottom, m, 0, 0, SRCCOPY);
@@ -7345,7 +7395,7 @@ static void DrawSpot(float anim = 1) {
     ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *dim = nullptr, *ac = nullptr, *edge = nullptr, *sel = nullptr;
     rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.97f), &bg);
     rt->CreateSolidColorBrush(g_s.text, &tx);
-    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.55f), &dim);
+    rt->CreateSolidColorBrush(Alpha(g_s.text, 0.72f), &dim);
     rt->CreateSolidColorBrush(g_s.accent, &ac);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
     rt->CreateSolidColorBrush(Alpha(g_s.accent, 0.28f), &sel);
@@ -7639,7 +7689,7 @@ static bool PaletteOf(const std::wstring& path, D2D1_COLOR_F out[3]) {
     float vH = vw > 0.01f ? atan2f(vy, vx) * 57.29578f : aH, vS = vw > 0.01f ? vs / vw : 0.5f;
     out[0] = HsvColor(aH, std::clamp(d / std::max(mx, 0.01f), 0.15f, 0.45f), 0.11f);
     out[1] = HsvColor(vH, std::clamp(vS, 0.45f, 0.85f), 0.92f);
-    out[2] = HsvColor(aH, 0.08f, 0.93f);
+    out[2] = Vivid(HsvColor(aH, 0.08f, 0.93f), out[0]);
     return true;
 }
 
@@ -8513,6 +8563,7 @@ static void SwPaint(HWND h) {
         FillRect(m, &r, b);
         DeleteObject(b);
     }
+    if (g_bgSharp && g_bgBlur) UiVeil(m, W, H, .45f * g_swBg);  // as the Activities overlay: the theme colour over the wallpaper
     SetBkMode(m, TRANSPARENT);
     HGDIOBJ oldFont = SelectObject(m, g_swFont);
     int n = (int)g_swc.size();
@@ -8521,65 +8572,47 @@ static void SwPaint(HWND h) {
     std::vector<int> order(n);
     for (int i = 0; i < n; i++) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fabsf(SwOff(a, g_swPos)) > fabsf(SwOff(b, g_swPos)); });
-    auto lerpc = [](COLORREF a, COLORREF b, float t) {
-        return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t), (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
-                   (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
-    };
-    auto roundBox = [&](RECT r, COLORREF fill, COLORREF line, int lw, int rad) {
-        HBRUSH br = fill == CLR_NONE ? (HBRUSH)GetStockObject(NULL_BRUSH) : CreateSolidBrush(fill);
-        HPEN pen = line == CLR_NONE ? (HPEN)GetStockObject(NULL_PEN) : CreatePen(PS_SOLID, lw, line);
-        HGDIOBJ ob = SelectObject(m, br), op = SelectObject(m, pen);
-        RoundRect(m, r.left, r.top, r.right, r.bottom, rad, rad);
-        SelectObject(m, ob); SelectObject(m, op);
-        if (fill != CLR_NONE) DeleteObject(br);
-        if (line != CLR_NONE) DeleteObject(pen);
-    };
     auto drawIcon = [&](HICON ic, float cx, float cy, int sz) {
         if (sz < 8) return;
         DrawIconEx(m, (int)(cx - sz / 2), (int)(cy - sz / 2), ic ? ic : LoadIconW(nullptr, IDI_APPLICATION), sz, sz, 0, nullptr, DI_NORMAL);
     };
     if (g_swStyleNow == 2) {  // icon strip
         float cy = H * .5f, panelW = std::min(W * .7f, 190.f * n + 80.f);
-        roundBox({(int)(W / 2 - panelW / 2 * os), (int)(cy - 100 * os), (int)(W / 2 + panelW / 2 * os), (int)(cy + 112 * os)}, RGB(0x1c, 0x1c, 0x2a),
-                 RGB(0x3a, 0x3a, 0x50), 1, 44);
+        UiBox(m, {(int)(W / 2 - panelW / 2 * os), (int)(cy - 100 * os), (int)(W / 2 + panelW / 2 * os), (int)(cy + 112 * os)},
+              MixC(Cr(g_s.bg), Cr(g_s.text), .08f), MixC(Cr(g_s.bg), Cr(g_s.text), .16f), 1, 44);
         for (int i : order) {
             float d = SwOff(i, g_swPos), ad = fabsf(d), sc = 1 - .3f * std::min(ad, 1.f) - .03f * std::max(ad - 1, 0.f);
             float x = W / 2 + d * 128 * os;
             if (fabsf(x - W / 2) > panelW / 2 - 56 || sc < .4f) continue;
             int sz = (int)(88 * sc * os);
-            if (i == sel) roundBox({(int)(x - sz * .75f), (int)(cy - sz * .75f - 8), (int)(x + sz * .75f), (int)(cy + sz * .75f - 8)},
-                                   RGB(0x2c, 0x2c, 0x44), Cr(g_s.accent), 3, 28);
+            if (i == sel) UiPlate(m, {(int)(x - sz * .75f), (int)(cy - sz * .75f - 8), (int)(x + sz * .75f), (int)(cy + sz * .75f - 8)}, true, 1.f);
             drawIcon(g_swc[i].icon, x, cy - 8, sz);
         }
         SelectObject(m, g_swBold);
-        SetTextColor(m, Cr(g_s.text));
-        RECT tr{(int)(W / 2 - panelW / 2 + 30), (int)(cy + 62 * os), (int)(W / 2 + panelW / 2 - 30), (int)(cy + 104 * os)};
-        DrawTextW(m, g_swc[sel].title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_VCENTER);
+        UiPill(m, {(int)(W / 2 - panelW / 2 + 40), (int)(cy + 62 * os), (int)(W / 2 + panelW / 2 - 40), (int)(cy + 100 * os)}, g_swc[sel].title, true);
     } else {
         for (int i : order) {
             SwGeo g = SwFly(i, g_swPos, os);
             if (g.op < .03f || g.w < 4) continue;
             bool isSel = i == sel && g_swPick < 0;
+            RECT pr{(int)g.x - 6, (int)g.y - 6, (int)(g.x + g.w) + 6, (int)(g.y + g.h) + 6};
             if (!g_s.swThumbs) {  // no live preview: a card with the app icon and name
-                COLORREF fill = lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x26, 0x26, 0x38), g.op);
-                roundBox({(int)g.x, (int)g.y, (int)(g.x + g.w), (int)(g.y + g.h)}, fill, isSel ? Cr(g_s.accent) : lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x40, 0x40, 0x58), g.op),
-                         isSel ? 3 : 1, 28);
+                UiPlate(m, {(int)g.x, (int)g.y, (int)(g.x + g.w), (int)(g.y + g.h)}, isSel, g.op);
                 if (g.op > .3f) {
                     drawIcon(g_swc[i].icon, g.x + g.w / 2, g.y + g.h * .42f, (int)(std::min(g.w, g.h) * .42f));
-                    SetTextColor(m, lerpc(RGB(0x30, 0x30, 0x40), Cr(g_s.text), g.op));
+                    SetTextColor(m, isSel ? Cr(g_s.text) : MixC(Cr(g_s.bg), Cr(g_s.text), .82f));
                     RECT tr{(int)g.x + 12, (int)(g.y + g.h * .72f), (int)(g.x + g.w) - 12, (int)(g.y + g.h) - 8};
                     DrawTextW(m, g_swc[i].title.c_str(), -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS | DT_WORDBREAK);
                 }
-            } else if (isSel) {  // the thumbnail itself comes from DWM, this is just the ring around it
-                roundBox({(int)g.x - 8, (int)g.y - 8, (int)(g.x + g.w) + 8, (int)(g.y + g.h) + 8}, CLR_NONE, Cr(g_s.accent), 3, 16);
+            } else if (g_swPick < 0) {  // the thumbnail itself comes from DWM; this is the plate around it
+                UiPlate(m, pr, isSel, g.op);
             }
         }
         if (g_s.swThumbs && g_swPick < 0) {  // the name of the card in the middle, under it
             SwGeo g = SwPlace(sel, g_swPos, os);
             SelectObject(m, g_swBold);
-            SetTextColor(m, Cr(g_s.text));
-            RECT tr{(int)(W * .2f), (int)(g.y + g.h) + 22, (int)(W * .8f), (int)(g.y + g.h) + 60};
-            DrawTextW(m, g_swc[sel].title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+            int pw = std::min((int)(W * .5f), 120 + 11 * (int)g_swc[sel].title.size()), py = (int)(g.y + g.h) + 24;
+            UiPill(m, {W / 2 - pw / 2, py, W / 2 + pw / 2, py + 40}, g_swc[sel].title, true);
         }
     }
     SelectObject(m, oldFont);

@@ -1,3 +1,9 @@
+# FrameShell v1.6.1
+
+## Changed
+
+- **A maintenance release with no change in behaviour.** The version number and the README are updated, and a stray experimental folder that was never part of FrameShell was removed from the project folder.
+
 # FrameShell v1.6.0
 
 ## Added

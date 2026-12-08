@@ -204,6 +204,48 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - islands: Floating islands
 - islandAccent: true
   $name: Fill each floating island with the accent colour (text and icons switch to dark or white to stay readable)
+- widgetOn: false
+  $name: Desktop clock, date and day widget (behind the windows; right-click it to move it)
+- widgetStyle: bigclock
+  $name: Widget style
+  $options:
+  - bigclock: Big clock with the day and date under it
+  - card: Glass card
+  - disc: Music disc (round, with the song, the clock and play, next, previous)
+- widgetSeconds: true
+  $name: Widget shows seconds
+- widgetSong: true
+  $name: Music disc shows the song and artist
+- widgetPins: true
+  $name: Widget has a pinned apps button (small folder icon)
+- widgetWeather: true
+  $name: Widget shows the weather
+- widgetColors: wallpaper
+  $name: Widget colours
+  $options:
+  - wallpaper: From the wallpaper (a gradient, light or dark to suit it)
+  - accent: Your accent colour
+  - plain: Plain light or dark
+- widgetFont: ""
+  $name: Widget font (empty is the bar's font)
+- widgetOutline: true
+  $name: Outline the widget text (dark or light, whichever contrasts with the text)
+- visWidget: false
+  $name: Music visualizer in the desktop widget
+- visBar: false
+  $name: Music visualizer behind the app icons on the bar
+- visFrame: false
+  $name: Frame edge glows with the bass
+- visStyle: bars
+  $name: Visualizer look
+  $options:
+  - bars: Rounded bars
+  - mirror: Mirrored bars
+  - wave: Waveform line
+  - area: Filled wave
+  - dots: Dots
+- visGain: 100
+  $name: Visualizer sensitivity (%)
 - showCpu: false
   $name: Show the CPU and memory button (live load; right-click for details)
 - showNet: false
@@ -566,6 +608,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <uiautomation.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
+#include <audioclient.h>
 
 #include <algorithm>
 #include <unordered_set>
@@ -609,6 +652,10 @@ struct Settings {
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
+    bool wgOn = false, wgSec = true, wgWx = true, wgOut = true, visW = false, visB = false, visF = false;
+    std::wstring wgFont;
+    bool wgSong = true, wgPins = true;
+    int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
@@ -1031,6 +1078,20 @@ static void LoadSettings() {
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
         g_s.islands = StrSetting(L"barStyle") == L"islands";
         g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
+        g_s.wgOn = Wh_GetIntSetting(L"widgetOn") != 0;
+        { std::wstring st = StrSetting(L"widgetStyle"); g_s.wgStyle = st == L"card" ? 1 : st == L"disc" ? 2 : 0; }
+        g_s.wgFont = StrSetting(L"widgetFont");
+        g_s.wgSong = Wh_GetIntSetting(L"widgetSong") != 0;
+        g_s.wgPins = Wh_GetIntSetting(L"widgetPins") != 0;
+        g_s.wgSec = Wh_GetIntSetting(L"widgetSeconds") != 0;
+        g_s.wgWx = Wh_GetIntSetting(L"widgetWeather") != 0;
+        { std::wstring c = StrSetting(L"widgetColors"); g_s.wgCol = c == L"accent" ? 1 : c == L"plain" ? 2 : 0; }
+        g_s.wgOut = Wh_GetIntSetting(L"widgetOutline") != 0;
+        g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
+        g_s.visB = Wh_GetIntSetting(L"visBar") != 0;
+        g_s.visF = Wh_GetIntSetting(L"visFrame") != 0;
+        { std::wstring v = StrSetting(L"visStyle"); g_s.visStyle = v == L"mirror" ? 1 : v == L"wave" ? 2 : v == L"area" ? 3 : v == L"dots" ? 4 : 0; }
+        g_s.visGain = std::clamp((int)Wh_GetIntSetting(L"visGain"), 20, 300);
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
@@ -1065,7 +1126,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -1115,6 +1176,7 @@ static Strip g_panel;          // the flyout beside the sidebar (edge 4)
 static Strip g_spot;           // the Spotlight search box (edge 5)
 static Strip g_tip;            // the small "42%" label shown while the wheel changes a level (edge 6)
 static HWND g_ov;              // the Activities overview window
+static bool g_pinBoth;  // the pinned apps flyout also lists the pinned files and folders (when opened from the desktop widget)
 static int g_panelKind = -1;   // K_BAT, K_CLOCK or -1
 static POINT g_menuOrigin;     // where an app's right-click menu was opened
 static DWORD g_menuAway;       // since when the pointer has been away from that menu (it closes after 100 ms)
@@ -1489,9 +1551,12 @@ static void ToggleBluetooth() {
 // One worker thread owns every WinRT call; the UI reads the strings under g_mCs and sends commands through g_mCmd.
 namespace wmc = winrt::Windows::Media::Control;
 static CRITICAL_SECTION g_mCs;
+static bool MediaWanted() { return g_s.showMedia || (g_s.wgOn && g_s.wgStyle == 2); }  // the bar buttons, or the music disc
 static HANDLE g_mEv, g_mThread;
 static bool g_mStop, g_mHas, g_mPlaying;
 static std::wstring g_mTitle, g_mArtist;
+static double g_mPos, g_mDur;  // seconds: where the song was at g_mPosAt, and how long it is (0 when the app does not say)
+static ULONGLONG g_mPosAt;
 static LONG g_mCmd;  // 1 previous, 2 play/pause, 3 next
 static CRITICAL_SECTION g_calCs;  // the calendar events, below
 
@@ -1517,7 +1582,7 @@ static DWORD WINAPI MediaThread(void*) {
             LeaveCriticalSection(&g_mCs);
             if (stop) break;
             try {
-                if (!g_s.showMedia) {  // asked for nothing: stay idle and holding no session
+                if (!MediaWanted()) {  // asked for nothing: stay idle and holding no session
                     EnterCriticalSection(&g_mCs);
                     g_mHas = false;
                     LeaveCriticalSection(&g_mCs);
@@ -1545,12 +1610,20 @@ static DWORD WINAPI MediaThread(void*) {
                     }
                     std::wstring t, a;
                     bool playing = false;
+                    double pos = 0, dur = 0;
                     if (s) {
                         auto p = s.TryGetMediaPropertiesAsync().get();
                         t = p.Title().c_str();
                         a = p.Artist().c_str();
                         playing = s.GetPlaybackInfo().PlaybackStatus() ==
                                   wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                        try {
+                            auto tl = s.GetTimelineProperties();
+                            dur = (tl.EndTime() - tl.StartTime()).count() / 1e7;
+                            pos = (tl.Position() - tl.StartTime()).count() / 1e7;
+                            if (playing) pos += (winrt::clock::now() - tl.LastUpdatedTime()).count() / 1e7;  // the app reported it a while ago
+                            if (dur < 1 || dur > 86400 * 2) dur = 0;
+                        } catch (...) {}
                     }
                     EnterCriticalSection(&g_mCs);
                     bool was = g_mHas, wasPlaying = g_mPlaying;
@@ -1561,13 +1634,16 @@ static DWORD WINAPI MediaThread(void*) {
                     g_mPlaying = playing;
                     g_mTitle = t;
                     g_mArtist = a;
+                    g_mPos = std::clamp(pos, 0.0, std::max(dur, 0.0));
+                    g_mDur = dur;
+                    g_mPosAt = GetTickCount64();
                     bool changed = was != g_mHas || wasPlaying != playing || wasT != t;
                     LeaveCriticalSection(&g_mCs);
                     if (changed) MediaChanged();
                 }
             } catch (...) {}
             // events and commands wake it at once; right after a press it also looks every 250 ms until the app has confirmed
-            WaitForSingleObject(g_mEv, !g_s.showMedia ? 5000 : GetTickCount64() < fastUntil || GetTickCount64() < g_mHoldUntil ? 250 : 5000);
+            WaitForSingleObject(g_mEv, !MediaWanted() ? 5000 : GetTickCount64() < fastUntil || GetTickCount64() < g_mHoldUntil ? 250 : 5000);
         }
     } catch (...) {}
     return 0;
@@ -1600,6 +1676,11 @@ static void MediaCmd(LONG c) {
     }
     InterlockedExchange(&g_mCmd, c);
     SetEvent(g_mEv);
+    if (!g_mHas) {  // no app has a media session: the media key still reaches players that listen for it
+        const WORD vk = c == 1 ? VK_MEDIA_PREV_TRACK : c == 2 ? VK_MEDIA_PLAY_PAUSE : VK_MEDIA_NEXT_TRACK;
+        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0);
+        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+    }
 }
 
 
@@ -3594,7 +3675,7 @@ static DWORD WINAPI WxThread(void* arg) {
 
 // Fetch when first needed, then every 30 minutes (a failed try is repeated after 2 minutes)
 static void WxTick(bool force = false) {
-    if (g_wxBusy || (!g_s.showWeather && !force)) return;
+    if (g_wxBusy || (!g_s.showWeather && !(g_s.wgOn && g_s.wgWx) && !force)) return;
     ULONGLONG now = GetTickCount64();
     bool stale = !g_wx.at || now - g_wx.at > 30ull * 60000;
     if (g_wx.failed && now - g_wxTry < 120000) stale = false;
@@ -4378,6 +4459,204 @@ static bool AnimsUnsettled() {
     return un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
+// ---------------------------------------------------------------- music visualizer
+// What the PC is playing, from the default output device (WASAPI loopback): 32 bands, low to high, each 0..1 and smoothed.
+// One worker thread runs only while a visualizer is switched on. shortcut: follows the output device that was default when it
+// started; a device change shows after the next settings reload.
+static volatile LONG g_visGen;
+static float g_vis[32], g_visBass;
+static volatile ULONGLONG g_visAt;  // when sound was last heard
+static bool g_visRun;
+static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.visB || g_s.visF; }
+
+static void VisFft(float* re, float* im, int n) {
+    for (int i = 1, j = 0; i < n; i++) {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+    }
+    for (int len = 2; len <= n; len <<= 1) {
+        float ang = -6.2831853f / len, wr = cosf(ang), wi = sinf(ang);
+        for (int i = 0; i < n; i += len) {
+            float cr = 1, ci = 0;
+            for (int k = 0; k < len / 2; k++) {
+                int a = i + k, b = i + k + len / 2;
+                float tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+                re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+                float nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+            }
+        }
+    }
+}
+
+static void VisAnalyse(const float* in, float sr) {
+    const int N = 1024;
+    float re[N], im[N];
+    for (int i = 0; i < N; i++) { re[i] = in[i] * (0.5f - 0.5f * cosf(6.2831853f * i / (N - 1))); im[i] = 0; }
+    VisFft(re, im, N);
+    const float hi = std::min(16000.f, sr / 2 - 100), lo = 50.f, gain = g_s.visGain / 100.f;
+    float peak = 0, bass = 0;
+    for (int b = 0; b < 32; b++) {
+        float f0 = lo * powf(hi / lo, b / 32.f), f1 = lo * powf(hi / lo, (b + 1) / 32.f);
+        int k0 = std::max(1, (int)(f0 * N / sr)), k1 = std::max(k0, (int)(f1 * N / sr));
+        float m = 0;
+        for (int k = k0; k <= k1 && k < N / 2; k++) m = std::max(m, sqrtf(re[k] * re[k] + im[k] * im[k]));
+        float db = 20 * log10f(m / (N / 4.f) + 1e-6f);
+        float v = std::clamp((db + 66.f) / 50.f * gain, 0.f, 1.f);
+        v *= 0.82f + 0.18f * b / 31.f;  // the highs carry little energy: lift them a touch
+        float& o = g_vis[b];
+        o = v > o ? o + (v - o) * 0.65f : o * 0.86f + v * 0.14f;
+        peak = std::max(peak, o);
+        if (b < 5) bass += o / 5;
+    }
+    g_visBass = bass;
+    if (peak > 0.06f) g_visAt = GetTickCount64();
+}
+
+static DWORD WINAPI VisThread(LPVOID p) {
+    LONG gen = (LONG)(INT_PTR)p;
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    while (gen == g_visGen) {
+        IMMDeviceEnumerator* en = nullptr;
+        IMMDevice* dev = nullptr;
+        IAudioClient* ac = nullptr;
+        IAudioCaptureClient* cap = nullptr;
+        WAVEFORMATEX* wf = nullptr;
+        bool ok = SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en)) &&
+                  SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev)) &&
+                  SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&ac)) && SUCCEEDED(ac->GetMixFormat(&wf)) &&
+                  SUCCEEDED(ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2000000, 0, wf, nullptr)) &&
+                  SUCCEEDED(ac->GetService(__uuidof(IAudioCaptureClient), (void**)&cap)) && SUCCEEDED(ac->Start());
+        if (ok) {
+            const int ch = std::max<int>(wf->nChannels, 1);
+            const bool flt = wf->wBitsPerSample == 32;
+            const float sr = (float)wf->nSamplesPerSec;
+            float ring[1024];
+            int fill = 0;
+            while (gen == g_visGen) {
+                Sleep(12);
+                bool got = false;
+                UINT32 pk = 0;
+                while (SUCCEEDED(cap->GetNextPacketSize(&pk)) && pk) {
+                    BYTE* d = nullptr;
+                    UINT32 fr = 0;
+                    DWORD fl = 0;
+                    if (FAILED(cap->GetBuffer(&d, &fr, &fl, nullptr, nullptr))) break;
+                    for (UINT32 i = 0; i < fr; i++) {
+                        float v = 0;
+                        if (!(fl & AUDCLNT_BUFFERFLAGS_SILENT) && d) {
+                            for (int c = 0; c < ch; c++) v += flt ? ((float*)d)[i * ch + c] : ((short*)d)[i * ch + c] / 32768.f;
+                            v /= ch;
+                        }
+                        ring[fill++] = v;
+                        if (fill == 1024) {
+                            VisAnalyse(ring, sr);
+                            memmove(ring, ring + 512, 512 * sizeof(float));
+                            fill = 512;
+                            got = true;
+                        }
+                    }
+                    cap->ReleaseBuffer(fr);
+                }
+                if (!got) {  // nothing playing: the bars fall back
+                    float peak = 0;
+                    for (float& o : g_vis) { o *= 0.88f; peak = std::max(peak, o); }
+                    g_visBass *= 0.88f;
+                    if (peak < 0.004f) { for (float& o : g_vis) o = 0; g_visBass = 0; }
+                }
+            }
+            ac->Stop();
+        } else Sleep(2000);
+        if (cap) cap->Release();
+        if (wf) CoTaskMemFree(wf);
+        if (ac) ac->Release();
+        if (dev) dev->Release();
+        if (en) en->Release();
+    }
+    CoUninitialize();
+    return 0;
+}
+
+static void VisStop() {
+    InterlockedIncrement(&g_visGen);
+    g_visRun = false;
+    for (float& o : g_vis) o = 0;
+    g_visBass = 0;
+}
+
+static void VisTick();
+static void VisApply() {
+    if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_VIS);
+    if (!VisWanted()) { if (g_visRun) VisStop(); return; }
+    if (!g_visRun) {
+        g_visRun = true;
+        InterlockedIncrement(&g_visGen);
+        if (HANDLE t = CreateThread(nullptr, 0, VisThread, (LPVOID)(INT_PTR)g_visGen, 0, nullptr)) CloseHandle(t);
+    }
+    if ((g_s.visB || g_s.visF) && g_strips[0].hwnd) SetTimer(g_strips[0].hwnd, ID_VIS, 33, nullptr);
+}
+
+// the value of the spectrum at t (0..1 along the width), smoothly between bands
+static float VisAt(float t) {
+    float x = std::clamp(t, 0.f, 1.f) * 31.f;
+    int i = (int)x, j = std::min(i + 1, 31);
+    return g_vis[i] + (g_vis[j] - g_vis[i]) * (x - i);
+}
+
+// The spectrum inside r, in one of five looks, filled with a gradient from c1 (low notes) to c2 (high notes)
+static void DrawVis(ID2D1RenderTarget* rt, D2D1_RECT_F r, int style, D2D1_COLOR_F c1, D2D1_COLOR_F c2, float alpha) {
+    const float w = r.right - r.left, h = r.bottom - r.top;
+    if (w < 8 || h < 4) return;
+    ID2D1GradientStopCollection* gs = nullptr;
+    ID2D1LinearGradientBrush* br = nullptr;
+    D2D1_GRADIENT_STOP st[2] = {{0.f, c1}, {1.f, c2}};
+    if (FAILED(rt->CreateGradientStopCollection(st, 2, &gs))) return;
+    rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, 0), D2D1::Point2F(r.right, 0)), gs, &br);
+    gs->Release();
+    if (!br) return;
+    br->SetOpacity(alpha);
+    const int n = std::clamp((int)(w / 7), 8, 32);
+    const float slot = w / n, bw = std::max(slot * 0.62f, 2.f);
+    if (style == 2 || style == 3) {  // a smooth line (or a filled shape) through the spectrum
+        ID2D1PathGeometry* pg = nullptr;
+        ID2D1GeometrySink* sk = nullptr;
+        if (SUCCEEDED(g_d2d->CreatePathGeometry(&pg)) && SUCCEEDED(pg->Open(&sk))) {
+            const int pts = std::clamp((int)(w / 6), 12, 64);
+            auto Y = [&](int i) { return r.bottom - 1 - VisAt((float)i / pts) * (h - 2); };
+            sk->BeginFigure(D2D1::Point2F(r.left, style == 3 ? r.bottom : Y(0)), style == 3 ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
+            if (style == 3) sk->AddLine(D2D1::Point2F(r.left, Y(0)));
+            for (int i = 1; i <= pts; i++) {
+                float x0 = r.left + w * (i - 1) / pts, x1 = r.left + w * i / pts, xm = (x0 + x1) / 2;
+                sk->AddBezier(D2D1::BezierSegment(D2D1::Point2F(xm, Y(i - 1)), D2D1::Point2F(xm, Y(i)), D2D1::Point2F(x1, Y(i))));
+            }
+            if (style == 3) sk->AddLine(D2D1::Point2F(r.right, r.bottom));
+            sk->EndFigure(style == 3 ? D2D1_FIGURE_END_CLOSED : D2D1_FIGURE_END_OPEN);
+            sk->Close();
+            sk->Release();
+            if (style == 3) { br->SetOpacity(alpha * 0.8f); rt->FillGeometry(pg, br); }  // the filled look has no outline round the base
+            else rt->DrawGeometry(pg, br, 2.5f);
+            pg->Release();
+        }
+    } else {
+        for (int i = 0; i < n; i++) {
+            float v = VisAt((i + 0.5f) / n), x = r.left + slot * i + (slot - bw) / 2;
+            if (style == 4) {  // stacks of dots
+                const float d = std::max(bw, 3.f) * 0.9f;
+                int cnt = (int)(v * h / (d + 2));
+                for (int k = 0; k <= cnt; k++) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + bw / 2, r.bottom - d / 2 - k * (d + 2)), d / 2, d / 2), br);
+            } else if (style == 1) {  // mirrored round the middle
+                float bh = std::max(v * h, 3.f);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, (r.top + r.bottom - bh) / 2, x + bw, (r.top + r.bottom + bh) / 2), bw / 2, bw / 2), br);
+            } else {
+                float bh = std::max(v * h, 3.f);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, r.bottom - bh, x + bw, r.bottom), bw / 2, bw / 2), br);
+            }
+        }
+    }
+    br->Release();
+}
+
 // The accent at full brightness (a grey accent stays white): the active app's pill and the clock use it
 static D2D1_COLOR_F Bright(D2D1_COLOR_F c) {
     float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b});
@@ -4460,6 +4739,25 @@ static void DrawStrip(Strip& st) {
             seg(0, 1.2f);
             if (g_s.glassFx == 3) { wb->SetOpacity(0.35f); seg(inward, 3); }
             wb->Release();
+        }
+    }
+    if (g_s.visF && !bar && g_visBass > 0.01f) {  // the inner edge of the frame glows and swells with the bass
+        ID2D1SolidColorBrush* gb = nullptr;
+        rt->CreateSolidColorBrush(Bright(g_s.accent), &gb);
+        if (gb) {
+            const bool vert = side == 0 || side == 2;
+            const float b = std::min(g_visBass * 1.4f, 1.f);
+            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? R + 0.6f : side == 1 ? H - 0.6f : 0.6f;
+            const float dir = side == 0 || side == 1 ? -1.f : 1.f;  // from the edge, towards the middle of the frame
+            const float a0 = vert ? th[1] + R : th[0] + R, a1 = vert ? H - th[3] - R : W - th[2] - R;
+            auto seg = [&](float off, float wd, float op) {
+                gb->SetOpacity(op);
+                rt->DrawLine(vert ? D2D1::Point2F(p + off, a0) : D2D1::Point2F(a0, p + off), vert ? D2D1::Point2F(p + off, a1) : D2D1::Point2F(a1, p + off), gb, wd);
+            };
+            seg(dir * 5.f * b, 10.f * b + 2.f, 0.10f + 0.22f * b);
+            seg(dir * 2.f * b, 5.f * b + 1.5f, 0.25f + 0.35f * b);
+            seg(0, 1.2f + 1.8f * b, 0.45f + 0.5f * b);
+            gb->Release();
         }
     }
     if (bar) {
@@ -4676,6 +4974,18 @@ static void DrawStrip(Strip& st) {
                 pg->Release();
             }
             Rel(accFill);
+        }
+        if (g_s.visB && bA.len > 0) {  // the music, faint behind the app icons
+            D2D1_COLOR_F vc = g_s.text;
+            vc.a = 1;
+            const float a0 = bA.at, a1 = bA.at + bA.len;
+            if (hz) DrawVis(rt, D2D1::RectF(a0, 2, a1, B - 2), g_s.visStyle, vc, vc, 0.28f);
+            else {  // a vertical bar: draw it sideways and turn it
+                float mx = (B) / 2, my = (a0 + a1) / 2;
+                rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * D2D1::Matrix3x2F::Translation(ox, 0));
+                DrawVis(rt, D2D1::RectF(mx - (a1 - a0) / 2, my - (B - 4) / 2, mx + (a1 - a0) / 2, my + (B - 4) / 2), g_s.visStyle, vc, vc, 0.28f);
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+            }
         }
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
@@ -5717,6 +6027,16 @@ static std::vector<Row> BuildRows() {
                 Row& r = add(R_ITEM, name, run ? L"Running" : L"");
                 r.act = A_LAUNCH; r.arg = (int)i;
             }
+            if (g_pinBoth) {
+                swprintf_s(b, L"%d", (int)g_files.size());
+                add(R_TITLE, L"Pinned files and folders", b);
+                if (g_files.empty()) add(R_LABEL, L"Drop a file or folder on the bar to pin it");
+                for (size_t i = 0; i < g_files.size(); i++) {
+                    Row& r = add(R_ITEM, PathFindFileNameW(g_files[i].c_str()),
+                                 (GetFileAttributesW(g_files[i].c_str()) & FILE_ATTRIBUTE_DIRECTORY) ? L"Folder" : L"");
+                    r.act = A_OPENFILE; r.arg = (int)i;
+                }
+            }
             break;
         }
         case K_PINFILES: {
@@ -6219,6 +6539,7 @@ static int HitAnchor(const RECT& r) {  // where along the bar a button is: the y
 }
 
 // edgeY: 0 beside the bar, 1 / 2 against the top / bottom screen edge (horizontal bars only)
+static RECT g_panelFrom;  // set just before TogglePanel: open the flyout beside this screen rectangle (the widget's button)
 static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0) {
     bool same = g_panelKind == kind;
     HidePanel();
@@ -6237,6 +6558,13 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
           : g_s.barRight ? g_mon.right - g_s.barWidth - g_s.cornerRadius - 6 - (int)kPanelW
                          : g_mon.left + g_s.barWidth + g_s.cornerRadius + 6;
         y = std::clamp(anchor - h / 2, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
+    }
+    if (g_panelFrom.right > g_panelFrom.left) {  // from the desktop widget: above its button, or below when there is no room
+        RECT b = g_panelFrom;
+        g_panelFrom = {};
+        x = std::clamp((int)((b.left + b.right) / 2 - kPanelW / 2), (int)g_mon.left + F, (int)g_mon.right - F - (int)kPanelW);
+        y = b.top - 8 - h >= g_mon.top + F ? b.top - 8 - h : b.bottom + 8;
+        y = std::clamp(y, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
     }
     g_panel.edge = 4;
     g_panel.rc = {x, y, x + (int)kPanelW, y + h};
@@ -7744,6 +8072,586 @@ static bool PaletteOf(const std::wstring& path, D2D1_COLOR_F out[3]) {
     return true;
 }
 
+// ---------------------------------------------------------------- desktop widget
+// A clock, the day and the date drawn on the desktop, behind every window (a layered window kept at the bottom of the stack; the
+// transparent pixels let clicks through to the desktop). Its colours come from the wallpaper under it: light text on a dark
+// picture, dark on a light one, as a gradient of the picture's own colours, with an outline in whichever of light and dark
+// contrasts with the text. Right-click it to move it; the spot is remembered. shortcut: primary monitor only.
+static HWND g_wg;
+static ID2D1DCRenderTarget* g_wgRt;
+static HDC g_wgDc;
+static HBITMAP g_wgDib, g_wgOld;
+static int g_wgW, g_wgH;
+static POINT g_wgPos{-1, -1}, g_wgGrab;
+static bool g_wgMove, g_wgSawUp;
+static std::wstring g_wgPalKey, g_wgLast;
+static float g_wgLum = 0.2f, g_wgHue = 210.f, g_wgSat = 0.6f;
+static ULONGLONG g_wgBottomAt;
+static UINT g_wgIv;
+static RECT g_wgBtn[4];  // prev, play/pause, next (the disc only), pinned apps (surface coordinates; empty when not shown)
+static bool g_wgPanelWas;
+static int g_wgCenter;  // 1: centre it on the screen at the next draw (the first start), 2: the same, and remember it
+static int g_wgHot = -1;
+static bool g_wgTrack;
+static WCHAR g_wgFont[64];
+static bool g_wgTop;  // in front of the desktop while "show desktop" is on
+
+static void WidgetKill() {
+    if (g_wg) { KillTimer(g_wg, 1); DestroyWindow(g_wg); g_wg = nullptr; }
+    Rel(g_wgRt);
+    if (g_wgDc) { SelectObject(g_wgDc, g_wgOld); DeleteDC(g_wgDc); g_wgDc = nullptr; }
+    if (g_wgDib) { DeleteObject(g_wgDib); g_wgDib = nullptr; }
+    g_wgW = g_wgH = 0;
+    g_wgIv = 0;
+    g_wgTop = false;
+    memset(g_wgBtn, 0, sizeof(g_wgBtn));
+    g_wgHot = -1;
+}
+
+static void WgSavePos() {
+    WCHAR b[48];
+    swprintf_s(b, L"%ld,%ld", g_wgPos.x, g_wgPos.y);
+    Wh_SetStringValue(L"widgetPos", b);
+}
+
+static void WgLoadPos() {
+    WCHAR b[48] = L"";
+    Wh_GetStringValue(L"widgetPos", b, ARRAYSIZE(b));
+    long x, y;
+    if (swscanf_s(b, L"%ld,%ld", &x, &y) == 2) g_wgPos = {x, y};
+    else { g_wgPos = {0, 0}; g_wgCenter = 1; }  // never moved: the middle of the screen
+}
+
+// the wallpaper under the widget: its brightness and its most vivid hue (the whole picture's if that spot is plain)
+static void WgPalette(const std::wstring& path, float fx0, float fy0, float fx1, float fy1) {
+    if (!g_wic) return;
+    const UINT W = 96, H = 54;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    std::vector<DWORD> px(W * H);
+    bool ok = SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+              SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) &&
+              SUCCEEDED(sc->Initialize(fr, W, H, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+              SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
+              SUCCEEDED(cv->CopyPixels(nullptr, W * 4, W * H * 4, (BYTE*)px.data()));
+    Rel(cv); Rel(sc); Rel(fr); Rel(dec);
+    if (!ok) return;
+    auto scan = [&](UINT x0, UINT y0, UINT x1, UINT y1, float& lum, float& hue, float& sat, float& wsum) {
+        float L = 0, n = 0, vx = 0, vy = 0, vw = 0, vs = 0;
+        for (UINT y = y0; y < y1; y++)
+            for (UINT x = x0; x < x1; x++) {
+                DWORD p = px[y * W + x];
+                float r = (p >> 16 & 255) / 255.f, g = (p >> 8 & 255) / 255.f, b = (p & 255) / 255.f;
+                L += .2126f * r + .7152f * g + .0722f * b; n++;
+                float mx = std::max({r, g, b}), mn = std::min({r, g, b}), d = mx - mn;
+                if (d < 0.06f || mx < 0.2f) continue;
+                float sa = d / mx, h = mx == r ? fmodf((g - b) / d, 6.f) : mx == g ? (b - r) / d + 2 : (r - g) / d + 4;
+                float wt = sa * sa * mx;
+                vx += wt * cosf(h * 1.0471976f); vy += wt * sinf(h * 1.0471976f); vw += wt; vs += wt * sa;
+            }
+        lum = n ? L / n : 0.2f;
+        wsum = vw;
+        if (vw > 0.01f) { hue = atan2f(vy, vx) * 57.29578f; sat = vs / vw; }
+    };
+    UINT x0 = (UINT)std::clamp(fx0 * W, 0.f, W - 1.f), x1 = (UINT)std::clamp(fx1 * W, x0 + 1.f, (float)W), y0 = (UINT)std::clamp(fy0 * H, 0.f, H - 1.f),
+         y1 = (UINT)std::clamp(fy1 * H, y0 + 1.f, (float)H);
+    float lum, hue = 210.f, sat = 0.6f, w1, hue2 = 210.f, sat2 = 0.6f, lum2, w2;
+    scan(x0, y0, x1, y1, lum, hue, sat, w1);
+    scan(0, 0, W, H, lum2, hue2, sat2, w2);
+    if (w1 < 0.5f) { hue = hue2; sat = sat2; }
+    g_wgLum = lum;
+    g_wgHue = hue;
+    g_wgSat = sat;
+}
+
+static float WgLum(D2D1_COLOR_F c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
+
+
+static void WgPinBtn(ID2D1RenderTarget* rt, float cx, float cy, bool hot, D2D1_COLOR_F c1, ID2D1Brush* ink) {
+    g_wgBtn[3] = {(LONG)(cx - 19), (LONG)(cy - 19), (LONG)(cx + 19), (LONG)(cy + 19)};
+    ID2D1SolidColorBrush* b = nullptr;
+    rt->CreateSolidColorBrush(Alpha(c1, hot ? 0.34f : 0.16f), &b);
+    IDWriteTextFormat* f = nullptr;
+    g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 18, L"", &f);
+    if (b && f && ink) {
+        ID2D1SolidColorBrush* bk = nullptr;
+        rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.72f), &bk);  // a backing so the button reads on any picture
+        if (bk) { rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), bk); bk->Release(); }
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), b);
+        b->SetColor(Alpha(c1, hot ? 0.95f : 0.6f));
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), b, 1.5f);
+        f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        rt->DrawText(hot ? L"\xED25" : L"\xE8B7", 1, f, D2D1::RectF(cx - 17, cy - 17, cx + 17, cy + 17), ink);
+    }
+    Rel(b); Rel(f);
+}
+
+static const WCHAR* WgFontName() { return g_wgFont[0] ? g_wgFont : g_font; }
+static void WgPickFont() {  // the widget's own font if it is installed, else the bar's
+    g_wgFont[0] = 0;
+    if (g_s.wgFont.empty() || g_s.wgFont.size() >= 64) return;
+    IDWriteFontCollection* fc = nullptr;
+    UINT32 idx;
+    BOOL ok = FALSE;
+    if (g_dw && SUCCEEDED(g_dw->GetSystemFontCollection(&fc, FALSE)) && SUCCEEDED(fc->FindFamilyName(g_s.wgFont.c_str(), &idx, &ok)) && ok)
+        wcscpy_s(g_wgFont, g_s.wgFont.c_str());
+    Rel(fc);
+}
+
+// The music disc: a ring of bars that dance to the sound, round glass with the clock, the weather, the song and three buttons.
+static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLOR_F c1, D2D1_COLOR_F c2, D2D1_COLOR_F outline, bool vis,
+                   const WCHAR* tm, const WCHAR* sec, const WCHAR* day, const WCHAR* date, const std::wstring& wx) {
+    const float cx = ox + S / 2, cy = oy + S / 2, DR = 160.f, R0 = DR + 12.f, BL = 44.f;
+    ID2D1SolidColorBrush *sb = nullptr, *ob = nullptr;
+    rt->CreateSolidColorBrush(c1, &sb);
+    rt->CreateSolidColorBrush(outline, &ob);
+    if (!sb || !ob) { Rel(sb); Rel(ob); rt->EndDraw(); return; }
+    // the ring
+    const int N = 72;
+    ID2D1StrokeStyle* ss = nullptr;
+    g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, &ss);
+    for (int i = 0; i < N; i++) {
+        float u = (float)i / N, a = u * 6.2831853f - 1.5707963f;
+        float t = 1.f - (u < 0.5f ? u * 2 : (1 - u) * 2);  // low notes at the bottom, high at the top, the same on both sides
+        float len = 6.f + (vis ? std::min(VisAt(t), 1.f) * BL : 0.f);
+        D2D1_POINT_2F p0 = D2D1::Point2F(cx + cosf(a) * R0, cy + sinf(a) * R0), p1 = D2D1::Point2F(cx + cosf(a) * (R0 + len), cy + sinf(a) * (R0 + len));
+        sb->SetColor(D2D1::ColorF(c1.r + (c2.r - c1.r) * t, c1.g + (c2.g - c1.g) * t, c1.b + (c2.b - c1.b) * t, 0.95f));
+        rt->DrawLine(p0, p1, ob, 5.6f, ss);
+        rt->DrawLine(p0, p1, sb, 3.2f, ss);
+    }
+    Rel(ss);
+    // the glass
+    D2D1_ELLIPSE disc = D2D1::Ellipse(D2D1::Point2F(cx, cy), DR, DR);
+    sb->SetColor(Alpha(g_s.bg, 0.78f));
+    rt->FillEllipse(disc, sb);
+    // the text, gradient filled
+    ID2D1GradientStopCollection* gsc = nullptr;
+    ID2D1LinearGradientBrush* fill = nullptr;
+    D2D1_GRADIENT_STOP gst[2] = {{0.f, c1}, {1.f, c2}};
+    if (SUCCEEDED(rt->CreateGradientStopCollection(gst, 2, &gsc))) {
+        rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx - 110, cy - 90), D2D1::Point2F(cx + 110, cy + 60)), gsc, &fill);
+        gsc->Release();
+    }
+    const bool lightBg = WgLum(g_s.bg) > 0.5f;
+    D2D1_COLOR_F ink = lightBg ? D2D1::ColorF(0.08f, 0.09f, 0.12f) : D2D1::ColorF(0.96f, 0.97f, 0.98f);
+    ID2D1SolidColorBrush* ib = nullptr;
+    rt->CreateSolidColorBrush(Alpha(ink, 0.72f), &ib);
+    auto fmt = [&](const WCHAR* face, float size, DWRITE_FONT_WEIGHT wt) {
+        IDWriteTextFormat* f = nullptr;
+        g_dw->CreateTextFormat(face, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
+        if (f) {
+            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            IDWriteInlineObject* el = nullptr;
+            if (SUCCEEDED(g_dw->CreateEllipsisTrimmingSign(f, &el))) {
+                DWRITE_TRIMMING tr{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+                f->SetTrimming(&tr, el);
+                el->Release();
+            }
+        }
+        return f;
+    };
+    const WCHAR* fn = WgFontName();
+    IDWriteTextFormat *ft = fmt(fn, 60, DWRITE_FONT_WEIGHT_LIGHT), *fs = fmt(fn, 20, DWRITE_FONT_WEIGHT_LIGHT), *fd = fmt(fn, 15, DWRITE_FONT_WEIGHT_SEMI_BOLD),
+                      *fti = fmt(fn, 20, DWRITE_FONT_WEIGHT_BOLD), *far_ = fmt(fn, 14, DWRITE_FONT_WEIGHT_NORMAL),
+                      *fg = fmt(L"Segoe Fluent Icons", 19, DWRITE_FONT_WEIGHT_NORMAL);
+    auto put = [&](const WCHAR* txt, IDWriteTextFormat* f, float x, float y, float w, float h, ID2D1Brush* br, bool ol) {
+        if (!f || !br || !txt[0]) return;
+        if (ol && g_s.wgOut)
+            for (int k = 0; k < 8; k++) {
+                float a = k * 0.7854f, dx = cosf(a) * 1.4f, dy = sinf(a) * 1.4f;
+                rt->DrawText(txt, (UINT32)wcslen(txt), f, D2D1::RectF(x + dx, y + dy, x + w + dx, y + h + dy), ob);
+            }
+        rt->DrawText(txt, (UINT32)wcslen(txt), f, D2D1::RectF(x, y, x + w, y + h), br);
+    };
+    std::wstring title, artist;
+    bool has, playing;
+    EnterCriticalSection(&g_mCs);
+    title = g_mTitle; artist = g_mArtist; has = g_mHas; playing = g_mPlaying;
+    float prog = -1.f;  // how far into the song, 0..1 (negative: unknown)
+    if (has && g_mDur > 0) prog = (float)std::clamp((g_mPos + (playing ? (GetTickCount64() - g_mPosAt) / 1000.0 : 0.0)) / g_mDur, 0.0, 1.0);
+    LeaveCriticalSection(&g_mCs);
+    if (prog >= 0) {  // the song's progress runs round the disc's rim, from the top, clockwise
+        sb->SetColor(Alpha(ink, 0.16f));
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), DR - 2, DR - 2), sb, 4.f);  // the track, dim
+        if (prog > 0.002f) {
+            const float R = DR - 2, a1 = prog * 6.2831853f - 1.5707963f;
+            ID2D1PathGeometry* pg = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&pg)) && SUCCEEDED(pg->Open(&sk))) {
+                sk->BeginFigure(D2D1::Point2F(cx, cy - R), D2D1_FIGURE_BEGIN_HOLLOW);
+                if (prog > 0.999f) {  // a full circle needs two halves
+                    sk->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx, cy + R), D2D1::SizeF(R, R), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+                    sk->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx, cy - R), D2D1::SizeF(R, R), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+                } else
+                    sk->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx + cosf(a1) * R, cy + sinf(a1) * R), D2D1::SizeF(R, R), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                                                prog > 0.5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+                sk->EndFigure(D2D1_FIGURE_END_OPEN);
+                sk->Close();
+                ID2D1StrokeStyle* cap = nullptr;
+                g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, &cap);
+                sb->SetColor(c2);
+                rt->DrawGeometry(pg, sb, 4.f, cap);
+                Rel(cap);
+            }
+            Rel(sk); Rel(pg);
+        }
+    } else {  // no length known: a plain rim
+        sb->SetColor(Alpha(c1, 0.9f));
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), DR - 2, DR - 2), sb, 4.f);
+    }
+    if (!has || title.empty()) { title = L"Nothing playing"; artist.clear(); }
+    WCHAR dd[96];
+    swprintf_s(dd, L"%s  \x2022  %s", day, date);
+    const bool song = g_s.wgSong;
+    const float hT = 70, hD = 22, hW = 20, hGap = 10, hTi = song ? 28 : 0, hAr = song ? 22 : 0, hBt = 48;
+    const bool wxOn = !wx.empty();
+    float total = hT + hD + (wxOn ? hW : 0) + hGap + hTi + hAr + 8 + hBt + (g_s.wgPins ? 36.f : 0);
+    float y = cy - total / 2 + 4;
+    const float tw = 250, x0 = cx - tw / 2;
+    // the clock: the digits, with the seconds small beside them, the pair centred
+    auto meas = [&](const WCHAR* txt, IDWriteTextFormat* f) {
+        float w = 0;
+        IDWriteTextLayout* tl = nullptr;
+        if (f && txt[0] && SUCCEEDED(g_dw->CreateTextLayout(txt, (UINT32)wcslen(txt), f, 1000, 200, &tl))) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            w = m.widthIncludingTrailingWhitespace;
+            tl->Release();
+        }
+        return w;
+    };
+    float wT = meas(tm, ft), wS = sec[0] ? meas(sec, fs) + 4 : 0;
+    if (ft) ft->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    if (fs) fs->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    float xs = cx - (wT + wS) / 2;
+    put(tm, ft, xs, y, wT + 4, hT, fill, true);
+    if (sec[0]) put(sec, fs, xs + wT + 4, y + 22, wS + 8, 30, fill, true);
+    y += hT;
+    put(dd, fd, x0, y, tw, hD, fill, true);
+    y += hD;
+    if (wxOn) { put(wx.c_str(), fd, x0, y, tw, hW, ib, false); y += hW; }
+    y += hGap / 2;
+    sb->SetColor(Alpha(ink, 0.18f));
+    rt->DrawLine(D2D1::Point2F(cx - 60, y), D2D1::Point2F(cx + 60, y), sb, 1.f);
+    y += hGap / 2;
+    if (song) {
+        put(title.c_str(), fti, x0, y, tw, hTi, fill, true);
+        y += hTi;
+        put(artist.c_str(), far_, x0, y, tw, hAr, ib, false);
+        y += hAr;
+    }
+    y += 8;
+    // previous, play or pause, next
+    const float bx[3] = {cx - 62, cx, cx + 62}, br_[3] = {19, 23, 19};
+    const WCHAR* gl[3] = {L"\xE892", playing ? L"\xE769" : L"\xE768", L"\xE893"};
+    for (int i = 0; i < 3; i++) {
+        float by = y + hBt / 2;
+        g_wgBtn[i] = {(LONG)(bx[i] - 24), (LONG)(by - 24), (LONG)(bx[i] + 24), (LONG)(by + 24)};
+        D2D1_ELLIPSE e = D2D1::Ellipse(D2D1::Point2F(bx[i], by), br_[i], br_[i]);
+        bool hot = g_wgHot == i;
+        if (i == 1) {
+            sb->SetColor(hot ? Alpha(c2, 1.f) : Alpha(c1, 0.95f));
+            rt->FillEllipse(e, sb);
+            ID2D1SolidColorBrush* gb = nullptr;
+            rt->CreateSolidColorBrush(WgLum(c1) > 0.55f ? D2D1::ColorF(0.05f, 0.06f, 0.09f) : D2D1::ColorF(1, 1, 1), &gb);
+            if (gb) { put(gl[i], fg, bx[i] - 24, by - 24, 48, 48, gb, false); gb->Release(); }
+        } else {
+            if (hot) { sb->SetColor(Alpha(c1, 0.28f)); rt->FillEllipse(e, sb); }
+            put(gl[i], fg, bx[i] - 24, by - 24, 48, 48, hot ? (ID2D1Brush*)fill : (ID2D1Brush*)ib, false);
+        }
+    }
+    if (g_s.wgPins) WgPinBtn(rt, cx, y + hBt + 20, g_wgHot == 3, c1, fill ? (ID2D1Brush*)fill : (ID2D1Brush*)ib);
+    Rel(ft); Rel(fs); Rel(fd); Rel(fti); Rel(far_); Rel(fg); Rel(fill); Rel(ib); Rel(sb); Rel(ob);
+    rt->EndDraw();
+}
+
+static void WidgetDraw(bool force) {
+    if (!g_wg || !g_d2d || !g_dw) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const bool card = g_s.wgStyle == 1, discStyle = g_s.wgStyle == 2;
+    WCHAR tm[16], sec[8], day[48], date[64];
+    if (g_s.clock24h) swprintf_s(tm, L"%02d:%02d", t.wHour, t.wMinute);
+    else swprintf_s(tm, L"%d:%02d", t.wHour % 12 ? t.wHour % 12 : 12, t.wMinute);
+    swprintf_s(sec, g_s.wgSec ? L":%02d" : L"", t.wSecond);
+    GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"dddd", day, ARRAYSIZE(day));
+    GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"d MMMM yyyy", date, ARRAYSIZE(date));
+    std::wstring wx;
+    if (g_s.wgWx) {
+        Wx w = WxGet();
+        if (w.ok) {
+            WCHAR b[96];
+            swprintf_s(b, L"%d\xB0%s%s", (int)lroundf(WxTemp(w.t)), g_s.wxF ? L"F" : L"C", w.place.empty() ? L"" : (L"   " + w.place).c_str());
+            wx = b;
+        }
+    }
+    const bool vis = g_s.wgOn && g_s.visW;
+    const bool live = vis && (GetTickCount64() - g_visAt < 1500 || g_visBass > 0.01f);
+    std::wstring key = std::wstring(tm) + sec + day + date + wx;
+    if (discStyle) {  // the song and the pressed button redraw it too
+        EnterCriticalSection(&g_mCs);
+        key += g_mTitle + L"|" + g_mArtist + (g_mHas ? L"1" : L"0") + (g_mPlaying ? L"p" : L"s");
+        if (g_mHas && g_mDur > 0) key += std::to_wstring((int)((g_mPos + (g_mPlaying ? (GetTickCount64() - g_mPosAt) / 1000.0 : 0.0)) / g_mDur * 700));  // the rim moves about every few seconds
+        LeaveCriticalSection(&g_mCs);
+        key += (WCHAR)(L'a' + g_wgHot + 1);
+    }
+    if (!discStyle) key += (WCHAR)(L'a' + g_wgHot + 1);
+    if (!force && !live && key == g_wgLast) return;
+    g_wgLast = key;
+
+    // sizes
+    const float pad = card ? 26.f : 8.f;
+    float W = card ? 420.f : 560.f;
+    const float fTime = card ? 76.f : 112.f, fDay = card ? 28.f : 38.f, fDate = card ? 18.f : 24.f, fWx = card ? 16.f : 22.f;
+    const float hTime = fTime * 1.18f, hDay = fDay * 1.3f, hDate = fDate * 1.35f, hWx = fWx * 1.4f, hVis = card ? 54.f : 72.f;
+    float H = pad + hTime + hDay + hDate + (wx.empty() ? 0 : hWx) + (vis ? hVis + 14 : 0) + (g_s.wgPins ? 40.f : 0) + pad;
+    if (discStyle) W = H = 2 * (160.f + 12.f + 44.f);
+    const int sw = (int)W + 6, sh = (int)H + 6;
+    if (g_wgCenter) {
+        g_wgPos = {(g_mon.left + g_mon.right) / 2 - (int)W / 2, (g_mon.top + g_mon.bottom) / 2 - (int)H / 2};
+        if (g_wgCenter == 2) WgSavePos();
+        g_wgCenter = 0;
+    }
+
+    // the picture under the widget gives the colours
+    std::wstring wp = WallpaperPath();
+    WCHAR pk[64];
+    swprintf_s(pk, L"|%ld,%ld,%d,%d", g_wgPos.x, g_wgPos.y, sw, sh);
+    std::wstring palKey = wp + pk;
+    if (palKey != g_wgPalKey) {
+        g_wgPalKey = palKey;
+        const float mw = (float)(g_mon.right - g_mon.left), mh = (float)(g_mon.bottom - g_mon.top);
+        WgPalette(wp, (g_wgPos.x - g_mon.left) / mw, (g_wgPos.y - g_mon.top) / mh, (g_wgPos.x - g_mon.left + sw) / mw, (g_wgPos.y - g_mon.top + sh) / mh);
+    }
+    bool light = card || discStyle ? WgLum(g_s.bg) > 0.5f : g_wgLum > 0.5f;
+    D2D1_COLOR_F c1, c2;
+    if (g_s.wgCol == 1) {
+        c1 = c2 = light ? D2D1::ColorF(g_s.accent.r * 0.45f, g_s.accent.g * 0.45f, g_s.accent.b * 0.45f) : Bright(g_s.accent);
+    } else if (g_s.wgCol == 2) {
+        c1 = c2 = light ? D2D1::ColorF(0.08f, 0.09f, 0.12f) : D2D1::ColorF(0.96f, 0.97f, 0.98f);
+    } else {
+        float sat = std::clamp(g_wgSat, 0.55f, 0.9f), v = light ? 0.30f : 0.97f;
+        c1 = HsvColor(g_wgHue, light ? sat : sat * 0.8f, v);
+        c2 = HsvColor(g_wgHue + 55.f, light ? sat : sat * 0.8f, v);
+    }
+    const bool lightFill = (WgLum(c1) + WgLum(c2)) / 2 > 0.55f;
+    D2D1_COLOR_F outline = lightFill ? D2D1::ColorF(0.03f, 0.03f, 0.05f, 0.62f) : D2D1::ColorF(1.f, 1.f, 1.f, 0.55f);
+
+    // surface
+    if (!g_wgRt || sw != g_wgW || sh != g_wgH) {
+        Rel(g_wgRt);
+        if (g_wgDc) { SelectObject(g_wgDc, g_wgOld); DeleteDC(g_wgDc); g_wgDc = nullptr; }
+        if (g_wgDib) { DeleteObject(g_wgDib); g_wgDib = nullptr; }
+        HDC screen = GetDC(nullptr);
+        void* bits = nullptr;
+        BITMAPINFO bi{};
+        bi.bmiHeader = {sizeof(BITMAPINFOHEADER), sw, -sh, 1, 32, BI_RGB};
+        g_wgDib = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        g_wgDc = CreateCompatibleDC(screen);
+        ReleaseDC(nullptr, screen);
+        if (!g_wgDib || !g_wgDc) return;
+        g_wgOld = (HBITMAP)SelectObject(g_wgDc, g_wgDib);
+        D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
+        if (FAILED(g_d2d->CreateDCRenderTarget(&rp, &g_wgRt))) return;
+        g_wgW = sw;
+        g_wgH = sh;
+    }
+    RECT rc{0, 0, sw, sh};
+    g_wgRt->BindDC(g_wgDc, &rc);
+    ID2D1RenderTarget* rt = g_wgRt;
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0.f));
+    rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    const float ox = 3, oy = 3;  // room for the outline
+    if (discStyle) {
+        WgDisc(rt, ox, oy, W, c1, c2, outline, vis, tm, sec, day, date, wx);
+    } else {
+    memset(g_wgBtn, 0, sizeof(g_wgBtn));
+    if (card) {
+        D2D1_ROUNDED_RECT rr{D2D1::RectF(ox, oy, ox + W, oy + H), 28, 28};
+        ID2D1SolidColorBrush* b = nullptr;
+        rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.66f), &b);
+        if (b) { rt->FillRoundedRectangle(rr, b); b->SetColor(D2D1::ColorF(1, 1, 1, 0.14f)); rr.rect = D2D1::RectF(ox + .5f, oy + .5f, ox + W - .5f, oy + H - .5f); rt->DrawRoundedRectangle(rr, b, 1.f); b->Release(); }
+    }
+    ID2D1GradientStopCollection* gsc = nullptr;
+    ID2D1LinearGradientBrush* fill = nullptr;
+    ID2D1SolidColorBrush* ol = nullptr;
+    D2D1_GRADIENT_STOP gst[2] = {{0.f, c1}, {1.f, c2}};
+    if (SUCCEEDED(rt->CreateGradientStopCollection(gst, 2, &gsc))) {
+        rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(ox + pad, oy), D2D1::Point2F(ox + W - pad, oy + H * 0.6f)), gsc, &fill);
+        gsc->Release();
+    }
+    rt->CreateSolidColorBrush(outline, &ol);
+    auto fmt = [&](float size, DWRITE_FONT_WEIGHT wt) {
+        IDWriteTextFormat* f = nullptr;
+        g_dw->CreateTextFormat(WgFontName(), nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
+        if (f) { f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); }
+        return f;
+    };
+    auto put = [&](const WCHAR* txt, IDWriteTextFormat* f, float x, float y, float w, float h) {
+        if (!f || !fill || !txt[0]) return;
+        D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + h);
+        if (g_s.wgOut && ol)
+            for (int k = 0; k < 8; k++) {
+                float a = k * 0.7854f, dx = cosf(a) * 1.6f, dy = sinf(a) * 1.6f;
+                rt->DrawText(txt, (UINT32)wcslen(txt), f, D2D1::RectF(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy), ol);
+            }
+        rt->DrawText(txt, (UINT32)wcslen(txt), f, r, fill);
+    };
+    IDWriteTextFormat *ft = fmt(fTime, DWRITE_FONT_WEIGHT_LIGHT), *fs = fmt(fTime * 0.34f, DWRITE_FONT_WEIGHT_LIGHT), *fd = fmt(fDay, DWRITE_FONT_WEIGHT_BOLD),
+                      *fa = fmt(fDate, DWRITE_FONT_WEIGHT_SEMI_BOLD), *fw = fmt(fWx, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    float y = oy + pad, x = ox + pad, tw = 0;
+    if (ft) {
+        IDWriteTextLayout* tl = nullptr;
+        if (SUCCEEDED(g_dw->CreateTextLayout(tm, (UINT32)wcslen(tm), ft, 2000, 400, &tl))) {
+            DWRITE_TEXT_METRICS tmx{};
+            tl->GetMetrics(&tmx);
+            tw = tmx.widthIncludingTrailingWhitespace;
+            tl->Release();
+        }
+    }
+    float sw2 = 0;  // the digits and the small seconds beside them, as one centred pair
+    if (fs && sec[0]) {
+        IDWriteTextLayout* tl = nullptr;
+        if (SUCCEEDED(g_dw->CreateTextLayout(sec, (UINT32)wcslen(sec), fs, 2000, 400, &tl))) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            sw2 = m.widthIncludingTrailingWhitespace;
+            tl->Release();
+        }
+    }
+    const float xs = ox + W / 2 - (tw + (sw2 ? sw2 + 6 : 0)) / 2;
+    if (ft) ft->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    if (fs) fs->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    put(tm, ft, xs, y, tw + 8, hTime);
+    if (sec[0]) put(sec, fs, xs + tw + 6, y + fTime * 0.46f, sw2 + 8, fTime * 0.5f);
+    y += hTime;
+    put(day, fd, x, y, W - 2 * pad, hDay);
+    y += hDay;
+    put(date, fa, x, y, W - 2 * pad, hDate);
+    y += hDate;
+    if (!wx.empty()) { put(wx.c_str(), fw, x, y, W - 2 * pad, hWx); y += hWx; }
+    if (vis) DrawVis(rt, D2D1::RectF(x, y + 14, ox + W - pad, y + 14 + hVis), g_s.visStyle, c1, c2, 0.92f);
+    if (g_s.wgPins) WgPinBtn(rt, ox + W / 2, oy + H - pad - 20, g_wgHot == 3, c1, fill);
+    Rel(ft); Rel(fs); Rel(fd); Rel(fa); Rel(fw); Rel(fill); Rel(ol);
+    rt->EndDraw();
+    }
+
+    POINT pos{g_wgPos.x - (int)ox, g_wgPos.y - (int)oy}, src{0, 0};
+    SIZE sz{sw, sh};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    HDC screen = GetDC(nullptr);
+    UpdateLayeredWindow(g_wg, screen, &pos, &sz, g_wgDc, &src, 0, &bf, ULW_ALPHA);
+    ReleaseDC(nullptr, screen);
+    UINT iv = g_wgMove ? 16 : live ? 33 : 120;
+    if (iv != g_wgIv) { g_wgIv = iv; SetTimer(g_wg, 1, iv, nullptr); }
+}
+
+static void WidgetTick() {
+    if (g_wgMove) {
+        POINT c;
+        GetCursorPos(&c);
+        g_wgPos = {c.x - g_wgGrab.x, c.y - g_wgGrab.y};
+        bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        if (!down) g_wgSawUp = true;
+        else if (g_wgSawUp) { g_wgMove = false; WgSavePos(); g_wgPalKey.clear(); }
+        WidgetDraw(true);
+        return;
+    }
+    ULONGLONG now = GetTickCount64();
+    // "Show desktop" lifts the desktop over every window, the widget with them: while the desktop is in front, the widget goes in front of it
+    WCHAR cls[32] = L"";
+    GetClassNameW(GetForegroundWindow(), cls, ARRAYSIZE(cls));
+    bool desk = !wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW");
+    if (desk != g_wgTop) {
+        g_wgTop = desk;
+        SetWindowPos(g_wg, desk ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (!desk) SetWindowPos(g_wg, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        g_wgBottomAt = now;
+    } else if (!desk && now - g_wgBottomAt > 2000) {  // other windows raise themselves over it, never the other way round
+        g_wgBottomAt = now;
+        SetWindowPos(g_wg, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    WidgetDraw(false);
+}
+
+static LRESULT CALLBACK WgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_TIMER: if (w == 1) WidgetTick(); return 0;
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_ERASEBKGND: return 1;
+        case WM_MOUSELEAVE: g_wgTrack = false; if (g_wgHot != -1) { g_wgHot = -1; WidgetDraw(true); } return 0;
+        case WM_LBUTTONDOWN: g_wgPanelWas = g_panelKind == K_PINAPPS; return 0;  // the click outside has closed it by the time the button is let go
+        case WM_MOUSEMOVE: case WM_LBUTTONUP: {
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            int hit = -1;
+            for (int i = 0; i < 4; i++) if (PtInRect(&g_wgBtn[i], p)) hit = i;
+            if (!g_wgTrack) { TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0}; TrackMouseEvent(&te); g_wgTrack = true; }
+            if (hit != g_wgHot) { g_wgHot = hit; WidgetDraw(true); }
+            if (m == WM_LBUTTONUP && hit >= 0 && !g_wgMove) {
+                if (hit < 3) MediaCmd(hit + 1);
+                else if (!g_wgPanelWas) {
+                    g_panelFrom = {g_wgPos.x - 3 + g_wgBtn[3].left, g_wgPos.y - 3 + g_wgBtn[3].top, g_wgPos.x - 3 + g_wgBtn[3].right, g_wgPos.y - 3 + g_wgBtn[3].bottom};
+                    g_pinBoth = true;
+                    TogglePanel(K_PINAPPS, 0);
+                }
+            }
+            return 0;
+        }
+        case WM_SETCURSOR:
+            if (g_wgHot >= 0) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
+            break;
+        case WM_RBUTTONUP: {
+            POINT c;
+            GetCursorPos(&c);
+            HMENU mn = CreatePopupMenu();
+            AppendMenuW(mn, MF_STRING, 1, L"Move the widget (then click where it goes)");
+            AppendMenuW(mn, MF_STRING, 2, L"Centre it on the screen");
+            SetForegroundWindow(h);
+            int cmd = TrackPopupMenu(mn, TPM_RETURNCMD | TPM_RIGHTBUTTON, c.x, c.y, 0, h, nullptr);
+            DestroyMenu(mn);
+            if (cmd == 1) { g_wgMove = true; g_wgSawUp = false; g_wgGrab = {c.x - g_wgPos.x, c.y - g_wgPos.y}; }
+            else if (cmd == 2) { g_wgCenter = 2; g_wgPalKey.clear(); }
+            SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            WidgetDraw(true);
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void WidgetApply() {
+    if (!g_s.wgOn) { WidgetKill(); return; }
+    if (g_wgPos.x < 0) WgLoadPos();
+    WgPickFont();
+    if (g_mEv) SetEvent(g_mEv);  // the disc needs the media session: look now
+    if (!g_wg) {
+        g_wg = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"WhWidget", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        if (!g_wg) return;
+    }
+    ShowWindow(g_wg, SW_SHOWNOACTIVATE);
+    SetWindowPos(g_wg, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    g_wgPalKey.clear();
+    WxTick();
+    WidgetDraw(true);
+    if (!g_wgIv) { g_wgIv = 120; SetTimer(g_wg, 1, 120, nullptr); }
+}
+
+static void VisTick() {  // the bar's and the frame's own repaint while sound plays (and for a moment after, so the bars settle)
+    bool live = GetTickCount64() - g_visAt < 1500 || g_visBass > 0.01f;
+    static bool wasLive;
+    if (!live && !wasLive) return;
+    wasLive = live;
+    if (g_s.visB && g_shown) Redraw();
+    if (g_s.visF && g_shown) for (int i = 1; i < 4; i++) if (g_strips[i].hwnd) DrawStrip(g_strips[i]);
+}
+
 static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone only does the bar)
     Redraw();
     for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
@@ -8126,6 +9034,8 @@ static void Reload() {
     WallApply();
     AutoColorsApply();
     TrailApply();
+    VisApply();
+    WidgetApply();
     DlApply();
     IdxEnsure();
     CopilotApply(g_s.copilotCtrl);
@@ -8158,6 +9068,7 @@ static void SendWinKey(WORD vk) { SendChord({VK_LWIN, vk}); }
 
 // Where a flyout opened by a corner goes: beside the sidebar for the left corners, against the edge for the right
 static void CornerPanel(int kind, int c) {
+    g_pinBoth = false;
     bool right = c == 1 || c == 3, bottom = c >= 2;
     int F = g_s.frameWidth;
     if (g_s.barHz) {  // a panel from a corner on the bar's row sits under (over) the bar, the others against the far edge
@@ -10004,6 +10915,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TipTick();
             } else if (w == ID_HOT) {
                 PollHotCorner();
+            } else if (w == ID_VIS) {
+                VisTick();
             } else if (w == ID_GLOW) {
                 if (g_s.nameGlow && g_shown && !g_fgName.empty() && !g_animOn) Redraw();  // animates the name's colour drift (only the glow uses it)
             } else if (w == ID_ANIM) {
@@ -10118,6 +11031,7 @@ static void DestroyStrips() {
         KillTimer(s.hwnd, ID_REFRESH);
         KillTimer(s.hwnd, ID_HOT);
         KillTimer(s.hwnd, ID_GLOW);
+        KillTimer(s.hwnd, ID_VIS);
         KillTimer(s.hwnd, ID_ANIM);
         g_animOn = false;
         KillTimer(s.hwnd, ID_ACT);
@@ -10163,12 +11077,20 @@ static DWORD WINAPI UiThread(void*) {
     tc.hInstance = GetModuleHandle(nullptr);
     tc.lpszClassName = L"WhTrail";
     RegisterClassW(&tc);
+    WNDCLASSW wgc{};
+    wgc.lpfnWndProc = WgProc;
+    wgc.hInstance = GetModuleHandle(nullptr);
+    wgc.lpszClassName = L"WhWidget";
+    wgc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&wgc);
     StartWheelWorker();
     StartMedia();
     BuildStrips();
     WallApply();
     AutoColorsApply();
     TrailApply();
+    VisApply();
+    WidgetApply();
     DlApply();
     IdxEnsure();
     CopilotApply(g_s.copilotCtrl);
@@ -10207,6 +11129,9 @@ static DWORD WINAPI UiThread(void*) {
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
+    WidgetKill();
+    VisStop();
+    UnregisterClassW(L"WhWidget", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
     InterlockedIncrement(&g_dlGen);
     Rel(g_tStroke);

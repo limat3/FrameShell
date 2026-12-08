@@ -1,0 +1,8 @@
+# FrameShell v1.7.0
+
+## Added
+
+- **Desktop widget** (settings → Desktop widget, off by default): a clock with the day and date drawn on the desktop behind your windows, centred on the screen the first time. Three styles: **Big clock**, **Glass card** and the round **Music disc**. Its colours come from the wallpaper (a gradient in light or dark to suit it, your accent colour, or plain), with an outline that contrasts with the text. Optional seconds and weather, and your own **font** from a dropdown. Right-click it to move it (the spot is remembered) or to centre it again. It stays visible when you use Show desktop or the three-finger swipe down.
+- **Music disc**: a ring of bars that dance to the sound around a glass disc with the clock, date, weather, the song and artist (switch to hide them), a progress arc round the rim that follows the song, and previous, play/pause and next buttons that work with Spotify, browsers and any app that reports to Windows (the media key is used when none does).
+- **Pinned apps button** (a small folder icon in every widget style, switch in the same page): opens one menu with your pinned apps and your pinned files and folders.
+- **Music visualizer**: reacts to whatever your PC plays. Show it in the widget, faintly behind the app icons on the bar, and as a thin line along the frame edge that glows with the bass. Five looks (rounded bars, mirrored bars, waveform, filled wave, dots) and a sensitivity setting. Each part has its own switch and everything is off by default.

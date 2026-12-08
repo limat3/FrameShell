@@ -50,6 +50,9 @@ static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown",
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
     {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
+static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
+static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
+static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
@@ -143,6 +146,20 @@ static Field g_fields[] = {
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
     {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 1},
     {L"barStyle", L"Look of the bar", T_CMB, OPTS(kBarStyle), 1},
+    {L"widgetOn", L"Show the desktop clock widget", T_CHK, nullptr, 0, 16},
+    {L"widgetStyle", L"Widget style", T_CMB, OPTS(kWgStyle), 16},
+    {L"widgetSeconds", L"Show seconds", T_CHK, nullptr, 0, 16},
+    {L"widgetSong", L"Show the song and artist in the disc", T_CHK, nullptr, 0, 16},
+    {L"widgetPins", L"Pinned apps button (folder icon)", T_CHK, nullptr, 0, 16},
+    {L"widgetWeather", L"Show the weather", T_CHK, nullptr, 0, 16},
+    {L"widgetColors", L"Widget colours", T_CMB, OPTS(kWgColors), 16},
+    {L"widgetFont", L"Widget font", T_CMB, nullptr, 0, 16},
+    {L"widgetOutline", L"Outline the text", T_CHK, nullptr, 0, 16},
+    {L"visWidget", L"Music visualizer in the widget", T_CHK, nullptr, 0, 16},
+    {L"visBar", L"Music visualizer behind the app icons", T_CHK, nullptr, 0, 16},
+    {L"visFrame", L"Frame edge glows with the bass", T_CHK, nullptr, 0, 16},
+    {L"visStyle", L"Visualizer look", T_CMB, OPTS(kVisStyle), 16},
+    {L"visGain", L"Visualizer sensitivity (%)", T_NUM, nullptr, 0, 16, 20, 300},
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
@@ -231,8 +248,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar", L"Hidden from search", L"Window switcher"};
-static const int kPageCount = 16, kPinsPage = 6, kHidePage = 14;
+static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar", L"Hidden from search", L"Window switcher", L"Desktop widget"};
+static const int kPageCount = 17, kPinsPage = 6, kHidePage = 14;
 
 // ---- design tokens. A neutral graphite ramp (each step a few points lighter, no colour cast) with one restrained blue accent.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -336,8 +353,10 @@ static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBrea
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
+static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
+    L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11),
-                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9)};
+                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
     L"Which quick-settings buttons show, and their order", L"Which edge the bar is on, how thick it is, and the look of the bar",
@@ -347,7 +366,8 @@ static PCWSTR kPageDesc[] = {
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
     L"CPU and memory, network speed, weather, AI usage and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb and calendar links",
-    L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher"};
+    L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
+    L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
@@ -435,9 +455,9 @@ static const NavEnt kNavList[] = {
     {-1, L"LOOK"}, {0, nullptr}, {3, nullptr}, {7, nullptr}, {10, nullptr}, {8, nullptr},
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {6, nullptr},
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
-    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {14, nullptr},
+    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {16, nullptr}, {14, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 24, kNavHead = 28;
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 22, kNavHead = 26;
 static int NavY(int k) {
     int y = kNavTop;
     for (int j = 0; j < k; j++) y += kNavList[j].page < 0 ? kNavHead : kNavItem;
@@ -685,7 +705,6 @@ static void SetPage(int p) {
 // The Font dropdown lists every installed font family; a value typed into the ini that is not installed (or is a list
 // of fallbacks) is shown as its own first entry so nothing is lost.
 static std::vector<std::wstring> g_fontNames;
-static std::vector<Opt> g_fontOpts;
 
 static int CALLBACK FontEnum(const LOGFONTW* lf, const TEXTMETRICW*, DWORD, LPARAM lp) {
     if (lf->lfFaceName[0] != L'@') ((std::vector<std::wstring>*)lp)->push_back(lf->lfFaceName);
@@ -693,9 +712,6 @@ static int CALLBACK FontEnum(const LOGFONTW* lf, const TEXTMETRICW*, DWORD, LPAR
 }
 
 static void BuildFontOpts() {
-    Field* ff = nullptr;
-    for (auto& f : g_fields) if (wcscmp(f.key, L"fontName") == 0) ff = &f;
-    if (!ff) return;
     if (g_fontNames.empty()) {
         HDC dc = GetDC(nullptr);
         LOGFONTW lf{};
@@ -705,14 +721,22 @@ static void BuildFontOpts() {
         std::sort(g_fontNames.begin(), g_fontNames.end(), [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
         g_fontNames.erase(std::unique(g_fontNames.begin(), g_fontNames.end()), g_fontNames.end());
     }
-    std::vector<std::wstring> all = g_fontNames;
-    if (!ff->val.empty() && std::find(all.begin(), all.end(), ff->val) == all.end()) all.insert(all.begin(), ff->val);
-    static std::vector<std::wstring> keep;
-    keep = all;  // the Opt entries point into this
-    g_fontOpts.clear();
-    for (auto& s : keep) g_fontOpts.push_back({s.c_str(), s.c_str()});
-    ff->opts = g_fontOpts.data();
-    ff->nopts = (int)g_fontOpts.size();
+    static std::vector<std::wstring> keep[2];  // the Opt entries point into these
+    static std::vector<Opt> opts[2];
+    int n = 0;
+    for (PCWSTR key : {L"fontName", L"widgetFont"}) {
+        Field* ff = nullptr;
+        for (auto& f : g_fields) if (wcscmp(f.key, key) == 0) ff = &f;
+        if (!ff) continue;
+        keep[n] = g_fontNames;
+        if (!ff->val.empty() && std::find(keep[n].begin(), keep[n].end(), ff->val) == keep[n].end()) keep[n].insert(keep[n].begin(), ff->val);
+        opts[n].clear();
+        if (n == 1) opts[n].push_back({L"", L"Same as the bar"});
+        for (auto& s : keep[n]) opts[n].push_back({s.c_str(), s.c_str()});
+        ff->opts = opts[n].data();
+        ff->nopts = (int)opts[n].size();
+        n++;
+    }
 }
 
 static const WCHAR kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";

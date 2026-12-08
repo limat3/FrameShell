@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.6.6** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.7.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
 
@@ -155,6 +155,12 @@ Each can be put on any gesture:
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
 - **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
+
+### Desktop widget and music visualizer
+Settings → **Desktop widget**. All of it is off by default and each part has its own switch.
+- **Widget:** a clock, day and date on the desktop, behind your windows and centred on the screen at first. Styles: **Big clock**, **Glass card** and the round **Music disc**. Colours follow the wallpaper (gradient, light or dark to suit it), your accent, or plain; text has an outline that contrasts with it. Optional seconds and weather, a font dropdown, and a small **folder button** that opens your pinned apps and pinned files in one menu. Right-click the widget to move it or centre it; it stays visible on Show desktop.
+- **Music disc:** a ring of bars that moves with the sound, the song and artist (can be hidden), a progress arc round the rim and previous / play-pause / next buttons. They use the Windows media session, so Spotify, browsers and most players work; the media key is sent if an app has no session.
+- **Visualizer:** reacts to system audio. Show it in the widget, faintly behind the app icons on the bar, and as a line along the frame that glows with the bass. Rounded bars, mirrored bars, waveform, filled wave or dots, with a sensitivity setting.
 
 ### Look
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.

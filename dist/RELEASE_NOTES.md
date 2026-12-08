@@ -1,3 +1,15 @@
+# FrameShell v1.5.3
+
+## Added
+
+- **Exit button in settings**, beside Uninstall: it quits the FrameShell bar and closes the settings window.
+- **A proper app icon** (a magnifier on a blue tile): on `frameshell.exe` and `settings.exe`, in the tray, the taskbar and the settings window.
+
+## Changed
+
+- **Settings window polish**: an icon header with the app name, a tidier button row (Close, Exit, Uninstall) and footer, and the window now opens centred on the screen.
+- **The AI gestures were removed** (Ask AI and Smart write), along with their settings. Research mode now opens a page of your choice (Google by default) with the notepad.
+
 # FrameShell v1.5.2
 
 ## Added

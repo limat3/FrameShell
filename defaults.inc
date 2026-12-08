@@ -50,6 +50,7 @@
 {L"appsPos", L"start"},
 {L"qsPos", L"end"},
 {L"barStyle", L"solid"},
+{L"islandAccent", L"true"},
 {L"showCpu", L"false"},
 {L"showNet", L"false"},
 {L"showWeather", L"false"},

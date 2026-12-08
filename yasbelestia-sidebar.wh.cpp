@@ -202,6 +202,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - solid: One solid bar
   - islands: Floating islands
+- islandAccent: true
+  $name: Fill each floating island with the accent colour (text and icons switch to dark or white to stay readable)
 - showCpu: false
   $name: Show the CPU and memory button (live load; right-click for details)
 - showNet: false
@@ -607,6 +609,7 @@ struct Settings {
     D2D1_COLOR_F trailCol{};
     bool trailAccent = true;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
+    bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
@@ -1027,6 +1030,7 @@ static void LoadSettings() {
         g_s.appsPos = ap == L"center" ? 1 : ap == L"end" ? 2 : 0;
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
         g_s.islands = StrSetting(L"barStyle") == L"islands";
+        g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
@@ -4394,6 +4398,15 @@ static D2D1_COLOR_F Bright(D2D1_COLOR_F c) {
 }
 
 static void DrawStrip(Strip& st) {
+    // islands filled with the accent: the bar's text and icons draw in dark or white, whichever reads on it
+    const bool onAcc = g_s.islands && g_s.islandAccent && st.edge == 0;
+    struct Keep { D2D1_COLOR_F t, a; bool on; ~Keep() { if (on) { g_s.text = t; g_s.accent = a; } } } keep{g_s.text, g_s.accent, onAcc};
+    if (onAcc) {
+        float lum = .2126f * g_s.accent.r + .7152f * g_s.accent.g + .0722f * g_s.accent.b;
+        g_s.text = lum > .5f ? D2D1::ColorF(.07f, .07f, .1f) : D2D1::ColorF(1, 1, 1);
+        g_s.accent = keep.a;
+    }
+    const D2D1_COLOR_F islandFill = keep.a;
     ID2D1DCRenderTarget* rt = st.rt;
     int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
     RECT r{0, 0, W, H};
@@ -4481,7 +4494,7 @@ static void DrawStrip(Strip& st) {
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
-            rt->CreateSolidColorBrush(Bright(g_s.accent), &ck);
+            rt->CreateSolidColorBrush(onAcc ? g_s.text : Bright(g_s.accent), &ck);
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
             float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
@@ -4619,13 +4632,50 @@ static void DrawStrip(Strip& st) {
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
             }
             const float cr = std::min((B - 6) / 2, 16.f);
-            ID2D1Brush* old = glass ? GlassPrev(rt) : nullptr;
+            ID2D1Brush* old = glass && !onAcc ? GlassPrev(rt) : nullptr;
+            ID2D1SolidColorBrush* accFill = nullptr;
+            if (onAcc) { rt->CreateSolidColorBrush(islandFill, &accFill); if (accFill) accFill->SetOpacity(std::max(g_s.barOpacity, 60) / 100.f); }
             for (auto& s : sp) {
-                D2D1_ROUNDED_RECT rr{Rc(s.a, 3, s.b, B - 3), cr, cr};
-                if (old) rt->FillRoundedRectangle(rr, old);
-                rt->FillRoundedRectangle(rr, glass ? glass : (ID2D1Brush*)bg);
-                if (glass) GlassRim(rt, rr);
+                // an island that starts or ends at the frame flares into it (the frame is on the other side of a or b)
+                const float fr = 18;
+                const bool fl = s.a - startM < 24, fr2 = M - endM - s.b < 24;
+                if (fl) s.a = startM;
+                if (fr2) s.b = M - endM;
+                ID2D1PathGeometry* pg = nullptr;
+                ID2D1GeometrySink* sk = nullptr;
+                if (FAILED(g_d2d->CreatePathGeometry(&pg)) || FAILED(pg->Open(&sk))) { Rel(pg); continue; }
+                // every island hangs from the screen edge it sits on: its top is flush with that edge and flares out into it, d is the depth from it
+                const bool topEdge = side == 0 || side == 1;
+                const float a = s.a, b = s.b, D = B, r = std::min(cr, D * .55f), k = .4477f, f2 = std::min(fr, D * .45f);
+                auto P = [&](float m, float d) { return Pt(m, topEdge ? d : B - d); };
+                auto cub = [&](float m1, float d1, float m2, float d2, float m3, float d3) { sk->AddBezier(D2D1::BezierSegment(P(m1, d1), P(m2, d2), P(m3, d3))); };
+                sk->BeginFigure(P(fl ? a : a - f2, 0), D2D1_FIGURE_BEGIN_FILLED);
+                if (fl) {  // against the frame: straight down its wall, then a flare along the bottom
+                    sk->AddLine(P(a, B));
+                    cub(a + fr * .6f, B, a + fr * .4f, D, a + fr, D);
+                } else {
+                    cub(a - f2 * k, 0, a, f2 * k, a, f2);
+                    sk->AddLine(P(a, D - r));
+                    cub(a, D - r * k, a + r * k, D, a + r, D);
+                }
+                if (fr2) {
+                    sk->AddLine(P(b - fr, D));
+                    cub(b - fr * .4f, D, b - fr * .6f, B, b, B);
+                    sk->AddLine(P(b, 0));
+                } else {
+                    sk->AddLine(P(b - r, D));
+                    cub(b - r * k, D, b, D - r * k, b, D - r);
+                    sk->AddLine(P(b, f2));
+                    cub(b, f2 * k, b + f2 * k, 0, b + f2, 0);
+                }
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                sk->Release();
+                if (old) rt->FillGeometry(pg, old);
+                rt->FillGeometry(pg, accFill ? (ID2D1Brush*)accFill : glass ? glass : (ID2D1Brush*)bg);
+                pg->Release();
             }
+            Rel(accFill);
         }
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
@@ -4733,13 +4783,14 @@ static void DrawStrip(Strip& st) {
         float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
         // The pill is a bright version of the accent colour, easing to a new one when the accent changes
         static D2D1_COLOR_F pillCol = Bright(g_s.accent);
-        D2D1_COLOR_F want = Bright(g_s.accent);
+        D2D1_COLOR_F want = onAcc ? g_s.text : Bright(g_s.accent);
         pillCol = D2D1::ColorF(pillCol.r + (want.r - pillCol.r) * 0.2f, pillCol.g + (want.g - pillCol.g) * 0.2f, pillCol.b + (want.b - pillCol.b) * 0.2f);
+        if (onAcc) pillCol = want;  // on an accent island the colour is the plain dark or white, no easing between the two looks
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
             float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
             D2D1_RECT_F pr = Rc(g_pillY.x, cx - item / 2, g_pillY.x + pl, cx + item / 2);
-            Tint(rt, pr, pillCol, 0.5f * pillOp, item / 2);
+            Tint(rt, pr, pillCol, (onAcc ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
@@ -4804,7 +4855,7 @@ static void DrawStrip(Strip& st) {
             g_nameSliding = p < 1;
             float e = 1 - (1 - p) * (1 - p);
             float phase = (GetTickCount64() % 7000) / 7000.f;
-            float mix = g_s.nameGlow ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
+            float mix = g_s.nameGlow && !onAcc ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
             D2D1_COLOR_F a = pillCol, b = D2D1::ColorF(a.b, a.r, a.g);
             D2D1_COLOR_F c = D2D1::ColorF(a.r + (b.r - a.r) * mix, a.g + (b.g - a.g) * mix, a.b + (b.b - a.b) * mix);
             ID2D1SolidColorBrush* glow = nullptr;
@@ -4829,7 +4880,7 @@ static void DrawStrip(Strip& st) {
                         Text(rt, g_nameFmt, s.c_str(), D2D1::RectF(nr.left + dx, nr.top + dy, nr.right + dx, nr.bottom + dy), glow);
                     }
                 }
-                glow->SetColor(D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
+                glow->SetColor(onAcc ? c : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
                 glow->SetOpacity(alpha);
                 Text(rt, g_nameFmt, s.c_str(), nr, glow);
                 rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));

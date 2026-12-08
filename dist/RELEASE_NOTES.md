@@ -1,3 +1,14 @@
+# FrameShell v1.6.6
+
+## Changed
+
+- **Floating islands hang from the screen edge.** Each island (clock, apps, quick settings) is flush with the edge the bar sits on and flares out into it with a smooth curve, with rounded far corners. The first and last islands run into the frame with no gap, at any frame thickness, on all four sides.
+- **Islands are filled with the accent colour.** Text and icons on them switch to dark or white, whichever reads best on your accent.
+
+## Added
+
+- **"Fill the floating islands with the accent colour"** (settings → Bar and frame): on by default; turn it off for the glass look.
+
 # FrameShell v1.6.5
 
 ## Added

@@ -1,0 +1,5 @@
+# FrameShell v1.6.5
+
+## Added
+
+- **Download sorting knows Microsoft apps and WhatsApp** (settings → Search and files → *Organise downloads*, off by default): a file that came from Teams, Outlook, SharePoint, OneDrive, Office or WhatsApp is filed under the app's name instead of a web address, for example `Downloads\2026-12-08\Teams`. Files named "WhatsApp Image / Video / Audio ..." go in a `WhatsApp` folder. As before, only files that appear after FrameShell starts are moved, and a file with no known source is left alone.

@@ -8203,7 +8203,8 @@ static void OsdShow(int pct) {
 
 // ---------------------------------------------------------------- download folders
 // A file that finishes in the Downloads folder moves to <Downloads>\YYYY-MM-DD\<site>. The site is the page it was downloaded from, read from the
-// Zone.Identifier stream that Chrome, Edge, Brave and Firefox write; a file without one is left alone. Only files that appear after
+// Zone.Identifier stream that Chrome, Edge, Brave and Firefox write (Teams, Outlook, OneDrive and WhatsApp addresses are filed under the app's name, and
+// files called "WhatsApp Image/Video/Audio ..." under WhatsApp); any other file without a source is left alone. Only files that appear after
 // FrameShell started are touched. shortcut: polls the top of the folder every 3 s, sites come from the stream text as ASCII.
 static volatile LONG g_dlGen;
 
@@ -8228,9 +8229,21 @@ static std::wstring DlSite(const std::wstring& file) {
         if (host.starts_with("www.")) host.erase(0, 4);
         std::wstring w;
         for (char c : host) w += (isalnum((unsigned char)c) || c == '.' || c == '-') ? (WCHAR)tolower((unsigned char)c) : L'_';
-        if (!w.empty()) return w;
+        if (w.empty()) continue;
+        // Microsoft apps and WhatsApp open their files through a web address: file them under the app, not the address
+        static const std::pair<PCWSTR, PCWSTR> apps[] = {{L"whatsapp.", L"WhatsApp"}, {L"teams.", L"Teams"}, {L"outlook.", L"Outlook"}, {L"sharepoint.", L"SharePoint"},
+                                                         {L"onedrive.", L"OneDrive"}, {L"office.", L"Office"}, {L"live.com", L"Microsoft"}};
+        for (auto& a : apps) if (w.find(a.first) != std::wstring::npos) return a.second;
+        return w;
     }
     return L"";
+}
+
+// the name of the place a file came from: its website or app, from the stream, else from a name WhatsApp gives its pictures, videos and voice notes
+static std::wstring DlSource(const std::wstring& dir, const std::wstring& n) {
+    std::wstring site = DlSite(dir + L"\\" + n);
+    if (site.empty() && Lower(n).starts_with(L"whatsapp ")) site = L"WhatsApp";
+    return site;
 }
 
 
@@ -8264,7 +8277,7 @@ static DWORD WINAPI DlThread(LPVOID p) {
             HANDLE f = CreateFileW(src.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);  // fails while the browser still holds it
             if (f == INVALID_HANDLE_VALUE) continue;
             CloseHandle(f);
-            std::wstring site = DlSite(src);
+            std::wstring site = DlSource(root, n);
             if (site.empty()) continue;
             SYSTEMTIME st;
             GetLocalTime(&st);

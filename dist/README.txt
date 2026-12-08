@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.6.4** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.6.5** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
 
@@ -135,6 +135,9 @@ Settings → **Wallpaper → Colours follow the wallpaper** picks the background
 
 ### Touchpad gestures
 On a Precision Touchpad, three-finger and four-finger taps and swipes can each run an action (settings → **Touchpad**). Pick from: Activities overview, Spotlight, Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot, Next wallpaper, Window switcher, Middle click, Play / pause, the quick tools below, and (four fingers) volume and brightness. Swipe sensitivity is Low, Medium or High.
+
+### Download sorting
+Settings → **Search and files → Downloads**. Turn on *Organise downloads* and each file that finishes in your Downloads folder moves into `Downloads\<date>\<website>` (or website first, your choice). The website comes from the page the browser says the file came from; files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app's name, and files called "WhatsApp Image / Video / Audio ..." under `WhatsApp`. Files with no known source stay where they are, and only files that appear after FrameShell starts are moved. Off by default.
 
 ### Window switcher and Alt+Tab
 A full-screen overlay of your open windows with live previews. A three-finger swipe **follows your fingers** and lifting picks the card in the middle; the picked card then **morphs into its real window** while the rest fade away.

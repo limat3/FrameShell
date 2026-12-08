@@ -6702,6 +6702,16 @@ static void FinishOverlay() {
     if (focus && IsWindow(focus)) Focus(focus);
 }
 
+// What the eye sees of a window. GetWindowRect also counts the invisible resize border (about 9 px a side at 125%), but a DWM
+// thumbnail shows only the visible part: aiming the tile at the full rectangle stretches and shifts it by that border, so the
+// tile landed a few pixels off the real window and the picture jumped when the overview closed.
+static RECT VisibleRect(HWND w) {
+    RECT r{};
+    if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && r.right > r.left && r.bottom > r.top) return r;
+    GetWindowRect(w, &r);
+    return r;
+}
+
 // focus = the window to zoom back to, or null to just close
 static void CloseActivities(HWND focus) {
     if (!g_ov || g_ovClosing) return;
@@ -6763,7 +6773,7 @@ static void OverlayTick() {
         }
     }
     float bt = g_ovClosing ? 0.f : 1.f;  // backdrop: sharp wallpaper to blurred and back
-    bool fading = fabsf(bt - g_ovBg) > 0.003f;
+    bool fading = fabsf(bt - g_ovBg) > (g_ovClosing ? 0.02f : 0.003f);  // closing: the last 2% of the fade is invisible, and the wait after the tile landed was the lag
     g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * 8)) : bt;
     if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); }
     if (g_ovClosing && ((!moving && !fading) || now - g_ovClosedAt > 900)) { FinishOverlay(); return; }
@@ -6809,8 +6819,7 @@ static void OpenActivities() {
         GetWindowTextW(w, b, ARRAYSIZE(b));
         t.title = b;
         t.exe = Lower(ExeOf(w));
-        RECT r;
-        GetWindowRect(w, &r);
+        RECT r = VisibleRect(w);
         if (IsIconic(w)) {  // minimized windows have no screen position: rise from the middle
             int cx = (g_mon.left + g_mon.right) / 2, cy = (g_mon.top + g_mon.bottom) / 2;
             r = {cx - 200, cy - 120, cx + 200, cy + 120};

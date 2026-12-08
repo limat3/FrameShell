@@ -47,7 +47,8 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
                              {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
-static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"}};
+static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
+    {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
@@ -124,7 +125,10 @@ static Field g_fields[] = {
     {L"g4Right", L"Four-finger swipe right", T_CMB, OPTS(kGest4), 12},
     {L"g4Up", L"Four-finger swipe up", T_CMB, OPTS(kGest4), 12},
     {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 12},
-    {L"swStyle", L"Switcher style", T_CMB, OPTS(kSwStyle), 12},
+    {L"swAltTab", L"Use this switcher for Alt+Tab", T_CHK, nullptr, 0, 12},
+    {L"swStyle", L"Switcher style (touchpad gestures)", T_CMB, OPTS(kSwStyle), 12},
+    {L"swAltSame", L"Alt+Tab uses the same style as the gestures", T_CHK, nullptr, 0, 12},
+    {L"swAltStyle", L"Alt+Tab switcher style", T_CMB, OPTS(kSwStyle), 12},
     {L"swSpeed", L"Switcher animation speed", T_CMB, OPTS(kSwSpeed), 12},
     {L"swThumbs", L"Live window previews", T_CHK, nullptr, 0, 12},
     {L"swWins", L"Windows to switch between", T_CMB, OPTS(kSwWins), 12},
@@ -224,21 +228,27 @@ static Field g_fields[] = {
 static PCWSTR kPages[] = {L"Appearance", L"Bar", L"Buttons", L"Hot corners", L"Mouse wheel", L"Search and files", L"Pinned apps", L"Active glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar", L"Hidden from search"};
 static const int kPageCount = 15, kPinsPage = 6, kHidePage = 14;
 
-// ---- design tokens. Primitive palette (Catppuccin Mocha, the bar's default theme) -> semantic roles used below.
+// ---- design tokens. A neutral graphite ramp (each step a few points lighter, no colour cast) with one restrained blue accent.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
-static const COLORREF kBg = RGB(17, 17, 27),      // window
-                      kNav = RGB(22, 22, 34),     // page list column
-                      kPanel = RGB(30, 30, 46),   // card
-                      kCardHi = RGB(37, 38, 56),  // card, hovered
-                      kLine = RGB(42, 43, 62),    // card outline, dividers
-                      kHover = RGB(49, 50, 68),   // selected / raised
-                      kBorder = RGB(69, 71, 90),  // control outline, switch track
-                      kText = RGB(205, 214, 244), kDim = RGB(127, 132, 156),
-                      kAccent = RGB(137, 180, 250), kAccentHi = RGB(165, 199, 252),
-                      kDanger = RGB(243, 139, 168), kDangerBg = RGB(52, 32, 44);
+static const COLORREF kBg = RGB(20, 21, 24),      // window
+                      kNav = RGB(26, 27, 31),     // page list column
+                      kPanel = RGB(32, 33, 38),   // card
+                      kCardHi = RGB(38, 40, 46),  // card, hovered
+                      kLine = RGB(46, 48, 55),    // card outline, dividers
+                      kHover = RGB(52, 54, 62),   // selected / raised
+                      kBorder = RGB(72, 75, 85),  // control outline, switch track
+                      kText = RGB(232, 234, 238), kDim = RGB(140, 145, 156),
+                      kAccent = RGB(90, 150, 255), kAccentHi = RGB(125, 174, 255),
+                      kDanger = RGB(240, 113, 120), kDangerBg = RGB(48, 28, 32);
 enum { ID_PINS = 300, ID_HIDE = 301, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
 static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH;
+// The Alt+Tab style only matters when Alt+Tab is set to differ from the gestures: otherwise its row is greyed out and cannot be opened
+static bool Locked(const Field& f) {
+    if (wcscmp(f.key, L"swAltStyle")) return false;
+    for (auto& o : g_fields) if (!wcscmp(o.key, L"swAltSame")) return o.val == L"true";
+    return false;
+}
 static HICON g_logo;  // the app icon, drawn in the page list header
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
@@ -293,7 +303,7 @@ static std::wstring Unquote(std::wstring v) {
 struct Grp { PCWSTR key, title; };  // a heading is shown above the field with this key
 static const Grp kGroups[] = {
     {L"theme", L"COLOURS"}, {L"barSide", L"SIZE AND SHAPE"}, {L"autoHide", L"BEHAVIOUR"}, {L"showClock", L"CLOCK"},
-    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"aiLabel", L"AI USAGE"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swStyle", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
+    {L"iconStyle", L"LOOK"}, {L"showCpu", L"SHOW THESE BUTTONS"}, {L"liveStyle", L"LOOK AND UNITS"}, {L"weatherCity", L"WEATHER AND LAUNCH"}, {L"aiLabel", L"AI USAGE"}, {L"gestOn", L"TOUCHPAD GESTURES"}, {L"g3Tap", L"THREE FINGERS"}, {L"g4Tap", L"FOUR FINGERS"}, {L"swAltTab", L"WINDOW SWITCHER"}, {L"showMedia", L"SHOW THESE BUTTONS"}, {L"hotCornerTopLeft", L"HOT CORNERS"}, {L"buttonOrder", L"ORDER"}, {L"barBlur", L"DETAILS"},
     {L"wheelCycle", L"OVER THE APPS"}, {L"wheelBrowserTabs", L"BROWSERS"}, {L"showTray", L"BUTTONS"}, {L"pomodoroWork", L"FOCUS AND DND"},
     {L"calendarFeeds", L"CALENDAR"}, {L"clipHistory", L"QUICK TOOLS"}, {L"spotlightEngine", L"SPOTLIGHT"}, {L"activeBarStyle", L"STYLE"}, {L"activeCharge", L"WHAT GLOWS"},
     {L"wallpaperOn", L"ENGINE"}, {L"wallpaperTransition", L"TRANSITION"}, {L"autoColors", L"COLOURS"}, {L"glassEffect", L"EFFECT"},
@@ -491,21 +501,23 @@ static void Paint(HDC dc, int W, int H) {
         RECT lab = row;
         lab.left += Sc(16 + ind * 6);
         lab.right = c.left - Sc(12);
-        Txt(dc, lbl, lab, kText, g_font);
+        bool lock = Locked(f);
+        if (lock) hot = false;
+        Txt(dc, lbl, lab, lock ? kBorder : kText, g_font);
         if (f.type == T_CHK) {
             bool on = f.val == L"true";
-            RRX(dc, c, 12, on ? kAccent : (hot ? RGB(88, 91, 112) : kBorder));
+            RRX(dc, c, 12, on ? kAccent : (hot ? RGB(86, 90, 102) : kBorder));
             int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
             RECT knob{x, c.top + Sc(3), x + d, c.top + Sc(3) + d};
             RRX(dc, knob, 9, on ? kBg : kText);
         } else if (f.type == T_CMB) {
-            RRX(dc, c, 8, kBg, 255, hot ? RGB(98, 103, 130) : kBorder);
+            RRX(dc, c, 8, lock ? kNav : kBg, 255, lock ? kLine : (hot ? RGB(100, 104, 116) : kBorder));
             RECT t = c;
             t.left += Sc(12);
             t.right -= Sc(28);
-            Txt(dc, f.nopts ? f.opts[OptIndex(f)].label : f.val.c_str(), t, kText, g_font);
+            Txt(dc, f.nopts ? f.opts[OptIndex(f)].label : f.val.c_str(), t, lock ? kBorder : kText, g_font);
             RECT ar{c.right - Sc(28), c.top, c.right - Sc(6), c.bottom};
-            Txt(dc, L"\x25BE", ar, kDim, g_font, DT_CENTER);
+            Txt(dc, L"\x25BE", ar, lock ? kLine : kDim, g_font, DT_CENTER);
         } else if (f.type == T_NUM) {
             bool act = g_dragField == it.f;
             int v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi), my = (c.top + c.bottom) / 2;
@@ -525,10 +537,10 @@ static void Paint(HDC dc, int W, int H) {
             RRX(dc, c, 8, hot ? kAccentHi : kAccent);
             Txt(dc, f.val.c_str(), c, kBg, g_fontB, DT_CENTER);
         } else if (f.type == T_CLR) {
-            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(100, 104, 116) : kBorder));
             RRX(dc, SwatchRect(it.y), 5, ParseHex(f.val), 255, kBorder);
         } else if (f.type == T_TXT) {
-            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(98, 103, 130) : kBorder));
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(100, 104, 116) : kBorder));
         }
     }
     SelectClipRgn(dc, nullptr);
@@ -556,7 +568,7 @@ static void Paint(HDC dc, int W, int H) {
     Txt(dc, L"Close", close, kText, g_fontS, DT_CENTER);
     RRX(dc, ex, 8, g_hoverBtn == 7 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Exit", ex, kText, g_fontS, DT_CENTER);
-    RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(96, 62, 78));  // quiet until hovered: it is the destructive one
+    RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(104, 60, 66));  // quiet until hovered: it is the destructive one
     Txt(dc, L"Uninstall", unin, kDanger, g_fontS, DT_CENTER);
     Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 656, 196, 676), kDim, g_fontS, DT_CENTER);
     Txt(dc, L"by Tamilselvan", Dr(12, 674, 196, 694), kDim, g_fontS, DT_CENTER);
@@ -1010,7 +1022,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 }
-                else if (f.type == T_CMB && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);
+                else if (f.type == T_CMB && !Locked(f) && In(CtlRect(f, it.y), x, y)) OpenDrop(it.f, it.y);
                 else if (f.type == T_NUM && In(CtlRect(f, it.y), x, y)) { g_dragField = it.f; SetCapture(h); SetNum(f, x, it.y); }
                 else if (f.type == T_CLR && In(SwatchRect(it.y), x, y)) PickColour(f);
                 InvalidateRect(h, nullptr, FALSE);

@@ -1,3 +1,22 @@
+# FrameShell v1.6.0
+
+## Added
+
+- **Alt+Tab opens the FrameShell window switcher** (Settings → Touchpad → Window switcher → "Use this switcher for Alt+Tab", off by default). Hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel.
+- **Three new switcher styles: Flip 3D, Fan and Filmstrip**, joining Card carousel, Coverflow, Icon strip and Stacked deck.
+- **Alt+Tab can have its own style.** Turn off "Alt+Tab uses the same style as the gestures" to choose a separate one; while the two are the same, that row is greyed out.
+- **The picked card morphs into its real window**: after a three-finger swipe or Alt+Tab, the chosen card flies into the window's exact place while the other cards and the backdrop fade, instead of a crossfade.
+
+## Changed
+
+- **A new settings colour scheme**: neutral graphite with one blue accent, brighter text and a softer red for Uninstall.
+- **README refreshed**: touchpad gestures, the window switcher, Alt+Tab, Activities and the quick tools are documented, and the settings screenshots show the new look.
+
+## Fixed
+
+- **A small step at the end of a switch**: the switcher now waits until the card has fully landed on the window (and the window is in front) before it disappears.
+- **Clipboard history now starts at launch**; it used to begin only after a settings reload.
+
 # FrameShell v1.5.4
 
 ## Fixed

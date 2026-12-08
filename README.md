@@ -1,10 +1,10 @@
 # FrameShell
 
-A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
+A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners, touchpad gestures, a window switcher with Alt+Tab, and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
 
-Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it. Works on **ARM64, x64 and x86**.
+Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.5.4** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.6.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
 
@@ -25,7 +25,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ![Activity glow progress](screenshots/activity-glow-progress.png)
 
-**Glass effects** â€” frosted, clear, liquid and mica on the bar, frame and flyout panels:
+**Glass effects** — frosted, clear, liquid and mica on the bar, frame and flyout panels:
 
 | Frosted | Clear | Liquid | Mica |
 |---|---|---|---|
@@ -35,7 +35,12 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**:
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it.
+
+| Touchpad gestures | Window switcher and Alt+Tab | Quick tools |
+|---|---|---|
+| ![Touchpad](screenshots/settings-touchpad.png) | ![Switcher](screenshots/settings-switcher.png) | ![Quick tools](screenshots/settings-tools.png) |
+
 
 | Appearance | Bar | Buttons |
 |---|---|---|
@@ -66,7 +71,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `%APPDATA%\FrameShell\sidebar.ini`, so updating keeps them (an older `sidebar.ini` next to the exe is copied there on first start).
 
-To start with Windows, turn on **General â†’ Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, end `frameshell.exe` in Task Manager.
+To start with Windows, turn on **General → Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, press **Exit** in the settings window or use the tray menu.
 
 ---
 
@@ -118,10 +123,30 @@ Settings → **General**:
 - **Check GitHub for updates** — 30 seconds after start FrameShell looks at the latest release of this repo. If a newer version exists it asks, downloads the zip, replaces `frameshell.exe` and `settings.exe` and restarts. **Check now** does it on demand. Turn the automatic check off with the switch. Needs a folder you can write to, and internet access to github.com.
 
 ### Glass effects
-Settings â†’ **Glass**: choose **Frosted glass** (acrylic with grain), **Clear glass** (light tint, bright edge), **Liquid glass** (Apple style: livelier colours and an inner glow) or **Mica / tinted glass**, then set the blur amount, tint strength and edge highlight. It applies to the bar, the frame, the flyout panels and Spotlight, and shows a blurred, tinted copy of your wallpaper (not the windows behind the bar).
+Settings → **Glass**: choose **Frosted glass** (acrylic with grain), **Clear glass** (light tint, bright edge), **Liquid glass** (Apple style: livelier colours and an inner glow) or **Mica / tinted glass**, then set the blur amount, tint strength and edge highlight. It applies to the bar, the frame, the flyout panels and Spotlight, and shows a blurred, tinted copy of your wallpaper (not the windows behind the bar).
 
 ### Colours from the wallpaper
-Settings â†’ **Wallpaper â†’ Colours follow the wallpaper** picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
+Settings → **Wallpaper → Colours follow the wallpaper** picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
+
+### Touchpad gestures
+On a Precision Touchpad, three-finger and four-finger taps and swipes can each run an action (settings → **Touchpad**). Pick from: Activities overview, Spotlight, Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot, Next wallpaper, Window switcher, Middle click, Play / pause, the quick tools below, and (four fingers) volume and brightness. Swipe sensitivity is Low, Medium or High.
+
+### Window switcher and Alt+Tab
+A full-screen overlay of your open windows with live previews. A three-finger swipe **follows your fingers** and lifting picks the card in the middle; the picked card then **morphs into its real window** while the rest fade away.
+- **Seven styles:** Card carousel, Coverflow, Icon strip, Stacked deck, **Flip 3D**, **Fan** and **Filmstrip**.
+- **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the **same style as the gestures** or **its own**: turn off *Alt+Tab uses the same style as the gestures* to choose a separate style (that row is greyed out while the two are the same). It works only while FrameShell runs, and not over elevated (admin) windows.
+- Choose the animation speed, live previews or icons only, and which windows count (every window, one per app, or this virtual desktop only).
+
+### Activities overview
+A live grid of your windows (hot corner or gesture). Pick one and its tile glides back onto the real window.
+
+### Quick tools
+Each can be put on any gesture:
+- **Focus mode** — starts the Pomodoro timer and silences notifications; the next gesture ends it.
+- **Quick notes** — a small notepad kept in `%APPDATA%\FrameShell\notes.txt`.
+- **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
+- **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
+- **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Look
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
@@ -165,7 +190,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages: Appearance · Bar · Buttons · Corners and order · Mouse wheel · Search and focus · Pinned apps (drag programs into the box, or one `.exe` path per line) · Active glow · Wallpaper · General · Glass. Press **Save and apply** to see changes.
+`settings.exe` pages: Appearance · Wallpaper · Glass and trail · Bar · Buttons · Live buttons · Active glow · Mouse wheel · Touchpad · Hot corners · Search and files · Hidden from search · Focus and calendar · General · Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
 
 ---
 

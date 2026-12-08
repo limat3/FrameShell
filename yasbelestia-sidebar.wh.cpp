@@ -281,6 +281,21 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - coverflow: Coverflow
   - strip: Icon strip
   - deck: Stacked deck
+  - flip3d: Flip 3D
+  - fan: Fan
+  - filmstrip: Filmstrip
+- swAltSame: true
+  $name: Alt+Tab uses the same style as the touchpad gestures
+- swAltStyle: flip3d
+  $name: Alt+Tab switcher style (when it differs from the gestures)
+  $options:
+  - carousel: Card carousel
+  - coverflow: Coverflow
+  - strip: Icon strip
+  - deck: Stacked deck
+  - flip3d: Flip 3D
+  - fan: Fan
+  - filmstrip: Filmstrip
 - swSpeed: normal
   $name: Window switcher animation speed
   $options:
@@ -313,6 +328,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Cursor trail uses the accent colour (follows the wallpaper colours too)
 - trailColor: ""
   $name: Cursor trail colour when it does not follow the accent
+- swAltTab: false
+  $name: Alt+Tab opens the window switcher (hold Alt, tap Tab, let go to pick)
 - swThumbs: true
   $name: Window switcher shows live previews (off = app icons only)
 - swWins: all
@@ -560,8 +577,8 @@ struct Settings {
     bool gestOn = false, gestWin = true;
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
-    int swStyle = 0, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
-    bool swThumbs = true;
+    int swStyle = 0, swAltStyle = 4, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
+    bool swThumbs = true, swAltTab = false, swAltSame = true;
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
@@ -869,10 +886,14 @@ static void LoadSettings() {
     }
     {
         std::wstring st = StrSetting(L"swStyle"), sp = StrSetting(L"swSpeed"), sw = StrSetting(L"swWins");
-        g_s.swStyle = st == L"coverflow" ? 1 : st == L"strip" ? 2 : st == L"deck" ? 3 : 0;
+        auto styleOf = [](const std::wstring& s) { return s == L"coverflow" ? 1 : s == L"strip" ? 2 : s == L"deck" ? 3 : s == L"flip3d" ? 4 : s == L"fan" ? 5 : s == L"filmstrip" ? 6 : 0; };
+        g_s.swStyle = styleOf(st);
+        g_s.swAltStyle = styleOf(StrSetting(L"swAltStyle"));
+        g_s.swAltSame = Wh_GetIntSetting(L"swAltSame") != 0;
         g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : 1;
         g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
         g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
+        g_s.swAltTab = Wh_GetIntSetting(L"swAltTab") != 0;
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
@@ -2564,6 +2585,7 @@ static void Focus(HWND h) {
 
 static void SendChord(std::initializer_list<WORD> keys);
 static void QtHub();
+static void AltTabApply(bool on);
 
 // Wheel notches are handled on a worker thread: reading a browser's tab strip over UI Automation can take a while
 // and must not stall the sidebar. The UI thread snapshots the window sequence; the worker owns the stepping.
@@ -7906,6 +7928,7 @@ static void Reload() {
     IdxEnsure();
     CopilotApply(g_s.copilotCtrl);
     QtHub();
+    AltTabApply(g_s.swAltTab);
 }
 
 static int HitTest(POINT p) {
@@ -8250,7 +8273,12 @@ static HWND g_sw;
 static std::vector<SwCard> g_swc;
 static std::vector<int> g_swZ;  // the cards in thumbnail registration order (bottom first)
 static float g_swPos, g_swVel, g_swTarget, g_swOpen, g_swOpenV, g_swBg;
+static float g_swMorph, g_swMorphV;  // 0..1: the picked card growing into its real window
+static int g_swPick = -1;
+static RECT g_swTo;  // that window's visible rect, relative to the overlay
 static bool g_swClosing, g_swScrub;
+static bool g_swViaAlt;  // opened by Alt+Tab: it may have a style of its own
+static int g_swStyleNow;  // the style of the switcher that is up
 static ULONGLONG g_swLastUs, g_swCloseAt;
 static HDC g_swMem;
 static HBITMAP g_swBmp;
@@ -8273,7 +8301,7 @@ static SwGeo SwPlace(int i, float pos, float os) {
     float W = (float)g_swW, H = (float)g_swH, d = SwOff(i, pos), ad = fabsf(d), sg = d < 0 ? -1.f : 1.f, m = std::min(ad, 1.f);
     float SW = W * .30f, SH = H * .42f, asp = c.srcW / std::max(c.srcH, 1.f);
     float w = std::min(SW, SH * asp), h = w / asp, sc = 1, wf = 1, dx = 0, dy = 0, op = 1;
-    switch (g_s.swStyle) {
+    switch (g_swStyleNow) {
         case 1:  // coverflow: the side cards are squeezed and pushed to the sides, as if turned
             wf = 1 - .5f * m; sc = std::max(.5f, 1 - .18f * m - .04f * std::max(ad - 1, 0.f));
             dx = sg * (ad <= 1 ? ad * .62f : .62f + (ad - 1) * .2f) * SW + sg * m * .1f * SW;
@@ -8283,6 +8311,19 @@ static SwGeo SwPlace(int i, float pos, float os) {
             sc = std::max(.5f, 1 - .06f * ad); dx = d * .14f * SW; dy = -ad * .025f * H;
             op = std::clamp(1 - .2f * ad, 0.f, 1.f);
             break;
+        case 4:  // Flip 3D: the cards stand in a diagonal stack going back to the upper right; the one in front swings out to the left
+            if (d >= 0) { sc = std::max(.4f, 1 - .1f * d); dx = (d * .36f - .5f) * SW; dy = -d * .09f * H; op = std::clamp(1 - std::max(d - 3.5f, 0.f) * .9f, 0.f, 1.f); }
+            else { sc = 1 + .04f * d; dx = (d * .9f - .5f) * SW; dy = -d * .06f * H; op = std::clamp(1 + d * 1.2f, 0.f, 1.f); }
+            break;
+        case 5:  // fan: an arc, the middle card highest
+            sc = std::max(.55f, 1 - .09f * ad); dx = d * .5f * SW; dy = ad * ad * .04f * H;
+            op = std::clamp(1 - std::max(ad - 2.f, 0.f) * .7f, 0.f, 1.f);
+            break;
+        case 6:  // filmstrip: a straight row, the middle card big and the rest sunk to a baseline
+            sc = std::max(.4f, 1 - .34f * m - .02f * std::max(ad - 1, 0.f));
+            dx = sg * (ad <= 1 ? ad * .8f : .8f + (ad - 1) * .5f) * SW; dy = m * .17f * H;
+            op = std::clamp(1 - .1f * m - std::max(ad - 3, 0.f) * .5f, 0.f, 1.f);
+            break;
         default:  // carousel
             sc = std::max(.45f, 1 - .28f * m - .05f * std::max(ad - 1, 0.f));
             dx = sg * (ad <= 1 ? ad * .88f : .88f + (ad - 1) * .46f) * SW;
@@ -8291,6 +8332,19 @@ static SwGeo SwPlace(int i, float pos, float os) {
     w *= sc * wf * os; h *= sc * os;
     float cx = W / 2 + dx * os, cy = H * .47f + dy * os;
     return {cx - w / 2, cy - h / 2, w, h, op};
+}
+
+// SwPlace, except while a card is being picked: that card flies to its window's rect and the others fade away
+static SwGeo SwFly(int i, float pos, float os) {
+    SwGeo g = SwPlace(i, pos, os);
+    if (g_swPick < 0) return g;
+    float e = std::clamp(g_swMorph, 0.f, 1.f);
+    if (i != g_swPick) { g.op *= 1 - std::min(e * 1.8f, 1.f); return g; }
+    auto mix = [&](float a, float b) { return a + (b - a) * e; };
+    g.x = mix(g.x, (float)g_swTo.left); g.y = mix(g.y, (float)g_swTo.top);
+    g.w = mix(g.w, (float)(g_swTo.right - g_swTo.left)); g.h = mix(g.h, (float)(g_swTo.bottom - g_swTo.top));
+    g.op = 1;
+    return g;
 }
 
 static void SwPushThumb(int i, const SwGeo& g) {
@@ -8306,7 +8360,7 @@ static void SwPushThumb(int i, const SwGeo& g) {
 // DWM stacks thumbnails in registration order: keep the cards nearest the middle on top by re-registering from the
 // first place the order changed
 static void SwRestack(float pos) {
-    if (g_s.swStyle == 2 || !g_s.swThumbs) return;
+    if (g_swStyleNow == 2 || !g_s.swThumbs) return;
     std::vector<int> want(g_swc.size());
     for (size_t i = 0; i < want.size(); i++) want[i] = (int)i;
     std::stable_sort(want.begin(), want.end(), [&](int a, int b) { return fabsf(SwOff(a, pos)) > fabsf(SwOff(b, pos)); });
@@ -8383,7 +8437,7 @@ static void SwPaint(HWND h) {
         if (sz < 8) return;
         DrawIconEx(m, (int)(cx - sz / 2), (int)(cy - sz / 2), ic ? ic : LoadIconW(nullptr, IDI_APPLICATION), sz, sz, 0, nullptr, DI_NORMAL);
     };
-    if (g_s.swStyle == 2) {  // icon strip
+    if (g_swStyleNow == 2) {  // icon strip
         float cy = H * .5f, panelW = std::min(W * .7f, 190.f * n + 80.f);
         roundBox({(int)(W / 2 - panelW / 2 * os), (int)(cy - 100 * os), (int)(W / 2 + panelW / 2 * os), (int)(cy + 112 * os)}, RGB(0x1c, 0x1c, 0x2a),
                  RGB(0x3a, 0x3a, 0x50), 1, 44);
@@ -8402,9 +8456,9 @@ static void SwPaint(HWND h) {
         DrawTextW(m, g_swc[sel].title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_VCENTER);
     } else {
         for (int i : order) {
-            SwGeo g = SwPlace(i, g_swPos, os);
+            SwGeo g = SwFly(i, g_swPos, os);
             if (g.op < .03f || g.w < 4) continue;
-            bool isSel = i == sel;
+            bool isSel = i == sel && g_swPick < 0;
             if (!g_s.swThumbs) {  // no live preview: a card with the app icon and name
                 COLORREF fill = lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x26, 0x26, 0x38), g.op);
                 roundBox({(int)g.x, (int)g.y, (int)(g.x + g.w), (int)(g.y + g.h)}, fill, isSel ? Cr(g_s.accent) : lerpc(RGB(0x12, 0x12, 0x1a), RGB(0x40, 0x40, 0x58), g.op),
@@ -8419,7 +8473,7 @@ static void SwPaint(HWND h) {
                 roundBox({(int)g.x - 8, (int)g.y - 8, (int)(g.x + g.w) + 8, (int)(g.y + g.h) + 8}, CLR_NONE, Cr(g_s.accent), 3, 16);
             }
         }
-        if (g_s.swThumbs) {  // the name of the card in the middle, under it
+        if (g_s.swThumbs && g_swPick < 0) {  // the name of the card in the middle, under it
             SwGeo g = SwPlace(sel, g_swPos, os);
             SelectObject(m, g_swBold);
             SetTextColor(m, Cr(g_s.text));
@@ -8450,17 +8504,24 @@ static void SwTick() {
         for (int i = 0; i < steps; i++) { v += (-kk * (x - target) - c * v) * h; x += v * h; }
     };
     spring(g_swPos, g_swVel, g_swTarget, g_swScrub ? .9f : .72f, k);
-    spring(g_swOpen, g_swOpenV, g_swClosing ? 0.f : 1.f, .85f, k * 1.2f);
-    g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * 9));
+    bool morphing = g_swClosing && g_swPick >= 0 && g_swStyleNow != 2 && g_s.swThumbs;
+    spring(g_swOpen, g_swOpenV, g_swClosing && !morphing ? 0.f : 1.f, .85f, k * 1.2f);
+    if (morphing) {  // critically damped: the window must not overshoot its real size
+        spring(g_swMorph, g_swMorphV, 1.f, 1.f, k * 2.f);
+        g_swBg = 1 - std::clamp(g_swMorph, 0.f, 1.f);
+    } else g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * 9));
     float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
     SwRestack(g_swPos);
-    if (g_s.swStyle != 2 && g_s.swThumbs)
-        for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwPlace(i, g_swPos, os));
+    if (g_swStyleNow != 2 && g_s.swThumbs)
+        for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwFly(i, g_swPos, os));
     int a = (int)std::clamp(g_swOpen * 254.f, 1.f, 254.f);
     if (a != g_swAlpha) { SetLayeredWindowAttributes(g_sw, 0, (BYTE)a, LWA_ALPHA); g_swAlpha = a; }
     InvalidateRect(g_sw, nullptr, FALSE);
     UpdateWindow(g_sw);
-    if (g_swClosing && (g_swOpen < .02f || GetTickCount64() - g_swCloseAt > 700)) { SwFinish(); return; }
+    // the spring's tail is long: stopping at 99.5% left the card a few pixels short of the window, and removing the overlay then was the small step.
+    // Wait for the last half pixel, and for the picked window to be in front and painted underneath.
+    bool landed = morphing && g_swMorph > .9995f && (GetForegroundWindow() == g_swc[g_swPick].win || GetTickCount64() - g_swCloseAt > 450);
+    if (g_swClosing && ((morphing ? landed : g_swOpen < .02f) || GetTickCount64() - g_swCloseAt > 900)) { SwFinish(); return; }
     DwmFlush();
 }
 
@@ -8512,6 +8573,7 @@ static bool SwOpen() {
     g_sw = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhSwitcher", L"", WS_POPUP,
                            g_mon.left, g_mon.top, g_swW, g_swH, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
     if (!g_sw) return false;
+    g_swStyleNow = g_swViaAlt && !g_s.swAltSame ? g_s.swAltStyle : g_s.swStyle;
     g_swAlpha = -1;
     SetLayeredWindowAttributes(g_sw, 0, 1, LWA_ALPHA);
     g_swFont = CreateFontW(-18, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
@@ -8535,7 +8597,8 @@ static bool SwOpen() {
         c.srcW = (float)std::max<LONG>(r.right - r.left, 100); c.srcH = (float)std::max<LONG>(r.bottom - r.top, 80);
         g_swc.push_back(c);
     }
-    g_swPos = g_swVel = g_swTarget = g_swOpen = g_swOpenV = g_swBg = 0;
+    g_swPos = g_swVel = g_swTarget = g_swOpen = g_swOpenV = g_swBg = g_swMorph = g_swMorphV = 0;
+    g_swPick = -1;
     g_swClosing = g_swScrub = false;
     g_swLastUs = 0;
     SwRestack(0);
@@ -8555,10 +8618,17 @@ static void SwCommit() {
     g_swScrub = false;
     int i = SwIdx(g_swTarget);
     g_swTarget = (float)lroundf(g_swTarget);
-    if (i != 0 && IsWindow(g_swc[i].win)) {
-        HWND w = g_swc[i].win;
-        if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
-        Focus(w);
+    HWND w = g_swc[i].win;
+    if (IsWindow(w)) {
+        WINDOWPLACEMENT wp{sizeof wp};
+        bool icon = IsIconic(w) && GetWindowPlacement(w, &wp);  // minimized: it will grow into the place it comes back to
+        RECT to = icon ? wp.rcNormalPosition : VisibleRect(w);
+        OffsetRect(&to, -g_mon.left, -g_mon.top);
+        if (to.right - to.left > 40 && to.bottom - to.top > 40) { g_swTo = to; g_swPick = i; g_swMorph = g_swMorphV = 0; }
+        if (i != 0) {
+            if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+            Focus(w);
+        }
     }
     g_swClosing = true;
     g_swCloseAt = GetTickCount64();
@@ -8566,6 +8636,7 @@ static void SwCommit() {
 
 // Live: the cards follow the fingers. `cards` is how far they have gone, in cards (positive = further back in the list)
 static void SwScrub(float cards) {
+    if (!g_sw || g_swClosing) g_swViaAlt = false;
     if (!SwOpen()) return;
     g_swScrub = true;
     KillTimer(g_sw, 2);
@@ -8574,8 +8645,9 @@ static void SwScrub(float cards) {
 }
 
 // One step (a tap, a four-finger swipe): moves a card and picks it after a short pause, like holding Alt and tapping Tab
-static void SwStep(int dir) {
+static void SwStep(int dir, bool alt = false) {
     bool fresh = !g_sw || g_swClosing;
+    if (fresh) g_swViaAlt = alt;
     if (!SwOpen()) return;
     g_swScrub = false;
     int n = (int)g_swc.size();
@@ -8930,8 +9002,47 @@ static DWORD WINAPI QtOcrThread(LPVOID p) {
     return 0;
 }
 
+// Alt+Tab opens the window switcher instead of Windows' own. A keyboard hook swallows Tab while Alt is down and posts to the hub
+// (the hook itself must return fast); letting go of Alt picks the card, Esc cancels.
+// shortcut: works only while FrameShell runs, and not inside elevated windows (Windows keeps those keys from a non-elevated hook).
+static const UINT WM_AT_STEP = WM_APP + 44, WM_AT_PICK = WM_APP + 45;
+static HHOOK g_atHook;
+static bool g_atHeld;
+static LRESULT CALLBACK AltTabProc(int n, WPARAM w, LPARAM l) {
+    auto* k = (KBDLLHOOKSTRUCT*)l;
+    if (n == HC_ACTION && k->dwExtraInfo != kCkTag && g_qtHub) {
+        bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+        if (k->vkCode == VK_TAB && (k->flags & LLKHF_ALTDOWN) && !(GetAsyncKeyState(VK_CONTROL) & 0x8000)) {
+            if (down) { g_atHeld = true; PostMessageW(g_qtHub, WM_AT_STEP, (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? (WPARAM)-1 : 1, 0); }
+            return 1;
+        }
+        if (g_atHeld && down && k->vkCode == VK_ESCAPE) { g_atHeld = false; PostMessageW(g_qtHub, WM_AT_PICK, 1, 0); return 1; }
+        if (g_atHeld && !down && (k->vkCode == VK_LMENU || k->vkCode == VK_RMENU || k->vkCode == VK_MENU)) {
+            g_atHeld = false;
+            CkeyS(0xE8, false, false);  // an unassigned key between Alt down and up keeps the app's menu bar from lighting up
+            CkeyS(0xE8, true, false);
+            PostMessageW(g_qtHub, WM_AT_PICK, 0, 0);
+        }
+    }
+    return CallNextHookEx(nullptr, n, w, l);
+}
+static void AltTabApply(bool on) {
+    if (on && !g_atHook) g_atHook = SetWindowsHookExW(WH_KEYBOARD_LL, AltTabProc, GetModuleHandleW(nullptr), 0);
+    else if (!on && g_atHook) { UnhookWindowsHookEx(g_atHook); g_atHook = nullptr; g_atHeld = false; }
+}
+
 static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
+    if (m == WM_AT_STEP) {
+        SwStep((int)w, true);
+        if (g_sw) SetTimer(g_sw, 2, 8000, nullptr);  // Alt is held: the release picks; this only rescues a lost key-up
+        return 0;
+    }
+    if (m == WM_AT_PICK) {
+        if (g_sw && w) g_swTarget = 0;  // Esc: back to the window you were on
+        SwCommit();
+        return 0;
+    }
     if (m == WM_QT_OCR) {
         std::unique_ptr<std::wstring> t((std::wstring*)l);
         if (t->empty()) QtOpen(QT_ANSWER, L"Screenshot text", L"No text found in the screenshot.");
@@ -9863,6 +9974,8 @@ static DWORD WINAPI UiThread(void*) {
     DlApply();
     IdxEnsure();
     CopilotApply(g_s.copilotCtrl);
+    QtHub();
+    AltTabApply(g_s.swAltTab);
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
@@ -9872,6 +9985,7 @@ static DWORD WINAPI UiThread(void*) {
         DispatchMessage(&msg);
     }
     CopilotApply(false);
+    AltTabApply(false);
     if (g_phase != PH_IDLE) PomoEnter(PH_IDLE);  // gives Do Not Disturb back
     StopMedia();
     StopWheelWorker();

@@ -1,7 +1,0 @@
-# FrameShell v1.5.4
-
-## Fixed
-
-- **A small bump when picking a window in Activities.** The window tile flew back to the window's full rectangle, which includes its invisible resize border (about 9 px a side), so it landed slightly off and the picture jumped when the overview closed. It now uses the window's visible bounds, both when the overview opens and when it closes.
-- **The Activities overview closes about a quarter of a second sooner**: it no longer waits for the last, invisible part of the backdrop fade.
-

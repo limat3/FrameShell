@@ -117,6 +117,10 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow** that follows the pointer. Settings -> Glass and trail.
 - **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train or a rocket that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
 
+![The seven cursor trail styles](docs/img/cursor-trails.png)
+
+![The nine bar travellers](docs/img/bar-travellers.png)
+
 ### Apps
 - Pinned apps first, then running apps, one icon per window.
 - A dot marks a running app, a pill the focused one, a dimmed icon a minimized one.

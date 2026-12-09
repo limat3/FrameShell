@@ -249,7 +249,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages, grouped: **Look** (Theme and colours · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and calendar · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
+`settings.exe` pages, grouped: **Look** (Theme and colours · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
 
 ---
 

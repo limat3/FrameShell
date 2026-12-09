@@ -210,13 +210,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - start: Start of the bar (left / top)
   - center: Centre of the bar
   - end: End of the bar (right / bottom)
-- designPreset: none
-  $name: Design preset (macOS Tahoe overrides the colours, glass, islands, frame and icon weight below)
-  $options:
-  - none: None (use my own settings)
-  - tahoe: macOS Tahoe (follows Windows light or dark)
-  - tahoe-light: macOS Tahoe, always light
-  - tahoe-dark: macOS Tahoe, always dark
 - barStyle: solid
   $name: Look of the bar
   $options:
@@ -463,50 +456,16 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the battery button
 - theme: custom
   $name: Colour theme
-  $description: A theme sets the background, accent and text colours (and the glass tint when a glass effect is on). Custom uses the three colours below as typed.
+  $description: A preset overrides the three colours below. Custom uses them as typed.
   $options:
   - custom: Custom (use the colours below)
-  - catppuccin: Classic - Catppuccin
-  - nord: Classic - Nord
-  - gruvbox: Classic - Gruvbox
-  - dracula: Classic - Dracula
-  - tokyonight: Classic - Tokyo Night
-  - rosepine: Classic - Rose Pine
-  - light: Classic - Light
-  - macos-dark: macOS - macOS Dark
-  - macos-light: macOS - macOS Light
-  - macd-blue: macOS - Dark Blue
-  - macd-purple: macOS - Dark Purple
-  - macd-pink: macOS - Dark Pink
-  - macd-red: macOS - Dark Red
-  - macd-orange: macOS - Dark Orange
-  - macd-yellow: macOS - Dark Yellow
-  - macd-green: macOS - Dark Green
-  - macd-graphite: macOS - Dark Graphite
-  - macl-blue: macOS - Light Blue
-  - macl-purple: macOS - Light Purple
-  - macl-pink: macOS - Light Pink
-  - macl-red: macOS - Light Red
-  - macl-orange: macOS - Light Orange
-  - macl-yellow: macOS - Light Yellow
-  - macl-green: macOS - Light Green
-  - macl-graphite: macOS - Light Graphite
-  - aqua: macOS - Aqua
-  - bigsur: macOS - Big Sur
-  - bigsur-light: macOS - Big Sur Light
-  - pastel-cream: Pleasant - Cream
-  - pastel-lavender: Pleasant - Lavender
-  - pastel-mint: Pleasant - Mint
-  - pastel-peach: Pleasant - Peach
-  - ocean: Pleasant - Ocean
-  - deepsea: Pleasant - Deep Sea
-  - forest: Pleasant - Forest
-  - wood: Pleasant - Wood
-  - sunset: Pleasant - Sunset
-  - aurora: Pleasant - Aurora
-  - mono-dark: Pleasant - Mono Dark
-  - mono-light: Pleasant - Mono Light
-  - midnight: Pleasant - Midnight
+  - catppuccin: Catppuccin Mocha
+  - nord: Nord
+  - gruvbox: Gruvbox
+  - dracula: Dracula
+  - tokyonight: Tokyo Night
+  - rosepine: Rose Pine
+  - light: Light
 - frameWidth: 10
   $name: Top, right and bottom border thickness (px)
 - cornerRadius: 18
@@ -743,7 +702,6 @@ struct Settings {
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
-    bool pill = false, tahoeLight = false, tahoeFollow = false;  // the macOS Tahoe look: islands become floating capsules
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
@@ -967,37 +925,6 @@ static D2D1_COLOR_F Vivid(D2D1_COLOR_F t, D2D1_COLOR_F bg) {
     if (!g_s.vividText) return t;
     float lum = .2126f * bg.r + .7152f * bg.g + .0722f * bg.b, k = lum < .5f ? 1.f : 0.f, m = lum < .5f ? .72f : .8f;
     return D2D1::ColorF(t.r + (k - t.r) * m, t.g + (k - t.g) * m, t.b + (k - t.b) * m, 1);
-}
-// The macOS Tahoe look: liquid glass, floating capsule islands, SF-style thin icons and the Windows light or dark mode
-#include "themes.inc"
-static bool WinLight() {
-    DWORD v = 0, n = sizeof v;
-    return RegGetValueW(HKEY_CURRENT_USER, L"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &n) == ERROR_SUCCESS && v;
-}
-static void ApplyTahoe(int mode) {  // mode 0 follows Windows, 1 light, 2 dark
-    g_s.pill = true;
-    g_s.tahoeFollow = mode == 0;
-    g_s.tahoeLight = mode == 0 ? WinLight() : mode == 1;
-    const bool lt = g_s.tahoeLight;
-    g_s.bg = D2D1::ColorF(lt ? 0xf2f2f7 : 0x1c1c1e);
-    g_s.accent = D2D1::ColorF(lt ? 0x007aff : 0x0a84ff);
-    g_s.text = D2D1::ColorF(lt ? 0x1d1d1f : 0xf5f5f7);
-    g_s.glassFx = 3;
-    g_s.glassBlur = 75;
-    g_s.glassTint = lt ? 80 : 95;
-    g_s.glassEdge = 70;
-    g_s.barOpacity = 92;
-    g_s.islands = true;
-    g_s.islandAccent = false;
-    g_s.frameWidth = 0;
-    g_s.buttonSize = std::min(g_s.buttonSize, 30);
-    g_s.iconMode = 0;
-    g_s.macIcons = true;
-    g_s.iconW = 1.5f;
-    g_s.iconColor = 0;
-    g_s.nameGlow = false;
-    g_s.accentButtons = false;
-    g_glassGen++;
 }
 static void LoadSettings() {
     {
@@ -1224,16 +1151,16 @@ static void LoadSettings() {
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
+        struct Theme { PCWSTR id; UINT bg, accent, text; };
+        static const Theme themes[] = {
+            {L"catppuccin", 0x11111b, 0x89b4fa, 0xcdd6f4}, {L"nord", 0x2e3440, 0x88c0d0, 0xeceff4},
+            {L"gruvbox", 0x282828, 0xfabd2f, 0xebdbb2}, {L"dracula", 0x282a36, 0xbd93f9, 0xf8f8f2},
+            {L"tokyonight", 0x1a1b26, 0x7aa2f7, 0xc0caf5}, {L"rosepine", 0x191724, 0xc4a7e7, 0xe0def4},
+            {L"light", 0xeff1f5, 0x1e66f5, 0x4c4f69}};
         std::wstring th = StrSetting(L"theme");
-        for (auto& t : kThemes) if (th == t.id) {
-            g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text);
-            if (g_s.glassFx && t.tint) g_s.glassTint = t.tint;  // the glass tint that suits the theme, when a glass effect is on
-        }
-        g_s.pill = false;
-        { std::wstring dp = StrSetting(L"designPreset"); if (dp == L"tahoe" || dp == L"tahoe-light" || dp == L"tahoe-dark") ApplyTahoe(dp == L"tahoe-light" ? 1 : dp == L"tahoe-dark" ? 2 : 0); }
+        for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
     }
     g_s.autoCol = Wh_GetIntSetting(L"autoColors") != 0;
-    if (g_s.pill) g_s.autoCol = false;  // the Tahoe preset has its own colours
     g_s.vividText = Wh_GetIntSetting(L"vividText") != 0;
     if (g_s.autoCol && g_acHave) { g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2]; }  // a reload keeps the wallpaper colours
     g_s.text = Vivid(g_s.text, g_s.bg);
@@ -5376,7 +5303,7 @@ static void DrawStrip(Strip& st) {
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
-            rt->CreateSolidColorBrush(onAcc || g_s.pill ? g_s.text : Bright(g_s.accent), &ck);
+            rt->CreateSolidColorBrush(onAcc ? g_s.text : Bright(g_s.accent), &ck);
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
             float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
@@ -5520,34 +5447,6 @@ static void DrawStrip(Strip& st) {
             ID2D1SolidColorBrush* accFill = nullptr;
             if (onAcc) { rt->CreateSolidColorBrush(islandFill, &accFill); if (accFill) accFill->SetOpacity(std::max(g_s.barOpacity, 60) / 100.f); }
             for (auto& s : sp) {
-                if (g_s.pill) {  // macOS Tahoe: a free-floating glass capsule with a soft shadow, a fine outline and a bright rim
-                    const float mg = 4.f, rad = (B - 2 * mg) / 2;
-                    D2D1_RECT_F rf = Rc(s.a, mg, s.b, B - mg);
-                    D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(rf, rad, rad);
-                    ID2D1SolidColorBrush* sh = nullptr;
-                    rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 1), &sh);
-                    if (sh) {
-                        for (int k = 3; k >= 1; k--) {  // the shadow, soft by stacking widening faint copies
-                            sh->SetOpacity((g_s.tahoeLight ? .05f : .10f) / k);
-                            D2D1_ROUNDED_RECT sr = rr;
-                            sr.rect = D2D1::RectF(rf.left - k, rf.top - k + 1.5f, rf.right + k, rf.bottom + k + 1.5f);
-                            sr.radiusX = sr.radiusY = rad + k;
-                            rt->FillRoundedRectangle(sr, sh);
-                        }
-                    }
-                    if (old) rt->FillRoundedRectangle(rr, old);
-                    rt->FillRoundedRectangle(rr, glass ? glass : (ID2D1Brush*)bg);
-                    if (sh) {
-                        sh->SetOpacity(g_s.tahoeLight ? .10f : .35f);
-                        D2D1_ROUNDED_RECT ol = rr;
-                        ol.rect = D2D1::RectF(rf.left - .5f, rf.top - .5f, rf.right + .5f, rf.bottom + .5f);
-                        ol.radiusX = ol.radiusY = rad + .5f;
-                        rt->DrawRoundedRectangle(ol, sh, 1.f);
-                        sh->Release();
-                    }
-                    GlassRim(rt, rr);
-                    continue;
-                }
                 // an island that starts or ends at the frame flares into it (the frame is on the other side of a or b)
                 const float fr = 18;
                 const bool fl = s.a - startM < 24, fr2 = M - endM - s.b < 24;
@@ -12401,7 +12300,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             if (w == ID_REFRESH) {
-                if (g_s.pill && g_s.tahoeFollow && WinLight() != g_s.tahoeLight) PostThreadMessage(g_threadId, g_msgReload, 0, 0);  // Windows switched between light and dark
                 // Full-screen apps and games hide the frame
                 // "Busy" alone is not enough: after Explorer restarts Windows can report it for a plain maximised window, which
                 // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.

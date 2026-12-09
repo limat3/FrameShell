@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.21.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.19.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -112,16 +112,6 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ---
 
 ## Features
-
-### Colour themes
-- Settings -> Theme and colours -> *Colour theme* is a gallery of 40 themes: the classics, **macOS** (Dark, Light, the eight system accents on each, Aqua, Big Sur) and **pleasant** ones (pastels, Ocean, Forest, Sunset, Aurora, Midnight and more). A theme sets the three colours and a matching glass tint.
-
-![The colour theme gallery](docs/img/theme-gallery.png)
-
-### Design preset
-- **macOS Tahoe** - one switch (Settings -> Theme and colours -> Design preset) for floating liquid-glass capsules, a soft shadow and bright rim, thin SF-style icons, the system blue accent and a plain clock. It follows Windows light or dark, or you can fix it to light or dark. The flyouts match.
-
-![The macOS Tahoe preset in dark and light](docs/img/tahoe-bar.png)
 
 ### Bar decoration
 - **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet** or **hearts and confetti** that follows the pointer. Settings -> Glass and trail.

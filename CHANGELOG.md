@@ -1,20 +1,3 @@
-# FrameShell v1.21.0
-
-## Added
-
-- **A redesigned colour theme picker.** Settings -> Theme and colours -> *Colour theme* is now a gallery of cards, each showing the theme's background, accent and text, grouped as Classic, macOS and Pleasant. Click one to choose it; *Custom* keeps your own three colours.
-- **macOS colours.** *macOS Dark* and *macOS Light*, the eight system accents (blue, purple, pink, red, orange, yellow, green, graphite) on both dark and light, plus *Aqua*, *Big Sur* and *Big Sur Light*.
-- **Pleasant themes.** Soft pastels (*Cream*, *Lavender*, *Mint*, *Peach*), *Ocean*, *Deep Sea*, *Forest*, *Wood*, *Sunset*, *Aurora*, *Mono Dark*, *Mono Light* and *Midnight*.
-
-## Changed
-
-- A theme now also sets the glass tint that suits it whenever a glass effect is on.
-
-# FrameShell v1.20.0
-
-## Added
-
-- **macOS Tahoe design preset.** One choice, *Design preset*, at the top of Settings -> Theme and colours: *macOS Tahoe* (follows Windows light or dark), *always light* or *always dark*. It switches the bar to floating glass capsules with a soft shadow, a fine outline and a bright rim, liquid glass tinted for light or dark, SF-style thin icons, the system blue accent, a plain clock and no screen frame. The flyouts get the same glass. When it follows Windows, the look changes by itself when you switch between light and dark. Choose *None* to go back to your own settings; nothing you set is overwritten.
 # FrameShell v1.19.0
 
 ## Added

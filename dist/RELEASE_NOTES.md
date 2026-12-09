@@ -1,3 +1,9 @@
+# FrameShell v1.16.0
+
+## Added
+
+- **Basketball traveller.** A new choice for the little traveller on the bar: a basketball that bounces along the bar, flattening a little as it lands and spinning as it goes.
+- **Your own pictures for the traveller.** Put PNG files named `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` in a folder called `traveller` next to `frameshell.exe` (transparent background, facing right, about 70 to 250 pixels wide) and the traveller uses them instead of the drawn figures. A missing file falls back to the drawn figure. No pictures are shipped in the download.
 # FrameShell v1.15.0
 
 ## Added

@@ -393,6 +393,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - bike: Bike
   - astronaut: Astronaut
   - comet: Comet
+  - basketball: Basketball (bounces)
 - barCharSpeed: 60
   $name: Traveller speed (pixels per second)
 - cursorTrail: false
@@ -668,7 +669,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet
+    int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
@@ -1003,7 +1004,7 @@ static void LoadSettings() {
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
-        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : 0; }
+        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : 0; }
         g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
@@ -4834,10 +4835,38 @@ static D2D1_COLOR_F Bright(D2D1_COLOR_F c) {
     return D2D1::ColorF(r * s + m, g * s + m, b * s + m);
 }
 
+// The pictures for the traveller are optional: PNG files in a "traveller" folder next to frameshell.exe (f1.png, bike.png, astronaut.png,
+// basketball.png), all facing right. A missing file falls back to the drawn figure. shortcut: looked for again every 5 s, not watched.
+static ID2D1Bitmap* TravellerSprite(ID2D1RenderTarget* rt, int kind) {
+    static ID2D1Bitmap* bmp[6];
+    static ULONGLONG tried[6];
+    static ID2D1RenderTarget* owner;
+    static const PCWSTR names[6] = {nullptr, L"f1.png", L"bike.png", L"astronaut.png", nullptr, L"basketball.png"};
+    if (owner != rt) { for (auto& b : bmp) Rel(b); memset(tried, 0, sizeof tried); owner = rt; }
+    if (!names[kind] || !g_wic) return nullptr;
+    if (bmp[kind]) return bmp[kind];
+    const ULONGLONG now = GetTickCount64();
+    if (tried[kind] && now - tried[kind] < 5000) return nullptr;
+    tried[kind] = now ? now : 1;
+    WCHAR p[MAX_PATH];
+    GetModuleFileNameW(nullptr, p, MAX_PATH);
+    std::wstring path = p;
+    path = path.substr(0, path.find_last_of(L'\\') + 1) + L"traveller\\" + names[kind];
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) && SUCCEEDED(dec->GetFrame(0, &fr)) &&
+        SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+        SUCCEEDED(cv->Initialize(fr, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+        rt->CreateBitmapFromWicBitmap(cv, &bmp[kind]);
+    Rel(cv); Rel(fr); Rel(dec);
+    return bmp[kind];
+}
+
 // A little figure that travels the length of the bar and back, drawn behind the icons. It is drawn facing +x in a box about 34 x 16 and then
-// turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet. m0..m1 is the stretch of the bar it may use.
+// turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball. m0..m1 is the stretch of the bar it may use.
 static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
-    const float sc = std::clamp((B - 10.f) / 18.f, .55f, 1.4f), half = 18.f * sc, speed = (float)g_s.barCharSpeed;
+    const float sc = std::clamp((B - 10.f) / 24.f, .55f, 1.4f), half = 24.f * sc, speed = (float)g_s.barCharSpeed;
     const float L = m1 - m0 - 2 * half;
     if (L < 24.f) return;
     const float t = (float)(GetTickCount64() % 100000000ULL) / 1000.f, leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
@@ -4850,7 +4879,23 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     const float travelled = t * speed;  // wheels turn with the ground
     const D2D1_MATRIX_3X2_F keep = D2D1::Matrix3x2F::Translation(ox, 0);
     const D2D1_POINT_2F at = hz ? D2D1::Point2F(m0 + half + pos, cx) : D2D1::Point2F(cx, m0 + half + pos);
-    rt->SetTransform(D2D1::Matrix3x2F::Scale(sc * dir, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep);
+    D2D1_MATRIX_3X2_F loc = D2D1::Matrix3x2F::Identity();  // the basketball bounces across the bar's thickness, squashes on landing and spins
+    if (kind == 5) {
+        const float ph = fmodf(t / .72f, 1.f), h = 4 * ph * (1 - ph), amp = std::max(1.5f, (B / 2 - 3.f) / sc - 8.5f);
+        const float sq = h < .14f ? .72f + h / .14f * .28f : 1.f;  // flat for a moment as it lands
+        loc = D2D1::Matrix3x2F::Scale(2.f - sq, sq) * D2D1::Matrix3x2F::Rotation(t * 300.f * dir) * D2D1::Matrix3x2F::Translation(0, amp * (1.f - 2.f * h) + (1.f - sq) * 8.5f);
+    }
+    const D2D1_MATRIX_3X2_F outer = D2D1::Matrix3x2F::Scale(sc * dir, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep;
+    rt->SetTransform(loc * outer);
+    if (ID2D1Bitmap* sp = TravellerSprite(rt, kind)) {  // the pictures, in the folder next to the exe
+        static const float hh[6] = {0, 15.f, 22.f, 30.f, 0, 17.f};
+        const D2D1_SIZE_F sz = sp->GetSize();
+        const float ph2 = hh[kind], pw = ph2 * sz.width / sz.height, sway = kind == 3 ? sinf(t * 2.2f) * 1.4f : 0.f;
+        if (kind == 3) rt->SetTransform(D2D1::Matrix3x2F::Translation(0, sway) * outer);
+        rt->DrawBitmap(sp, D2D1::RectF(-pw / 2, -ph2 / 2, pw / 2, ph2 / 2), .95f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        rt->SetTransform(keep);
+        return;
+    }
     // the body in the text colour, the details in the bar's own colour so they show on an accent island too
     ID2D1SolidColorBrush *bd = nullptr, *dt = nullptr;
     rt->CreateSolidColorBrush(g_s.text, &bd);
@@ -4906,6 +4951,17 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
             rt->DrawLine(P(1.5f, 7), P(3.f - sw * 2.f, 11.f), bd, 2.2f);
             rt->FillEllipse(D2D1::Ellipse(P(0, -4.5f), 4.6f, 4.6f), bd);                                        // helmet
             rt->FillEllipse(D2D1::Ellipse(P(1.4f, -4.5f), 2.7f, 2.1f), dt);                                     // visor
+        } else if (kind == 5) {  // basketball: an orange ball with its seams
+            ID2D1SolidColorBrush* og = nullptr;
+            rt->CreateSolidColorBrush(D2D1::ColorF(0xE8741E), &og);
+            if (og) {
+                rt->FillEllipse(D2D1::Ellipse(P(0, 0), 6.5f, 6.5f), og);
+                rt->DrawLine(P(-6.5f, 0), P(6.5f, 0), dt, 1.f);
+                rt->DrawLine(P(0, -6.5f), P(0, 6.5f), dt, 1.f);
+                rt->DrawEllipse(D2D1::Ellipse(P(-6.5f, 0), 4.f, 6.f), dt, 1.f);
+                rt->DrawEllipse(D2D1::Ellipse(P(6.5f, 0), 4.f, 6.f), dt, 1.f);
+                og->Release();
+            }
         } else {  // comet: a bright head with a tail of fading dots
             for (int i = 6; i >= 1; i--) {
                 bd->SetOpacity(.5f * (1.f - i / 7.f));

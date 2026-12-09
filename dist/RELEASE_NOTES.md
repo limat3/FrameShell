@@ -3,7 +3,6 @@
 ## Changed
 
 - **The settings window is redesigned in the style of macOS System Settings.** Settings now sit in rounded blocks with hairlines between the rows instead of a stack of separate cards. Every page has a small coloured icon in the page list, the selected page is a blue pill, switches are green, and the small headings are in sentence case.
-- **Simple and Advanced.** A switch at the top of the window chooses between them. *Simple* shows about fifty settings most people touch (theme and accent, bar side and size, which buttons show, wallpaper, startup, the cursor trail and traveller, and so on) and hides the pages that have nothing simple in them. *Advanced* shows every setting, as before. The choice is remembered. Search always looks through every setting.
 # FrameShell v1.19.0
 
 ## Added

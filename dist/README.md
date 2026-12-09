@@ -68,7 +68,7 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. A **Simple / Advanced** switch at the top keeps the everyday settings (about fifty) in front, or shows all of them; it is remembered. The window follows the macOS System Settings look: rounded groups, coloured page icons and green switches.A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The window follows the macOS System Settings look: rounded groups, coloured page icons and green switches.A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
 | Theme and colours | Bar and frame | Icons and glow |
 |---|---|---|

@@ -5891,7 +5891,11 @@ static void MdSave() {
 // Same look as the quick-tools window (notes, clipboard): borderless, rounded, the bar's own colours, "Esc to close".
 static COLORREF QtMixC(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t);
 static COLORREF QtRgb(const D2D1_COLOR_F& c);
-enum { MD_EMPTY = 112 };
+enum { MD_EMPTY = 112, MD_NOTES = 113 };
+static std::wstring QtNotesPath();
+static std::wstring QtReadNotes();
+static int g_mdTab;  // 0 the notes, 1 the meetings: one window for both
+static bool g_mdLoading;
 static HBRUSH g_mdBg, g_mdField;
 static HFONT g_mdFont, g_mdFontB, g_mdFontS;
 static int g_mdDpi = 96;
@@ -5903,6 +5907,44 @@ static void MdEnable() {  // Delete and Join need a selected meeting (Join also 
     EnableWindow(GetDlgItem(g_meetDlg, MD_JOIN), has && !g_meets[g_mdSel].link.empty());
     ShowWindow(GetDlgItem(g_meetDlg, MD_EMPTY), g_meets.empty() ? SW_SHOW : SW_HIDE);
 }
+static void MdSaveNotes() {
+    HWND e = g_meetDlg ? GetDlgItem(g_meetDlg, MD_NOTES) : nullptr;
+    if (!e) return;
+    int n = GetWindowTextLengthW(e);
+    std::wstring t(n + 1, 0);
+    GetWindowTextW(e, t.data(), n + 1);
+    t.resize(n);
+    int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, nullptr, 0, nullptr, nullptr);
+    std::string b(u, 0);
+    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, b.data(), u, nullptr, nullptr);
+    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w;
+    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
+    CloseHandle(h);
+}
+static void MdTab(int t) {
+    if (g_mdTab == 0 && t != 0) MdSaveNotes();
+    g_mdTab = t;
+    for (HWND c = GetWindow(g_meetDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+        ShowWindow(c, GetDlgCtrlID(c) == MD_NOTES ? (t == 0 ? SW_SHOW : SW_HIDE) : (t == 1 ? SW_SHOW : SW_HIDE));
+    if (t == 1) MdEnable();  // the empty-list hint follows the list
+    InvalidateRect(g_meetDlg, nullptr, TRUE);
+    HWND f = GetDlgItem(g_meetDlg, t == 0 ? MD_NOTES : MD_TITLE);
+    SetFocus(f);
+    if (t == 0) { int n = GetWindowTextLengthW(f); SendMessageW(f, EM_SETSEL, n, n); }
+}
+static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a dated heading at the end of the notes
+    HWND e = GetDlgItem(g_meetDlg, MD_NOTES);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    WCHAR b[96];
+    swprintf_s(b, L"\r\n\r\n--- %s %04d-%02d-%02d %02d:%02d ---\r\n", what, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    int n = GetWindowTextLengthW(e);
+    SendMessageW(e, EM_SETSEL, n, n);
+    SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
+}
+static RECT MdTabRect(int i) { return {MdS(i ? 100 : 20), MdS(8), MdS(i ? 196 : 92), MdS(34)}; }
 static void MdPaintButton(const DRAWITEMSTRUCT* d) {
     const bool primary = d->CtlID == MD_SAVE, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
     FillRect(d->hDC, &d->rcItem, g_mdBg);
@@ -5960,11 +6002,12 @@ static void MdPaintItem(const DRAWITEMSTRUCT* d) {
 }
 static void MdTracks(HDC dc) {  // a lighter rounded track behind each text field, like the clipboard search box
     HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, g_mdField);
-    for (int id : {MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD}) {
+    const int meetIds[] = {MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD}, notesId[] = {MD_NOTES};
+    for (int id : g_mdTab == 0 ? std::vector<int>(notesId, notesId + 1) : std::vector<int>(meetIds, meetIds + 5)) {
         RECT r;
         GetWindowRect(GetDlgItem(g_meetDlg, id), &r);
         MapWindowPoints(nullptr, g_meetDlg, (POINT*)&r, 2);
-        InflateRect(&r, MdS(12), MdS(6));
+        InflateRect(&r, MdS(12), MdS(id == MD_NOTES ? 10 : 6));
         RoundRect(dc, r.left, r.top, r.right, r.bottom, MdS(18), MdS(18));
     }
     SelectObject(dc, op);
@@ -5987,10 +6030,20 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DeleteObject(edge);
             MdTracks(dc);
             SetBkMode(dc, TRANSPARENT);
-            SelectObject(dc, g_mdFontB);
-            SetTextColor(dc, QtRgb(g_s.text));
-            RECT t{MdS(20), MdS(12), rc.right - MdS(110), MdS(38)};
-            DrawTextW(dc, L"Meetings", -1, &t, DT_SINGLELINE | DT_NOPREFIX);
+            for (int i = 0; i < 2; i++) {  // the two tabs, the chosen one on a soft pill
+                RECT t = MdTabRect(i);
+                if (i == g_mdTab) {
+                    HBRUSH pb = CreateSolidBrush(QtMixC(g_s.bg, g_s.text, .14f));
+                    HGDIOBJ op2 = SelectObject(dc, GetStockObject(NULL_PEN)), ob2 = SelectObject(dc, pb);
+                    RoundRect(dc, t.left, t.top, t.right, t.bottom, MdS(26), MdS(26));
+                    SelectObject(dc, op2);
+                    SelectObject(dc, ob2);
+                    DeleteObject(pb);
+                }
+                SelectObject(dc, i == g_mdTab ? g_mdFontB : g_mdFont);
+                SetTextColor(dc, i == g_mdTab ? QtRgb(g_s.text) : QtMixC(g_s.bg, g_s.text, .6f));
+                DrawTextW(dc, i ? L"Meetings" : L"Notes", -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+            }
             SelectObject(dc, g_mdFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
             RECT e{0, MdS(14), rc.right - MdS(20), MdS(38)};
@@ -6008,9 +6061,17 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_NCHITTEST: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
-            if (p.y >= 0 && p.y < MdS(38) && p.x < MdS(480)) return HTCAPTION;
+            if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(204) && p.x < MdS(480)) return HTCAPTION;
             break;
         }
+        case WM_LBUTTONDOWN:
+            for (int i = 0; i < 2; i++) {
+                RECT t = MdTabRect(i);
+                POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+                if (PtInRect(&t, p) && i != g_mdTab) MdTab(i);
+            }
+            return 0;
+        case WM_TIMER: KillTimer(h, 1); MdSaveNotes(); return 0;
         case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
             const bool edit = m == WM_CTLCOLOREDIT;
             const bool label = m == WM_CTLCOLORSTATIC;
@@ -6020,6 +6081,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_COMMAND:
             switch (LOWORD(w)) {
+                case MD_NOTES: if (HIWORD(w) == EN_CHANGE && !g_mdLoading) SetTimer(h, 1, 800, nullptr); break;  // saved a moment after typing stops
                 case MD_LIST:
                     if (HIWORD(w) == LBN_SELCHANGE) { g_mdSel = (int)SendDlgItemMessageW(h, MD_LIST, LB_GETCURSEL, 0, 0); if (g_mdSel == LB_ERR) g_mdSel = -1; MdFields(); MdEnable(); }
                     break;
@@ -6035,12 +6097,20 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_CLOSE: DestroyWindow(h); return 0;
-        case WM_DESTROY: g_meetDlg = nullptr; return 0;
+        case WM_DESTROY: KillTimer(h, 1); MdSaveNotes(); g_meetDlg = nullptr; return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
-static void MeetDialog() {
-    if (g_meetDlg) { SetForegroundWindow(g_meetDlg); return; }
+// tab 0 = notes, 1 = meetings; stamp adds a dated heading to the notes (Meeting mode, Research mode).
+// Asking for the tab that is already showing closes the window, the way the clipboard window toggles.
+static void MeetDialog(int tab, PCWSTR stamp) {
+    if (g_meetDlg) {
+        if (!stamp && g_mdTab == tab) { DestroyWindow(g_meetDlg); return; }
+        if (g_mdTab != tab) MdTab(tab);
+        if (stamp) MdStamp(stamp);
+        SetForegroundWindow(g_meetDlg);
+        return;
+    }
     INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_DATE_CLASSES};
     InitCommonControlsEx(&ic);
     static bool reg;
@@ -6089,24 +6159,31 @@ static void MeetDialog() {
     mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_OWNERDRAW, 118, 332, 100, 34, MD_DEL);
     mk(L"BUTTON", L"Join", WS_TABSTOP | BS_OWNERDRAW, 366, 332, 108, 34, MD_JOIN);
     mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 482, 332, 108, 34, MD_SAVE);
+    HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 24, 62, 552, 294, MD_NOTES);
+    g_mdLoading = true;
+    SetWindowTextW(notes, QtReadNotes().c_str());
+    g_mdLoading = false;
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
-        st(GetDlgItem(g_meetDlg, MD_LIST), L"DarkMode_Explorer", nullptr);  // dark scroll bar
+        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), notes}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     MdList(g_meets.empty() ? -1 : 0);
     MdFields();
-    MdEnable();
+    g_mdTab = -1;
+    MdTab(tab);
+    if (stamp) MdStamp(stamp);
     RECT wa{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     SetWindowPos(g_meetDlg, HWND_TOPMOST, wa.left + (wa.right - wa.left - W) / 2, wa.top + (wa.bottom - wa.top - H) / 2 - MdS(40), 0, 0, SWP_NOSIZE);
     ShowWindow(g_meetDlg, SW_SHOW);
     SetForegroundWindow(g_meetDlg);
-    SetFocus(GetDlgItem(g_meetDlg, MD_TITLE));
     MSG msg;
     while (g_meetDlg && GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        if (msg.message == WM_KEYDOWN && IsChild(g_meetDlg, msg.hwnd) && (msg.wParam == VK_ESCAPE || msg.wParam == VK_RETURN)) {
+        if (msg.message == WM_KEYDOWN && IsChild(g_meetDlg, msg.hwnd) && (msg.wParam == VK_ESCAPE || msg.wParam == VK_RETURN || msg.wParam == 'A')) {
             WCHAR cls[24] = L"";
             GetClassNameW(msg.hwnd, cls, ARRAYSIZE(cls));
-            if (msg.wParam == VK_ESCAPE) { DestroyWindow(g_meetDlg); continue; }
-            if (!_wcsicmp(cls, L"Edit")) { MdSave(); MdEnable(); continue; }  // Enter in a field saves
+            const bool edit = !_wcsicmp(cls, L"Edit");
+            if (msg.wParam == 'A') { if (edit && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(msg.hwnd, EM_SETSEL, 0, -1); continue; } }
+            else if (msg.wParam == VK_ESCAPE) { DestroyWindow(g_meetDlg); continue; }
+            else if (edit && GetDlgCtrlID(msg.hwnd) != MD_NOTES) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
         }
         if (IsDialogMessageW(g_meetDlg, &msg)) continue;
         TranslateMessage(&msg);
@@ -7142,7 +7219,7 @@ static void SliderTo(const Row& r, float x) {
     DrawPanel();
 }
 
-static void MeetDialog();
+static void MeetDialog(int tab, PCWSTR stamp);
 static void RowClick(Row r) {  // by value: some actions close the panel
     switch (r.act) {
         case A_VOLMUTE: AudioAct(0, 0); ReadAudio(); break;
@@ -7169,7 +7246,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
         }
         case A_WXREFRESH: WxTick(true); break;
         case A_MEETJOIN: ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); HidePanel(); return;
-        case A_MEETEDIT: HidePanel(); MeetDialog(); return;
+        case A_MEETEDIT: HidePanel(); MeetDialog(1, nullptr); return;
         case A_MEETSET:
             HidePanel();
 #ifdef STANDALONE
@@ -10705,24 +10782,13 @@ static void QtFocus() {  // one gesture starts a focus session with notification
     Redraw();
 }
 // Meeting mode and Research mode: open the notepad with a dated heading, plus the calendar or the browser with an AI page.
-static void QtNotesStamp(PCWSTR what) {
-    if (!(g_qtWnd && g_qtKind == QT_NOTES)) QtOpen(QT_NOTES, L"Quick notes");
-    if (!g_qtEdit) return;
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    WCHAR b[96];
-    swprintf_s(b, L"\r\n\r\n--- %s %04d-%02d-%02d %02d:%02d ---\r\n", what, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    int n = GetWindowTextLengthW(g_qtEdit);
-    SendMessageW(g_qtEdit, EM_SETSEL, n, n);
-    SendMessageW(g_qtEdit, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
-}
 static void QtMeeting() {
     ShellExecuteW(nullptr, L"open", g_s.meetingCal.empty() ? L"outlookcal:" : g_s.meetingCal.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    QtNotesStamp(L"Meeting");
+    MeetDialog(0, L"Meeting");
 }
 static void QtResearch() {
     ShellExecuteW(nullptr, L"open", g_s.researchUrl.empty() ? L"https://www.google.com" : g_s.researchUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    QtNotesStamp(L"Research");
+    MeetDialog(0, L"Research");
 }
 static void QtOcr() {
     QtHub();
@@ -10746,7 +10812,8 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"nextwall") WallNext();
     else if (a == L"switcher") SwStep(1);
     else if (a == L"focus") QtFocus();
-    else if (a == L"notes") QtOpen(QT_NOTES, L"Quick notes");
+    else if (a == L"notes") MeetDialog(0, nullptr);
+    else if (a == L"meetings") MeetDialog(1, nullptr);
     else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
     else if (a == L"ocr") QtOcr();
     else if (a == L"meeting") QtMeeting();

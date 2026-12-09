@@ -1,3 +1,9 @@
+# FrameShell v1.12.0
+
+## Changed
+
+- **Quick notes and Meetings are now one window.** It has two tabs, **Notes** and **Meetings**. The notes are the same `notes.txt` as before and save as you type; the Meetings tab is the editor for meeting titles, links, times and reminders. The *Add or edit meetings...* row in the Meetings flyout opens it on the Meetings tab.
+- **Touchpad gestures and hot corners.** The existing *Quick notes* action opens the window on the Notes tab, and a new *Meetings* action opens it on the Meetings tab. Using the same action again closes the window. Meeting mode and Research mode still add their dated heading to the notes.
 # FrameShell v1.11.0
 
 ## Added

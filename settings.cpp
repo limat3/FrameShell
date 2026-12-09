@@ -40,7 +40,7 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"nextwall", L"Next wallpaper"}, \
     {L"switcher", L"Window switcher"}, \
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
-    {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes"}, {L"clipboard", L"Clipboard history"}, \
+    {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
     {L"ocr", L"Screenshot and read its text"}, \
     {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}
 

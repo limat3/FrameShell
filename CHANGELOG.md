@@ -1,3 +1,8 @@
+# FrameShell v1.11.0
+
+## Added
+
+- **Choose where the Meetings button sits.** New setting *Meetings button position* (Position page): with the quick-settings buttons next to the clock (the default, as before), or alone at the start, the centre or the end of the bar, like the apps, quick settings and clock.
 # FrameShell v1.10.0
 
 ## Added

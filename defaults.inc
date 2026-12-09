@@ -52,6 +52,7 @@
 {L"clockPos", L"end"},
 {L"appsPos", L"start"},
 {L"qsPos", L"end"},
+{L"meetingPos", L"stack"},
 {L"barStyle", L"solid"},
 {L"islandAccent", L"true"},
 {L"widgetOn", L"false"},

@@ -55,6 +55,7 @@ static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, l
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
+static const Opt kMeetPos[] = {{L"stack", L"With the quick-settings buttons, next to the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
@@ -163,6 +164,7 @@ static Field g_fields[] = {
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
+    {L"meetingPos", L"Meetings button position", T_CMB, OPTS(kMeetPos), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
     {L"clockShowDay", L"Clock shows the day of the week", T_CHK, nullptr, 0, 1},
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},
@@ -331,7 +333,7 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"meetingPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showMeeting", L"#ORDER", L"buttonOrder"};

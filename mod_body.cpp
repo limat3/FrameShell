@@ -203,6 +203,13 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - start: Start of the bar (left / top)
   - center: Centre of the bar
   - end: End of the bar (right / bottom)
+- meetingPos: stack
+  $name: Where the Meetings button sits on the bar
+  $options:
+  - stack: With the quick-settings buttons, next to the clock
+  - start: Start of the bar (left / top)
+  - center: Centre of the bar
+  - end: End of the bar (right / bottom)
 - barStyle: solid
   $name: Look of the bar
   $options:
@@ -666,6 +673,7 @@ struct Settings {
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
+    int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
@@ -1091,6 +1099,8 @@ static void LoadSettings() {
         std::wstring ap = StrSetting(L"appsPos"), qp = StrSetting(L"qsPos");
         g_s.appsPos = ap == L"center" ? 1 : ap == L"end" ? 2 : 0;
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
+        std::wstring mp = StrSetting(L"meetingPos");
+        g_s.meetPos = mp == L"start" ? 0 : mp == L"center" ? 1 : mp == L"end" ? 2 : 3;
         g_s.islands = StrSetting(L"barStyle") == L"islands";
         g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
         g_s.wgOn = Wh_GetIntSetting(L"widgetOn") != 0;
@@ -4962,7 +4972,7 @@ static void DrawStrip(Strip& st) {
             Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
             ID2D1Brush* onBrush;
         } btns[] = {
-            {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet, nullptr, ac},
+            {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet && g_s.meetPos == 3, nullptr, ac},  // placed elsewhere: drawn on its own, below
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
@@ -5005,15 +5015,16 @@ static void DrawStrip(Strip& st) {
         float aLen = nA * (item + gap) + (ai >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         if (aLen > 0) aLen -= gap;
-        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0};
-        const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2;
+        const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
+        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0};
+        const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
         auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
         float regTot[3] = {0, 0, 0}, regAt[3];
         std::vector<char> seq[3];
         for (int r = 0; r < 3; r++)
-            for (const char* p = r == 0 ? "CAQ" : "AQC"; *p; p++) {
-                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : rC;
-                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : bC.len;
+            for (const char* p = r == 0 ? "MCAQ" : "AQCM"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
+                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : *p == 'M' ? rM : rC;
+                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : *p == 'M' ? bM.len : bC.len;
                 if (rr != r || len <= 0) continue;
                 if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
                 regTot[r] += len;
@@ -5028,7 +5039,7 @@ static void DrawStrip(Strip& st) {
             char prev = 0;
             for (char c : seq[r]) {
                 if (prev) p += gapBetween(prev, c);
-                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : bC;
+                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : bC;
                 b.at = p;
                 p += b.len;
                 prev = c;
@@ -5040,9 +5051,9 @@ static void DrawStrip(Strip& st) {
         if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
             struct Sp { float a, b; int r; };
             std::vector<Sp> sp;
-            const Blk* bl[3] = {&bA, &bQ, &bC};
-            const int rg[3] = {rA, rQ, rC};
-            for (int k = 0; k < 3; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
+            const Blk* bl[4] = {&bA, &bQ, &bC, &bM};
+            const int rg[4] = {rA, rQ, rC, rM};
+            for (int k = 0; k < 4; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
             std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
             for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
@@ -5128,9 +5139,12 @@ static void DrawStrip(Strip& st) {
             if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
         drawClock();
+        const float yStack = y;
+        for (int pass = 0; pass < 2; pass++) {  // pass 1 draws the Meetings button when it sits apart from the stack
+        if (pass == 1) { if (!meetAlone) break; y = bM.at + btn + gap; }
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
-            if (!b.show) continue;
+            if (pass == 1 ? b.k != K_MEET : !b.show) continue;
             if (g_s.macIcons && !IsLiveKind(b.k)) b.label = nullptr;  // the percentage is inside the battery icon
             float bh = b.label ? 46.f : btn;
             y -= bh + gap;
@@ -5180,6 +5194,8 @@ static void DrawStrip(Strip& st) {
             if (b.slash && !mac)
                 rt->DrawLine(D2D1::Point2F(rf.left + 9, rf.top + 9), D2D1::Point2F(rf.right - 9, rf.bottom - 9), tx, 2);
         }
+        }
+        y = yStack;
         Rel(warn);
         Rel(green);
 
@@ -5187,7 +5203,7 @@ static void DrawStrip(Strip& st) {
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
         float appsTop = startM, appsEnd = M - endM;  // the free stretch the apps may use: from the block before them to the block after
-        for (const Blk* o : {&bQ, &bC}) {
+        for (const Blk* o : {&bQ, &bC, &bM}) {
             if (o->len <= 0) continue;
             if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);

@@ -1,3 +1,9 @@
+# FrameShell v1.18.1
+
+## Fixed
+
+- **Cursor trails are smooth.** The line, rainbow and neon trails showed a string of small dots along the path, because every tiny segment was drawn with round ends that blended twice where they met. They are now drawn as a few long strokes, so the trail is one clean line.
+
 # FrameShell v1.18.0
 
 ## Added

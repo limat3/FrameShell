@@ -10359,7 +10359,7 @@ static void DlApply() {
 static HWND g_trail;
 struct TrailPt { POINT p; ULONGLONG t; };
 static std::vector<TrailPt> g_trailPts;
-static ID2D1StrokeStyle* g_tStroke;
+static ID2D1StrokeStyle* g_tFlat;
 static ID2D1PathGeometry* g_tArrow;  // the pointer shape of the ghost style, tip at 0,0
 static void TrailTick() {
     ULONGLONG now = GetTickCount64();
@@ -10390,9 +10390,9 @@ static void TrailTick() {
             rt->BindDC(dc, &rc);
             ID2D1SolidColorBrush* br = nullptr;
             rt->CreateSolidColorBrush(g_s.trailAccent ? g_s.accent : g_s.trailCol, &br);
-            if (!g_tStroke) {
-                D2D1_STROKE_STYLE_PROPERTIES sp = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
-                g_d2d->CreateStrokeStyle(sp, nullptr, 0, &g_tStroke);
+            if (!g_tFlat) {
+                D2D1_STROKE_STYLE_PROPERTIES fp = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_FLAT, D2D1_LINE_JOIN_ROUND);
+                g_d2d->CreateStrokeStyle(fp, nullptr, 0, &g_tFlat);
             }
             if (br) {
                 rt->BeginDraw();
@@ -10408,8 +10408,53 @@ static void TrailTick() {
                         gk->Release();
                     }
                 }
+                // Line, rainbow and neon are drawn as a few long flat-capped strokes. One stroke per tiny segment with round caps
+                // blended each joint twice, which showed up as a string of beads.
+                const bool smooth = g_s.trailStyle == 0 || g_s.trailStyle >= 5;
+                if (smooth) {
+                    const size_t np = g_trailPts.size();
+                    const size_t runs = std::min<size_t>(48, np - 1);
+                    for (size_t r = 0; r < runs; r++) {
+                        const size_t s = (np - 1) * r / runs, e = (np - 1) * (r + 1) / runs, m = (s + e) / 2;
+                        const float f = std::clamp(1.f - (float)(now - g_trailPts[m].t) / g_s.trailMs, 0.f, 1.f), w = std::max(g_s.trailW * f, 1.f);
+                        ID2D1PathGeometry* pg = nullptr;
+                        ID2D1GeometrySink* sk = nullptr;
+                        if (FAILED(g_d2d->CreatePathGeometry(&pg)) || FAILED(pg->Open(&sk))) { if (pg) pg->Release(); continue; }
+                        sk->BeginFigure(D2D1::Point2F((float)(g_trailPts[s].p.x - b.left), (float)(g_trailPts[s].p.y - b.top)), D2D1_FIGURE_BEGIN_HOLLOW);
+                        for (size_t k = s + 1; k <= e; k++) sk->AddLine(D2D1::Point2F((float)(g_trailPts[k].p.x - b.left), (float)(g_trailPts[k].p.y - b.top)));
+                        sk->EndFigure(D2D1_FIGURE_END_OPEN);
+                        sk->Close();
+                        sk->Release();
+                        if (g_s.trailStyle == 6) {  // neon: a wide soft halo, a bright body and a white-hot core, in the trail colour
+                            br->SetColor(g_s.trailAccent ? g_s.accent : g_s.trailCol);
+                            br->SetOpacity(f * .18f);
+                            rt->DrawGeometry(pg, br, w * 3.2f + 2.f, g_tFlat);
+                            br->SetOpacity(f * .45f);
+                            rt->DrawGeometry(pg, br, w * 1.6f, g_tFlat);
+                            br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
+                            br->SetOpacity(f * .95f);
+                            rt->DrawGeometry(pg, br, std::max(w * .35f, 1.f), g_tFlat);
+                        } else if (g_s.trailStyle == 5) {  // rainbow: the hue runs along the ribbon and slowly rolls
+                            const float hue = fmodf(s * 5.f + (float)(now % 100000) / 9.f, 360.f) / 60.f;
+                            const int hi = (int)hue % 6;
+                            const float fr = hue - floorf(hue), up = fr, dn = 1.f - fr;
+                            const float rgb[6][3] = {{1, up, 0}, {dn, 1, 0}, {0, 1, up}, {0, dn, 1}, {up, 0, 1}, {1, 0, dn}};
+                            br->SetColor(D2D1::ColorF(rgb[hi][0], rgb[hi][1], rgb[hi][2]));
+                            br->SetOpacity(f * .95f);
+                            rt->DrawGeometry(pg, br, w, g_tFlat);
+                        } else {
+                            if (g_s.trailGrad) {  // accent at the pointer, the text colour at the tail
+                                D2D1_COLOR_F h = g_s.trailAccent ? g_s.accent : g_s.trailCol, t = g_s.text;
+                                br->SetColor(D2D1::ColorF(t.r + (h.r - t.r) * f, t.g + (h.g - t.g) * f, t.b + (h.b - t.b) * f));
+                            }
+                            br->SetOpacity(f * .9f);
+                            rt->DrawGeometry(pg, br, w, g_tFlat);
+                        }
+                        pg->Release();
+                    }
+                }
                 POINT last = g_trailPts.back().p;
-                for (size_t i = g_trailPts.size() - 1; i >= 1; i--) {
+                for (size_t i = smooth ? 0 : g_trailPts.size() - 1; i >= 1; i--) {
                     float f = 1.f - (float)(now - g_trailPts[i].t) / g_s.trailMs;  // 1 at the pointer, 0 at the tail
                     f = std::clamp(f, 0.f, 1.f);
                     if (g_s.trailStyle == 1) {  // a copy every 16 px along the path, smaller and fainter towards the tail
@@ -10473,39 +10518,6 @@ static void TrailTick() {
                         }
                         continue;
                     }
-                    if (g_s.trailStyle == 5) {  // rainbow ribbon: the hue runs along the ribbon and slowly rolls
-                        const float hue = fmodf(i * 7.f + (float)(now % 100000) / 9.f, 360.f) / 60.f;
-                        const int hi = (int)hue % 6;
-                        const float fr = hue - floorf(hue), up = fr, dn = 1.f - fr;
-                        const float rgb[6][3] = {{1, up, 0}, {dn, 1, 0}, {0, 1, up}, {0, dn, 1}, {up, 0, 1}, {1, 0, dn}};
-                        br->SetColor(D2D1::ColorF(rgb[hi][0], rgb[hi][1], rgb[hi][2]));
-                        br->SetOpacity(f * .95f);
-                        rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
-                                     D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top)), br, std::max(g_s.trailW * (.3f + .7f * f), 1.f), g_tStroke);
-                        continue;
-                    }
-                    if (g_s.trailStyle == 6) {  // neon: a wide soft halo, a bright body and a white-hot core, in the trail colour
-                        const D2D1_COLOR_F h = g_s.trailAccent ? g_s.accent : g_s.trailCol;
-                        const D2D1_POINT_2F p0 = D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
-                                            p1 = D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top));
-                        const float w = std::max(g_s.trailW * f, 1.f);
-                        br->SetColor(h);
-                        br->SetOpacity(f * .18f);
-                        rt->DrawLine(p0, p1, br, w * 3.2f + 2.f, g_tStroke);
-                        br->SetOpacity(f * .45f);
-                        rt->DrawLine(p0, p1, br, w * 1.6f, g_tStroke);
-                        br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
-                        br->SetOpacity(f * .95f);
-                        rt->DrawLine(p0, p1, br, std::max(w * .35f, 1.f), g_tStroke);
-                        continue;
-                    }
-                    if (g_s.trailGrad) {  // accent at the pointer, the text colour at the tail
-                        D2D1_COLOR_F h = g_s.trailAccent ? g_s.accent : g_s.trailCol, t = g_s.text;
-                        br->SetColor(D2D1::ColorF(t.r + (h.r - t.r) * f, t.g + (h.g - t.g) * f, t.b + (h.b - t.b) * f));
-                    }
-                    br->SetOpacity(f * .9f);
-                    rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
-                                 D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top)), br, std::max(g_s.trailW * f, 1.f), g_tStroke);
                 }
                 rt->SetTransform(D2D1::Matrix3x2F::Identity());
                 rt->EndDraw();
@@ -12285,7 +12297,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhWidget", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
     InterlockedIncrement(&g_dlGen);
-    Rel(g_tStroke);
+    Rel(g_tFlat);
     Rel(g_tArrow);
     CoUninitialize();
     return 0;

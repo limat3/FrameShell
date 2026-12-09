@@ -199,6 +199,8 @@ static Field g_fields[] = {
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
+    {L"meetingNotify", L"Notify before a meeting (needs a calendar link)", T_CHK, nullptr, 0, 13},
+    {L"meetingLeadMin", L"Minutes before the meeting to notify", T_NUM, nullptr, 0, 13, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
     {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
@@ -348,7 +350,7 @@ static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
-static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#CALENDAR", L"calendarFeeds", L"meetingCalendar", L"researchUrl",
+static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#CALENDAR", L"calendarFeeds", L"meetingNotify", L"meetingLeadMin", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };

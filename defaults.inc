@@ -8,6 +8,8 @@
 {L"pomodoroDnd", L"false"},
 {L"showDoNotDisturb", L"true"},
 {L"calendarFeeds", L""},
+{L"meetingNotify", L"true"},
+{L"meetingLeadMin", L"10"},
 {L"showTray", L"true"},
 {L"iconStyle", L"line"},
 {L"iconWeight", L"thin"},

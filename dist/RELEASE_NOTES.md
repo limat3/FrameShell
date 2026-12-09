@@ -1,3 +1,9 @@
+# FrameShell v1.9.0
+
+## Added
+
+- **Meeting reminders.** Add your calendar link (a private ICS / iCal address from Google Calendar or Outlook) under settings → Focus and calendar → *Calendar links*, and FrameShell shows a Windows notification before each meeting starts: *Meeting in 10 min: Team sync (10:30)*. Turn it on or off with *Notify before a meeting* (on by default) and pick how early with *Minutes before the meeting to notify* (10 by default). The links are read in the background at most every 10 minutes, so an event you just added can take that long to show up. All-day events never notify. Titles are cleaned before they are shown, so a calendar entry cannot run anything.
+
 # FrameShell v1.8.0
 
 ## Added

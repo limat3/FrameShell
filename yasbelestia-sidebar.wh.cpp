@@ -72,6 +72,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the Do Not Disturb button
 - calendarFeeds: ""
   $name: Calendar links (private ICS / iCal URLs from Google or Outlook, separated by spaces)
+- meetingNotify: true
+  $name: Notify before a meeting from the calendar links
+- meetingLeadMin: 10
+  $name: Minutes before the meeting to notify
 - showTray: true
   $name: Show the tray apps button (running apps that keep a tray icon)
 - iconStyle: line
@@ -644,7 +648,8 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true;
+    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true;
+    int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -1025,6 +1030,8 @@ static void LoadSettings() {
     g_s.showMedia = Wh_GetIntSetting(L"showMedia") != 0;
     g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
     g_s.calFeeds = StrSetting(L"calendarFeeds");
+    g_s.meetNotify = Wh_GetIntSetting(L"meetingNotify") != 0;
+    g_s.meetLead = std::clamp((int)Wh_GetIntSetting(L"meetingLeadMin"), 1, 120);
     g_s.showPomo = Wh_GetIntSetting(L"showPomodoro") != 0;
     g_s.showDnd = Wh_GetIntSetting(L"showDoNotDisturb") != 0;
     g_s.pomoDnd = Wh_GetIntSetting(L"pomodoroDnd") != 0;
@@ -4018,6 +4025,23 @@ static std::wstring AiMoney(double v) {
 }
 
 // Reads the logs again now and then (often while the flyout is open) and warns once per 5-hour block near the limit
+// A plain toast through the PowerShell app id, which Windows always allows to notify. The text goes inside a PowerShell string:
+// only letters, digits, spaces and a few safe marks are passed on, so a calendar title cannot break out of it.
+static void ToastText(const std::wstring& text) {
+    std::wstring t;
+    for (WCHAR c : text) {
+        if (iswalnum(c) || c == L' ' || wcschr(L".,:-_/!?%+#", c)) t += c;
+        if (t.size() >= 120) break;
+    }
+    WCHAR cmd[1400];
+    swprintf_s(cmd, L"-NoProfile -WindowStyle Hidden -Command \"[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]; "
+                    L"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1); "
+                    L"[void]$t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode('%s')); "
+                    L"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))\"",
+               t.c_str());
+    ShellExecuteW(nullptr, L"open", L"powershell.exe", cmd, nullptr, SW_HIDE);
+}
+
 static void AiTick(bool force = false) {
     if (g_aiBusy) return;
     if (!force && !g_s.showAi && g_panelKind != K_AI) return;
@@ -4050,14 +4074,9 @@ static void AiTick(bool force = false) {
         long long key = wk >= 90 && wk >= ses ? s.wkEnd + 1 : s.w5Start;
         if (pct >= 90 && key && key != g_aiNotified) {
             g_aiNotified = key;
-            WCHAR cmd[1200];
-            // a plain toast through the PowerShell app id, which Windows always allows to notify
-            swprintf_s(cmd, L"-NoProfile -WindowStyle Hidden -Command \"[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]; "
-                            L"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1); "
-                            L"[void]$t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode('FrameShell: Claude Code has used %d%% of a usage limit.')); "
-                            L"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))\"",
-                       (int)pct);
-            ShellExecuteW(nullptr, L"open", L"powershell.exe", cmd, nullptr, SW_HIDE);
+            WCHAR msg[96];
+            swprintf_s(msg, L"FrameShell: Claude Code has used %d%% of a usage limit.", (int)pct);
+            ToastText(msg);
         }
     }
 }
@@ -6596,6 +6615,41 @@ static void LaunchShowDir() {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+// Meeting reminders: a toast once per event, g_s.meetLead minutes before it starts. The links are fetched on their own thread at most every
+// 10 minutes (CalRefresh), so an event added to the calendar can take that long to show up. shortcut: remembered in memory only, a restart
+// inside the lead time notifies again; all-day events never notify.
+static void MeetingTick() {
+    static ULONGLONG last;
+    static std::vector<size_t> done;
+    if (!g_s.meetNotify || g_s.calFeeds.empty()) return;
+    ULONGLONG now = GetTickCount64();
+    if (last && now - last < 20000) return;
+    last = now;
+    CalRefresh();
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    long long m = MinOf(st);
+    std::vector<std::wstring> toasts;
+    EnterCriticalSection(&g_calCs);
+    for (auto& e : g_evs) {
+        if (e.s > m + g_s.meetLead) break;  // sorted by start
+        if (e.allDay || e.s < m - 2) continue;
+        size_t key = std::hash<std::wstring>()(e.title) ^ (size_t)(e.s * 1000003LL);
+        if (std::find(done.begin(), done.end(), key) != done.end()) continue;
+        done.push_back(key);
+        SYSTEMTIME ss = StOf(e.s);
+        WCHAR tm[32], line[200];
+        GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, tm, ARRAYSIZE(tm));
+        long long left = e.s - m;
+        if (left <= 0) swprintf_s(line, L"Meeting now: %.80s (%s)", e.title.c_str(), tm);
+        else swprintf_s(line, L"Meeting in %d min: %.80s (%s)", (int)left, e.title.c_str(), tm);
+        toasts.push_back(line);
+    }
+    if (done.size() > 200) done.erase(done.begin(), done.begin() + 100);
+    LeaveCriticalSection(&g_calCs);
+    for (auto& t : toasts) ToastText(t);
+}
+
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
 static void LiveTick() {
     static int n;
@@ -6603,6 +6657,7 @@ static void LiveTick() {
     if ((g_s.showCpu || g_s.showNet || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
     AiTick();
+    MeetingTick();
 }
 
 static int PanelRowAt(float y) {

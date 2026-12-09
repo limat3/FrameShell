@@ -190,6 +190,7 @@ Each can be put on any gesture:
 - **Quick notes** — a small notepad kept in `%APPDATA%\FrameShell\notes.txt`.
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
+- **Meeting reminders** — add a calendar link in settings (*Focus and calendar*) and get a Windows notification before each meeting, 10 minutes ahead by default (*Notify before a meeting*, *Minutes before the meeting to notify*).
 - **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Desktop widget and music visualizer

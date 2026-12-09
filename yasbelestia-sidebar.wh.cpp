@@ -74,8 +74,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Calendar links (private ICS / iCal URLs from Google or Outlook, separated by spaces)
 - meetingNotify: true
   $name: Notify before a meeting from the calendar links
-- meetingLeadMin: 10
-  $name: Minutes before the meeting to notify
+- meetingLeadMin: 5
+  $name: Minutes before a calendar meeting to notify
+- showMeeting: true
+  $name: Show the meetings button next to the clock (add meetings with a link and time, and get a reminder)
 - showTray: true
   $name: Show the tray apps button (running apps that keep a tray icon)
 - iconStyle: line
@@ -615,6 +617,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <audioclient.h>
 
 #include <algorithm>
+#include <commctrl.h>
 #include <unordered_set>
 #include <string_view>
 #include <tuple>
@@ -648,7 +651,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
-    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true;
+    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -819,14 +822,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -838,6 +841,9 @@ static std::wstring OrderToString() {
             if (n.k == k) s += (s.empty() ? L"" : L",") + std::wstring(n.name);
     return s;
 }
+
+static void LoadMeets();
+static bool MeetSoon();
 
 static void LoadOrder() {
     g_btnOrderBase = StrSetting(L"buttonOrder");
@@ -1031,6 +1037,8 @@ static void LoadSettings() {
     g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
     g_s.calFeeds = StrSetting(L"calendarFeeds");
     g_s.meetNotify = Wh_GetIntSetting(L"meetingNotify") != 0;
+    g_s.showMeet = Wh_GetIntSetting(L"showMeeting") != 0;
+    LoadMeets();
     g_s.meetLead = std::clamp((int)Wh_GetIntSetting(L"meetingLeadMin"), 1, 120);
     g_s.showPomo = Wh_GetIntSetting(L"showPomodoro") != 0;
     g_s.showDnd = Wh_GetIntSetting(L"showDoNotDisturb") != 0;
@@ -4027,19 +4035,102 @@ static std::wstring AiMoney(double v) {
 // Reads the logs again now and then (often while the flyout is open) and warns once per 5-hour block near the limit
 // A plain toast through the PowerShell app id, which Windows always allows to notify. The text goes inside a PowerShell string:
 // only letters, digits, spaces and a few safe marks are passed on, so a calendar title cannot break out of it.
-static void ToastText(const std::wstring& text) {
-    std::wstring t;
+static void ToastText(const std::wstring& text, const std::wstring& url = L"") {
+    std::wstring t, u;
     for (WCHAR c : text) {
-        if (iswalnum(c) || c == L' ' || wcschr(L".,:-_/!?%+#", c)) t += c;
+        if (iswalnum(c) || c == L' ' || wcschr(L".,:-_/!?%+#()", c)) t += c;
         if (t.size() >= 120) break;
     }
-    WCHAR cmd[1400];
+    // a link opens when the toast is clicked: only web, Zoom and Teams links, and only characters that cannot end the PowerShell string
+    if (url.size() <= 400 && (url.rfind(L"https://", 0) == 0 || url.rfind(L"http://", 0) == 0 || url.rfind(L"zoommtg://", 0) == 0 || url.rfind(L"msteams:", 0) == 0)) {
+        u = url;
+        for (WCHAR c : u) if (!(iswalnum(c) || wcschr(L"-._~:/?#@!&=+%,;", c))) { u.clear(); break; }
+    }
+    WCHAR cmd[3000];
     swprintf_s(cmd, L"-NoProfile -WindowStyle Hidden -Command \"[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]; "
                     L"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1); "
                     L"[void]$t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode('%s')); "
-                    L"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))\"",
-               t.c_str());
+                    L"%s"
+                    L"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))\"",
+               t.c_str(),
+               u.empty() ? L"" : (L"$t.DocumentElement.SetAttribute('activationType','protocol'); $t.DocumentElement.SetAttribute('launch','" + u + L"'); ").c_str());
     ShellExecuteW(nullptr, L"open", L"powershell.exe", cmd, nullptr, SW_HIDE);
+}
+
+// ---------------------------------------------------------------- meetings you add yourself (the meeting button next to the clock)
+// Kept in the mod's storage as one line each: start (local minutes since 1601), minutes before to notify, title, link.
+struct Meet { long long s; int lead; std::wstring title, link; };
+static std::vector<Meet> g_meets;  // sorted by start; only the bar's own thread touches it
+
+static std::wstring MeetClean(std::wstring v) {
+    for (auto& c : v) if (c == L'\t' || c == L'\n' || c == L'\r' || c == L'|') c = L' ';
+    return v;
+}
+static void SaveMeets() {
+    std::wstring all;
+    for (auto& m : g_meets) {
+        if (!all.empty()) all += L"\n";
+        all += std::to_wstring(m.s) + L"\t" + std::to_wstring(m.lead) + L"\t" + MeetClean(m.title) + L"\t" + MeetClean(m.link);
+    }
+    Wh_SetStringValue(L"meetings", all.c_str());
+}
+static void LoadMeets() {
+    g_meets.clear();
+    std::vector<WCHAR> buf(32768, 0);
+    Wh_GetStringValue(L"meetings", buf.data(), buf.size());
+    std::wstring all = buf.data();
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    const long long keep = MinOf(now) - 1440;  // what ended yesterday or before is dropped
+    for (size_t p = 0; !all.empty() && p <= all.size();) {
+        size_t e = all.find(L'\n', p);
+        if (e == std::wstring::npos) e = all.size();
+        std::wstring ln = all.substr(p, e - p);
+        p = e + 1;
+        std::vector<std::wstring> f;
+        for (size_t q = 0;;) {
+            size_t t = ln.find(L'\t', q);
+            if (t == std::wstring::npos) { f.push_back(ln.substr(q)); break; }
+            f.push_back(ln.substr(q, t - q));
+            q = t + 1;
+        }
+        if (f.size() < 3) continue;
+        Meet m{_wtoi64(f[0].c_str()), std::clamp(_wtoi(f[1].c_str()), 0, 720), f[2], f.size() > 3 ? f[3] : L""};
+        if (m.s >= keep && g_meets.size() < 60) g_meets.push_back(m);
+    }
+    std::sort(g_meets.begin(), g_meets.end(), [](const Meet& a, const Meet& b) { return a.s < b.s; });
+}
+// what a user typed as a link: web, Zoom and Teams links as they are, a bare address gets https://, anything else is dropped
+static std::wstring MeetLink(std::wstring l) {
+    while (!l.empty() && (l.front() == L' ' || l.front() == L'"')) l.erase(l.begin());
+    while (!l.empty() && (l.back() == L' ' || l.back() == L'"')) l.pop_back();
+    if (l.empty() || l.rfind(L"https://", 0) == 0 || l.rfind(L"http://", 0) == 0 || l.rfind(L"zoommtg://", 0) == 0 || l.rfind(L"msteams:", 0) == 0) return l;
+    return l.find(L':') != std::wstring::npos ? std::wstring() : L"https://" + l;
+}
+
+struct MeetItem { long long s; std::wstring title, link; };
+// meetings from your own list and from the calendar links, now to the next `days` days (one that began in the last 30 minutes still counts)
+static std::vector<MeetItem> MeetUpcoming(int days, size_t max) {
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    const long long m = MinOf(now), to = m + (long long)days * 1440;
+    std::vector<MeetItem> v;
+    for (auto& x : g_meets) if (x.s >= m - 30 && x.s < to) v.push_back({x.s, x.title, x.link});
+    EnterCriticalSection(&g_calCs);
+    for (auto& e : g_evs) {
+        if (e.s >= to) break;
+        if (!e.allDay && e.e > m && e.s >= m - 30) v.push_back({e.s, e.title, L""});
+    }
+    LeaveCriticalSection(&g_calCs);
+    std::sort(v.begin(), v.end(), [](const MeetItem& a, const MeetItem& b) { return a.s < b.s; });
+    if (v.size() > max) v.resize(max);
+    return v;
+}
+static bool MeetSoon() {  // a meeting starts within the hour: the button lights up
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    auto v = MeetUpcoming(1, 1);
+    return !v.empty() && v[0].s <= MinOf(now) + 60;
 }
 
 static void AiTick(bool force = false) {
@@ -4349,6 +4440,12 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             star(6, -6.5f, 3.6f, 1.1f);
             break;
         }
+        case K_MEET: {  // a video camera: a body and a lens
+            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 9.f, cy - 5.5f, cx + 2.5f, cy + 5.5f), 2.5f, 2.5f);
+            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            line(4.5f, -1.5f, 9.f, -5.f); line(9.f, -5.f, 9.f, 5.f); line(9.f, 5.f, 4.5f, 1.5f);
+            break;
+        }
         case K_LAUNCH:  // four tiles
             for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
                 auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
@@ -4409,6 +4506,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_DND: c = D2D1::ColorF(0.72f, 0.58f, 1.f); break;
             case K_CPU: case K_NET: case K_WEATHER: case K_AI: c = LiveTint(k); break;
             case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
+            case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -4864,6 +4962,7 @@ static void DrawStrip(Strip& st) {
             Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
             ID2D1Brush* onBrush;
         } btns[] = {
+            {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet, nullptr, ac},
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
@@ -5057,7 +5156,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.on ? b.onBrush : tx;  // dark icon on the filled disc
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -5532,7 +5631,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -5698,6 +5797,152 @@ static void KillApp(const App& a) {
         if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 1); CloseHandle(h); }
 }
 
+// ---------------------------------------------------------------- the meetings editor (opened from the meeting flyout)
+// A small window of its own with a nested message loop, so the bar keeps working while it is open.
+enum { MD_LIST = 101, MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD, MD_SAVE, MD_NEW, MD_DEL, MD_JOIN, MD_CLOSE };
+static HWND g_meetDlg;
+static int g_mdSel = -1;
+
+static std::wstring MeetLabel(const Meet& m) {
+    SYSTEMTIME ss = StOf(m.s);
+    WCHAR d[40], t[24];
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &ss, nullptr, d, ARRAYSIZE(d), nullptr);
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, t, ARRAYSIZE(t));
+    return std::wstring(d) + L"  " + t + L"  " + m.title;
+}
+static void MdList(int select) {
+    HWND l = GetDlgItem(g_meetDlg, MD_LIST);
+    SendMessageW(l, LB_RESETCONTENT, 0, 0);
+    for (auto& m : g_meets) SendMessageW(l, LB_ADDSTRING, 0, (LPARAM)MeetLabel(m).c_str());
+    g_mdSel = select < (int)g_meets.size() ? select : -1;
+    if (g_mdSel >= 0) SendMessageW(l, LB_SETCURSEL, g_mdSel, 0);
+}
+static void MdFields() {  // the fields show the selected meeting, or the next half hour for a new one
+    SYSTEMTIME ss;
+    std::wstring title, link;
+    int lead = g_s.meetLead;
+    if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) {
+        ss = StOf(g_meets[g_mdSel].s);
+        title = g_meets[g_mdSel].title;
+        link = g_meets[g_mdSel].link;
+        lead = g_meets[g_mdSel].lead;
+    } else {
+        SYSTEMTIME now;
+        GetLocalTime(&now);
+        ss = StOf((MinOf(now) / 30 + 1) * 30);
+    }
+    SetDlgItemTextW(g_meetDlg, MD_TITLE, title.c_str());
+    SetDlgItemTextW(g_meetDlg, MD_LINK, link.c_str());
+    SetDlgItemInt(g_meetDlg, MD_LEAD, lead, FALSE);
+    SendDlgItemMessageW(g_meetDlg, MD_DATE, DTM_SETSYSTEMTIME, GDT_VALID, (LPARAM)&ss);
+    SendDlgItemMessageW(g_meetDlg, MD_TIME, DTM_SETSYSTEMTIME, GDT_VALID, (LPARAM)&ss);
+}
+static void MdSave() {
+    SYSTEMTIME d{}, t{};
+    SendDlgItemMessageW(g_meetDlg, MD_DATE, DTM_GETSYSTEMTIME, 0, (LPARAM)&d);
+    SendDlgItemMessageW(g_meetDlg, MD_TIME, DTM_GETSYSTEMTIME, 0, (LPARAM)&t);
+    d.wHour = t.wHour; d.wMinute = t.wMinute; d.wSecond = 0; d.wMilliseconds = 0;
+    WCHAR title[200], link[500];
+    GetDlgItemTextW(g_meetDlg, MD_TITLE, title, ARRAYSIZE(title));
+    GetDlgItemTextW(g_meetDlg, MD_LINK, link, ARRAYSIZE(link));
+    Meet m{MinOf(d), std::clamp((int)GetDlgItemInt(g_meetDlg, MD_LEAD, nullptr, FALSE), 0, 720), MeetClean(title[0] ? title : L"Meeting"), MeetLink(MeetClean(link))};
+    if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) g_meets[g_mdSel] = m;
+    else g_meets.push_back(m);
+    std::sort(g_meets.begin(), g_meets.end(), [](const Meet& a, const Meet& b) { return a.s < b.s; });
+    int at = 0;
+    for (int i = 0; i < (int)g_meets.size(); i++) if (g_meets[i].s == m.s && g_meets[i].title == m.title) at = i;
+    SaveMeets();
+    MdList(at);
+    Redraw();
+}
+static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_COMMAND:
+            switch (LOWORD(w)) {
+                case MD_LIST:
+                    if (HIWORD(w) == LBN_SELCHANGE) { g_mdSel = (int)SendDlgItemMessageW(h, MD_LIST, LB_GETCURSEL, 0, 0); if (g_mdSel == LB_ERR) g_mdSel = -1; MdFields(); }
+                    break;
+                case MD_NEW: g_mdSel = -1; SendDlgItemMessageW(h, MD_LIST, LB_SETCURSEL, (WPARAM)-1, 0); MdFields(); SetFocus(GetDlgItem(h, MD_TITLE)); break;
+                case MD_SAVE: case IDOK: MdSave(); break;
+                case MD_DEL:
+                    if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) { g_meets.erase(g_meets.begin() + g_mdSel); SaveMeets(); MdList(-1); MdFields(); Redraw(); }
+                    break;
+                case MD_JOIN:
+                    if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size() && !g_meets[g_mdSel].link.empty())
+                        ShellExecuteW(nullptr, L"open", g_meets[g_mdSel].link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    break;
+                case MD_CLOSE: case IDCANCEL: DestroyWindow(h); break;
+            }
+            return 0;
+        case WM_CLOSE: DestroyWindow(h); return 0;
+        case WM_DESTROY: g_meetDlg = nullptr; return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void MeetDialog() {
+    if (g_meetDlg) { SetForegroundWindow(g_meetDlg); return; }
+    INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_DATE_CLASSES};
+    InitCommonControlsEx(&ic);
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = MeetProc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsMeetings";
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    LoadMeets();
+    const int dpi = (int)GetDpiForSystem();
+    auto S = [&](int v) { return MulDiv(v, dpi, 96); };
+    HFONT font = CreateFontW(-MulDiv(9, dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    RECT rc{0, 0, S(560), S(330)};
+    AdjustWindowRectEx(&rc, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_TOPMOST);
+    g_meetDlg = CreateWindowExW(WS_EX_TOPMOST, L"FsMeetings", L"Meetings", WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
+                                nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!g_meetDlg) { DeleteObject(font); return; }
+    auto mk = [&](PCWSTR cls, PCWSTR text, DWORD style, DWORD ex, int x, int y, int w, int h, int id) {
+        HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), g_meetDlg, (HMENU)(INT_PTR)id, GetModuleHandle(nullptr), nullptr);
+        SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
+        return c;
+    };
+    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY, WS_EX_CLIENTEDGE, 12, 12, 220, 262, MD_LIST);
+    mk(L"STATIC", L"Title", 0, 0, 246, 12, 300, 16, 0);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 246, 30, 300, 24, MD_TITLE);
+    mk(L"STATIC", L"Meeting link (Zoom, Meet, Teams...)", 0, 0, 246, 62, 300, 16, 0);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 246, 80, 300, 24, MD_LINK);
+    mk(L"STATIC", L"Date", 0, 0, 246, 112, 140, 16, 0);
+    mk(L"STATIC", L"Time", 0, 0, 406, 112, 140, 16, 0);
+    mk(DATETIMEPICK_CLASSW, L"", WS_TABSTOP | DTS_SHORTDATEFORMAT, 0, 246, 130, 150, 24, MD_DATE);
+    mk(DATETIMEPICK_CLASSW, L"", WS_TABSTOP | DTS_TIMEFORMAT | DTS_UPDOWN, 0, 406, 130, 140, 24, MD_TIME);
+    mk(L"STATIC", L"Notify this many minutes before", 0, 0, 246, 162, 300, 16, 0);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 246, 180, 70, 24, MD_LEAD);
+    mk(L"BUTTON", L"New", WS_TABSTOP | BS_PUSHBUTTON, 0, 12, 286, 96, 28, MD_NEW);
+    mk(L"BUTTON", L"Save", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 116, 286, 96, 28, MD_SAVE);
+    mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_PUSHBUTTON, 0, 220, 286, 96, 28, MD_DEL);
+    mk(L"BUTTON", L"Join", WS_TABSTOP | BS_PUSHBUTTON, 0, 324, 286, 96, 28, MD_JOIN);
+    mk(L"BUTTON", L"Close", WS_TABSTOP | BS_PUSHBUTTON, 0, 450, 286, 96, 28, MD_CLOSE);
+    MdList(g_meets.empty() ? -1 : 0);
+    MdFields();
+    RECT wa{}, wr{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    GetWindowRect(g_meetDlg, &wr);
+    SetWindowPos(g_meetDlg, HWND_TOPMOST, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2, 0, 0, SWP_NOSIZE);
+    ShowWindow(g_meetDlg, SW_SHOW);
+    SetForegroundWindow(g_meetDlg);
+    SetFocus(GetDlgItem(g_meetDlg, MD_TITLE));
+    MSG msg;
+    while (g_meetDlg && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (IsDialogMessageW(g_meetDlg, &msg)) continue;
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    if (g_meetDlg) PostQuitMessage(0);  // the host is quitting: pass it on
+    DeleteObject(font);
+}
+
 static std::vector<Row> BuildRows() {
     std::vector<Row> R;
     auto add = [&](RowType t, std::wstring text, std::wstring sub = L"") -> Row& {
@@ -5781,6 +6026,31 @@ static std::vector<Row> BuildRows() {
                 Row& r = add(R_ITEM, L"Printers", b);
                 r.act = A_URL; r.url = L"ms-settings:printers";
             }
+            break;
+        }
+        case K_MEET: {
+            auto items = MeetUpcoming(7, 6);
+            add(R_TITLE, L"Meetings", items.empty() ? L"Nothing soon" : L"");
+            SYSTEMTIME nw;
+            GetLocalTime(&nw);
+            const long long mn = MinOf(nw);
+            for (auto& it : items) {
+                SYSTEMTIME ss = StOf(it.s);
+                WCHAR tm[24], dy[16], line[160];
+                GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, tm, ARRAYSIZE(tm));
+                if (ss.wDay == nw.wDay && ss.wMonth == nw.wMonth && ss.wYear == nw.wYear) swprintf_s(line, L"%s  %.40s", tm, it.title.c_str());
+                else {
+                    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &ss, L"ddd", dy, ARRAYSIZE(dy), nullptr);
+                    swprintf_s(line, L"%s %s  %.36s", dy, tm, it.title.c_str());
+                }
+                Row& r = add(R_ITEM, line);
+                long long d = it.s - mn;
+                if (!it.link.empty()) { r.sub = L"Join"; r.act = A_MEETJOIN; r.url = it.link; }
+                else if (d <= 0) r.sub = L"now";
+                else { swprintf_s(b, d < 120 ? L"in %d min" : L"in %d h", d < 120 ? (int)d : (int)(d / 60)); r.sub = b; }
+            }
+            if (items.empty()) add(R_LABEL, L"Nothing in the next 7 days");
+            add(R_ITEM, L"Add or edit meetings...").act = A_MEETEDIT;
             break;
         }
         case K_MEDIA: {
@@ -6615,39 +6885,49 @@ static void LaunchShowDir() {
     ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
-// Meeting reminders: a toast once per event, g_s.meetLead minutes before it starts. The links are fetched on their own thread at most every
-// 10 minutes (CalRefresh), so an event added to the calendar can take that long to show up. shortcut: remembered in memory only, a restart
-// inside the lead time notifies again; all-day events never notify.
+// Meeting reminders: a toast once per meeting, `lead` minutes before it starts: your own list (its own lead) and the calendar links
+// (g_s.meetLead). The links are fetched on their own thread at most every 10 minutes (CalRefresh). shortcut: remembered in memory
+// only, a restart inside the lead time notifies again; all-day events never notify.
 static void MeetingTick() {
     static ULONGLONG last;
     static std::vector<size_t> done;
-    if (!g_s.meetNotify || g_s.calFeeds.empty()) return;
+    if (!g_s.meetNotify) return;
     ULONGLONG now = GetTickCount64();
     if (last && now - last < 20000) return;
     last = now;
-    CalRefresh();
+    const bool feeds = !g_s.calFeeds.empty();
+    if (feeds) CalRefresh();
     SYSTEMTIME st;
     GetLocalTime(&st);
-    long long m = MinOf(st);
-    std::vector<std::wstring> toasts;
-    EnterCriticalSection(&g_calCs);
-    for (auto& e : g_evs) {
-        if (e.s > m + g_s.meetLead) break;  // sorted by start
-        if (e.allDay || e.s < m - 2) continue;
-        size_t key = std::hash<std::wstring>()(e.title) ^ (size_t)(e.s * 1000003LL);
-        if (std::find(done.begin(), done.end(), key) != done.end()) continue;
+    const long long m = MinOf(st);
+    struct T { std::wstring text, url; };
+    std::vector<T> toasts;
+    auto consider = [&](const std::wstring& title, long long s, int lead, const std::wstring& link) {
+        if (s > m + lead || s < m - 2) return;
+        size_t key = std::hash<std::wstring>()(title) ^ (size_t)(s * 1000003LL);
+        if (std::find(done.begin(), done.end(), key) != done.end()) return;
         done.push_back(key);
-        SYSTEMTIME ss = StOf(e.s);
-        WCHAR tm[32], line[200];
+        SYSTEMTIME ss = StOf(s);
+        WCHAR tm[32], line[240];
         GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, tm, ARRAYSIZE(tm));
-        long long left = e.s - m;
-        if (left <= 0) swprintf_s(line, L"Meeting now: %.80s (%s)", e.title.c_str(), tm);
-        else swprintf_s(line, L"Meeting in %d min: %.80s (%s)", (int)left, e.title.c_str(), tm);
-        toasts.push_back(line);
+        long long left = s - m;
+        if (left <= 0) swprintf_s(line, L"Meeting now: %.80s (%s)", title.c_str(), tm);
+        else swprintf_s(line, L"Meeting in %d min: %.80s (%s)", (int)left, title.c_str(), tm);
+        std::wstring text = line;
+        if (!link.empty()) text += L" - click to join";
+        toasts.push_back({text, link});
+    };
+    for (auto& x : g_meets) consider(x.title, x.s, x.lead, x.link);
+    if (feeds) {
+        EnterCriticalSection(&g_calCs);
+        for (auto& e : g_evs) {
+            if (e.s > m + g_s.meetLead) break;  // sorted by start
+            if (!e.allDay) consider(e.title, e.s, g_s.meetLead, L"");
+        }
+        LeaveCriticalSection(&g_calCs);
     }
     if (done.size() > 200) done.erase(done.begin(), done.begin() + 100);
-    LeaveCriticalSection(&g_calCs);
-    for (auto& t : toasts) ToastText(t);
+    for (auto& t : toasts) ToastText(t.text, t.url);
 }
 
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
@@ -6678,6 +6958,7 @@ static void SliderTo(const Row& r, float x) {
     DrawPanel();
 }
 
+static void MeetDialog();
 static void RowClick(Row r) {  // by value: some actions close the panel
     switch (r.act) {
         case A_VOLMUTE: AudioAct(0, 0); ReadAudio(); break;
@@ -6703,6 +6984,8 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             return;
         }
         case A_WXREFRESH: WxTick(true); break;
+        case A_MEETJOIN: ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); HidePanel(); return;
+        case A_MEETEDIT: HidePanel(); MeetDialog(); return;
         case A_AIREFRESH: AiTick(true); break;
         case A_LAUNCHRUN: LaunchRun(false); HidePanel(); return;
         case A_LAUNCHADMIN: LaunchRun(true); HidePanel(); return;

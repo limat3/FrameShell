@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.9.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.10.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -14,7 +14,7 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Screenshots
 
-All of these were taken on FrameShell v1.9.0, on wallpapers drawn for the purpose.
+All of these were taken on FrameShell v1.10.0, on wallpapers drawn for the purpose.
 
 ![The desktop: the bar along the bottom, the thin frame and the music disc widget](docs/img/hero.jpg)
 
@@ -190,7 +190,10 @@ Each can be put on any gesture:
 - **Quick notes** — a small notepad kept in `%APPDATA%\FrameShell\notes.txt`.
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
-- **Meeting reminders** — add a calendar link in settings (*Focus and calendar*) and get a Windows notification before each meeting, 10 minutes ahead by default (*Notify before a meeting*, *Minutes before the meeting to notify*).
+- **Meetings button and reminders** — a small camera icon beside the clock lists your next meetings; **Add or edit meetings...** takes a title, a link, a time and how many minutes before to be reminded (5 by default). Calendar links (*Focus and calendar*) feed the same list. The reminder toast opens the link when you click it.
+
+  ![The meetings flyout beside the clock](docs/img/meeting-flyout.png)
+  ![The meetings editor](docs/img/meeting-editor.png)
 - **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Desktop widget and music visualizer

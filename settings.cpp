@@ -198,9 +198,10 @@ static Field g_fields[] = {
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
+    {L"showMeeting", L"Meetings button (next to the clock)", T_CHK, nullptr, 0, 2},
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
     {L"meetingNotify", L"Notify before a meeting (needs a calendar link)", T_CHK, nullptr, 0, 13},
-    {L"meetingLeadMin", L"Minutes before the meeting to notify", T_NUM, nullptr, 0, 13, 1, 120},
+    {L"meetingLeadMin", L"Minutes before a calendar meeting to notify", T_NUM, nullptr, 0, 13, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
     {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
@@ -333,7 +334,7 @@ static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accent
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showMeeting", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};

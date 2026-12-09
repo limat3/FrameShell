@@ -1,3 +1,13 @@
+# FrameShell v1.10.0
+
+## Added
+
+- **Meetings button next to the clock.** A small video-camera icon sits beside the clock and lights up when a meeting is within the hour. Click it to see the next meetings (manual ones and those from your calendar links) and join with one click, or choose **Add or edit meetings...** to enter a title, a meeting link (Zoom, Meet, Teams), a date and time, and how many minutes before to be reminded. Turn the button off with *Meetings button* under Buttons.
+- **Reminder 5 minutes ahead, adjustable.** The default lead time is now 5 minutes. Each meeting you add has its own value; meetings from calendar links use *Minutes before a calendar meeting to notify* (Focus and calendar). The reminder toast says "click to join" and opens the link when the meeting has one.
+
+## Fixed
+
+- **Reminder and AI-usage notifications did not appear in 1.9.0.** The notification app id was written with a broken path, so Windows dropped the toast. Reminders and the AI-usage warning now show again. They appear under the name "Windows PowerShell", because that is the app id FrameShell notifies through.
 # FrameShell v1.9.0
 
 ## Added

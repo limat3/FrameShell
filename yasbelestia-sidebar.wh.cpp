@@ -385,6 +385,16 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - sitedate: Website, then date (Downloads\\github.com\\2026-12-07)
 - downloadsFolder: ""
   $name: Downloads folder (empty = the Windows Downloads folder)
+- barCharacter: none
+  $name: Little traveller on the bar (drives end to end and back, behind the icons)
+  $options:
+  - none: Off
+  - f1: F1 car
+  - bike: Bike
+  - astronaut: Astronaut
+  - comet: Comet
+- barCharSpeed: 60
+  $name: Traveller speed (pixels per second)
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -658,6 +668,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors
+    int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
@@ -992,6 +1003,8 @@ static void LoadSettings() {
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
+        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : 0; }
+        g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
         g_s.hide.clear();
@@ -1151,7 +1164,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -4731,6 +4744,7 @@ static void VisStop() {
 
 static void VisTick();
 static void VisApply() {
+    if (g_strips[0].hwnd) { KillTimer(g_strips[0].hwnd, ID_CHAR); if (g_s.barChar) SetTimer(g_strips[0].hwnd, ID_CHAR, 40, nullptr); }
     if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_VIS);
     if (!VisWanted()) { if (g_visRun) VisStop(); return; }
     if (!g_visRun) {
@@ -4818,6 +4832,92 @@ static D2D1_COLOR_F Bright(D2D1_COLOR_F c) {
     if (k == 1) { r = x; g = 1; b = 0; } else if (k == 2) { r = 0; g = 1; b = x; } else if (k == 3) { r = 0; g = x; b = 1; }
     else if (k == 4) { r = x; g = 0; b = 1; } else if (k == 5) { r = 1; g = 0; b = x; }
     return D2D1::ColorF(r * s + m, g * s + m, b * s + m);
+}
+
+// A little figure that travels the length of the bar and back, drawn behind the icons. It is drawn facing +x in a box about 34 x 16 and then
+// turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet. m0..m1 is the stretch of the bar it may use.
+static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
+    const float sc = std::clamp((B - 10.f) / 18.f, .55f, 1.4f), half = 18.f * sc, speed = (float)g_s.barCharSpeed;
+    const float L = m1 - m0 - 2 * half;
+    if (L < 24.f) return;
+    const float t = (float)(GetTickCount64() % 100000000ULL) / 1000.f, leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
+    float pos, dir = 1;
+    if (u < leg) pos = u * speed;
+    else if (u < leg + pause) pos = L;
+    else if (u < 2 * leg + pause) { pos = L - (u - leg - pause) * speed; dir = -1; }
+    else { pos = 0; dir = -1; }
+    const bool moving = (u < leg) || (u >= leg + pause && u < 2 * leg + pause);
+    const float travelled = t * speed;  // wheels turn with the ground
+    const D2D1_MATRIX_3X2_F keep = D2D1::Matrix3x2F::Translation(ox, 0);
+    const D2D1_POINT_2F at = hz ? D2D1::Point2F(m0 + half + pos, cx) : D2D1::Point2F(cx, m0 + half + pos);
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(sc * dir, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep);
+    // the body in the text colour, the details in the bar's own colour so they show on an accent island too
+    ID2D1SolidColorBrush *bd = nullptr, *dt = nullptr;
+    rt->CreateSolidColorBrush(g_s.text, &bd);
+    rt->CreateSolidColorBrush(g_s.bg, &dt);
+    if (bd && dt) {
+        bd->SetOpacity(.7f);
+        dt->SetOpacity(.85f);
+        auto P = [](float x, float y) { return D2D1::Point2F(x, y); };
+        auto wheel = [&](float x, float y, float r) {  // a tyre with a spoke that turns
+            rt->FillEllipse(D2D1::Ellipse(P(x, y), r, r), bd);
+            rt->FillEllipse(D2D1::Ellipse(P(x, y), r * .45f, r * .45f), dt);
+            const float a = moving ? travelled / (r * sc) : 0.f;
+            rt->DrawLine(P(x - cosf(a) * r * .8f, y - sinf(a) * r * .8f), P(x + cosf(a) * r * .8f, y + sinf(a) * r * .8f), dt, 1.1f);
+        };
+        auto poly = [&](std::initializer_list<D2D1_POINT_2F> pts, ID2D1Brush* b) {
+            ID2D1PathGeometry* pg = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            if (FAILED(g_d2d->CreatePathGeometry(&pg)) || FAILED(pg->Open(&sk))) { Rel(pg); return; }
+            bool first = true;
+            for (auto& p : pts) { if (first) sk->BeginFigure(p, D2D1_FIGURE_BEGIN_FILLED); else sk->AddLine(p); first = false; }
+            sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+            sk->Close(); sk->Release();
+            rt->FillGeometry(pg, b);
+            pg->Release();
+        };
+        if (kind == 1) {  // F1 car: long low body, nose cone, cockpit, front and rear wings, two big tyres
+            poly({P(-12, -2.5f), P(8, -2.5f), P(17, 1.2f), P(17, 2.6f), P(-12, 2.6f)}, bd);
+            rt->FillRectangle(D2D1::RectF(-16.5f, -7.f, -12.5f, -5.6f), bd);  // rear wing
+            rt->FillRectangle(D2D1::RectF(-15.f, -5.6f, -13.6f, 0.f), bd);
+            rt->FillRectangle(D2D1::RectF(14.f, 3.2f, 18.f, 4.4f), bd);  // front wing
+            rt->FillEllipse(D2D1::Ellipse(P(-1.5f, -3.4f), 3.f, 2.2f), dt);  // cockpit and helmet
+            rt->FillEllipse(D2D1::Ellipse(P(-1.5f, -3.9f), 1.5f, 1.5f), bd);
+            wheel(-8.5f, 3.4f, 3.6f);
+            wheel(9.f, 3.4f, 3.6f);
+        } else if (kind == 2) {  // bike: two wheels, a frame, a rider leaning forward
+            const D2D1_POINT_2F R = P(-9, 3), F = P(9, 3), Bb = P(-1, 3), S = P(-3, -3), Hh = P(6, -3);
+            wheel(R.x, R.y, 4.f);
+            wheel(F.x, F.y, 4.f);
+            for (auto seg : {std::make_pair(R, Bb), std::make_pair(Bb, S), std::make_pair(S, R), std::make_pair(Bb, Hh), std::make_pair(Hh, F), std::make_pair(S, Hh)})
+                rt->DrawLine(seg.first, seg.second, bd, 1.4f);
+            rt->DrawLine(S, P(2, -7.5f), bd, 2.2f);                  // back
+            rt->DrawLine(P(2, -7.5f), P(6.5f, -4.5f), bd, 1.4f);     // arm to the bars
+            rt->FillEllipse(D2D1::Ellipse(P(3.6f, -10.f), 2.2f, 2.2f), bd);  // head
+        } else if (kind == 3) {  // astronaut: floating, bobbing, arms and legs swinging slowly
+            const float bob = sinf(t * 2.2f) * 1.6f, sw = sinf(t * 3.1f);
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(0, bob) * D2D1::Matrix3x2F::Scale(sc * dir * .85f, sc * .85f) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) *
+                             D2D1::Matrix3x2F::Translation(at.x, at.y) * keep);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-7.f, -1.f, -3.f, 6.f), 1.5f, 1.5f), bd);  // backpack
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-3.5f, -1.f, 3.5f, 7.f), 2.f, 2.f), bd);   // body
+            rt->DrawLine(P(1, 1), P(5.5f + sw * 1.5f, 3.5f - sw * 1.5f), bd, 2.f);                              // arms
+            rt->DrawLine(P(-1, 1), P(-4.f - sw * 1.5f, 4.f), bd, 2.f);
+            rt->DrawLine(P(-1, 7), P(-3.f + sw * 2.f, 11.f), bd, 2.2f);                                         // legs
+            rt->DrawLine(P(1.5f, 7), P(3.f - sw * 2.f, 11.f), bd, 2.2f);
+            rt->FillEllipse(D2D1::Ellipse(P(0, -4.5f), 4.6f, 4.6f), bd);                                        // helmet
+            rt->FillEllipse(D2D1::Ellipse(P(1.4f, -4.5f), 2.7f, 2.1f), dt);                                     // visor
+        } else {  // comet: a bright head with a tail of fading dots
+            for (int i = 6; i >= 1; i--) {
+                bd->SetOpacity(.5f * (1.f - i / 7.f));
+                rt->FillEllipse(D2D1::Ellipse(P(-i * 3.2f, 0), 3.f - i * .35f, 3.f - i * .35f), bd);
+            }
+            bd->SetOpacity(.85f);
+            rt->FillEllipse(D2D1::Ellipse(P(0, 0), 3.4f, 3.4f), bd);
+        }
+    }
+    Rel(bd);
+    Rel(dt);
+    rt->SetTransform(keep);
 }
 
 static void DrawStrip(Strip& st) {
@@ -5133,6 +5233,7 @@ static void DrawStrip(Strip& st) {
                 rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
             }
         }
+        if (g_s.barChar) DrawBarChar(rt, g_s.barChar, hz, cx, ox, startM, M - endM, B);  // behind the icons and the clock
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
@@ -11762,6 +11863,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TipTick();
             } else if (w == ID_HOT) {
                 PollHotCorner();
+            } else if (w == ID_CHAR) {
+                if (g_shown && !g_animOn) Redraw();  // the traveller moves
             } else if (w == ID_VIS) {
                 VisTick();
             } else if (w == ID_GLOW) {

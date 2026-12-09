@@ -1,3 +1,8 @@
+# FrameShell v1.15.0
+
+## Added
+
+- **A little traveller on the bar.** An optional small figure that drives or floats from one end of the bar to the other and back, behind the icons: an **F1 car**, a **bike**, an **astronaut** or a **comet**. It works on every side of the screen and turns to follow the bar. Settings -> Glass and trail -> *Traveller on the bar*: pick the figure and its speed. It is off by default and costs nothing while off.
 # FrameShell v1.14.0
 
 ## Added

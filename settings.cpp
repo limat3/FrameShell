@@ -57,6 +57,7 @@ static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Flo
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
+static const Opt kBarChar[] = {{L"none", L"Off"}, {L"f1", L"F1 car"}, {L"bike", L"Bike"}, {L"astronaut", L"Astronaut"}, {L"comet", L"Comet"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
@@ -237,6 +238,8 @@ static Field g_fields[] = {
     {L"glassBlur", L"Blur amount", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
+    {L"barCharacter", L"Little traveller on the bar", T_CMB, OPTS(kBarChar), 10},
+    {L"barCharSpeed", L"Traveller speed (pixels per second)", T_NUM, nullptr, 0, 10, 10, 400},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
     {L"trailGradient", L"Line trail fades to the text colour at its tail", T_CHK, nullptr, 0, 10},
@@ -348,6 +351,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
+    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharSpeed",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
 static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};

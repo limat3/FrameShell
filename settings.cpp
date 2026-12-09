@@ -270,10 +270,10 @@ static const COLORREF kBg = RGB(20, 21, 24),      // window
                       kBorder = RGB(72, 75, 85),  // control outline, switch track
                       kText = RGB(232, 234, 238), kDim = RGB(140, 145, 156),
                       kAccent = RGB(90, 150, 255), kAccentHi = RGB(125, 174, 255),
-                      kDanger = RGB(240, 113, 120), kDangerBg = RGB(48, 28, 32);
+                      kDanger = RGB(240, 113, 120), kDangerBg = RGB(48, 28, 32), kSelBlue = RGB(10, 100, 215), kGreen = RGB(48, 209, 88), kSegSel = RGB(88, 91, 102);
 enum { ID_PINS = 300, ID_HIDE = 301, ID_FIND = 302, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
-static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH;
+static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH, g_fontI;
 // The Alt+Tab style only matters when Alt+Tab is set to differ from the gestures: otherwise its row is greyed out and cannot be opened
 static bool Locked(const Field& f) {
     if (wcscmp(f.key, L"swAltStyle")) return false;
@@ -379,9 +379,41 @@ static PCWSTR kPageDesc[] = {
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it"};
+// The page list shows a small coloured icon per page, in the macOS System Settings way: a white Segoe Fluent glyph on a rounded colour square.
+static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714};
+static const COLORREF kPgClr[] = {RGB(191, 90, 242), RGB(10, 132, 255), RGB(94, 92, 230), RGB(50, 173, 230), RGB(142, 142, 147), RGB(255, 159, 10), RGB(255, 69, 58), RGB(255, 159, 10), RGB(90, 200, 250),
+                                  RGB(142, 142, 147), RGB(255, 55, 95), RGB(48, 209, 88), RGB(255, 159, 10), RGB(94, 92, 230), RGB(142, 142, 147), RGB(10, 132, 255), RGB(191, 90, 242), RGB(48, 209, 88)};
+
+// Simple and Advanced. Simple lists the settings most people touch; Advanced shows every one. The choice is kept in the registry.
+static const PCWSTR kSimple[] = {L"theme", L"accentColor", L"fontName", L"autoHide", L"hideTaskbar", L"showClock", L"clock24h",
+    L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery", L"showTray", L"showPomodoro", L"showDoNotDisturb",
+    L"barSide", L"barStyle", L"barWidth", L"iconSize", L"wheelCycle", L"spotlightHotkey", L"organiseDownloads", L"iconStyle", L"iconColor", L"accentButtons",
+    L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"autostart", L"checkUpdates", L"updateNow", L"restartNow",
+    L"glassEffect", L"barCharacter", L"cursorTrail", L"trailStyle", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"gestOn",
+    L"pomodoroWork", L"pomodoroBreak", L"swAltTab", L"swStyle", L"widgetOn", L"widgetStyle", L"showMeeting"};
+static bool g_adv;
+static const WCHAR kModeKey[] = L"Software\\FrameShell";
+static void LoadMode() { DWORD v = 0, n = sizeof v; RegGetValueW(HKEY_CURRENT_USER, kModeKey, L"SettingsAdvanced", RRF_RT_REG_DWORD, nullptr, &v, &n); g_adv = v != 0; }
+static void SaveMode() { DWORD v = g_adv; RegSetKeyValueW(HKEY_CURRENT_USER, kModeKey, L"SettingsAdvanced", REG_DWORD, &v, sizeof v); }
+static bool IsSimple(PCWSTR key) { for (PCWSTR k : kSimple) if (!wcscmp(k, key)) return true; return false; }
+static bool PageShown(int p) {  // in Simple, only the pages that have a simple setting (and the pinned apps)
+    if (g_adv || p == kPinsPage) return true;
+    for (auto& pl : kLay) if (pl.page == p) for (int r = 0; r < pl.n; r++) if (pl.rows[r][0] != L'#' && IsSimple(pl.rows[r])) return true;
+    return false;
+}
+// "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
+static std::wstring Sentence(PCWSTR s) {
+    std::wstring o = s;
+    bool start = true;
+    for (auto& c : o) { c = start ? towupper(c) : towlower(c); start = c == L'+'; }
+    for (PCWSTR w : {L"Ai", L"Dnd", L"Cpu"}) for (size_t p = 0; (p = o.find(w, p)) != std::wstring::npos; p += wcslen(w))
+        if ((p == 0 || o[p - 1] == L' ') && (p + wcslen(w) == o.size() || o[p + wcslen(w)] == L' ')) for (size_t k = 0; k < wcslen(w); k++) o[p + k] = towupper(o[p + k]);
+    return o;
+}
+
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
-static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
+static const int kItemTop = 100, kRowH = 40, kRowStep = 40, kHeadStep = 36;  // the rows of a group touch: one rounded block with hairlines between them
 
 // Pages longer than the window scroll with the mouse wheel: items are laid out from the top, then moved up by g_scroll.
 static int g_scroll, g_maxScroll;
@@ -393,7 +425,7 @@ static int FieldIdx(PCWSTR key) {
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
-    auto head = [&](PCWSTR t) { g_items.push_back({-1, t, y}); y += kHeadStep; };
+    auto head = [&](PCWSTR t) { if (!g_items.empty()) y += 8; g_items.push_back({-1, t, y}); y += kHeadStep; };
     auto add = [&](int fi) { g_items.push_back({fi, nullptr, y}); y += kRowStep; };
     static std::wstring up[kPageCount];  // page names in capitals, the headings of the search results
     if (up[0].empty()) for (int i = 0; i < kPageCount; i++) { up[i] = kPages[i]; for (auto& c : up[i]) c = towupper(c); }
@@ -413,12 +445,16 @@ static void BuildItems() {
     } else {
         for (auto& pl : kLay) {
             if (pl.page != g_page) continue;
+            PCWSTR pend = nullptr;  // a heading is shown only once a setting under it is
             for (int r = 0; r < pl.n; r++) {
-                if (pl.rows[r][0] == L'#') head(pl.rows[r] + 1);
-                else if (int fi = FieldIdx(pl.rows[r]); fi >= 0) add(fi);
+                if (pl.rows[r][0] == L'#') pend = pl.rows[r] + 1;
+                else if (int fi = FieldIdx(pl.rows[r]); fi >= 0 && (g_adv || IsSimple(pl.rows[r]))) {
+                    if (pend) { head(pend); pend = nullptr; }
+                    add(fi);
+                }
             }
         }
-        if (g_page == 9) {  // a setting no page lists is still reachable
+        if (g_page == 9 && g_adv) {  // a setting no page lists is still reachable
             bool any = false;
             for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) {
                 if (placed[i] || g_fields[i].page == kPinsPage || g_fields[i].page == kHidePage) continue;
@@ -468,17 +504,24 @@ static const NavEnt kNavList[] = {
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
     {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 22, kNavHead = 26;
-static int NavY(int k) {
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 22, kNavHead = 24;
+static int g_navY[32];  // top of each entry, -1 while the entry is hidden (Simple hides the pages with nothing simple in them)
+static void LayoutNav() {
     int y = kNavTop;
-    for (int j = 0; j < k; j++) y += kNavList[j].page < 0 ? kNavHead : kNavItem;
-    return y;
+    for (int k = 0; k < kNavCount; k++) {
+        bool show = kNavList[k].page >= 0 ? PageShown(kNavList[k].page) : false;
+        if (kNavList[k].page < 0) for (int j = k + 1; j < kNavCount && kNavList[j].page >= 0; j++) show = show || PageShown(kNavList[j].page);
+        g_navY[k] = show ? y : -1;
+        if (show) y += kNavList[k].page < 0 ? kNavHead : kNavItem;
+    }
 }
-static RECT NavRect(int k) { return Dr(12, NavY(k), 196, NavY(k) + 23); }
+static int NavY(int k) { return g_navY[k]; }
+static RECT NavRect(int k) { return Dr(10, NavY(k), 198, NavY(k) + 23); }
 static int NavAt(int x, int y) {  // the page under a point, or -1
-    for (int k = 0; k < kNavCount; k++) if (kNavList[k].page >= 0 && In(NavRect(k), x, y)) return kNavList[k].page;
+    for (int k = 0; k < kNavCount; k++) if (kNavList[k].page >= 0 && NavY(k) >= 0 && In(NavRect(k), x, y)) return kNavList[k].page;
     return -1;
 }
+static RECT SegRect() { return Dr(478, 25, 628, 53); }  // the Simple | Advanced switch in the header
 
 static void LayoutEdits() {
     for (auto& f : g_fields) if (f.edit) ShowWindow(f.edit, SW_HIDE);
@@ -554,28 +597,30 @@ static void Paint(HDC dc, int W, int H) {
     Txt(dc, L"FrameShell", Dr(64, 16, 204, 40), kText, g_fontT);
     Txt(dc, L"Settings", Dr(65, 38, 204, 56), kDim, g_fontS);
     for (int k = 0; k < kNavCount; k++) {
+        if (NavY(k) < 0) continue;
         RECT r = NavRect(k);
         if (kNavList[k].page < 0) {
-            SetTextCharacterExtra(dc, Sc(1));
-            Txt(dc, kNavList[k].head, Dr(16, NavY(k) + 10, 196, NavY(k) + 28), kDim, g_fontH);
-            SetTextCharacterExtra(dc, 0);
+            Txt(dc, Sentence(kNavList[k].head).c_str(), Dr(20, NavY(k) + 8, 196, NavY(k) + 26), kDim, g_fontH);
             continue;
         }
         int i = kNavList[k].page;
-        if (i == g_page && g_find.empty()) {
-            RR(dc, r, 8, kHover);
-            RR(dc, Dr(12, NavY(k) + 5, 15, NavY(k) + 18), 2, kAccent);
-        } else if (i == g_hoverNav) RR(dc, r, 8, kPanel);
+        bool sel = i == g_page && g_find.empty();
+        if (sel) RR(dc, r, 7, kSelBlue);
+        else if (i == g_hoverNav) RR(dc, r, 7, kPanel);
+        RECT ic = Dr(17, NavY(k) + 3, 34, NavY(k) + 20);  // the page's colour square with its glyph
+        RR(dc, ic, 5, kPgClr[i]);
+        WCHAR gl[2] = {kGlyph[i], 0};
+        Txt(dc, gl, ic, RGB(255, 255, 255), g_fontI, DT_CENTER);
         RECT t = r;
-        t.left += Sc(16);
-        Txt(dc, kPages[i], t, (i == g_page && g_find.empty()) || i == g_hoverNav ? kText : kDim, g_font);
+        t.left += Sc(32);
+        Txt(dc, kPages[i], t, sel ? RGB(255, 255, 255) : kText, sel ? g_fontB : g_font);
     }
     int found = 0;
     for (auto& it : g_items) if (it.f >= 0) found++;
     WCHAR cnt[64];
     swprintf_s(cnt, found == 1 ? L"1 setting matches" : L"%d settings match", found);
     Txt(dc, g_find.empty() ? kPages[g_page] : L"Search", Dr(220, 20, 470, 54), kText, g_fontT);
-    Txt(dc, g_find.empty() ? kPageDesc[g_page] : cnt, Dr(220, 54, 760, 76), kDim, g_fontS);
+    Txt(dc, g_find.empty() ? kPageDesc[g_page] : cnt, Dr(220, 54, 780, 76), kDim, g_fontS);
     {   // the search box: the edit sits inside it
         RECT sb = Dr(640, 24, 920, 54);
         RRX(dc, sb, 8, kBg, 255, g_focusEdit == g_findEdit ? kAccent : kBorder);
@@ -583,27 +628,40 @@ static void Paint(HDC dc, int W, int H) {
         if (!g_find.empty()) Txt(dc, L"\x2715", Dr(892, 24, 916, 54), kDim, g_font, DT_CENTER);
     }
     if (!g_find.empty() && !found) Txt(dc, L"No setting has that in its name. Try a shorter word.", Dr(220, 110, 900, 140), kDim, g_font);
-    if (g_dirty) {  // a small pill beside the title
-        RRX(dc, Dr(476, 28, 620, 52), 12, kAccent, 38);
-        RRX(dc, Dr(488, 36, 496, 44), 4, kAccent);
-        Txt(dc, L"Unsaved changes", Dr(502, 28, 618, 52), kAccent, g_fontS);
+    {   // Simple | Advanced, a segmented control like the ones in macOS
+        RECT sg = SegRect(), l = sg, rr = sg;
+        l.right = rr.left = (sg.left + sg.right) / 2;
+        RRX(dc, sg, 8, kPanel, 255, kLine);
+        RRX(dc, RECT{(g_adv ? rr.left : l.left) + Sc(2), sg.top + Sc(2), (g_adv ? rr.right : l.right) - Sc(2), sg.bottom - Sc(2)}, 6, kSegSel);
+        Txt(dc, L"Simple", l, g_adv ? kDim : RGB(255, 255, 255), g_adv ? g_font : g_fontB, DT_CENTER);
+        Txt(dc, L"Advanced", rr, g_adv ? RGB(255, 255, 255) : kDim, g_adv ? g_fontB : g_font, DT_CENTER);
+    }
+    if (g_dirty) {  // a small pill under the search box
+        RRX(dc, Dr(790, 58, 920, 80), 11, kAccent, 38);
+        RRX(dc, Dr(800, 65, 808, 73), 4, kAccent);
+        Txt(dc, L"Unsaved changes", Dr(814, 58, 918, 80), kAccent, g_fontS);
     }
     if (OnPage(kPinsPage)) RRX(dc, Dr(220, 100, 920, 520), 10, kBg, 255, g_focusEdit == g_pinsEdit ? kAccent : kLine);
     if (OnPage(kHidePage)) RRX(dc, Dr(220, 100, 920, 428), 10, kBg, 255, g_focusEdit == g_hideEdit ? kAccent : kLine);
     HRGN view = CreateRectRgn(Sc(210), Sc(kViewTop), W, H);  // scrolled items disappear under the page title, not over it
     SelectClipRgn(dc, view);
+    for (size_t a = 0; a < g_items.size();) {  // each run of settings is one rounded block, with a hairline between the rows
+        if (g_items[a].f < 0) { a++; continue; }
+        size_t b = a;
+        while (b + 1 < g_items.size() && g_items[b + 1].f >= 0) b++;
+        RRX(dc, Dr(220, g_items[a].y, 920, g_items[b].y + kRowH), 10, kPanel, 255, kLine);
+        for (size_t k = a; k < b; k++) RRX(dc, Dr(236, g_items[k].y + kRowH, 920, g_items[k].y + kRowH + 1), 0, kLine);
+        a = b + 1;
+    }
     for (int idx = 0; idx < (int)g_items.size(); idx++) {
         Item& it = g_items[idx];
         if (it.f < 0) {
-            SetTextCharacterExtra(dc, Sc(1));
-            Txt(dc, it.head, Dr(224, it.y + 10, 700, it.y + 30), kDim, g_fontH);
-            SetTextCharacterExtra(dc, 0);
+            Txt(dc, Sentence(it.head).c_str(), Dr(228, it.y + 10, 700, it.y + 30), kDim, g_fontH);
             continue;
         }
         Field& f = g_fields[it.f];
         bool hot = idx == g_hoverRow;
         RECT row = RowRect(it.y), c = CtlRect(f, it.y);
-        RRX(dc, row, 10, hot ? kCardHi : kPanel, 255, kLine);
         PCWSTR lbl = f.label;
         int ind = 0;
         while (*lbl == L' ') { lbl++; ind++; }
@@ -615,10 +673,10 @@ static void Paint(HDC dc, int W, int H) {
         Txt(dc, lbl, lab, lock ? kBorder : kText, g_font);
         if (f.type == T_CHK) {
             bool on = f.val == L"true";
-            RRX(dc, c, 12, on ? kAccent : (hot ? RGB(86, 90, 102) : kBorder));
+            RRX(dc, c, 12, on ? kGreen : (hot ? RGB(86, 90, 102) : kBorder));
             int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
             RECT knob{x, c.top + Sc(3), x + d, c.top + Sc(3) + d};
-            RRX(dc, knob, 9, on ? kBg : kText);
+            RRX(dc, knob, 9, RGB(255, 255, 255));
         } else if (f.type == T_CMB) {
             RRX(dc, c, 8, lock ? kNav : kBg, 255, lock ? kLine : (hot ? RGB(100, 104, 116) : kBorder));
             RECT t = c;
@@ -671,8 +729,8 @@ static void Paint(HDC dc, int W, int H) {
     }
     RECT unin = BtnUninstall(), save = BtnSave(), close = BtnClose(), ex = BtnExit();
     RRX(dc, Dr(12, 592, 196, 593), 0, kLine);  // a hairline above the buttons
-    RRX(dc, save, 8, g_hoverBtn == 1 ? kAccentHi : kAccent);
-    Txt(dc, L"Save and apply", save, kBg, g_fontB, DT_CENTER);
+    RRX(dc, save, 8, g_hoverBtn == 1 ? RGB(40, 125, 235) : kSelBlue);
+    Txt(dc, L"Save and apply", save, RGB(255, 255, 255), g_fontB, DT_CENTER);
     RRX(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Close", close, kText, g_fontS, DT_CENTER);
     RRX(dc, ex, 8, g_hoverBtn == 7 ? kHover : kPanel, 255, kLine);
@@ -711,6 +769,12 @@ static void SetPage(int p) {
     BuildItems();
     LayoutEdits();
     InvalidateRect(g_setWin, nullptr, FALSE);
+}
+static void SetMode(bool adv) {  // Simple or Advanced: remembered, the page list and the current page follow
+    g_adv = adv;
+    SaveMode();
+    LayoutNav();
+    SetPage(PageShown(g_page) ? g_page : 0);
 }
 
 // The Font dropdown lists every installed font family; a value typed into the ini that is not installed (or is a list
@@ -1129,6 +1193,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetFocus(h);  // takes the focus (and its ring) off any edit
             if (!g_find.empty() && In(Dr(888, 24, 920, 54), x, y)) { SetWindowTextW(g_findEdit, L""); return 0; }  // the cross in the search box
             if (In(Dr(640, 24, 920, 54), x, y)) { ShowWindow(g_findEdit, SW_SHOW); SetFocus(g_findEdit); return 0; }
+            if (In(SegRect(), x, y)) { bool want = x >= (SegRect().left + SegRect().right) / 2; if (want != g_adv) SetMode(want); return 0; }
             if (int pg = NavAt(x, y); pg >= 0) { SetPage(pg); return 0; }
             if (In(BtnUninstall(), x, y)) { Uninstall(h); return 0; }
             if (In(BtnExit(), x, y)) {  // quit the bar itself, then this window
@@ -1170,7 +1235,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             POINT cp;
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
-            bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnExit(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
+            bool hand = In(SegRect(), cp.x, cp.y) || In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnExit(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
             hand = hand || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
@@ -1238,6 +1303,7 @@ static void ShowSettings(HINSTANCE inst) {
     g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontS = CreateFontW(-Sc(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_fontH = CreateFontW(-Sc(12), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_fontI = CreateFontW(-Sc(10), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe Fluent Icons");
     g_logo = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, Sc(40), Sc(40), 0);
     Gdiplus::GdiplusStartupInput gsi;
     Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);
@@ -1270,6 +1336,8 @@ static void ShowSettings(HINSTANCE inst) {
     g_hideEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_HIDE);
     SetWindowTheme(g_hideEdit, L"DarkMode_Explorer", nullptr);
     FillSettings();
+    LoadMode();
+    LayoutNav();
     BuildItems();
     LayoutEdits();
     DragAcceptFiles(g_setWin, TRUE);

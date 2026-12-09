@@ -398,6 +398,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - ufo: UFO (hovers, sometimes beams down)
   - train: Train (puffs smoke)
   - rocket: Rocket (flies with a flame)
+  - dino: Dinosaur (trots)
+  - jet: Jet plane (with a contrail)
+  - boat: Sailboat (rocks on the waves)
+  - skater: Skateboarder (ollies and kickflips)
 - barCharSpeed: 60
   $name: Traveller speed (pixels per second)
 - cursorTrail: false
@@ -412,6 +416,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - bubbles: Bubbles (rising soap bubbles)
   - rainbow: Rainbow ribbon
   - neon: Neon glow (a bright glowing line)
+  - fire: Fire and smoke (embers that cool into smoke)
+  - lightning: Lightning (a crackling bolt)
+  - comet: Comet (a bright head, a tapering tail and stars)
+  - hearts: Hearts and confetti (drifting down)
 - trailGradient: true
   $name: Line trail fades to the text colour at its tail
 - trailMs: 350
@@ -1012,8 +1020,8 @@ static void LoadSettings() {
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
-        { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : 0; }
-        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : 0; }
+        { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : ts == L"fire" ? 7 : ts == L"lightning" ? 8 : ts == L"comet" ? 9 : ts == L"hearts" ? 10 : 0; }
+        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : bc == L"dino" ? 10 : bc == L"jet" ? 11 : bc == L"boat" ? 12 : bc == L"skater" ? 13 : 0; }
         g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
@@ -4906,10 +4914,11 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
         return;
     }
     // the body in the text colour, the details in the bar's own colour so they show on an accent island too
-    ID2D1SolidColorBrush *bd = nullptr, *dt = nullptr;
+    ID2D1SolidColorBrush *bd = nullptr, *dt = nullptr, *cb = nullptr;
     rt->CreateSolidColorBrush(g_s.text, &bd);
     rt->CreateSolidColorBrush(g_s.bg, &dt);
-    if (bd && dt) {
+    rt->CreateSolidColorBrush(D2D1::ColorF(1.f, 1.f, 1.f), &cb);
+    if (bd && dt && cb) {
         bd->SetOpacity(.7f);
         dt->SetOpacity(.85f);
         auto P = [](float x, float y) { return D2D1::Point2F(x, y); };
@@ -4930,24 +4939,80 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
             rt->FillGeometry(pg, b);
             pg->Release();
         };
-        if (kind == 1) {  // F1 car: long low body, nose cone, cockpit, front and rear wings, two big tyres
-            poly({P(-12, -2.5f), P(8, -2.5f), P(17, 1.2f), P(17, 2.6f), P(-12, 2.6f)}, bd);
-            rt->FillRectangle(D2D1::RectF(-16.5f, -7.f, -12.5f, -5.6f), bd);  // rear wing
-            rt->FillRectangle(D2D1::RectF(-15.f, -5.6f, -13.6f, 0.f), bd);
-            rt->FillRectangle(D2D1::RectF(14.f, 3.2f, 18.f, 4.4f), bd);  // front wing
-            rt->FillEllipse(D2D1::Ellipse(P(-1.5f, -3.4f), 3.f, 2.2f), dt);  // cockpit and helmet
-            rt->FillEllipse(D2D1::Ellipse(P(-1.5f, -3.9f), 1.5f, 1.5f), bd);
-            wheel(-8.5f, 3.4f, 3.6f);
-            wheel(9.f, 3.4f, 3.6f);
-        } else if (kind == 2) {  // bike: two wheels, a frame, a rider leaning forward
-            const D2D1_POINT_2F R = P(-9, 3), F = P(9, 3), Bb = P(-1, 3), S = P(-3, -3), Hh = P(6, -3);
-            wheel(R.x, R.y, 4.f);
-            wheel(F.x, F.y, 4.f);
-            for (auto seg : {std::make_pair(R, Bb), std::make_pair(Bb, S), std::make_pair(S, R), std::make_pair(Bb, Hh), std::make_pair(Hh, F), std::make_pair(S, Hh)})
-                rt->DrawLine(seg.first, seg.second, bd, 1.4f);
-            rt->DrawLine(S, P(2, -7.5f), bd, 2.2f);                  // back
-            rt->DrawLine(P(2, -7.5f), P(6.5f, -4.5f), bd, 1.4f);     // arm to the bars
-            rt->FillEllipse(D2D1::Ellipse(P(3.6f, -10.f), 2.2f, 2.2f), bd);  // head
+        const float PI2 = 6.2831853f;
+        auto E = [&](float x, float y, float r) { return D2D1::Ellipse(P(x, y), r, r); };
+        auto C = [&](float r, float g, float b, float o = 1.f) -> ID2D1Brush* { cb->SetColor(D2D1::ColorF(r, g, b)); cb->SetOpacity(o); return cb; };
+        const float st = u < leg ? u : (u >= leg + pause && u < 2 * leg + pause) ? u - leg - pause : 99.f;  // seconds since pulling away
+        auto puffs = [&](float x0, float y0, int n, float rate) {  // exhaust smoke drifting back while it moves
+            if (!moving) return;
+            for (int k = 0; k < n; k++) {
+                const float a = fmodf(t * rate + (float)k / n, 1.f);
+                rt->FillEllipse(E(x0 - a * 17.f, y0 - a * 3.f - sinf(a * 6.f + k) * .8f, .9f + a * 3.2f), C(.78f, .78f, .82f, (1.f - a) * .5f));
+            }
+        };
+        auto burnout = [&](float x0, float y0) {  // a thick cloud of tyre smoke each time it pulls away
+            if (st > 1.1f) return;
+            const float k0 = 1.f - st / 1.1f;
+            for (int k = 0; k < 8; k++) {
+                const float a = fmodf(t * 2.4f + (float)k / 8.f, 1.f);
+                rt->FillEllipse(E(x0 - 2.f - a * 22.f, y0 - a * 5.f - sinf(a * 5.f + k * 2.f) * 1.4f, 1.8f + a * 5.f), C(.85f, .85f, .88f, k0 * (1.f - a) * .6f));
+            }
+        };
+        auto tyre = [&](float x, float y, float r) {  // a black tyre with a red soft-compound ring, a rim and spokes that turn
+            rt->FillEllipse(E(x, y, r), C(.04f, .04f, .06f, .98f));
+            rt->DrawEllipse(E(x, y, r * .8f), C(.92f, .15f, .2f, .9f), .9f);
+            rt->FillEllipse(E(x, y, r * .55f), C(.74f, .76f, .82f));
+            const float a = moving ? travelled / (r * sc) : 0.f;
+            for (int k = 0; k < 3; k++) {
+                const float an = a + k * 1.0471976f;
+                rt->DrawLine(P(x - cosf(an) * r * .5f, y - sinf(an) * r * .5f), P(x + cosf(an) * r * .5f, y + sinf(an) * r * .5f), C(.14f, .15f, .2f), 1.2f);
+            }
+            rt->FillEllipse(E(x, y, r * .13f), C(.14f, .15f, .2f));
+        };
+        if (kind == 1) {  // F1 car, side view: a navy and blue body with red and yellow accents, halo, big wings, red-ringed tyres
+            burnout(-13.f, 5.f);
+            puffs(-19.f, -.5f, 5, 1.5f);
+            rt->DrawLine(P(-14.6f, -5.4f), P(-14.6f, -.8f), C(.07f, .1f, .28f), 1.4f);                                             // rear wing pillar
+            poly({P(-19.6f, -8.4f), P(-13.2f, -8.4f), P(-13.2f, -5.f), P(-15.4f, -1.2f), P(-18.4f, -1.2f)}, C(.16f, .3f, .72f));    // rear wing endplate
+            rt->DrawLine(P(-19.6f, -7.2f), P(-13.2f, -7.2f), C(.07f, .1f, .28f), 1.2f);
+            rt->DrawLine(P(-19.2f, -5.8f), P(-13.4f, -5.8f), C(.92f, .15f, .2f), 1.f);
+            poly({P(-16.f, 3.2f), P(22.f, 3.6f), P(22.f, 4.8f), P(-16.f, 4.8f)}, C(.05f, .06f, .12f));                                // floor
+            poly({P(23.f, 2.4f), P(15.f, .9f), P(9.f, -.2f), P(4.5f, -1.2f), P(1.5f, -3.4f), P(-4.f, -3.8f), P(-7.5f, -2.2f), P(-15.f, -.9f), P(-15.5f, 3.f), P(22.f, 3.4f)}, C(.16f, .3f, .72f));  // body
+            poly({P(1.5f, -3.4f), P(-1.8f, -3.7f), P(-1.8f, -2.3f), P(1.f, -2.2f)}, C(.07f, .1f, .28f));                                // airbox
+            rt->DrawLine(P(-9.f, .7f), P(8.f, 1.3f), C(.92f, .15f, .2f), 1.2f);                                                        // red sidepod stripe
+            rt->DrawLine(P(1.f, -3.f), P(-8.f, -1.6f), C(1.f, .8f, .12f), .9f);                                                        // yellow engine cover line
+            rt->FillEllipse(D2D1::Ellipse(P(5.f, -.8f), 3.f, 1.1f), C(.05f, .06f, .14f));                                              // cockpit
+            rt->FillEllipse(E(4.6f, -2.f, 1.7f), C(1.f, .8f, .12f));                                                                   // helmet
+            rt->FillEllipse(D2D1::Ellipse(P(5.5f, -2.f), .8f, .6f), C(.05f, .06f, .14f));
+            rt->DrawLine(P(8.f, -.2f), P(6.4f, -3.3f), C(.9f, .92f, .96f), 1.f);                                                       // halo
+            rt->DrawLine(P(6.4f, -3.3f), P(2.4f, -2.7f), C(.9f, .92f, .96f), 1.f);
+            rt->DrawLine(P(-9.f, 1.4f), P(-4.5f, .5f), C(.7f, .72f, .78f), .7f);                                                       // wishbones
+            rt->DrawLine(P(14.f, 2.f), P(10.f, .8f), C(.7f, .72f, .78f), .7f);
+            tyre(-9.f, 1.4f, 4.3f);
+            tyre(14.f, 2.f, 3.7f);
+            rt->FillRectangle(D2D1::RectF(17.f, 4.2f, 25.f, 5.2f), C(.07f, .1f, .28f));                                                // front wing
+            poly({P(25.4f, 2.4f), P(25.4f, 5.4f), P(17.f, 5.4f), P(18.6f, 4.3f)}, C(.92f, .15f, .2f));
+            rt->FillEllipse(E(22.6f, 2.5f, .9f), C(1.f, .8f, .12f));                                                                   // nose tip
+        } else if (kind == 2) {  // sportbike, side view: blue fairing, tucked rider in white leathers, spinning wheels, exhaust and tyre smoke
+            burnout(-13.f, 5.4f);
+            puffs(-15.f, -1.2f, 5, 1.5f);
+            rt->DrawLine(P(-10.5f, 1.3f), P(-2.f, .4f), C(.1f, .12f, .2f), 1.3f);                                                      // swingarm
+            rt->DrawLine(P(-1.f, 2.6f), P(-14.f, -.7f), C(.78f, .8f, .86f), 1.5f);                                                     // exhaust
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-3.f, -.8f, 5.5f, 2.8f), 1.f, 1.f), C(.1f, .12f, .2f));              // engine
+            poly({P(-14.f, -3.9f), P(-9.f, -4.5f), P(-3.f, -3.5f), P(-3.f, -1.8f), P(-10.f, -2.2f), P(-14.f, -2.4f)}, C(.16f, .3f, .72f));  // tail
+            poly({P(12.8f, -1.4f), P(9.8f, -4.8f), P(4.8f, -5.f), P(-.5f, -4.3f), P(-3.4f, -4.3f), P(-3.4f, -2.2f), P(1.f, -.8f), P(7.f, 1.2f), P(10.4f, .6f)}, C(.16f, .3f, .72f));  // fairing and tank
+            poly({P(9.8f, -4.8f), P(8.6f, -7.3f), P(6.3f, -5.1f)}, C(.62f, .82f, 1.f, .75f));                                          // screen
+            rt->DrawLine(P(0.f, -3.4f), P(10.f, -3.1f), C(.92f, .15f, .2f), 1.1f);                                                     // red stripe
+            rt->FillEllipse(D2D1::Ellipse(P(12.3f, -2.3f), .9f, 1.1f), C(1.f, .88f, .4f));                                              // headlight
+            rt->DrawLine(P(7.6f, -3.6f), P(10.5f, 1.3f), C(.8f, .82f, .86f), 1.5f);                                                    // fork
+            rt->DrawLine(P(-3.f, -4.6f), P(1.8f, -2.f), C(.07f, .1f, .28f), 2.6f);                                                     // thigh
+            rt->DrawLine(P(1.8f, -2.f), P(-.2f, 1.9f), C(.07f, .1f, .28f), 2.1f);                                                      // shin
+            rt->DrawLine(P(-3.f, -4.7f), P(3.8f, -7.6f), C(.93f, .94f, .97f), 3.3f);                                                   // back
+            rt->DrawLine(P(3.8f, -7.2f), P(8.4f, -4.8f), C(.93f, .94f, .97f), 1.8f);                                                   // arm
+            rt->FillEllipse(E(5.7f, -8.7f, 1.9f), C(.92f, .15f, .2f));                                                                 // helmet
+            rt->FillEllipse(D2D1::Ellipse(P(6.6f, -8.8f), .9f, .7f), C(.05f, .06f, .14f));
+            tyre(-10.5f, 1.3f, 4.7f);
+            tyre(10.5f, 1.3f, 4.7f);
         } else if (kind == 3) {  // astronaut: floating, bobbing, arms and legs swinging slowly
             const float bob = sinf(t * 2.2f) * 1.6f, sw = sinf(t * 3.1f);
             rt->SetTransform(D2D1::Matrix3x2F::Translation(0, bob) * D2D1::Matrix3x2F::Scale(sc * dir * .85f, sc * .85f) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) *
@@ -4960,6 +5025,82 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
             rt->DrawLine(P(1.5f, 7), P(3.f - sw * 2.f, 11.f), bd, 2.2f);
             rt->FillEllipse(D2D1::Ellipse(P(0, -4.5f), 4.6f, 4.6f), bd);                                        // helmet
             rt->FillEllipse(D2D1::Ellipse(P(1.4f, -4.5f), 2.7f, 2.1f), dt);                                     // visor
+        } else if (kind == 10) {  // dinosaur: a green T-rex trotting, tail up, legs swinging
+            const float g = moving ? travelled * .4f : 0.f, bob = moving ? fabsf(sinf(g)) * 1.3f : sinf(t * 2.f) * .4f;
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(0, -bob) * loc * outer);
+            for (int k = 0; k < 2; k++) {  // legs: the far one darker
+                const float hx = k ? -1.5f : 2.5f, s = sinf(g + k * 3.14f) * 3.2f;
+                ID2D1Brush* lc = k ? C(.2f, .55f, .3f) : C(.32f, .74f, .42f);
+                rt->DrawLine(P(hx, 3.6f), P(hx + s, 8.f), lc, 2.6f);
+                rt->DrawLine(P(hx + s, 8.f), P(hx + s + 2.4f, 8.3f), lc, 2.f);
+            }
+            poly({P(-7.f, -1.f), P(-18.f, -4.6f), P(-7.f, 3.4f)}, C(.32f, .74f, .42f));                           // tail
+            rt->FillEllipse(D2D1::Ellipse(P(0, 0), 9.f, 5.2f), C(.32f, .74f, .42f));                                // body
+            rt->FillEllipse(D2D1::Ellipse(P(1.f, 2.4f), 6.f, 2.4f), C(.62f, .88f, .55f));                           // belly
+            poly({P(5.f, -3.f), P(9.f, -8.5f), P(12.f, -5.5f), P(7.f, .5f)}, C(.32f, .74f, .42f));                  // neck
+            rt->FillEllipse(D2D1::Ellipse(P(12.8f, -7.6f), 5.2f, 3.3f), C(.32f, .74f, .42f));                       // head
+            rt->DrawLine(P(10.5f, -6.2f), P(17.6f, -6.4f), C(.1f, .3f, .15f), .9f);                                 // mouth
+            rt->FillEllipse(E(13.6f, -8.8f, .95f), C(.05f, .08f, .1f));                                             // eye
+            rt->DrawLine(P(6.f, 0.f), P(8.8f, 2.2f), C(.2f, .55f, .3f), 1.5f);                                      // little arm
+            for (int k = 0; k < 4; k++) poly({P(-5.f + k * 3.4f, -4.8f), P(-3.6f + k * 3.4f, -7.2f), P(-2.2f + k * 3.4f, -4.7f)}, C(.2f, .55f, .3f));  // back spikes
+        } else if (kind == 11) {  // jet: a white airliner with a contrail and a flickering engine glow
+            rt->SetTransform(D2D1::Matrix3x2F::Rotation(sinf(t * 1.3f) * 3.f) * loc * outer);
+            for (int k = 0; k < 10; k++) {
+                const float a = fmodf(t * 1.4f + k / 10.f, 1.f);
+                rt->FillEllipse(E(-15.f - a * 30.f, .3f + sinf(a * 5.f + k) * .6f, .9f + a * 2.2f), C(.95f, .96f, 1.f, (1.f - a) * .6f));
+            }
+            poly({P(4.f, 1.2f), P(-6.f, 7.f), P(-9.5f, 7.f), P(-3.f, 1.2f)}, C(.66f, .7f, .8f));                    // wing
+            poly({P(-9.f, -2.f), P(-15.f, -9.f), P(-12.f, -9.f), P(-5.f, -2.f)}, C(.9f, .92f, .96f));               // fin
+            rt->FillEllipse(D2D1::Ellipse(P(0, 0), 14.f, 2.7f), C(.92f, .94f, .98f));                              // fuselage
+            poly({P(12.f, -2.2f), P(19.f, .3f), P(12.f, 2.5f)}, C(.92f, .94f, .98f));                              // nose
+            rt->DrawLine(P(-12.f, 1.f), P(12.f, 1.f), C(.92f, .15f, .2f), .8f);                                     // stripe
+            rt->FillEllipse(D2D1::Ellipse(P(11.f, -1.2f), 2.f, .9f), C(.35f, .55f, .9f));                           // cockpit
+            for (int k = 0; k < 6; k++) rt->FillEllipse(E(-7.f + k * 2.8f, -.7f, .55f), C(.3f, .38f, .55f));       // windows
+            const float fl = 1.4f + .5f * sinf(t * 40.f);
+            rt->FillEllipse(D2D1::Ellipse(P(-14.4f, .2f), fl, 1.3f), C(1.f, .6f, .15f, .9f));                       // engine glow
+        } else if (kind == 12) {  // sailboat: rocks on a moving wave line, flag flapping
+            const float roll = sinf(t * 2.1f) * 5.f, bobY = sinf(t * 1.7f) * .8f;
+            rt->SetTransform(D2D1::Matrix3x2F::Rotation(roll, P(0, 6.f)) * D2D1::Matrix3x2F::Translation(0, bobY) * loc * outer);
+            poly({P(-11.f, 2.f), P(11.f, 2.f), P(7.6f, 6.4f), P(-7.6f, 6.4f)}, C(.85f, .25f, .25f));                // hull
+            rt->DrawLine(P(-10.2f, 3.3f), P(10.2f, 3.3f), C(.95f, .95f, .98f), .9f);
+            poly({P(.8f, -11.f), P(.8f, .8f), P(9.5f, .8f)}, C(.96f, .96f, .99f, .96f));                            // main sail
+            poly({P(-.8f, -9.f), P(-.8f, .8f), P(-8.f, .8f)}, C(.82f, .9f, 1.f, .96f));                             // jib
+            rt->DrawLine(P(0, 2.f), P(0, -11.6f), C(.9f, .9f, .94f), 1.1f);                                         // mast
+            poly({P(0, -11.6f), P(3.f + sinf(t * 10.f) * .6f, -10.7f), P(0, -9.9f)}, C(.92f, .15f, .2f));          // flag
+            rt->SetTransform(loc * outer);
+            ID2D1PathGeometry* wg = nullptr;
+            ID2D1GeometrySink* wk = nullptr;
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&wg)) && SUCCEEDED(wg->Open(&wk))) {
+                wk->BeginFigure(P(-16.f, 6.6f), D2D1_FIGURE_BEGIN_HOLLOW);
+                for (float x = -14.f; x <= 16.f; x += 2.f) wk->AddLine(P(x, 6.6f + sinf((x + t * 30.f) * .35f) * 1.2f));
+                wk->EndFigure(D2D1_FIGURE_END_OPEN);
+                wk->Close();
+                rt->DrawGeometry(wg, C(.5f, .75f, 1.f, .8f), 1.4f);
+            }
+            if (wk) wk->Release();
+            if (wg) wg->Release();
+        } else if (kind == 13) {  // skateboarder: rolls along and every couple of seconds pops an ollie with a kickflip
+            const float p = fmodf(t / 1.8f, 1.f), air = p < .5f ? p / .5f : -1.f, h = air >= 0 ? sinf(air * 3.14159f) * 5.f : 0.f;
+            const float fc = air >= 0 ? cosf(air * PI2) : 1.f;
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(0, -h) * loc * outer);
+            const D2D1_MATRIX_3X2_F bm = D2D1::Matrix3x2F::Scale(1.f, fc, P(0, 6.4f)) * D2D1::Matrix3x2F::Translation(0, -h) * loc * outer;
+            rt->SetTransform(bm);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-9.f, 5.6f, 9.f, 7.2f), .8f, .8f), C(.92f, .15f, .2f));       // deck
+            rt->DrawLine(P(-9.f, 6.2f), P(-11.f, 4.8f), C(.92f, .15f, .2f), 1.5f);                                                // kicked nose and tail
+            rt->DrawLine(P(9.f, 6.2f), P(11.f, 4.8f), C(.92f, .15f, .2f), 1.5f);
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(0, -h) * loc * outer);
+            wheel(-5.5f, 8.2f, 1.6f);
+            wheel(5.5f, 8.2f, 1.6f);
+            const float arm = sinf(t * 3.f) * 1.2f;
+            rt->DrawLine(P(0, -1.2f), P(-1.6f, 2.6f), C(.07f, .1f, .28f), 2.3f);                                                   // legs
+            rt->DrawLine(P(-1.6f, 2.6f), P(-3.2f, 5.2f), C(.07f, .1f, .28f), 2.1f);
+            rt->DrawLine(P(0, -1.2f), P(2.2f, 2.8f), C(.07f, .1f, .28f), 2.3f);
+            rt->DrawLine(P(2.2f, 2.8f), P(3.4f, 5.2f), C(.07f, .1f, .28f), 2.1f);
+            rt->DrawLine(P(0, -1.2f), P(.8f, -8.f), C(.3f, .7f, 1.f), 3.4f);                                                       // body
+            rt->DrawLine(P(.8f, -7.2f), P(-4.f + arm, -3.8f), C(.3f, .7f, 1.f), 1.7f);                                             // arms
+            rt->DrawLine(P(.8f, -7.2f), P(5.2f - arm, -4.2f), C(.3f, .7f, 1.f), 1.7f);
+            rt->FillEllipse(E(1.f, -10.9f, 2.2f), C(.96f, .8f, .65f));                                                             // head
+            poly({P(-1.2f, -11.4f), P(1.2f, -13.6f), P(4.f, -11.f)}, C(.92f, .15f, .2f));                                          // cap
         } else if (kind == 6) {  // cat: a walking side view, tail swaying, legs swinging while it moves
             const float g = moving ? travelled * .45f : 0.f, sway = sinf(t * 3.f) * 2.f;
             rt->DrawLine(P(-9, -1), P(-12.f + sway * .3f, -6.f + sway), bd, 1.8f);                      // tail
@@ -5042,6 +5183,7 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     }
     Rel(bd);
     Rel(dt);
+    Rel(cb);
     rt->SetTransform(keep);
 }
 
@@ -10370,7 +10512,7 @@ static void TrailTick() {
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
     const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
-    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailStyle == 3 || g_s.trailStyle == 4 ? (int)(44 * gs) + 8 : g_s.trailStyle == 6 ? g_s.trailW * 2 + 6 : g_s.trailW + 2;
+    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailStyle == 3 || g_s.trailStyle == 4 || g_s.trailStyle == 7 || g_s.trailStyle == 10 ? (int)(44 * gs) + 8 : g_s.trailStyle == 6 || g_s.trailStyle == 8 ? g_s.trailW * 2 + 6 : g_s.trailStyle == 9 ? g_s.trailW * 2 + 14 : g_s.trailW + 2;
     RECT b{g_trailPts[0].p.x, g_trailPts[0].p.y, g_trailPts[0].p.x, g_trailPts[0].p.y};
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
@@ -10408,20 +10550,38 @@ static void TrailTick() {
                         gk->Release();
                     }
                 }
-                // Line, rainbow and neon are drawn as a few long flat-capped strokes. One stroke per tiny segment with round caps
-                // blended each joint twice, which showed up as a string of beads.
-                const bool smooth = g_s.trailStyle == 0 || g_s.trailStyle >= 5;
+                // Line, rainbow, neon, lightning and comet are drawn as a few long flat-capped strokes. One stroke per tiny segment with
+                // round caps blended each joint twice, which showed up as a string of beads.
+                const bool smooth = g_s.trailStyle == 0 || g_s.trailStyle == 5 || g_s.trailStyle == 6 || g_s.trailStyle == 8 || g_s.trailStyle == 9;
                 if (smooth) {
-                    const size_t np = g_trailPts.size();
-                    const size_t runs = std::min<size_t>(48, np - 1);
+                    std::vector<D2D1_POINT_2F> sp;  // the path, relative to the layer; the bolt keeps a point every ~12 px and jitters it
+                    std::vector<float> sage;        // the age of each point, 0 new .. 1 old
+                    for (size_t k = 0; k < g_trailPts.size(); k++) {
+                        D2D1_POINT_2F q = D2D1::Point2F((float)(g_trailPts[k].p.x - b.left), (float)(g_trailPts[k].p.y - b.top));
+                        const float ag = std::clamp((float)(now - g_trailPts[k].t) / g_s.trailMs, 0.f, 1.f);
+                        if (g_s.trailStyle == 8) {
+                            if (!sp.empty() && k + 1 < g_trailPts.size() && hypot(q.x - sp.back().x, q.y - sp.back().y) < 12.f) continue;
+                            if (k > 0 && k + 1 < g_trailPts.size()) {
+                                const unsigned hs = (unsigned)(k * 2654435761u) ^ (unsigned)(now / 55) * 40503u;
+                                const float jj = (((hs >> 8) & 255) / 127.5f - 1.f) * 5.f * (1.f - ag);
+                                const float dx = (float)(g_trailPts[k + 1].p.x - g_trailPts[k - 1].p.x), dy = (float)(g_trailPts[k + 1].p.y - g_trailPts[k - 1].p.y), ln = std::max(1.f, (float)hypot(dx, dy));
+                                q.x += -dy / ln * jj;
+                                q.y += dx / ln * jj;
+                            }
+                        }
+                        sp.push_back(q);
+                        sage.push_back(ag);
+                    }
+                    const size_t np = sp.size();
+                    const size_t runs = np < 2 ? 0 : std::min<size_t>(g_s.trailStyle == 8 ? 12 : 48, np - 1);
                     for (size_t r = 0; r < runs; r++) {
                         const size_t s = (np - 1) * r / runs, e = (np - 1) * (r + 1) / runs, m = (s + e) / 2;
-                        const float f = std::clamp(1.f - (float)(now - g_trailPts[m].t) / g_s.trailMs, 0.f, 1.f), w = std::max(g_s.trailW * f, 1.f);
+                        const float f = 1.f - sage[m], w = std::max(g_s.trailW * f, 1.f);
                         ID2D1PathGeometry* pg = nullptr;
                         ID2D1GeometrySink* sk = nullptr;
                         if (FAILED(g_d2d->CreatePathGeometry(&pg)) || FAILED(pg->Open(&sk))) { if (pg) pg->Release(); continue; }
-                        sk->BeginFigure(D2D1::Point2F((float)(g_trailPts[s].p.x - b.left), (float)(g_trailPts[s].p.y - b.top)), D2D1_FIGURE_BEGIN_HOLLOW);
-                        for (size_t k = s + 1; k <= e; k++) sk->AddLine(D2D1::Point2F((float)(g_trailPts[k].p.x - b.left), (float)(g_trailPts[k].p.y - b.top)));
+                        sk->BeginFigure(sp[s], D2D1_FIGURE_BEGIN_HOLLOW);
+                        for (size_t k = s + 1; k <= e; k++) sk->AddLine(sp[k]);
                         sk->EndFigure(D2D1_FIGURE_END_OPEN);
                         sk->Close();
                         sk->Release();
@@ -10434,6 +10594,20 @@ static void TrailTick() {
                             br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
                             br->SetOpacity(f * .95f);
                             rt->DrawGeometry(pg, br, std::max(w * .35f, 1.f), g_tFlat);
+                        } else if (g_s.trailStyle == 8) {  // lightning: a violet glow and a white-blue crackling core
+                            br->SetColor(D2D1::ColorF(.5f, .55f, 1.f));
+                            br->SetOpacity(f * .22f);
+                            rt->DrawGeometry(pg, br, g_s.trailW * .9f + 3.f, g_tFlat);
+                            br->SetColor(D2D1::ColorF(.8f, .9f, 1.f));
+                            br->SetOpacity(f);
+                            rt->DrawGeometry(pg, br, std::max(g_s.trailW * .22f * (.4f + .6f * f), 1.1f), g_tFlat);
+                        } else if (g_s.trailStyle == 9) {  // comet: a pale blue tail that thins to nothing
+                            br->SetColor(D2D1::ColorF(.55f, .75f, 1.f));
+                            br->SetOpacity(f * .22f);
+                            rt->DrawGeometry(pg, br, w * 2.4f, g_tFlat);
+                            br->SetColor(D2D1::ColorF(.88f, .95f, 1.f));
+                            br->SetOpacity(f * .85f);
+                            rt->DrawGeometry(pg, br, w * .9f, g_tFlat);
                         } else if (g_s.trailStyle == 5) {  // rainbow: the hue runs along the ribbon and slowly rolls
                             const float hue = fmodf(s * 5.f + (float)(now % 100000) / 9.f, 360.f) / 60.f;
                             const int hi = (int)hue % 6;
@@ -10451,6 +10625,31 @@ static void TrailTick() {
                             rt->DrawGeometry(pg, br, w, g_tFlat);
                         }
                         pg->Release();
+                    }
+                    if (g_s.trailStyle == 6 && np) {  // a round, glowing head instead of the flat end
+                        const D2D1_POINT_2F hp = sp.back();
+                        br->SetColor(g_s.trailAccent ? g_s.accent : g_s.trailCol);
+                        br->SetOpacity(.18f);
+                        rt->FillEllipse(D2D1::Ellipse(hp, g_s.trailW * 1.6f + 1.f, g_s.trailW * 1.6f + 1.f), br);
+                        br->SetOpacity(.45f);
+                        rt->FillEllipse(D2D1::Ellipse(hp, g_s.trailW * .8f, g_s.trailW * .8f), br);
+                        br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
+                        br->SetOpacity(.95f);
+                        rt->FillEllipse(D2D1::Ellipse(hp, std::max(g_s.trailW * .18f, 1.f), std::max(g_s.trailW * .18f, 1.f)), br);
+                    }
+                    if (g_s.trailStyle == 9 && np) {  // the bright head and a few stars left in the wake
+                        br->SetColor(D2D1::ColorF(.7f, .85f, 1.f));
+                        br->SetOpacity(.3f);
+                        rt->FillEllipse(D2D1::Ellipse(sp.back(), g_s.trailW * 1.3f, g_s.trailW * 1.3f), br);
+                        br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
+                        br->SetOpacity(1.f);
+                        rt->FillEllipse(D2D1::Ellipse(sp.back(), g_s.trailW * .55f, g_s.trailW * .55f), br);
+                        for (size_t k = 3; k + 1 < np; k += 4) {
+                            const unsigned hs = (unsigned)(k * 2654435761u) ^ (unsigned)(now / 90) * 97u;
+                            const float tw = ((hs >> 8) & 255) / 255.f, ox2 = (((hs >> 16) & 255) / 127.5f - 1.f) * g_s.trailW * 1.6f, oy2 = (((hs >> 24) & 255) / 127.5f - 1.f) * g_s.trailW * 1.6f;
+                            br->SetOpacity((1.f - sage[k]) * (.4f + .6f * tw));
+                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sp[k].x + ox2, sp[k].y + oy2), 1.1f + tw, 1.1f + tw), br);
+                        }
                     }
                 }
                 POINT last = g_trailPts.back().p;
@@ -10489,6 +10688,56 @@ static void TrailTick() {
                             br->SetColor(col);
                             br->SetOpacity(ff > .16f ? std::min(1.f, ff * 1.3f) * .85f : ff * 2.2f * .35f);
                             rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad, rad), br);
+                        }
+                        continue;
+                    }
+                    if (g_s.trailStyle == 7 || g_s.trailStyle == 10) {  // fire embers that cool into smoke, and falling hearts and confetti
+                        const POINT q = g_trailPts[i].p;
+                        const float gap = (g_s.trailStyle == 7 ? 2.5f : 9.f) * gs;
+                        if (hypot((double)(q.x - last.x), (double)(q.y - last.y)) < gap) continue;
+                        last = q;
+                        const unsigned hs = (unsigned)(q.x * 73856093) ^ (unsigned)(q.y * 19349663) ^ (unsigned)(i * 2654435761u);
+                        const float r1 = (hs & 255) / 255.f, r2 = ((hs >> 8) & 255) / 255.f, r3 = ((hs >> 16) & 255) / 255.f, age = 1.f - f;
+                        const float bx = (float)(q.x - b.left), by = (float)(q.y - b.top);
+                        if (g_s.trailStyle == 7) {
+                            const float px = bx + (r2 - .5f) * 8.f * gs + sinf(age * 9.f + r3 * 6.28f) * 3.f * gs, py = by - age * 38.f * gs;
+                            if (age < .5f) {  // ember: yellow, then orange, then red, shrinking
+                                const float k = age / .5f, rad = gs * (3.f + 3.f * r1) * (1.f - k * .7f);
+                                br->SetColor(D2D1::ColorF(1.f, 1.f - .62f * k, .35f - .3f * k));
+                                br->SetOpacity(.18f);
+                                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad * 2.2f, rad * 2.2f), br);
+                                br->SetOpacity(.95f);
+                                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad, rad), br);
+                            } else {  // smoke: grey, growing and fading
+                                const float k = (age - .5f) / .5f, rad = gs * (2.f + 7.f * k);
+                                br->SetColor(D2D1::ColorF(.55f, .55f, .6f));
+                                br->SetOpacity((1.f - k) * .3f);
+                                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad, rad), br);
+                            }
+                        } else {
+                            const float px = bx + sinf(age * 7.f + r3 * 6.28f) * 5.f * gs, py = by + age * 34.f * gs, sz = gs * (4.5f + 3.f * r1);
+                            static const float pal[6][3] = {{1.f, .35f, .5f}, {1.f, .8f, .2f}, {.4f, .85f, 1.f}, {.6f, .5f, 1.f}, {.5f, 1.f, .6f}, {1.f, .55f, .25f}};
+                            const float* c = pal[(int)(r2 * 5.99f)];
+                            br->SetColor(D2D1::ColorF(c[0], c[1], c[2]));
+                            br->SetOpacity(f * .95f);
+                            if (r1 < .5f) {  // a heart
+                                ID2D1PathGeometry* hg = nullptr;
+                                ID2D1GeometrySink* hk = nullptr;
+                                if (SUCCEEDED(g_d2d->CreatePathGeometry(&hg)) && SUCCEEDED(hg->Open(&hk))) {
+                                    hk->BeginFigure(D2D1::Point2F(px, py + sz * .9f), D2D1_FIGURE_BEGIN_FILLED);
+                                    hk->AddBezier(D2D1::BezierSegment(D2D1::Point2F(px - sz * 1.4f, py + sz * .1f), D2D1::Point2F(px - sz * 1.1f, py - sz * 1.1f), D2D1::Point2F(px, py - sz * .35f)));
+                                    hk->AddBezier(D2D1::BezierSegment(D2D1::Point2F(px + sz * 1.1f, py - sz * 1.1f), D2D1::Point2F(px + sz * 1.4f, py + sz * .1f), D2D1::Point2F(px, py + sz * .9f)));
+                                    hk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                                    hk->Close();
+                                    rt->FillGeometry(hg, br);
+                                }
+                                if (hk) hk->Release();
+                                if (hg) hg->Release();
+                            } else {  // a tumbling bit of confetti
+                                rt->SetTransform(D2D1::Matrix3x2F::Rotation(age * 400.f * (r3 - .5f) + r1 * 180.f, D2D1::Point2F(px, py)));
+                                rt->FillRectangle(D2D1::RectF(px - sz * .7f, py - sz * .35f, px + sz * .7f, py + sz * .35f), br);
+                                rt->SetTransform(D2D1::Matrix3x2F::Identity());
+                            }
                         }
                         continue;
                     }

@@ -1,3 +1,16 @@
+# FrameShell v1.19.0
+
+## Added
+
+- **Four more cursor trails.** *Fire and smoke* (embers that cool into grey smoke), *Lightning* (a crackling bolt), *Comet* (a bright head, a tapering tail and stars) and *Hearts and confetti* (drifting down). Settings -> Glass and trail -> *Trail style*.
+- **Four more bar travellers.** A **dinosaur** that trots, a **jet** with a contrail, a **sailboat** that rocks on the waves and a **skateboarder** who ollies and kickflips.
+
+## Changed
+
+- **The F1 car is redrawn** in the look of a modern Red Bull car (navy and blue body, red and yellow accents, halo, big rear wing, red-ringed tyres), without any logo. It no longer looks generic on builds that have no picture files.
+- **The bike is redrawn** as a sportbike with a tucked rider in white leathers.
+- **Wheels turn and leave smoke.** The car and the bike trail exhaust smoke while they move and throw a cloud of tyre smoke each time they pull away.
+- The neon trail now ends in a round glowing head.
 # FrameShell v1.18.1
 
 ## Fixed

@@ -1,3 +1,9 @@
+# FrameShell v1.13.0
+
+## Added
+
+- **Add to Google Calendar.** On the Meetings tab, select a meeting and press **Google Calendar**: Google's new-event page opens in your browser with the title, time and meeting link filled in, and you press Save there. It makes a half-hour event; change the length in Google. Nothing is sent from FrameShell and no sign-in is stored.
+- **Join links from your calendar.** Meetings that come from your calendar links now get a **Join** link when the event has one: the Google Meet link of a Google event, the Teams link of an Outlook event, or a Zoom, Meet, Teams or Webex address in the location or description. The reminder toast opens it when you click it.
 # FrameShell v1.12.0
 
 ## Changed

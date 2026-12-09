@@ -1808,7 +1808,7 @@ static void PomoTick() {  // a finished phase rolls into the next one
 // Fetched only while the clock flyout is open (at most every 10 minutes), on a short-lived thread. Recurring events
 // are expanded for -2..+12 months. shortcut: a TZID other than the PC's is read as local time, BYDAY with an
 // ordinal ("2nd Tuesday") repeats on the same date instead; upgrade with a tz database if that ever matters.
-struct CalEv { long long s, e; bool allDay; std::wstring title; };  // minutes since 1601, local time
+struct CalEv { long long s, e; bool allDay; std::wstring title, link; };  // minutes since 1601, local time; link = how to join, if the event has one
 static std::vector<CalEv> g_evs;
 static volatile LONG g_calBusy;
 static ULONGLONG g_calLast;
@@ -1853,7 +1853,7 @@ static bool ParseDt(const std::wstring& v, bool& allDay, long long& out) {
 }
 
 struct RawEv {
-    std::wstring uid, title, rrule;
+    std::wstring uid, title, rrule, conf, loc, desc, link;
     long long s = 0, e = 0, recId = -1;
     bool has = false, allDay = false, cancelled = false, hasEnd = false;
     std::vector<long long> ex;
@@ -1868,6 +1868,20 @@ static std::wstring IcsUnescape(const std::wstring& v) {
         } else r += v[i];
     }
     return r;
+}
+
+// How to join an event: the conference field Google and Outlook write, a web address in the location, or a Zoom / Meet / Teams / Webex
+// address inside the description. The caller still checks the scheme (MeetLink) before anything opens it.
+static std::wstring IcsJoinLink(const RawEv& r) {
+    if (!r.conf.empty()) return r.conf;
+    if (r.loc.rfind(L"http", 0) == 0) return r.loc;
+    static const PCWSTR hosts[] = {L"zoom.us", L"meet.google.com", L"teams.microsoft.com", L"teams.live.com", L"webex.com", L"whereby.com", L"meet.jit.si", L"gotomeeting.com"};
+    for (size_t p = r.desc.find(L"https://"); p != std::wstring::npos; p = r.desc.find(L"https://", p + 8)) {
+        size_t e = r.desc.find_first_of(L" <>\"'", p);
+        std::wstring u = r.desc.substr(p, e == std::wstring::npos ? e : e - p);
+        for (PCWSTR h : hosts) if (u.find(h) != std::wstring::npos) return u;
+    }
+    return L"";
 }
 
 static void ParseIcs(const std::wstring& text, std::vector<RawEv>& raw) {
@@ -1888,7 +1902,7 @@ static void ParseIcs(const std::wstring& text, std::vector<RawEv>& raw) {
     for (auto& ln : lines) {
         if (ln == L"BEGIN:VEVENT") { cur = RawEv(); in = true; continue; }
         if (ln == L"END:VEVENT") {
-            if (in && cur.has) raw.push_back(cur);
+            if (in && cur.has) { cur.link = IcsJoinLink(cur); raw.push_back(cur); }
             in = false;
             continue;
         }
@@ -1903,6 +1917,9 @@ static void ParseIcs(const std::wstring& text, std::vector<RawEv>& raw) {
         if (key == L"DTSTART") { if (ParseDt(val, ad, t)) { cur.s = t; cur.allDay = ad; cur.has = true; } }
         else if (key == L"DTEND") { if (ParseDt(val, ad, t)) { cur.e = t; cur.hasEnd = true; } }
         else if (key == L"SUMMARY") cur.title = IcsUnescape(val);
+        else if (key == L"X-GOOGLE-CONFERENCE" || key == L"X-MICROSOFT-SKYPETEAMSMEETINGURL") cur.conf = val;
+        else if (key == L"LOCATION") cur.loc = IcsUnescape(val);
+        else if (key == L"DESCRIPTION") cur.desc = IcsUnescape(val);
         else if (key == L"UID") cur.uid = val;
         else if (key == L"RRULE") cur.rrule = val;
         else if (key == L"STATUS") cur.cancelled = val == L"CANCELLED";
@@ -1926,7 +1943,7 @@ static void ExpandEv(const RawEv& r, long long w0, long long w1, std::vector<Cal
         if (occ + len < w0 || occ >= w1) return;
         for (long long x : r.ex) if (x == occ || (r.allDay && x / 1440 == occ / 1440)) return;
         for (auto& o : overridden) if (o.second == occ && o.first == r.uid) return;
-        out.push_back({occ, occ + len, r.allDay, r.title});
+        out.push_back({occ, occ + len, r.allDay, r.title, r.link});
     };
     if (r.rrule.empty()) { emit(r.s); return; }
     std::wstring freq;
@@ -4129,7 +4146,7 @@ static std::vector<MeetItem> MeetUpcoming(int days, size_t max) {
     EnterCriticalSection(&g_calCs);
     for (auto& e : g_evs) {
         if (e.s >= to) break;
-        if (!e.allDay && e.e > m && e.s >= m - 30) v.push_back({e.s, e.title, L""});
+        if (!e.allDay && e.e > m && e.s >= m - 30) v.push_back({e.s, e.title, MeetLink(e.link)});
     }
     LeaveCriticalSection(&g_calCs);
     std::sort(v.begin(), v.end(), [](const MeetItem& a, const MeetItem& b) { return a.s < b.s; });
@@ -5891,7 +5908,7 @@ static void MdSave() {
 // Same look as the quick-tools window (notes, clipboard): borderless, rounded, the bar's own colours, "Esc to close".
 static COLORREF QtMixC(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t);
 static COLORREF QtRgb(const D2D1_COLOR_F& c);
-enum { MD_EMPTY = 112, MD_NOTES = 113 };
+enum { MD_EMPTY = 112, MD_NOTES = 113, MD_GCAL = 114 };
 static std::wstring QtNotesPath();
 static std::wstring QtReadNotes();
 static int g_mdTab;  // 0 the notes, 1 the meetings: one window for both
@@ -5904,6 +5921,7 @@ static int MdS(int v) { return MulDiv(v, g_mdDpi, 96); }
 static void MdEnable() {  // Delete and Join need a selected meeting (Join also a link); the hint shows while the list is empty
     const bool has = g_mdSel >= 0 && g_mdSel < (int)g_meets.size();
     EnableWindow(GetDlgItem(g_meetDlg, MD_DEL), has);
+    EnableWindow(GetDlgItem(g_meetDlg, MD_GCAL), has);
     EnableWindow(GetDlgItem(g_meetDlg, MD_JOIN), has && !g_meets[g_mdSel].link.empty());
     ShowWindow(GetDlgItem(g_meetDlg, MD_EMPTY), g_meets.empty() ? SW_SHOW : SW_HIDE);
 }
@@ -6090,6 +6108,21 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case MD_DEL:
                     if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) { g_meets.erase(g_meets.begin() + g_mdSel); SaveMeets(); MdList(-1); MdFields(); MdEnable(); Redraw(); }
                     break;
+                case MD_GCAL:  // Google's own "new event" page, filled in; the browser asks you to press Save there
+                    if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) {
+                        const Meet& mm = g_meets[g_mdSel];
+                        auto stamp = [](long long min) {
+                            SYSTEMTIME s = StOf(min);
+                            WCHAR b[24];
+                            swprintf_s(b, L"%04d%02d%02dT%02d%02d00", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute);
+                            return std::wstring(b);
+                        };
+                        // shortcut: a half-hour event, the time in your calendar's own time zone; edit the length in Google
+                        std::string u = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + UrlEnc(mm.title) + "&dates=" + UrlEnc(stamp(mm.s) + L"/" + stamp(mm.s + 30));
+                        if (!mm.link.empty()) u += "&details=" + UrlEnc(mm.link) + "&location=" + UrlEnc(mm.link);
+                        ShellExecuteW(nullptr, L"open", std::wstring(u.begin(), u.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    }
+                    break;
                 case MD_JOIN:
                     if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size() && !g_meets[g_mdSel].link.empty())
                         ShellExecuteW(nullptr, L"open", g_meets[g_mdSel].link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -6157,6 +6190,7 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"EDIT", L"", WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, 270, 268, 56, 20, MD_LEAD);
     mk(L"BUTTON", L"New", WS_TABSTOP | BS_OWNERDRAW, 10, 332, 100, 34, MD_NEW);
     mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_OWNERDRAW, 118, 332, 100, 34, MD_DEL);
+    mk(L"BUTTON", L"Google Calendar", WS_TABSTOP | BS_OWNERDRAW, 226, 332, 132, 34, MD_GCAL);
     mk(L"BUTTON", L"Join", WS_TABSTOP | BS_OWNERDRAW, 366, 332, 108, 34, MD_JOIN);
     mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 482, 332, 108, 34, MD_SAVE);
     HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 24, 62, 552, 294, MD_NOTES);
@@ -7183,7 +7217,7 @@ static void MeetingTick() {
         EnterCriticalSection(&g_calCs);
         for (auto& e : g_evs) {
             if (e.s > m + g_s.meetLead) break;  // sorted by start
-            if (!e.allDay) consider(e.title, e.s, g_s.meetLead, L"");
+            if (!e.allDay) consider(e.title, e.s, g_s.meetLead, MeetLink(e.link));
         }
         LeaveCriticalSection(&g_calCs);
     }

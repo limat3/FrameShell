@@ -356,6 +356,15 @@
     <li>In Windows Settings turn on <b>Personalization → Taskbar → Automatically hide the taskbar</b>. The bar takes its place.</li>
     <li><b>Right-click an empty part of the bar</b> to open the settings. They are saved in <code>%APPDATA%\FrameShell\sidebar.ini</code>, so updating keeps them.</li>
   </ol>
+  <h3 class="mt">The setup wizard</h3>
+  <p>The first time <code>frameshell.exe</code> runs with no saved settings, a five-page wizard opens. Pick the edge and style of the bar, a theme and a glass effect, and a few switches. The real bar changes as you choose. <i>Skip setup</i>, Esc or closing the window puts everything back, and it never opens twice by itself. To run it again, use <i>Setup wizard...</i> in the tray menu.</p>
+  <div class="flyouts wizshots">
+    <figure><img src="img/wizard-welcome.png" alt="Setup wizard: the welcome page." width="818" height="672" loading="lazy"><figcaption>Welcome</figcaption></figure>
+    <figure><img src="img/wizard-bar.png" alt="Setup wizard: choosing the bar edge and style." width="818" height="672" loading="lazy"><figcaption>The edge and style of the bar</figcaption></figure>
+    <figure><img src="img/wizard-look.png" alt="Setup wizard: choosing a theme and a glass effect." width="818" height="672" loading="lazy"><figcaption>Theme and glass effect</figcaption></figure>
+    <figure><img src="img/wizard-features.png" alt="Setup wizard: switches for start with Windows, the taskbar, the widget, Spotlight, gestures and updates." width="818" height="672" loading="lazy"><figcaption>Features to switch on</figcaption></figure>
+    <figure><img src="img/wizard-done.png" alt="Setup wizard: the last page, with where to find things." width="818" height="672" loading="lazy"><figcaption>Where things live</figcaption></figure>
+  </div>
   <p>To start with Windows, turn on <i>General → Start FrameShell with Windows</i>. To quit, press <i>Exit</i> in the settings window or use the tray menu. To remove it, press <i>Uninstall</i> in the settings window, or just delete the folder.</p>
   <p class="small">If you would rather build it yourself, <code>bash build-all.sh</code> builds all three versions with the clang that ships with Windhawk. No Visual Studio needed. The same source also works as a <a href="https://windhawk.net">Windhawk</a> mod.</p>
 </section>

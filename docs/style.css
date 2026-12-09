@@ -176,3 +176,6 @@ td:first-child { white-space: nowrap; }
 .news ul { margin-top: var(--s2); }
 .video { display: inline-flex; margin-top: var(--s2); }
 @media (max-width: 980px) { .barstrip { grid-template-columns: 1fr; } }
+.wizshots figure { flex: 1 1 300px; max-width: 380px; }
+.wizshots img { width: 100%; height: auto; }
+.wizshots figcaption { color: var(--muted); font-size: var(--t-sm); margin-top: var(--s2); }

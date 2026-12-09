@@ -52,6 +52,20 @@ All of these were taken on FrameShell v1.8.0, on wallpapers drawn for the purpos
 
 ---
 
+## First-run setup wizard
+
+The first time `frameshell.exe` runs with no saved settings, a five-page wizard opens: the edge and style of the bar, a theme and glass effect, and a few switches. The real bar changes as you choose. Skip it (or press Esc) and everything goes back as it was. Run it again from the tray menu (**Setup wizard...**).
+
+| Welcome | Bar | Look |
+|---|---|---|
+| ![Welcome](docs/img/wizard-welcome.png) | ![Bar edge and style](docs/img/wizard-bar.png) | ![Theme and glass](docs/img/wizard-look.png) |
+
+| Features | Done |
+|---|---|
+| ![Features](docs/img/wizard-features.png) | ![Where things live](docs/img/wizard-done.png) |
+
+---
+
 ## Settings window
 
 `settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)

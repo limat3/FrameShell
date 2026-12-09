@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.16.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.17.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -114,6 +114,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ## Features
 
 ### Bar decoration
+- **Cursor trail** (off by default) — a fading line, ghost cursors, or a flickering **rocket flame** that follows the pointer. Settings -> Glass and trail.
 - **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet or a bouncing basketball that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
 
 ### Apps

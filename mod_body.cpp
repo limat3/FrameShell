@@ -403,6 +403,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - line: Line (a thinning, fading line)
   - ghost: Ghost cursors (faded copies of the pointer)
+  - rocket: Rocket flame (a glowing exhaust)
 - trailGradient: true
   $name: Line trail fades to the text colour at its tail
 - trailMs: 350
@@ -668,7 +669,7 @@ struct Settings {
     bool swThumbs = true, swAltTab = false, swAltSame = true;
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
-    int trailStyle = 0;  // 0 line, 1 ghost cursors
+    int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
@@ -1003,7 +1004,7 @@ static void LoadSettings() {
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
-        g_s.trailStyle = StrSetting(L"trailStyle") == L"ghost" ? 1 : 0;
+        { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : 0; }
         { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : 0; }
         g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
@@ -10301,7 +10302,7 @@ static void TrailTick() {
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
     const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
-    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailW + 2;
+    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailW + 2;
     RECT b{g_trailPts[0].p.x, g_trailPts[0].p.y, g_trailPts[0].p.x, g_trailPts[0].p.y};
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
@@ -10351,6 +10352,30 @@ static void TrailTick() {
                             float sc = gs * (.4f + .6f * f);
                             rt->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc) * D2D1::Matrix3x2F::Translation((float)(q.x - b.left), (float)(q.y - b.top)));
                             rt->FillGeometry(g_tArrow, br);
+                        }
+                        continue;
+                    }
+                    if (g_s.trailStyle == 2) {  // rocket exhaust: a flickering flame, white-hot at the pointer, orange, then red and grey smoke at the tail
+                        const POINT a = g_trailPts[i - 1].p, z = g_trailPts[i].p;
+                        const float fa = std::clamp(1.f - (float)(now - g_trailPts[i - 1].t) / g_s.trailMs, 0.f, 1.f);
+                        const float dx = (float)(z.x - a.x), dy = (float)(z.y - a.y), len = std::max(1.f, (float)hypot(dx, dy)), nx = -dy / len, ny = dx / len;
+                        const float step = std::max(2.f, g_s.trailW * .45f);
+                        const int n = std::min(40, (int)ceilf(len / step));
+                        for (int k = 0; k < std::max(n, 1); k++) {
+                            const float u = (k + .5f) / std::max(n, 1), ff = fa + (f - fa) * u;
+                            const unsigned hsh = (unsigned)(i * 2654435761u + k * 40503u + (unsigned)(now / 45) * 97u);
+                            const float jr = ((hsh >> 8) & 255) / 127.5f - 1.f, jr2 = ((hsh >> 16) & 255) / 127.5f - 1.f;
+                            const float spread = (1.f - ff) * g_s.trailW * .9f;
+                            const float px = a.x + dx * u + nx * jr * spread - b.left, py = a.y + dy * u + ny * jr * spread - b.top;
+                            float rad = g_s.trailW * (.25f + .75f * ff) * (.8f + .25f * jr2);
+                            D2D1_COLOR_F col;
+                            if (ff > .72f) col = D2D1::ColorF(1.f, .96f, .7f);
+                            else if (ff > .4f) col = D2D1::ColorF(1.f, .58f, .12f);
+                            else if (ff > .16f) col = D2D1::ColorF(.9f, .22f, .1f);
+                            else { col = D2D1::ColorF(.5f, .5f, .55f); rad *= 1.25f; }
+                            br->SetColor(col);
+                            br->SetOpacity(ff > .16f ? std::min(1.f, ff * 1.3f) * .85f : ff * 2.2f * .35f);
+                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad, rad), br);
                         }
                         continue;
                     }

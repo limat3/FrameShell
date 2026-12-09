@@ -1,3 +1,8 @@
+# FrameShell v1.17.0
+
+## Added
+
+- **Rocket flame mouse trail.** A new *Trail style* for the cursor trail: a glowing rocket exhaust that follows the pointer, white-hot at the pointer, orange, then red, and fading into grey smoke at the tail, flickering as it goes. Settings -> Glass and trail -> *Trail style* -> *Rocket flame*. The trail length and thickness settings apply; the colour settings do not, because the flame has its own colours.
 # FrameShell v1.16.0
 
 ## Added

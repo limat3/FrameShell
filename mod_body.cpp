@@ -394,6 +394,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - astronaut: Astronaut
   - comet: Comet
   - basketball: Basketball (bounces)
+  - cat: Cat (walks)
+  - ufo: UFO (hovers, sometimes beams down)
+  - train: Train (puffs smoke)
+  - rocket: Rocket (flies with a flame)
 - barCharSpeed: 60
   $name: Traveller speed (pixels per second)
 - cursorTrail: false
@@ -404,6 +408,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - line: Line (a thinning, fading line)
   - ghost: Ghost cursors (faded copies of the pointer)
   - rocket: Rocket flame (a glowing exhaust)
+  - sparkle: Sparkle dust (twinkling stars)
+  - bubbles: Bubbles (rising soap bubbles)
+  - rainbow: Rainbow ribbon
+  - neon: Neon glow (a bright glowing line)
 - trailGradient: true
   $name: Line trail fades to the text colour at its tail
 - trailMs: 350
@@ -670,7 +678,7 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
-    int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball
+    int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
@@ -1004,8 +1012,8 @@ static void LoadSettings() {
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
-        { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : 0; }
-        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : 0; }
+        { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : 0; }
+        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : 0; }
         g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
@@ -4844,7 +4852,7 @@ static ID2D1Bitmap* TravellerSprite(ID2D1RenderTarget* rt, int kind) {
     static ID2D1RenderTarget* owner;
     static const PCWSTR names[6] = {nullptr, L"f1.png", L"bike.png", L"astronaut.png", nullptr, L"basketball.png"};
     if (owner != rt) { for (auto& b : bmp) Rel(b); memset(tried, 0, sizeof tried); owner = rt; }
-    if (!names[kind] || !g_wic) return nullptr;
+    if (kind >= 6 || !names[kind] || !g_wic) return nullptr;
     if (bmp[kind]) return bmp[kind];
     const ULONGLONG now = GetTickCount64();
     if (tried[kind] && now - tried[kind] < 5000) return nullptr;
@@ -4865,7 +4873,7 @@ static ID2D1Bitmap* TravellerSprite(ID2D1RenderTarget* rt, int kind) {
 }
 
 // A little figure that travels the length of the bar and back, drawn behind the icons. It is drawn facing +x in a box about 34 x 16 and then
-// turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball. m0..m1 is the stretch of the bar it may use.
+// turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket. m0..m1 is the stretch of the bar it may use.
 static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
     const float sc = std::clamp((B - 10.f) / 24.f, .55f, 1.4f), half = 24.f * sc, speed = (float)g_s.barCharSpeed;
     const float L = m1 - m0 - 2 * half;
@@ -4952,6 +4960,66 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
             rt->DrawLine(P(1.5f, 7), P(3.f - sw * 2.f, 11.f), bd, 2.2f);
             rt->FillEllipse(D2D1::Ellipse(P(0, -4.5f), 4.6f, 4.6f), bd);                                        // helmet
             rt->FillEllipse(D2D1::Ellipse(P(1.4f, -4.5f), 2.7f, 2.1f), dt);                                     // visor
+        } else if (kind == 6) {  // cat: a walking side view, tail swaying, legs swinging while it moves
+            const float g = moving ? travelled * .45f : 0.f, sway = sinf(t * 3.f) * 2.f;
+            rt->DrawLine(P(-9, -1), P(-12.f + sway * .3f, -6.f + sway), bd, 1.8f);                      // tail
+            for (int k = 0; k < 4; k++) {                                                                  // legs: two pairs, out of step
+                const float x = k < 2 ? -6.f + k * 2.f : 5.f + (k - 2) * 2.f, s = sinf(g + (k % 2) * 3.14f) * 2.4f;
+                rt->DrawLine(P(x, 2.f), P(x + s, 7.5f), bd, 1.7f);
+            }
+            rt->FillEllipse(D2D1::Ellipse(P(0, 0), 10.f, 4.8f), bd);                                       // body
+            rt->FillEllipse(D2D1::Ellipse(P(10.5f, -2.5f), 4.f, 3.8f), bd);                                // head
+            poly({P(8.2f, -5.f), P(9.2f, -9.f), P(11.2f, -5.8f)}, bd);                                     // ears
+            poly({P(11.f, -5.8f), P(13.2f, -9.f), P(13.8f, -4.8f)}, bd);
+            rt->FillEllipse(D2D1::Ellipse(P(12.2f, -3.2f), .9f, 1.1f), dt);                                // eye
+        } else if (kind == 7) {  // UFO: a bobbing saucer with blinking lights and now and then a beam
+            const float bob = sinf(t * 3.f) * 1.6f;
+            ID2D1SolidColorBrush* gl = nullptr;
+            rt->CreateSolidColorBrush(D2D1::ColorF(1.f, .93f, .45f), &gl);
+            if (gl && sinf(t * .8f) > .55f) {
+                gl->SetOpacity(.3f);
+                poly({P(-4.f, 3.f + bob), P(4.f, 3.f + bob), P(10.f, 17.f), P(-10.f, 17.f)}, gl);
+            }
+            rt->FillEllipse(D2D1::Ellipse(P(0, -2.f + bob), 6.f, 5.2f), dt);                               // dome
+            rt->DrawEllipse(D2D1::Ellipse(P(0, -2.f + bob), 6.f, 5.2f), bd, 1.2f);
+            rt->FillEllipse(D2D1::Ellipse(P(0, bob), 13.f, 3.8f), bd);                                     // saucer
+            for (int k = -1; k <= 1; k++) {
+                const bool on = ((int)(t * 4.f) + k + 1) % 3 == 0;
+                if (gl) { gl->SetOpacity(on ? 1.f : .25f); rt->FillEllipse(D2D1::Ellipse(P(k * 6.5f, .3f + bob), 1.3f, 1.3f), gl); }
+            }
+            Rel(gl);
+        } else if (kind == 8) {  // train: an engine with a smoking chimney and two carriages, wheels turning
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-21.f, -4.f, -11.f, 4.5f), 1.2f, 1.2f), bd);  // carriages
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-9.f, -4.f, 1.f, 4.5f), 1.2f, 1.2f), bd);
+            for (float x : {-18.f, -14.f, -6.f, -2.f}) rt->FillRectangle(D2D1::RectF(x - 1.1f, -2.6f, x + 1.1f, -.6f), dt);  // windows
+            rt->FillRectangle(D2D1::RectF(1.f, 1.f, 3.f, 2.f), bd);                                                          // couplings
+            rt->FillRectangle(D2D1::RectF(-11.f, 1.f, -9.f, 2.f), bd);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(3.f, -2.5f, 17.f, 4.5f), 1.2f, 1.2f), bd);                // boiler
+            rt->FillRectangle(D2D1::RectF(3.f, -6.f, 8.f, -2.5f), bd);                                                       // cab
+            rt->FillRectangle(D2D1::RectF(4.5f, -4.8f, 6.5f, -3.4f), dt);
+            rt->FillRectangle(D2D1::RectF(12.f, -7.f, 14.5f, -2.5f), bd);                                                    // chimney
+            for (int k = 0; k < 3; k++) {                                                                                    // smoke puffs
+                const float a = fmodf(t * 1.2f + k / 3.f, 1.f);
+                bd->SetOpacity(.5f * (1.f - a));
+                rt->FillEllipse(D2D1::Ellipse(P(13.f - a * 9.f, -8.f - a * 7.f), 1.6f + a * 2.2f, 1.6f + a * 2.2f), bd);
+            }
+            bd->SetOpacity(.7f);
+            for (float x : {-18.f, -14.f, -6.f, -2.f, 6.f, 14.f}) wheel(x, 5.f, 2.2f);
+        } else if (kind == 9) {  // rocket: flying sideways with a flickering flame
+            const float fl = 5.f + 3.f * sinf(t * 38.f) + 2.f * sinf(t * 23.f);
+            ID2D1SolidColorBrush* og = nullptr;
+            rt->CreateSolidColorBrush(D2D1::ColorF(1.f, .55f, .1f), &og);
+            if (og) {
+                poly({P(-9.f, -2.4f), P(-9.f - fl, 0.f), P(-9.f, 2.4f)}, og);
+                og->SetColor(D2D1::ColorF(1.f, .93f, .55f));
+                poly({P(-9.f, -1.2f), P(-9.f - fl * .55f, 0.f), P(-9.f, 1.2f)}, og);
+                og->Release();
+            }
+            poly({P(-9.f, -3.6f), P(-13.f, -8.f), P(-5.f, -3.6f)}, bd);                                     // fins
+            poly({P(-9.f, 3.6f), P(-13.f, 8.f), P(-5.f, 3.6f)}, bd);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-10.f, -3.8f, 7.f, 3.8f), 2.f, 2.f), bd);  // body
+            poly({P(6.f, -3.8f), P(15.f, 0.f), P(6.f, 3.8f)}, bd);                                          // nose
+            rt->FillEllipse(D2D1::Ellipse(P(1.f, 0), 2.3f, 2.3f), dt);                                      // window
         } else if (kind == 5) {  // basketball: an orange ball with its seams
             ID2D1SolidColorBrush* og = nullptr;
             rt->CreateSolidColorBrush(D2D1::ColorF(0xE8741E), &og);
@@ -10302,7 +10370,7 @@ static void TrailTick() {
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
     const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
-    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailW + 2;
+    int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailStyle == 3 || g_s.trailStyle == 4 ? (int)(44 * gs) + 8 : g_s.trailStyle == 6 ? g_s.trailW * 2 + 6 : g_s.trailW + 2;
     RECT b{g_trailPts[0].p.x, g_trailPts[0].p.y, g_trailPts[0].p.x, g_trailPts[0].p.y};
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
@@ -10377,6 +10445,58 @@ static void TrailTick() {
                             br->SetOpacity(ff > .16f ? std::min(1.f, ff * 1.3f) * .85f : ff * 2.2f * .35f);
                             rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), rad, rad), br);
                         }
+                        continue;
+                    }
+                    if (g_s.trailStyle >= 3 && g_s.trailStyle <= 4) {  // sparkle dust and bubbles: one small thing every few pixels, drifting as it ages
+                        const POINT q = g_trailPts[i].p;
+                        const float gap = (g_s.trailStyle == 3 ? 5.f : 15.f) * gs;
+                        if (hypot((double)(q.x - last.x), (double)(q.y - last.y)) < gap) continue;
+                        last = q;
+                        const unsigned hs = (unsigned)(q.x * 73856093) ^ (unsigned)(q.y * 19349663) ^ (unsigned)(i * 2654435761u);
+                        const float r1 = (hs & 255) / 255.f, r2 = ((hs >> 8) & 255) / 255.f, r3 = ((hs >> 16) & 255) / 255.f, age = 1.f - f;
+                        const float px = (float)(q.x - b.left) + (r2 - .5f) * 10.f * gs, base = (float)(q.y - b.top);
+                        if (g_s.trailStyle == 3) {  // fairy dust: twinkling four-point stars that sink slowly
+                            const float py = base + age * 22.f * gs, sz = gs * (3.f + 5.f * r1) * (.4f + .6f * f);
+                            const float tw = .55f + .45f * sinf((float)(now % 100000) / 55.f + r3 * 6.28f);
+                            br->SetColor(r3 < .4f ? D2D1::ColorF(1.f, .93f, .55f) : r3 < .75f ? D2D1::ColorF(1.f, 1.f, 1.f) : D2D1::ColorF(1.f, .7f, .9f));
+                            br->SetOpacity(f * tw);
+                            rt->DrawLine(D2D1::Point2F(px - sz, py), D2D1::Point2F(px + sz, py), br, 1.4f);
+                            rt->DrawLine(D2D1::Point2F(px, py - sz), D2D1::Point2F(px, py + sz), br, 1.4f);
+                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), sz * .35f, sz * .35f), br);
+                        } else {  // bubbles: thin rings with a glint that rise and wobble
+                            const float py = base - age * 28.f * gs, rad = gs * (3.f + 6.f * r1), wob = sinf(age * 9.f + r3 * 6.28f) * 3.f * gs;
+                            br->SetColor(D2D1::ColorF(.7f, .92f, 1.f));
+                            br->SetOpacity(f * .75f);
+                            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(px + wob, py), rad, rad), br, 1.3f);
+                            br->SetOpacity(f * .9f);
+                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px + wob - rad * .35f, py - rad * .35f), rad * .16f, rad * .16f), br);
+                        }
+                        continue;
+                    }
+                    if (g_s.trailStyle == 5) {  // rainbow ribbon: the hue runs along the ribbon and slowly rolls
+                        const float hue = fmodf(i * 7.f + (float)(now % 100000) / 9.f, 360.f) / 60.f;
+                        const int hi = (int)hue % 6;
+                        const float fr = hue - floorf(hue), up = fr, dn = 1.f - fr;
+                        const float rgb[6][3] = {{1, up, 0}, {dn, 1, 0}, {0, 1, up}, {0, dn, 1}, {up, 0, 1}, {1, 0, dn}};
+                        br->SetColor(D2D1::ColorF(rgb[hi][0], rgb[hi][1], rgb[hi][2]));
+                        br->SetOpacity(f * .95f);
+                        rt->DrawLine(D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
+                                     D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top)), br, std::max(g_s.trailW * (.3f + .7f * f), 1.f), g_tStroke);
+                        continue;
+                    }
+                    if (g_s.trailStyle == 6) {  // neon: a wide soft halo, a bright body and a white-hot core, in the trail colour
+                        const D2D1_COLOR_F h = g_s.trailAccent ? g_s.accent : g_s.trailCol;
+                        const D2D1_POINT_2F p0 = D2D1::Point2F((float)(g_trailPts[i - 1].p.x - b.left), (float)(g_trailPts[i - 1].p.y - b.top)),
+                                            p1 = D2D1::Point2F((float)(g_trailPts[i].p.x - b.left), (float)(g_trailPts[i].p.y - b.top));
+                        const float w = std::max(g_s.trailW * f, 1.f);
+                        br->SetColor(h);
+                        br->SetOpacity(f * .18f);
+                        rt->DrawLine(p0, p1, br, w * 3.2f + 2.f, g_tStroke);
+                        br->SetOpacity(f * .45f);
+                        rt->DrawLine(p0, p1, br, w * 1.6f, g_tStroke);
+                        br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
+                        br->SetOpacity(f * .95f);
+                        rt->DrawLine(p0, p1, br, std::max(w * .35f, 1.f), g_tStroke);
                         continue;
                     }
                     if (g_s.trailGrad) {  // accent at the pointer, the text colour at the tail

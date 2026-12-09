@@ -1,3 +1,9 @@
+# FrameShell v1.18.0
+
+## Added
+
+- **Four new cursor trail styles.** *Sparkle dust* (twinkling stars that sink slowly), *Bubbles* (thin rings with a glint that rise and wobble), *Rainbow ribbon* (a ribbon whose colours roll along it) and *Neon glow* (a bright line with a soft halo and a white core; it uses the trail colour). Settings -> Glass and trail -> *Trail style*.
+- **Four new bar travellers.** A **cat** that walks with swinging legs and a swaying tail, a **UFO** that bobs and sometimes beams down, a **train** with a smoking chimney and turning wheels, and a **rocket** flying with a flickering flame. They are drawn by the program, so they need no picture files.
 # FrameShell v1.17.0
 
 ## Added

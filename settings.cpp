@@ -67,6 +67,7 @@ static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"off", L"Off"}, {L"particles", L"Glow and particles"}, {L"progress", L"Progress fill with sparks"}, {L"pulse", L"Pulse only"}};
 static const Opt kMotion[] = {{L"simple", L"Simple solid fill"}, {L"liquid", L"Liquid wave with bubbles"}, {L"glow", L"Glow with particles"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
+static const Opt kPreset[] = {{L"none", L"None (use my own settings)"}, {L"tahoe", L"macOS Tahoe (follows Windows light or dark)"}, {L"tahoe-light", L"macOS Tahoe, always light"}, {L"tahoe-dark", L"macOS Tahoe, always dark"}};
 static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
     {L"gruvbox", L"Gruvbox"}, {L"dracula", L"Dracula"}, {L"tokyonight", L"Tokyo Night"}, {L"rosepine", L"Rose Pine"},
     {L"light", L"Light"}};
@@ -85,6 +86,7 @@ struct Field {
 };
 #define OPTS(a) a, (int)ARRAYSIZE(a)
 static Field g_fields[] = {
+    {L"designPreset", L"Design preset", T_CMB, OPTS(kPreset), 0},
     {L"theme", L"Colour theme", T_CMB, OPTS(kTheme), 0},
     {L"backgroundColor", L"Background colour", T_CLR, nullptr, 0, 0},
     {L"accentColor", L"Accent colour", T_CLR, nullptr, 0, 0},
@@ -335,7 +337,7 @@ static std::wstring Unquote(std::wstring v) {
 
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
-static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
+static const PCWSTR kR0[] = {L"#DESIGN PRESET", L"designPreset", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",

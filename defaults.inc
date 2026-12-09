@@ -53,6 +53,7 @@
 {L"appsPos", L"start"},
 {L"qsPos", L"end"},
 {L"meetingPos", L"stack"},
+{L"designPreset", L"none"},
 {L"barStyle", L"solid"},
 {L"islandAccent", L"true"},
 {L"widgetOn", L"false"},

@@ -55,7 +55,7 @@ static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, l
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
-static const Opt kMeetPos[] = {{L"stack", L"With the quick-settings buttons, next to the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
+static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
@@ -164,7 +164,7 @@ static Field g_fields[] = {
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
-    {L"meetingPos", L"Meetings button position", T_CMB, OPTS(kMeetPos), 1},
+    {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 17},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
     {L"clockShowDay", L"Clock shows the day of the week", T_CHK, nullptr, 0, 1},
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},
@@ -200,10 +200,10 @@ static Field g_fields[] = {
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
-    {L"showMeeting", L"Meetings button (next to the clock)", T_CHK, nullptr, 0, 2},
-    {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 13},
-    {L"meetingNotify", L"Notify before a meeting (needs a calendar link)", T_CHK, nullptr, 0, 13},
-    {L"meetingLeadMin", L"Minutes before a calendar meeting to notify", T_NUM, nullptr, 0, 13, 1, 120},
+    {L"showMeeting", L"Show the Meetings button", T_CHK, nullptr, 0, 17},
+    {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 17},
+    {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
+    {L"meetingLeadMin", L"Minutes before, for calendar meetings", T_NUM, nullptr, 0, 17, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
     {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
@@ -253,8 +253,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and calendar", L"Hidden from search", L"Window switcher", L"Desktop widget"};
-static const int kPageCount = 17, kPinsPage = 6, kHidePage = 14;
+static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings"};
+static const int kPageCount = 18, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens. A neutral graphite ramp (each step a few points lighter, no colour cast) with one restrained blue accent.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -333,10 +333,10 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"meetingPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showMeeting", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
@@ -353,15 +353,16 @@ static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
-static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#CALENDAR", L"calendarFeeds", L"meetingNotify", L"meetingLeadMin", L"meetingCalendar", L"researchUrl",
+static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
 static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
     L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
+static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"meetingPos", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11),
-                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16)};
+                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
     L"Which quick-settings buttons show, and their order", L"Which edge the bar is on, how thick it is, and the look of the bar",
@@ -370,9 +371,10 @@ static PCWSTR kPageDesc[] = {
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
     L"CPU and memory, network speed, weather, AI usage and a quick-launch button (right-click each for details)",
-    L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb and calendar links",
+    L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb, and the meeting and research modes",
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
-    L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer"};
+    L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
+    L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it"};
 struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
@@ -460,7 +462,7 @@ static const NavEnt kNavList[] = {
     {-1, L"LOOK"}, {0, nullptr}, {3, nullptr}, {7, nullptr}, {10, nullptr}, {8, nullptr},
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {6, nullptr},
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
-    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {16, nullptr}, {14, nullptr},
+    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}};
 static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 22, kNavHead = 26;
 static int NavY(int k) {

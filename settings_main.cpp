@@ -15,6 +15,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int) {
         return 0;
     }
     ShowSettings(inst);
+    if (cmd && wcsstr(cmd, L"--meetings")) SetPage(kMeetingsPage);  // opened from the Meetings flyout
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         if (g_setWin && IsDialogMessageW(g_setWin, &msg)) continue;

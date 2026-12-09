@@ -82,9 +82,9 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 |---|---|---|
 | ![Live buttons](docs/img/settings-live.png) | ![Touchpad](docs/img/settings-touchpad.png) | ![Window switcher](docs/img/settings-switcher.png) |
 
-| Mouse and corners | Search and files | Focus and calendar |
+| Mouse and corners | Search and files | Meetings |
 |---|---|---|
-| ![Mouse and corners](docs/img/settings-corners.png) | ![Search and files](docs/img/settings-files.png) | ![Focus and calendar](docs/img/settings-focus.png) |
+| ![Mouse and corners](docs/img/settings-corners.png) | ![Search and files](docs/img/settings-files.png) | ![Meetings](docs/img/settings-meetings.png) |
 
 | Desktop widget | General |
 |---|---|
@@ -190,7 +190,7 @@ Each can be put on any gesture:
 - **Quick notes** — a small notepad kept in `%APPDATA%\FrameShell\notes.txt`.
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
-- **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar: *Meetings button position*), lists your next meetings; **Add or edit meetings...** takes a title, a link, a time and how many minutes before to be reminded (5 by default). Calendar links (*Focus and calendar*) feed the same list. The reminder toast opens the link when you click it.
+- **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a time and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position, the reminders and your calendar links, which feed the same list. The reminder toast opens the link when you click it.
 
   ![The meetings flyout beside the clock](docs/img/meeting-flyout.png)
   ![The meetings editor](docs/img/meeting-editor.png)

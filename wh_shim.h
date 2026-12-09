@@ -15,6 +15,7 @@ static std::wstring ShimDir() {
     return s.substr(0, s.find_last_of(L'\\') + 1);
 }
 static void StandaloneSettings();
+static void StandaloneMeetingSettings();
 // Settings live in %APPDATA%\FrameShell so an update (a new folder, a fresh zip) keeps them. A file that only exists
 // next to the exe (older versions) is copied over the first time it is needed.
 static std::wstring ShimData(PCWSTR name) {

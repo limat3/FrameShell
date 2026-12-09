@@ -7,6 +7,10 @@ static void StandaloneSettings() {
     ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+static void StandaloneMeetingSettings() {  // the settings window, on its Meetings page
+    ShellExecuteW(nullptr, L"open", (ShimDir() + L"settings.exe").c_str(), L"--meetings", nullptr, SW_SHOWNORMAL);
+}
+
 static void StandaloneWizard() {
     ShellExecuteW(nullptr, L"open", (ShimDir() + L"settings.exe").c_str(), L"--welcome", nullptr, SW_SHOWNORMAL);
 }

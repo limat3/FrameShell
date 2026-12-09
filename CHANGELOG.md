@@ -2,7 +2,13 @@
 
 ## Added
 
-- **Choose where the Meetings button sits.** New setting *Meetings button position* (Position page): with the quick-settings buttons next to the clock (the default, as before), or alone at the start, the centre or the end of the bar, like the apps, quick settings and clock.
+- **Choose where the Meetings button sits.** New setting *Where the button sits on the bar*: beside the clock (the default, as before), or alone at the start, the centre or the end of the bar, like the apps, quick settings and clock.
+- **A Meetings settings page** (Tools). Everything about the button is in one place: show or hide it, where it sits, the reminder switch and lead time, and your calendar links. These used to be spread over the Buttons, Layout and clock, and Focus and calendar pages. The last one is now called **Focus and modes** and keeps the focus timer, Do Not Disturb, Meeting mode and Research mode.
+
+## Changed
+
+- **The Meetings flyout matches the other flyouts.** Meetings are grouped under Today, Tomorrow or the weekday, the header says when the next one starts, and the footer rows are *Add or edit meetings...* and *Meeting settings...* (which opens the new page).
+- **The meetings editor has the look of the notes and clipboard windows:** rounded, in the bar's colours, with dark fields and flat buttons. The date is typed as year-month-day and the time as 15:30 or 3:30 PM; Enter saves and Esc closes.
 # FrameShell v1.10.0
 
 ## Added

@@ -68,14 +68,11 @@ static const Opt kActive[] = {{L"off", L"Off"}, {L"particles", L"Glow and partic
 static const Opt kMotion[] = {{L"simple", L"Simple solid fill"}, {L"liquid", L"Liquid wave with bubbles"}, {L"glow", L"Glow with particles"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
 static const Opt kPreset[] = {{L"none", L"None (use my own settings)"}, {L"tahoe", L"macOS Tahoe (follows Windows light or dark)"}, {L"tahoe-light", L"macOS Tahoe, always light"}, {L"tahoe-dark", L"macOS Tahoe, always dark"}};
-static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
-    {L"gruvbox", L"Gruvbox"}, {L"dracula", L"Dracula"}, {L"tokyonight", L"Tokyo Night"}, {L"rosepine", L"Rose Pine"},
-    {L"light", L"Light"}};
 
 static const Opt kGlass[] = {{L"off", L"Off"}, {L"frosted", L"Frosted glass (acrylic)"}, {L"clear", L"Clear glass"},
     {L"liquid", L"Liquid glass (Apple style)"}, {L"mica", L"Mica / tinted glass"}};
 
-enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN };
+enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN, T_THM };
 struct Field {
     PCWSTR key, label;
     int type;
@@ -87,7 +84,7 @@ struct Field {
 #define OPTS(a) a, (int)ARRAYSIZE(a)
 static Field g_fields[] = {
     {L"designPreset", L"Design preset", T_CMB, OPTS(kPreset), 0},
-    {L"theme", L"Colour theme", T_CMB, OPTS(kTheme), 0},
+    {L"theme", L"Colour theme", T_THM, nullptr, 0, 0},
     {L"backgroundColor", L"Background colour", T_CLR, nullptr, 0, 0},
     {L"accentColor", L"Accent colour", T_CLR, nullptr, 0, 0},
     {L"textColor", L"Text colour", T_CLR, nullptr, 0, 0},
@@ -381,7 +378,7 @@ static PCWSTR kPageDesc[] = {
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it"};
-struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
+struct Item { int f; PCWSTR head; int y; int h = 0; };  // f = field index, or -1 for a heading
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 44, kHeadStep = 36;
 
@@ -392,11 +389,39 @@ static int FieldIdx(PCWSTR key) {
     for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) if (!wcscmp(g_fields[i].key, key)) return i;
     return -1;
 }
+// ---- the colour theme gallery: a card per theme (its background, accent and text), grouped Classic, macOS and Pleasant
+#include "themes.inc"
+struct ThCell { RECT r; int idx; };  // idx: into kThemes, or -1 for "custom"
+struct ThHead { int y; PCWSTR t; };
+static const int kThW = 78, kThH = 68, kThGap = 8, kThStep = 78, kThPerRow = 8, kThX = 232;
+static int g_hoverTh = -1;
+static int ThemeLayout(int y0, std::vector<ThCell>* cells, std::vector<ThHead>* heads) {
+    static const PCWSTR gn[] = {L"CLASSIC", L"MACOS", L"PLEASANT"};
+    int y = y0;
+    for (int g = 0; g < 3; g++) {
+        if (heads) heads->push_back({y, gn[g]});
+        y += 24;
+        int n = 0;
+        auto place = [&](int idx) {
+            int cx = n % kThPerRow, cy = n / kThPerRow, x0 = kThX + cx * (kThW + kThGap), yy = y + cy * kThStep;
+            if (cells) cells->push_back({Dr(x0, yy, x0 + kThW, yy + kThH), idx});
+            n++;
+        };
+        if (g == 0) place(-1);
+        for (int i = 0; i < (int)ARRAYSIZE(kThemes); i++) {
+            if (kThemes[i].group != g) continue;
+            place(i);
+            if (!wcscmp(kThemes[i].id, L"macos-light")) n = (n + kThPerRow - 1) / kThPerRow * kThPerRow;  // the two system looks, then the accent rows start fresh
+        }
+        y += (n + kThPerRow - 1) / kThPerRow * kThStep;
+    }
+    return y - y0;
+}
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
     auto head = [&](PCWSTR t) { g_items.push_back({-1, t, y}); y += kHeadStep; };
-    auto add = [&](int fi) { g_items.push_back({fi, nullptr, y}); y += kRowStep; };
+    auto add = [&](int fi) { int h = g_fields[fi].type == T_THM ? ThemeLayout(0, nullptr, nullptr) : 0; g_items.push_back({fi, nullptr, y, h}); y += h ? h + 8 : kRowStep; };
     static std::wstring up[kPageCount];  // page names in capitals, the headings of the search results
     if (up[0].empty()) for (int i = 0; i < kPageCount; i++) { up[i] = kPages[i]; for (auto& c : up[i]) c = towupper(c); }
     std::vector<bool> placed(ARRAYSIZE(g_fields));
@@ -434,6 +459,7 @@ static void BuildItems() {
     for (auto& it : g_items) it.y -= g_scroll;
 }
 static RECT RowRect(int y) { return Dr(220, y, 920, y + kRowH); }
+static RECT ItemRect(const Item& it) { return Dr(220, it.y, 920, it.y + (it.h ? it.h : kRowH)); }
 static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
     switch (f.type) {
         case T_CHK: return Dr(868, y + 8, 908, y + 32);
@@ -544,6 +570,41 @@ static void HideAdd(const std::wstring& p) {
     g_dirty = true;
 }
 
+static void DrawThemes(HDC dc, int y0, const Field& f) {
+    std::vector<ThCell> cells;
+    std::vector<ThHead> heads;
+    ThemeLayout(y0, &cells, &heads);
+    for (auto& h : heads) {
+        SetTextCharacterExtra(dc, Sc(1));
+        Txt(dc, h.t, Dr(236, h.y, 700, h.y + 22), kDim, g_fontH);
+        SetTextCharacterExtra(dc, 0);
+    }
+    auto val = [](PCWSTR key) { int i = FieldIdx(key); return i >= 0 ? ParseHex(g_fields[i].val) : RGB(0, 0, 0); };
+    for (int k = 0; k < (int)cells.size(); k++) {
+        const ThCell& c = cells[k];
+        COLORREF bg, ac, tx;
+        PCWSTR name;
+        bool sel;
+        if (c.idx < 0) { bg = val(L"backgroundColor"); ac = val(L"accentColor"); tx = val(L"textColor"); name = L"Custom"; sel = f.val == L"custom"; }
+        else {
+            const Thm& t = kThemes[c.idx];
+            bg = RGB(t.bg >> 16 & 255, t.bg >> 8 & 255, t.bg & 255);
+            ac = RGB(t.accent >> 16 & 255, t.accent >> 8 & 255, t.accent & 255);
+            tx = RGB(t.text >> 16 & 255, t.text >> 8 & 255, t.text & 255);
+            name = t.name;
+            if (!wcsncmp(t.id, L"macd-", 5) || !wcsncmp(t.id, L"macl-", 5)) name = wcschr(t.name, L' ') + 1;  // the row already says dark or light
+            sel = f.val == t.id;
+        }
+        bool hot = k == g_hoverTh;
+        RRX(dc, c.r, 10, sel ? RGB(30, 40, 62) : kPanel, 255, sel ? kAccent : (hot ? RGB(100, 104, 116) : kLine));
+        RECT top{c.r.left + Sc(4), c.r.top + Sc(4), c.r.right - Sc(4), c.r.top + Sc(44)};
+        RRX(dc, top, 7, bg, 255, kBorder);
+        Txt(dc, L"Aa", RECT{top.left + Sc(8), top.top, top.right, top.top + Sc(26)}, tx, g_fontB);
+        RRX(dc, RECT{top.right - Sc(22), top.top + Sc(6), top.right - Sc(8), top.top + Sc(20)}, 14, ac);
+        RRX(dc, RECT{top.left + Sc(8), top.bottom - Sc(11), top.left + Sc(36), top.bottom - Sc(7)}, 4, ac);
+        Txt(dc, name, RECT{c.r.left + Sc(3), c.r.top + Sc(46), c.r.right - Sc(3), c.r.bottom - Sc(2)}, sel ? kText : kDim, g_fontS, DT_CENTER);
+    }
+}
 static void Paint(HDC dc, int W, int H) {
     RECT all{0, 0, W, H};
     HBRUSH bg = CreateSolidBrush(kBg), nb = CreateSolidBrush(kNav), lb = CreateSolidBrush(kLine);
@@ -603,8 +664,9 @@ static void Paint(HDC dc, int W, int H) {
             continue;
         }
         Field& f = g_fields[it.f];
+        if (f.type == T_THM) { DrawThemes(dc, it.y, f); continue; }
         bool hot = idx == g_hoverRow;
-        RECT row = RowRect(it.y), c = CtlRect(f, it.y);
+        RECT row = ItemRect(it), c = CtlRect(f, it.y);
         RRX(dc, row, 10, hot ? kCardHi : kPanel, 255, kLine);
         PCWSTR lbl = f.label;
         int ind = 0;
@@ -1110,7 +1172,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
             nav = NavAt(x, y);
-            for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && y >= Sc(kViewTop) && In(RowRect(g_items[i].y), x, y)) row = i;
+            for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && y >= Sc(kViewTop) && In(ItemRect(g_items[i]), x, y)) row = i;
+            int th = -1;
+            for (auto& it : g_items) if (it.f >= 0 && g_fields[it.f].type == T_THM && y >= Sc(kViewTop)) {
+                std::vector<ThCell> cs;
+                ThemeLayout(it.y, &cs, nullptr);
+                for (int k = 0; k < (int)cs.size(); k++) if (In(cs[k].r, x, y)) th = k;
+            }
             if (In(BtnSave(), x, y)) btn = 1;
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnUninstall(), x, y)) btn = 3;
@@ -1121,7 +1189,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_dragField >= 0) {
                 for (auto& it : g_items) if (it.f == g_dragField) SetNum(g_fields[g_dragField], x, it.y);
                 InvalidateRect(h, nullptr, FALSE);
-            } else if (nav != g_hoverNav || row != g_hoverRow || btn != g_hoverBtn) {
+            } else if (nav != g_hoverNav || row != g_hoverRow || btn != g_hoverBtn || th != g_hoverTh) {
+                g_hoverTh = th;
                 g_hoverNav = nav; g_hoverRow = row; g_hoverBtn = btn;
                 InvalidateRect(h, nullptr, FALSE);
             }
@@ -1145,8 +1214,15 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
             if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) { HideAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
             for (auto& it : g_items) {
-                if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
+                if (it.f < 0 || y < Sc(kViewTop) || !In(ItemRect(it), x, y)) continue;
                 Field& f = g_fields[it.f];
+                if (f.type == T_THM) {
+                    std::vector<ThCell> cs;
+                    ThemeLayout(it.y, &cs, nullptr);
+                    for (auto& c : cs) if (In(c.r, x, y)) { f.val = c.idx < 0 ? L"custom" : kThemes[c.idx].id; g_dirty = true; }
+                    InvalidateRect(h, nullptr, FALSE);
+                    break;
+                }
                 if (f.type == T_CHK) {
                     f.val = f.val == L"true" ? L"false" : L"true";
                     g_dirty = true;
@@ -1175,8 +1251,9 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnClose(), cp.x, cp.y) || In(BtnExit(), cp.x, cp.y) || In(BtnUninstall(), cp.x, cp.y);
             hand = hand || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
-                if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
+                if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(ItemRect(it), cp.x, cp.y)) continue;
                 int t = g_fields[it.f].type;
+                if (t == T_THM) { std::vector<ThCell> cs; ThemeLayout(it.y, &cs, nullptr); for (auto& c : cs) if (In(c.r, cp.x, cp.y)) hand = true; continue; }
                 hand = t == T_CHK || ((t == T_CMB || t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
                        (t == T_CLR && In(SwatchRect(it.y), cp.x, cp.y));
             }
@@ -1197,7 +1274,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& it : g_items) {
                 if (it.f < 0) continue;
                 Field& f = g_fields[it.f];
-                if (f.type != T_NUM || !In(RowRect(it.y), p.x, p.y)) continue;
+                if (f.type != T_NUM || !In(ItemRect(it), p.x, p.y)) continue;
                 int step = std::max(1, (f.hi - f.lo) / 40), v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi);
                 v = std::clamp(v + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? step : -step), f.lo, f.hi);
                 f.val = std::to_wstring(v);

@@ -463,16 +463,50 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the battery button
 - theme: custom
   $name: Colour theme
-  $description: A preset overrides the three colours below. Custom uses them as typed.
+  $description: A theme sets the background, accent and text colours (and the glass tint when a glass effect is on). Custom uses the three colours below as typed.
   $options:
   - custom: Custom (use the colours below)
-  - catppuccin: Catppuccin Mocha
-  - nord: Nord
-  - gruvbox: Gruvbox
-  - dracula: Dracula
-  - tokyonight: Tokyo Night
-  - rosepine: Rose Pine
-  - light: Light
+  - catppuccin: Classic - Catppuccin
+  - nord: Classic - Nord
+  - gruvbox: Classic - Gruvbox
+  - dracula: Classic - Dracula
+  - tokyonight: Classic - Tokyo Night
+  - rosepine: Classic - Rose Pine
+  - light: Classic - Light
+  - macos-dark: macOS - macOS Dark
+  - macos-light: macOS - macOS Light
+  - macd-blue: macOS - Dark Blue
+  - macd-purple: macOS - Dark Purple
+  - macd-pink: macOS - Dark Pink
+  - macd-red: macOS - Dark Red
+  - macd-orange: macOS - Dark Orange
+  - macd-yellow: macOS - Dark Yellow
+  - macd-green: macOS - Dark Green
+  - macd-graphite: macOS - Dark Graphite
+  - macl-blue: macOS - Light Blue
+  - macl-purple: macOS - Light Purple
+  - macl-pink: macOS - Light Pink
+  - macl-red: macOS - Light Red
+  - macl-orange: macOS - Light Orange
+  - macl-yellow: macOS - Light Yellow
+  - macl-green: macOS - Light Green
+  - macl-graphite: macOS - Light Graphite
+  - aqua: macOS - Aqua
+  - bigsur: macOS - Big Sur
+  - bigsur-light: macOS - Big Sur Light
+  - pastel-cream: Pleasant - Cream
+  - pastel-lavender: Pleasant - Lavender
+  - pastel-mint: Pleasant - Mint
+  - pastel-peach: Pleasant - Peach
+  - ocean: Pleasant - Ocean
+  - deepsea: Pleasant - Deep Sea
+  - forest: Pleasant - Forest
+  - wood: Pleasant - Wood
+  - sunset: Pleasant - Sunset
+  - aurora: Pleasant - Aurora
+  - mono-dark: Pleasant - Mono Dark
+  - mono-light: Pleasant - Mono Light
+  - midnight: Pleasant - Midnight
 - frameWidth: 10
   $name: Top, right and bottom border thickness (px)
 - cornerRadius: 18
@@ -935,6 +969,7 @@ static D2D1_COLOR_F Vivid(D2D1_COLOR_F t, D2D1_COLOR_F bg) {
     return D2D1::ColorF(t.r + (k - t.r) * m, t.g + (k - t.g) * m, t.b + (k - t.b) * m, 1);
 }
 // The macOS Tahoe look: liquid glass, floating capsule islands, SF-style thin icons and the Windows light or dark mode
+#include "themes.inc"
 static bool WinLight() {
     DWORD v = 0, n = sizeof v;
     return RegGetValueW(HKEY_CURRENT_USER, L"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &n) == ERROR_SUCCESS && v;
@@ -1189,14 +1224,11 @@ static void LoadSettings() {
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
     {
-        struct Theme { PCWSTR id; UINT bg, accent, text; };
-        static const Theme themes[] = {
-            {L"catppuccin", 0x11111b, 0x89b4fa, 0xcdd6f4}, {L"nord", 0x2e3440, 0x88c0d0, 0xeceff4},
-            {L"gruvbox", 0x282828, 0xfabd2f, 0xebdbb2}, {L"dracula", 0x282a36, 0xbd93f9, 0xf8f8f2},
-            {L"tokyonight", 0x1a1b26, 0x7aa2f7, 0xc0caf5}, {L"rosepine", 0x191724, 0xc4a7e7, 0xe0def4},
-            {L"light", 0xeff1f5, 0x1e66f5, 0x4c4f69}};
         std::wstring th = StrSetting(L"theme");
-        for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
+        for (auto& t : kThemes) if (th == t.id) {
+            g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text);
+            if (g_s.glassFx && t.tint) g_s.glassTint = t.tint;  // the glass tint that suits the theme, when a glass effect is on
+        }
         g_s.pill = false;
         { std::wstring dp = StrSetting(L"designPreset"); if (dp == L"tahoe" || dp == L"tahoe-light" || dp == L"tahoe-dark") ApplyTahoe(dp == L"tahoe-light" ? 1 : dp == L"tahoe-dark" ? 2 : 0); }
     }

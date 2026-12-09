@@ -90,7 +90,7 @@ static Field g_fields[] = {
     {L"textColor", L"Text colour", T_CLR, nullptr, 0, 0},
     {L"barSide", L"Bar side", T_CMB, OPTS(kSide), 0},
     {L"barWidth", L"Bar width (24 = macOS menu bar)", T_NUM, nullptr, 0, 0, 20, 200},
-    {L"frameWidth", L"Frame thickness", T_NUM, nullptr, 0, 0, 1, 100},
+    {L"frameWidth", L"Frame thickness", T_NUM, nullptr, 0, 0, 0, 100},
     {L"cornerRadius", L"Inner corner radius", T_NUM, nullptr, 0, 0, 0, 80},
     {L"iconSize", L"Icon size", T_NUM, nullptr, 0, 0, 12, 100},
     {L"iconStyle", L"Icon style", T_CMB, OPTS(kIconStyle), 2},
@@ -889,7 +889,7 @@ static void SaveSettings() {
 
 // ---- the dropdown list
 static int g_dropTop;  // first visible entry of a long list
-static const int kDropMax = 12;
+static int kDropMax = 12;  // rows shown; shrinks when the screen is short
 static LRESULT CALLBACK DropProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     Field& f = g_fields[g_dropField];
     switch (m) {
@@ -944,9 +944,17 @@ static void OpenDrop(int fi, int row) {
     g_dropField = fi;
     g_dropHover = OptIndex(f);
     RECT c = CtlRect(f, row);
-    POINT p{c.left, c.bottom + Sc(4)};
+    POINT p{c.left, c.bottom + Sc(4)}, pt{c.left, c.top - Sc(4)};
     ClientToScreen(g_setWin, &p);
-    int w = c.right - c.left, h = std::min(f.nopts, kDropMax) * Sc(30) + Sc(8);
+    ClientToScreen(g_setWin, &pt);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromWindow(g_setWin, MONITOR_DEFAULTTONEAREST), &mi);
+    int w = c.right - c.left, row30 = Sc(30);
+    int below = mi.rcWork.bottom - p.y - Sc(8), above = pt.y - mi.rcWork.top - Sc(8);
+    bool up = below < std::min(f.nopts, 12) * row30 + Sc(8) && above > below;  // open upward when it does not fit below
+    kDropMax = std::clamp(((up ? above : below) - Sc(8)) / row30, 3, 12);
+    int h = std::min(f.nopts, kDropMax) * row30 + Sc(8);
+    if (up) p.y = pt.y - h;
     g_dropTop = std::clamp(g_dropHover - kDropMax / 2, 0, std::max(0, f.nopts - kDropMax));
     g_drop = CreateWindowExW(WS_EX_TOOLWINDOW, L"YasbDrop", L"", WS_POPUP | WS_BORDER, p.x, p.y, w, h, g_setWin, nullptr,
                              GetModuleHandle(nullptr), nullptr);

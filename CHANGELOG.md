@@ -1,3 +1,13 @@
+# FrameShell v1.14.0
+
+## Added
+
+- **Date and time pickers in the Meetings tab.** Next to the date and time fields there is now a calendar button and a clock button. The calendar is a month view (previous and next month, a Today shortcut, mouse wheel to change month); the clock is a list of times every 15 minutes, in 24 hour or AM/PM to match your bar clock. Typing a date or time still works.
+- **Frame thickness can be 0.** The thin frame round the screen can now be switched off completely by setting *Frame thickness* to 0 (Bar and frame page). The bar itself stays.
+
+## Fixed
+
+- **Drop-down lists in the settings window.** A list opened near the bottom of the screen ran off the screen, so the lower entries could not be reached or clicked. It now opens upward when there is more room above, and shrinks to fit (with scrolling by mouse wheel) when the screen is short.
 # FrameShell v1.13.0
 
 ## Added

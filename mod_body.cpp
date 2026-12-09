@@ -1062,7 +1062,7 @@ static void LoadSettings() {
     g_s.showWifi = Wh_GetIntSetting(L"showWifi") != 0;
     g_s.showBat = Wh_GetIntSetting(L"showBattery") != 0;
     g_s.barWidth = std::clamp((int)Wh_GetIntSetting(L"barWidth"), 20, 200);
-    g_s.frameWidth = std::clamp((int)Wh_GetIntSetting(L"frameWidth"), 1, 100);
+    g_s.frameWidth = std::clamp((int)Wh_GetIntSetting(L"frameWidth"), 0, 100);
     g_s.cornerRadius = std::clamp((int)Wh_GetIntSetting(L"cornerRadius"), 0, 80);
     g_s.iconSize = std::clamp((int)Wh_GetIntSetting(L"iconSize"), 12, g_s.barWidth - 8);
     g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
@@ -5850,6 +5850,12 @@ static void MdList(int select) {
     g_mdSel = select < (int)g_meets.size() ? select : -1;
     if (g_mdSel >= 0) SendMessageW(l, LB_SETCURSEL, g_mdSel, 0);
 }
+static std::wstring MdFmtTime(int hh, int mi) {  // as the bar's clock shows it (24 h or 12 h)
+    WCHAR tm[16];
+    if (g_s.clock24h) swprintf_s(tm, L"%02d:%02d", hh, mi);
+    else swprintf_s(tm, L"%d:%02d %s", hh % 12 ? hh % 12 : 12, mi, hh < 12 ? L"AM" : L"PM");
+    return tm;
+}
 static void MdFields() {  // the fields show the selected meeting, or the next half hour for a new one
     SYSTEMTIME ss;
     std::wstring title, link;
@@ -5867,27 +5873,31 @@ static void MdFields() {  // the fields show the selected meeting, or the next h
     SetDlgItemTextW(g_meetDlg, MD_TITLE, title.c_str());
     SetDlgItemTextW(g_meetDlg, MD_LINK, link.c_str());
     SetDlgItemInt(g_meetDlg, MD_LEAD, lead, FALSE);
-    WCHAR dt[16], tm[16];  // the date as 2026-12-09, the time as the bar's clock shows it (24 h or 12 h)
+    WCHAR dt[16];  // the date as 2026-12-09, the time as the bar's clock shows it (24 h or 12 h)
     swprintf_s(dt, L"%04d-%02d-%02d", ss.wYear, ss.wMonth, ss.wDay);
-    if (g_s.clock24h) swprintf_s(tm, L"%02d:%02d", ss.wHour, ss.wMinute);
-    else swprintf_s(tm, L"%d:%02d %s", ss.wHour % 12 ? ss.wHour % 12 : 12, ss.wMinute, ss.wHour < 12 ? L"AM" : L"PM");
     SetDlgItemTextW(g_meetDlg, MD_DATE, dt);
-    SetDlgItemTextW(g_meetDlg, MD_TIME, tm);
+    SetDlgItemTextW(g_meetDlg, MD_TIME, MdFmtTime(ss.wHour, ss.wMinute).c_str());
 }
-static void MdSave() {
-    SYSTEMTIME d{};
+static void MdParse(int& y, int& mo, int& dy, int& hh, int& mi, bool& okD, bool& okT) {  // reads what is typed in the two fields
     WCHAR dt[40], tm[40];
     GetDlgItemTextW(g_meetDlg, MD_DATE, dt, ARRAYSIZE(dt));
     GetDlgItemTextW(g_meetDlg, MD_TIME, tm, ARRAYSIZE(tm));
-    int y = 0, mo = 0, dy = 0, hh = 0, mi = 0;
+    y = mo = dy = hh = mi = 0;
     for (WCHAR* c = dt; *c; c++) if (*c == L'/' || *c == L'.') *c = L'-';  // 2026/12/09 and 9.12.2026 style separators are accepted too
-    bool okD = swscanf_s(dt, L"%d-%d-%d", &y, &mo, &dy) == 3, okT = swscanf_s(tm, L"%d:%d", &hh, &mi) == 2;
+    okD = swscanf_s(dt, L"%d-%d-%d", &y, &mo, &dy) == 3;
+    okT = swscanf_s(tm, L"%d:%d", &hh, &mi) == 2;
     if (okD && y < 100 && dy > 31) std::swap(y, dy);  // 09-12-2026 typed day first
     if (okT) {  // 3:30 PM, 12 AM and 15:30 are all fine
         const WCHAR* ap = wcspbrk(tm, L"AaPp");
         if (ap && (*ap == L'P' || *ap == L'p') && hh < 12) hh += 12;
         if (ap && (*ap == L'A' || *ap == L'a') && hh == 12) hh = 0;
     }
+}
+static void MdSave() {
+    SYSTEMTIME d{};
+    int y, mo, dy, hh, mi;
+    bool okD, okT;
+    MdParse(y, mo, dy, hh, mi, okD, okT);
     d.wYear = (WORD)y; d.wMonth = (WORD)mo; d.wDay = (WORD)dy; d.wHour = (WORD)hh; d.wMinute = (WORD)mi;
     FILETIME probe;
     if (!okD || !SystemTimeToFileTime(&d, &probe) || y < 2000) { MessageBeep(MB_ICONWARNING); SetFocus(GetDlgItem(g_meetDlg, MD_DATE)); return; }
@@ -5908,13 +5918,13 @@ static void MdSave() {
 // Same look as the quick-tools window (notes, clipboard): borderless, rounded, the bar's own colours, "Esc to close".
 static COLORREF QtMixC(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t);
 static COLORREF QtRgb(const D2D1_COLOR_F& c);
-enum { MD_EMPTY = 112, MD_NOTES = 113, MD_GCAL = 114 };
+enum { MD_EMPTY = 112, MD_NOTES = 113, MD_GCAL = 114, MD_DPK = 115, MD_TPK = 116 };
 static std::wstring QtNotesPath();
 static std::wstring QtReadNotes();
 static int g_mdTab;  // 0 the notes, 1 the meetings: one window for both
 static bool g_mdLoading;
 static HBRUSH g_mdBg, g_mdField;
-static HFONT g_mdFont, g_mdFontB, g_mdFontS;
+static HFONT g_mdFont, g_mdFontB, g_mdFontS, g_mdFontI;
 static int g_mdDpi = 96;
 static int MdS(int v) { return MulDiv(v, g_mdDpi, 96); }
 
@@ -5982,7 +5992,7 @@ static void MdPaintButton(const DRAWITEMSTRUCT* d) {
     WCHAR t[40];
     GetWindowTextW(d->hwndItem, t, ARRAYSIZE(t));
     SetBkMode(d->hDC, TRANSPARENT);
-    SelectObject(d->hDC, g_mdFont);
+    SelectObject(d->hDC, d->CtlID == MD_DPK || d->CtlID == MD_TPK ? g_mdFontI : g_mdFont);
     SetTextColor(d->hDC, off ? QtMixC(g_s.bg, g_s.text, .35f) : primary ? QtRgb(g_s.bg) : QtRgb(g_s.text));
     DrawTextW(d->hDC, t, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
 }
@@ -6030,6 +6040,209 @@ static void MdTracks(HDC dc) {  // a lighter rounded track behind each text fiel
     }
     SelectObject(dc, op);
     SelectObject(dc, ob);
+}
+// ---- date and time pickers: dark popups that fill the two fields (typing still works)
+static HWND g_pk;
+static int g_pkKind, g_pkY, g_pkM, g_pkSY, g_pkSM, g_pkSD, g_pkSel = -1, g_pkTop, g_pkHot = -1;  // g_pkSel = minute of day
+static DWORD g_pkClosed;
+static const int kPkRows = 8, kPkSteps = 96;  // the time list: a row every 15 minutes
+static int PkDays(int y, int m) {
+    static const int d[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return m == 2 && (y % 4 == 0 && (y % 100 || y % 400 == 0)) ? 29 : d[m - 1];
+}
+static int PkFirstDay() {  // 0 = Monday ... 6 = Sunday, from the user's regional settings
+    int f = 0;
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK | LOCALE_RETURN_NUMBER, (LPWSTR)&f, 2);
+    return f;
+}
+static int PkLead(int y, int m) {  // empty cells before the 1st of the month
+    SYSTEMTIME s{};
+    s.wYear = (WORD)y; s.wMonth = (WORD)m; s.wDay = 1;
+    FILETIME f;
+    SystemTimeToFileTime(&s, &f);
+    FileTimeToSystemTime(&f, &s);
+    return ((s.wDayOfWeek + 6) % 7 - PkFirstDay() + 7) % 7;
+}
+static RECT PkCell(int d) {
+    int i = PkLead(g_pkY, g_pkM) + d - 1;
+    int x = MdS(14) + i % 7 * MdS(32), y = MdS(66) + i / 7 * MdS(32);
+    return {x, y, x + MdS(32), y + MdS(32)};
+}
+static RECT PkBtn(int k) {  // 0 previous month, 1 next month, 2 today
+    return k == 0 ? RECT{MdS(8), MdS(8), MdS(40), MdS(40)} : k == 1 ? RECT{MdS(212), MdS(8), MdS(244), MdS(40)} : RECT{MdS(76), MdS(264), MdS(176), MdS(292)};
+}
+static int PkHit(int x, int y) {  // date: 1-31 a day, 100-102 the buttons; time: the list index; -1 nothing
+    POINT p{x, y};
+    if (g_pkKind == 1) {
+        int k = (y - MdS(4)) / MdS(30), i = g_pkTop + k;
+        return y >= MdS(4) && k >= 0 && k < kPkRows && i < kPkSteps ? i : -1;
+    }
+    for (int k = 0; k < 3; k++) { RECT r = PkBtn(k); if (PtInRect(&r, p)) return 100 + k; }
+    for (int d = 1; d <= PkDays(g_pkY, g_pkM); d++) { RECT r = PkCell(d); if (PtInRect(&r, p)) return d; }
+    return -1;
+}
+static void PkPick(int hit) {
+    WCHAR b[24];
+    if (g_pkKind == 1) {
+        if (hit >= 0) SetDlgItemTextW(g_meetDlg, MD_TIME, MdFmtTime(hit * 15 / 60, hit * 15 % 60).c_str());
+    } else if (hit == 100 || hit == 101) {
+        g_pkM += hit == 100 ? -1 : 1;
+        if (g_pkM < 1) { g_pkM = 12; g_pkY--; } else if (g_pkM > 12) { g_pkM = 1; g_pkY++; }
+        InvalidateRect(g_pk, nullptr, FALSE);
+        return;
+    } else if (hit == 102 || hit >= 1) {
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        if (hit != 102) { t.wYear = (WORD)g_pkY; t.wMonth = (WORD)g_pkM; t.wDay = (WORD)hit; }
+        swprintf_s(b, L"%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay);
+        SetDlgItemTextW(g_meetDlg, MD_DATE, b);
+    } else return;
+    DestroyWindow(g_pk);
+}
+static LRESULT CALLBACK PkProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC wdc = BeginPaint(h, &ps);
+            RECT rc;
+            GetClientRect(h, &rc);
+            HDC dc = CreateCompatibleDC(wdc);
+            HBITMAP bmp = CreateCompatibleBitmap(wdc, rc.right, rc.bottom);
+            HGDIOBJ obmp = SelectObject(dc, bmp);
+            FillRect(dc, &rc, g_mdBg);
+            auto pill = [&](RECT r, COLORREF c, int rad) {
+                HBRUSH b = CreateSolidBrush(c);
+                HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, b);
+                RoundRect(dc, r.left, r.top, r.right, r.bottom, rad, rad);
+                SelectObject(dc, op); SelectObject(dc, ob); DeleteObject(b);
+            };
+            const COLORREF dim = QtMixC(g_s.bg, g_s.text, .6f), soft = QtMixC(g_s.bg, g_s.text, .14f);
+            SetBkMode(dc, TRANSPARENT);
+            if (g_pkKind == 1) {
+                SelectObject(dc, g_mdFont);
+                for (int k = 0; k < kPkRows && g_pkTop + k < kPkSteps; k++) {
+                    int i = g_pkTop + k, mins = i * 15;
+                    RECT r{MdS(4), MdS(4) + k * MdS(30), rc.right - MdS(4), MdS(4) + (k + 1) * MdS(30)};
+                    const bool sel = mins == g_pkSel;
+                    if (sel) pill(r, QtRgb(g_s.accent), MdS(14));
+                    else if (i == g_pkHot) pill(r, soft, MdS(14));
+                    SetTextColor(dc, sel ? QtRgb(g_s.bg) : QtRgb(g_s.text));
+                    r.left += MdS(14);
+                    DrawTextW(dc, MdFmtTime(mins / 60, mins % 60).c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+                }
+            } else {
+                static const WCHAR* wd[] = {L"M", L"T", L"W", L"T", L"F", L"S", L"S"};
+                SYSTEMTIME now;
+                GetLocalTime(&now);
+                SelectObject(dc, g_mdFontB);
+                SetTextColor(dc, QtRgb(g_s.text));
+                SYSTEMTIME mm{};
+                mm.wYear = (WORD)g_pkY; mm.wMonth = (WORD)g_pkM; mm.wDay = 1;
+                WCHAR title[40];
+                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &mm, L"MMMM yyyy", title, ARRAYSIZE(title), nullptr);
+                RECT tr{MdS(44), MdS(8), MdS(208), MdS(40)};
+                DrawTextW(dc, title, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                for (int k = 0; k < 2; k++) {
+                    RECT r = PkBtn(k);
+                    if (g_pkHot == 100 + k) pill(r, soft, MdS(18));
+                    SelectObject(dc, g_mdFontI);
+                    DrawTextW(dc, k ? L"\xE76C" : L"\xE76B", -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                }
+                SelectObject(dc, g_mdFontS);
+                SetTextColor(dc, dim);
+                for (int c = 0; c < 7; c++) {
+                    RECT r{MdS(14) + c * MdS(32), MdS(44), MdS(14) + (c + 1) * MdS(32), MdS(64)};
+                    DrawTextW(dc, wd[(PkFirstDay() + c) % 7], -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                }
+                SelectObject(dc, g_mdFont);
+                for (int d = 1; d <= PkDays(g_pkY, g_pkM); d++) {
+                    RECT r = PkCell(d), pr = r;
+                    InflateRect(&pr, -MdS(2), -MdS(2));
+                    const bool sel = g_pkY == g_pkSY && g_pkM == g_pkSM && d == g_pkSD;
+                    const bool today = g_pkY == now.wYear && g_pkM == now.wMonth && d == now.wDay;
+                    if (sel) pill(pr, QtRgb(g_s.accent), MdS(32));
+                    else if (d == g_pkHot) pill(pr, soft, MdS(32));
+                    else if (today) { pill(pr, QtRgb(g_s.accent), MdS(32)); InflateRect(&pr, -MdS(2), -MdS(2)); pill(pr, QtRgb(g_s.bg), MdS(28)); }
+                    SetTextColor(dc, sel ? QtRgb(g_s.bg) : QtRgb(g_s.text));
+                    WCHAR n[4];
+                    swprintf_s(n, L"%d", d);
+                    DrawTextW(dc, n, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                }
+                RECT tb = PkBtn(2);
+                if (g_pkHot == 102) pill(tb, soft, MdS(18));
+                SelectObject(dc, g_mdFont);
+                SetTextColor(dc, QtRgb(g_s.accent));
+                DrawTextW(dc, L"Today", -1, &tb, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+            }
+            HPEN edge = CreatePen(PS_SOLID, 1, QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .16f));
+            HGDIOBJ op = SelectObject(dc, edge), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            RoundRect(dc, 0, 0, rc.right, rc.bottom, MdS(24), MdS(24));
+            SelectObject(dc, op); SelectObject(dc, ob); DeleteObject(edge);
+            BitBlt(wdc, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+            SelectObject(dc, obmp); DeleteObject(bmp); DeleteDC(dc);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_ERASEBKGND: return 1;
+        case WM_MOUSEMOVE: {
+            int i = PkHit((short)LOWORD(l), (short)HIWORD(l));
+            if (i != g_pkHot) { g_pkHot = i; InvalidateRect(h, nullptr, FALSE); }
+            return 0;
+        }
+        case WM_LBUTTONDOWN: PkPick(PkHit((short)LOWORD(l), (short)HIWORD(l))); return 0;
+        case WM_MOUSEWHEEL: {
+            const bool up = GET_WHEEL_DELTA_WPARAM(w) > 0;
+            if (g_pkKind == 1) g_pkTop = std::clamp(g_pkTop + (up ? -3 : 3), 0, kPkSteps - kPkRows);
+            else PkPick(up ? 100 : 101);
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        }
+        case WM_KEYDOWN: if (w == VK_ESCAPE) DestroyWindow(h); return 0;
+        case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) DestroyWindow(h); return 0;
+        case WM_DESTROY: g_pk = nullptr; g_pkClosed = GetTickCount(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void PkOpen(int kind) {  // kind 0 the date, 1 the time
+    if (GetTickCount() - g_pkClosed < 250 && g_pkKind == kind) return;  // the click that just closed it
+    if (g_pk) DestroyWindow(g_pk);
+    int y, mo, dy, hh, mi;
+    bool okD, okT;
+    MdParse(y, mo, dy, hh, mi, okD, okT);
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    g_pkKind = kind;
+    g_pkHot = -1;
+    const bool dv = okD && mo >= 1 && mo <= 12 && dy >= 1;
+    g_pkSY = dv ? y : now.wYear;
+    g_pkSM = dv ? mo : now.wMonth;
+    g_pkSD = dv ? dy : now.wDay;
+    g_pkY = g_pkSY; g_pkM = g_pkSM;
+    g_pkSel = okT && hh >= 0 && hh < 24 && mi >= 0 && mi < 60 ? hh * 60 + mi : -1;
+    g_pkTop = std::clamp((g_pkSel >= 0 ? g_pkSel : 9 * 60) / 15 - kPkRows / 2, 0, kPkSteps - kPkRows);
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = PkProc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsPicker";
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    RECT b;
+    GetWindowRect(GetDlgItem(g_meetDlg, kind ? MD_TPK : MD_DPK), &b);
+    const int W = kind ? MdS(150) : MdS(252), H = kind ? kPkRows * MdS(30) + MdS(8) : MdS(300);
+    MONITORINFO mon{sizeof mon};
+    GetMonitorInfoW(MonitorFromWindow(g_meetDlg, MONITOR_DEFAULTTONEAREST), &mon);
+    int x = std::clamp((int)b.right - W, (int)mon.rcWork.left, (int)mon.rcWork.right - W), y0 = b.bottom + MdS(6);
+    if (y0 + H > mon.rcWork.bottom) y0 = std::max((int)mon.rcWork.top, (int)b.top - MdS(6) - H);  // flips above when it would run off the screen
+    g_pk = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"FsPicker", L"", WS_POPUP, x, y0, W, H, g_meetDlg, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!g_pk) return;
+    SetWindowRgn(g_pk, CreateRoundRectRgn(0, 0, W + 1, H + 1, MdS(24), MdS(24)), TRUE);
+    ShowWindow(g_pk, SW_SHOW);
+    SetForegroundWindow(g_pk);
+    SetFocus(g_pk);
 }
 static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
@@ -6105,6 +6318,8 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case MD_NEW: g_mdSel = -1; SendDlgItemMessageW(h, MD_LIST, LB_SETCURSEL, (WPARAM)-1, 0); MdFields(); MdEnable(); SetFocus(GetDlgItem(h, MD_TITLE)); break;
                 case MD_SAVE: MdSave(); MdEnable(); break;
+                case MD_DPK: PkOpen(0); break;
+                case MD_TPK: PkOpen(1); break;
                 case MD_DEL:
                     if (g_mdSel >= 0 && g_mdSel < (int)g_meets.size()) { g_meets.erase(g_meets.begin() + g_mdSel); SaveMeets(); MdList(-1); MdFields(); MdEnable(); Redraw(); }
                     break;
@@ -6162,11 +6377,12 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     g_mdFont = font(9, FW_NORMAL);
     g_mdFontB = font(11, FW_SEMIBOLD);
     g_mdFontS = font(8, FW_NORMAL);
+    g_mdFontI = CreateFontW(-MulDiv(10, g_mdDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe MDL2 Assets");
     g_mdBg = CreateSolidBrush(QtRgb(g_s.bg));
     g_mdField = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f));
     const int W = MdS(600), H = MdS(380);
     g_meetDlg = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"FsMeetings", L"Meetings", WS_POPUP, 0, 0, W, H, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-    if (!g_meetDlg) { DeleteObject(g_mdFont); DeleteObject(g_mdFontB); DeleteObject(g_mdFontS); DeleteObject(g_mdBg); DeleteObject(g_mdField); return; }
+    if (!g_meetDlg) { DeleteObject(g_mdFont); DeleteObject(g_mdFontB); DeleteObject(g_mdFontS); DeleteObject(g_mdFontI); DeleteObject(g_mdBg); DeleteObject(g_mdField); return; }
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_meetDlg, 20, &dark, sizeof(dark));
     DwmSetWindowAttribute(g_meetDlg, 33, &round, sizeof(round));
@@ -6184,8 +6400,10 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 140, 306, 20, MD_LINK);
     mk(L"STATIC", L"Date (year-month-day)", 0, 258, 176, 160, 16, 0, g_mdFontS);
     mk(L"STATIC", L"Time", 0, 430, 176, 150, 16, 0, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 204, 136, 20, MD_DATE);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 442, 204, 126, 20, MD_TIME);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 204, 100, 20, MD_DATE);
+    mk(L"BUTTON", L"\xE787", WS_TABSTOP | BS_OWNERDRAW, 390, 198, 28, 32, MD_DPK);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 442, 204, 90, 20, MD_TIME);
+    mk(L"BUTTON", L"\xE121", WS_TABSTOP | BS_OWNERDRAW, 552, 198, 28, 32, MD_TPK);
     mk(L"STATIC", L"Remind me this many minutes before", 0, 258, 240, 330, 16, 0, g_mdFontS);
     mk(L"EDIT", L"", WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, 270, 268, 56, 20, MD_LEAD);
     mk(L"BUTTON", L"New", WS_TABSTOP | BS_OWNERDRAW, 10, 332, 100, 34, MD_NEW);
@@ -6224,7 +6442,7 @@ static void MeetDialog(int tab, PCWSTR stamp) {
         DispatchMessageW(&msg);
     }
     if (g_meetDlg) PostQuitMessage(0);  // the host is quitting: pass it on
-    for (HGDIOBJ o : {(HGDIOBJ)g_mdFont, (HGDIOBJ)g_mdFontB, (HGDIOBJ)g_mdFontS, (HGDIOBJ)g_mdBg, (HGDIOBJ)g_mdField}) DeleteObject(o);
+    for (HGDIOBJ o : {(HGDIOBJ)g_mdFont, (HGDIOBJ)g_mdFontB, (HGDIOBJ)g_mdFontS, (HGDIOBJ)g_mdFontI, (HGDIOBJ)g_mdBg, (HGDIOBJ)g_mdField}) DeleteObject(o);
 }
 
 static std::vector<Row> BuildRows() {
@@ -8608,7 +8826,7 @@ static void Layout() {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
     g_mon = mi.rcMonitor;
-    int B = g_s.barWidth, F = g_s.frameWidth, R = g_s.cornerRadius;
+    int B = g_s.barWidth, F = std::max(1, g_s.frameWidth), R = g_s.cornerRadius;
     int th[4] = {F, F, F, F};
     th[g_s.barSide] = B;
     // The left and right windows reach R pixels past their edge to carry the rounded corners; the top and bottom are plain
@@ -11601,7 +11819,7 @@ static void BuildStrips() {
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
     const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
-    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };
+    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : std::max(1, g_s.frameWidth); };
     for (int i = 0; i < 4; i++) {
         Strip& st = g_strips[i];
         st.edge = i;

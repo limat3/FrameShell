@@ -8294,9 +8294,11 @@ struct Tile {
     float x = 0, y = 0, w = 100, h = 100, op = 1;        // now, in overlay pixels
     float tx = 0, ty = 0, tw = 100, tH = 100, tOp = 1;   // where it is heading
     float vx = 0, vy = 0, vw = 0, vh = 0, vo = 0;        // spring velocities
+    float sx = 0, sy = 0, sw = 0, sh = 0, so = 1;         // where the closing glide started
     RECT from{};                                          // where the real window is, in overlay pixels
     float srcW = 16, srcH = 10;
     bool match = true;
+    bool iconic = false;                                  // minimized when the overview opened: not on the desktop to go back to
 };
 
 static std::vector<Tile> g_tiles;
@@ -8304,7 +8306,8 @@ static int g_sel = -1, g_cols = 1;
 static std::wstring g_query;
 static bool g_ovClosing;
 static HWND g_ovFocus;
-static ULONGLONG g_ovLast, g_ovOpened, g_ovClosedAt;
+static ULONGLONG g_ovLast, g_ovOpened, g_ovClosedAt, g_ovCloseUs;
+static const float kOvCloseMs = 280.f;  // the closing glide: a fixed ease-out, like macOS, instead of a spring's long tail
 static HFONT g_ovFont, g_ovBold;
 
 static COLORREF Cr(D2D1_COLOR_F c) { return RGB((int)(c.r * 255), (int)(c.g * 255), (int)(c.b * 255)); }
@@ -8367,7 +8370,7 @@ static HBITMAP g_bgSharp, g_bgBlur, g_ovMemBmp;
 static HDC g_dcSharp, g_dcBlur, g_ovMem;
 static std::wstring g_bgKey;
 static float g_ovBg;  // 0 = sharp wallpaper, 1 = blurred
-static bool g_ovDirty, g_timerRaised;
+static bool g_ovDirty, g_timerRaised, g_ovPump;  // g_ovPump: a frame is queued right after the last refresh
 
 static HBITMAP MakeDib(int w, int h, void** bits) {
     BITMAPINFO bi{};
@@ -8732,6 +8735,12 @@ static void CloseActivities(HWND focus) {
     g_ovClosing = true;
     g_ovFocus = focus;
     g_ovClosedAt = GetTickCount64();
+    {
+        LARGE_INTEGER qc, qf;
+        QueryPerformanceCounter(&qc);
+        QueryPerformanceFrequency(&qf);
+        g_ovCloseUs = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
+    }
     // Bring the chosen window forward now, under the overlay, so it is already in front and painted when the tile
     // lands on it: raising it only after the overlay was gone is the bump at the hand-off. A minimized one is restored
     // without the system's zoom (the tile's glide is the animation), so it is in place before the tile lands.
@@ -8742,11 +8751,14 @@ static void CloseActivities(HWND focus) {
     }
     for (auto& t : g_tiles) {
         bool me = !focus || t.win == focus;
-        if (me) {  // flies back to where the real window is
-            t.tx = (float)t.from.left; t.ty = (float)t.from.top;
-            t.tw = (float)(t.from.right - t.from.left); t.tH = (float)(t.from.bottom - t.from.top);
-        }  // the others just fade where they are: flying them all back piled translucent ghosts over the chosen window
-        t.tOp = me ? 1.f : 0.f;
+        // Like Mission Control: every window glides back to where it really is, so when the overlay goes the desktop under it
+        // already looks the same (fading the others where they stood left only the wallpaper, and the real windows popped in
+        // at the end). The chosen one is re-registered on top below; a minimized one that was not chosen fades at its spot.
+        t.tx = (float)t.from.left; t.ty = (float)t.from.top;
+        t.tw = (float)(t.from.right - t.from.left); t.tH = (float)(t.from.bottom - t.from.top);
+        t.tOp = me || !t.iconic ? 1.f : 0.f;
+        if (!t.match && !me) t.tOp = 0;  // filtered out: it was not on show, do not bring it back into view
+        t.sx = t.x; t.sy = t.y; t.sw = t.w; t.sh = t.h; t.so = t.op;
         if (focus && me && t.thumb) {  // thumbnails stack in registration order: re-register the chosen one so it is on top
             DwmUnregisterThumbnail(t.thumb);
             t.thumb = nullptr;
@@ -8769,14 +8781,35 @@ static void OverlayTick() {
     // and a hair of overshoot, like the system's own window animations
     int n = std::max(1, (int)ceilf(dt / 0.004f));
     float h = dt / n;
-    auto spring = [&](float& x, float& v, float target, float zeta, float k = 420.f) {
+    auto spring = [&](float& x, float& v, float target, float zeta, float k = 650.f) {  // ~0.3 s to land, close to the system's own window animations
         const float c = 2 * sqrtf(k) * zeta;
         for (int i = 0; i < n; i++) { v += (-k * (x - target) - c * v) * h; x += v * h; }
     };
+    if (g_ovClosing) {  // a timed ease-out to the end: every frame is a known step, and it ends exactly on time
+        const float p = std::clamp((us - g_ovCloseUs) / 1000.f / kOvCloseMs, 0.f, 1.f), q = 1 - p, e = 1 - q * q * q;
+        const float fo = std::min(1.f, e * 1.7f);  // the windows not chosen are gone well before the chosen one lands
+        for (auto& t : g_tiles) {
+            t.x = t.sx + (t.tx - t.sx) * e; t.y = t.sy + (t.ty - t.sy) * e;
+            t.w = t.sw + (t.tw - t.sw) * e; t.h = t.sh + (t.tH - t.sh) * e;
+            t.op = t.so + (t.tOp - t.so) * (t.tOp > 0.5f ? e : fo);
+            PushThumb(t);
+        }
+        g_ovBg = 1 - e;
+        // the last 30%: the overlay itself fades, so what is under it (desktop icons, windows the overview does not show) comes up softly
+        const int la = p < .7f ? 254 : std::max(1, (int)(254 * (1 - (p - .7f) / .3f)));
+        SetLayeredWindowAttributes(g_ov, 0, (BYTE)la, LWA_ALPHA);
+        InvalidateRect(g_ov, nullptr, FALSE);
+        UpdateWindow(g_ov);
+        if (p >= 1) { FinishOverlay(); return; }
+        DwmFlush();
+        if (!g_ovPump) { g_ovPump = true; PostMessageW(g_ov, WM_APP + 41, 0, 0); }
+        return;
+    }
     bool moving = false;
     for (auto& t : g_tiles) {
-        spring(t.x, t.vx, t.tx, 0.88f); spring(t.y, t.vy, t.ty, 0.88f);
-        spring(t.w, t.vw, t.tw, 0.88f); spring(t.h, t.vh, t.tH, 0.88f);
+        const float z = g_ovClosing ? 1.f : 0.9f;  // going back to the window: no overshoot past its real edges
+        spring(t.x, t.vx, t.tx, z); spring(t.y, t.vy, t.ty, z);
+        spring(t.w, t.vw, t.tw, z); spring(t.h, t.vh, t.tH, z);
         spring(t.op, t.vo, t.tOp, 1.0f, g_ovClosing ? 1100.f : 420.f);  // the unchosen windows leave quickly
         t.op = std::clamp(t.op, 0.f, 1.f);
         bool still = fabsf(t.x - t.tx) < 0.3f && fabsf(t.y - t.ty) < 0.3f && fabsf(t.w - t.tw) < 0.3f &&
@@ -8792,11 +8825,14 @@ static void OverlayTick() {
         }
     }
     float bt = g_ovClosing ? 0.f : 1.f;  // backdrop: sharp wallpaper to blurred and back
-    bool fading = fabsf(bt - g_ovBg) > (g_ovClosing ? 0.02f : 0.003f);  // closing: the last 2% of the fade is invisible, and the wait after the tile landed was the lag
-    g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * 8)) : bt;
+    bool fading = fabsf(bt - g_ovBg) > (g_ovClosing ? 0.02f : 0.01f);  // the last 1% of the blur is invisible: waiting for it kept the frames running  // closing: the last 2% of the fade is invisible, and the wait after the tile landed was the lag
+    g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * (g_ovClosing ? 15.f : 12.f))) : bt;  // closing: done with the tile's glide, not half a second after it
     if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); UpdateWindow(g_ov); }  // paint now, in the frame the thumbnails moved: painting after DwmFlush put the plates a frame behind them
     if (g_ovClosing && ((!moving && !fading) || now - g_ovClosedAt > 900)) { FinishOverlay(); return; }
-    if (moving || fading) DwmFlush();  // wait for the next refresh so frames land evenly
+    if (moving || fading) {  // wait for the next refresh, then start the next frame at once: one frame per refresh, not whenever a 10 ms timer fires
+        DwmFlush();
+        if (!g_ovPump) { g_ovPump = true; PostMessageW(g_ov, WM_APP + 41, 0, 0); }
+    }
 }
 
 static void OpenActivities() {
@@ -8818,6 +8854,7 @@ static void OpenActivities() {
     g_ovFocus = nullptr;
     g_ovBg = 0;
     g_ovDirty = true;
+    g_ovPump = false;
     if (g_s.ovMode == 0 && !BuildBackgrounds()) Wh_Log(L"Wallpaper blur unavailable, using a flat backdrop");
     if (g_s.ovMode == 1) ApplyAcrylic(g_ov);
     {  // one off-screen buffer for the whole life of the overview, not one per frame
@@ -8843,6 +8880,7 @@ static void OpenActivities() {
         OffsetRect(&r, -g_mon.left, -g_mon.top);
         t.from = r;
         t.x = (float)r.left; t.y = (float)r.top; t.w = (float)(r.right - r.left); t.h = (float)(r.bottom - r.top);
+        t.iconic = iconic;
         if (iconic) {  // it is not on screen: start a little smaller and invisible, so it fades up out of its spot
             t.x += t.w * 0.075f; t.y += t.h * 0.075f; t.w *= 0.85f; t.h *= 0.85f;
             t.op = 0;
@@ -8990,7 +9028,8 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: PaintOverlay(h); return 0;
-        case WM_TIMER: if (w == 1) OverlayTick(); return 0;
+        case WM_TIMER: if (w == 1 && !g_ovPump) OverlayTick(); return 0;  // the timer only wakes it while nothing moves
+        case WM_APP + 41: g_ovPump = false; OverlayTick(); return 0;
         case WM_ACTIVATE:
             // Alt+Tab or a click elsewhere closes it, but not while it is still taking focus
             if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_ovOpened > 400) CloseActivities(nullptr);
@@ -11167,7 +11206,8 @@ static float g_swPos, g_swVel, g_swTarget, g_swOpen, g_swOpenV, g_swBg;
 static float g_swMorph, g_swMorphV;  // 0..1: the picked card growing into its real window
 static int g_swPick = -1;
 static RECT g_swTo;  // that window's visible rect, relative to the overlay
-static bool g_swClosing, g_swScrub;
+static bool g_swClosing, g_swScrub, g_swPump;
+static ULONGLONG g_swCloseUs;  // when the pick was made, from the performance counter (GetTickCount64 moves in 15 ms steps)
 static bool g_swViaAlt;  // opened by Alt+Tab: it may have a style of its own
 static int g_swStyleNow;  // the style of the switcher that is up
 static ULONGLONG g_swLastUs, g_swCloseAt;
@@ -11283,7 +11323,8 @@ static void SwFinish() {
     if (g_swBmp) { DeleteObject(g_swBmp); g_swBmp = nullptr; }
     if (g_swFont) { DeleteObject(g_swFont); g_swFont = nullptr; }
     if (g_swBold) { DeleteObject(g_swBold); g_swBold = nullptr; }
-    g_swClosing = g_swScrub = false;
+    g_swClosing = g_swScrub = g_swPump = false;
+    if (g_ovNoMinAnim) { OvMinAnim(true); g_ovNoMinAnim = false; }
     timeEndPeriod(1);
 }
 
@@ -11380,7 +11421,8 @@ static void SwTick() {
     bool morphing = g_swClosing && g_swPick >= 0 && g_swStyleNow != 2 && g_s.swThumbs;
     spring(g_swOpen, g_swOpenV, g_swClosing && !morphing ? 0.f : 1.f, .85f, k * 1.2f);
     if (morphing) {  // critically damped: the window must not overshoot its real size
-        spring(g_swMorph, g_swMorphV, 1.f, 1.f, k * 2.f);
+        g_swMorph = std::clamp((us - g_swCloseUs) / 1000.f / 280.f, 0.f, 1.f);  // a fixed 280 ms ease-out, like macOS
+        g_swMorph = 1 - (1 - g_swMorph) * (1 - g_swMorph) * (1 - g_swMorph);
         g_swBg = 1 - std::clamp(g_swMorph, 0.f, 1.f);
     } else g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * 9));
     float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
@@ -11388,14 +11430,16 @@ static void SwTick() {
     if (g_swStyleNow != 2 && g_s.swThumbs)
         for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwFly(i, g_swPos, os));
     int a = (int)std::clamp(g_swOpen * 254.f, 1.f, 254.f);
+    if (morphing) a = std::min(a, std::max(1, (int)(254 * std::clamp((1 - g_swMorph) / .1f, 0.f, 1.f))));  // the desktop comes up as the card lands, not all at once after it
     if (a != g_swAlpha) { SetLayeredWindowAttributes(g_sw, 0, (BYTE)a, LWA_ALPHA); g_swAlpha = a; }
     InvalidateRect(g_sw, nullptr, FALSE);
     UpdateWindow(g_sw);
     // the spring's tail is long: stopping at 99.5% left the card a few pixels short of the window, and removing the overlay then was the small step.
     // Wait for the last half pixel, and for the picked window to be in front and painted underneath.
-    bool landed = morphing && g_swMorph > .9995f && (GetForegroundWindow() == g_swc[g_swPick].win || GetTickCount64() - g_swCloseAt > 450);
+    bool landed = morphing && g_swMorph >= 1.f && (GetForegroundWindow() == g_swc[g_swPick].win || GetTickCount64() - g_swCloseAt > 450);
     if (g_swClosing && ((morphing ? landed : g_swOpen < .02f) || GetTickCount64() - g_swCloseAt > 900)) { SwFinish(); return; }
     DwmFlush();
+    if (!g_swPump) { g_swPump = true; PostMessageW(g_sw, WM_APP + 42, 0, 0); }  // the next frame right after this refresh
 }
 
 static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -11403,9 +11447,10 @@ static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: SwPaint(h); return 0;
         case WM_TIMER:
-            if (w == 1) SwTick();
+            if (w == 1 && !g_swPump) SwTick();
             else if (w == 2) SwCommit();
             return 0;
+        case WM_APP + 42: g_swPump = false; if (g_sw) SwTick(); return 0;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     }
     return DefWindowProcW(h, m, w, l);
@@ -11472,7 +11517,7 @@ static bool SwOpen() {
     }
     g_swPos = g_swVel = g_swTarget = g_swOpen = g_swOpenV = g_swBg = g_swMorph = g_swMorphV = 0;
     g_swPick = -1;
-    g_swClosing = g_swScrub = false;
+    g_swClosing = g_swScrub = g_swPump = false;
     g_swLastUs = 0;
     SwRestack(0);
     timeBeginPeriod(1);
@@ -11493,18 +11538,23 @@ static void SwCommit() {
     g_swTarget = (float)lroundf(g_swTarget);
     HWND w = g_swc[i].win;
     if (IsWindow(w)) {
-        WINDOWPLACEMENT wp{sizeof wp};
-        bool icon = IsIconic(w) && GetWindowPlacement(w, &wp);  // minimized: it will grow into the place it comes back to
-        RECT to = icon ? wp.rcNormalPosition : VisibleRect(w);
+        const bool icon = IsIconic(w);  // minimized: it grows into the place it comes back to (maximized: the work area)
+        RECT to = icon ? RestoredRect(w) : VisibleRect(w);
         OffsetRect(&to, -g_mon.left, -g_mon.top);
         if (to.right - to.left > 40 && to.bottom - to.top > 40) { g_swTo = to; g_swPick = i; g_swMorph = g_swMorphV = 0; }
         if (i != 0) {
+            ANIMATIONINFO ai{sizeof(ai)};  // the card's glide is the animation: restore without the system's zoom
+            if (icon && !g_ovNoMinAnim && SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) && ai.iMinAnimate) { OvMinAnim(false); g_ovNoMinAnim = true; }
             if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
             Focus(w);
         }
     }
     g_swClosing = true;
     g_swCloseAt = GetTickCount64();
+    LARGE_INTEGER qc, qf;
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    g_swCloseUs = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
 }
 
 // Live: the cards follow the fingers. `cards` is how far they have gone, in cards (positive = further back in the list)

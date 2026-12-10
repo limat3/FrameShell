@@ -1,4 +1,4 @@
-# FrameShell v1.23.3 (not released yet)
+# FrameShell v1.23.3
 
 ## New
 

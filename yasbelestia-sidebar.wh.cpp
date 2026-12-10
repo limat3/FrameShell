@@ -5386,7 +5386,12 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     rt->SetTransform(keep);
 }
 
+// Frame thickness 0 means no frame at all: the three frame strips (and their rounded corners) are not shown and reserve nothing.
+// Before, 0 was raised to 1 px, so a hairline frame and its corners stayed on screen.
+static bool StripOn(const Strip& s) { return s.side == g_s.barSide || g_s.frameWidth > 0; }
+
 static void DrawStrip(Strip& st) {
+    if (!StripOn(st)) return;
     // islands filled with the accent: the bar's text and icons draw in dark or white, whichever reads on it
     const bool onAcc = g_s.islands && g_s.islandAccent && st.edge == 0;
     struct Keep { D2D1_COLOR_F t, a; bool on; ~Keep() { if (on) { g_s.text = t; g_s.accent = a; } } } keep{g_s.text, g_s.accent, onAcc};
@@ -9529,7 +9534,7 @@ static void ShowAll(bool show) {
     if (show == g_shown) return;
     g_shown = show;
     if (!show) HidePanel();
-    for (auto& s : g_strips) ShowWindow(s.hwnd, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    for (auto& s : g_strips) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
     if (show) Redraw();
 }
 
@@ -12780,7 +12785,7 @@ static void BuildStrips() {
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
     const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
-    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : std::max(1, g_s.frameWidth); };
+    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };  // 0: no frame, nothing reserved
     for (int i = 0; i < 4; i++) {
         Strip& st = g_strips[i];
         st.edge = i;
@@ -12798,7 +12803,7 @@ static void BuildStrips() {
         if (thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
         // The appbar calls may move the window onto the reserved rect: restore the real geometry
         SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left, st.rc.top, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top,
-                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                     SWP_NOACTIVATE | (StripOn(st) ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
         if (i) DrawStrip(st);
     }
     {  // sidebar.log (when the file exists) records what was reserved, to diagnose gaps beside maximised windows

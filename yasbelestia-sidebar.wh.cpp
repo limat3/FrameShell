@@ -8659,10 +8659,17 @@ static void ApplyAcrylic(HWND h) {
     if (fn) fn(h, &a);
 }
 
+static bool g_ovNoMinAnim;  // the system's restore zoom is off while the overview hands a minimized window back
+static void OvMinAnim(bool on) {
+    ANIMATIONINFO ai{sizeof(ai), on ? 1 : 0};
+    SystemParametersInfoW(SPI_SETANIMATION, sizeof(ai), &ai, 0);  // not saved: only this session, and put back at once
+}
+
 static void FinishOverlay() {
     if (!g_ov) return;
     KillTimer(g_ov, 1);
     if (g_timerRaised) { timeEndPeriod(1); g_timerRaised = false; }
+    if (g_ovNoMinAnim) { OvMinAnim(true); g_ovNoMinAnim = false; }
     if (g_ovMem) { DeleteDC(g_ovMem); g_ovMem = nullptr; }
     if (g_ovMemBmp) { DeleteObject(g_ovMemBmp); g_ovMemBmp = nullptr; }
     for (auto& t : g_tiles) if (t.thumb) DwmUnregisterThumbnail(t.thumb);
@@ -8687,6 +8694,24 @@ static RECT VisibleRect(HWND w) {
     return r;
 }
 
+// Where a minimized window will appear when restored, in screen pixels and without the invisible resize border:
+// the work area if it comes back maximized, else its normal rectangle (kept in work-area coordinates)
+static RECT RestoredRect(HWND w) {
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    GetWindowPlacement(w, &wp);
+    RECT r = wp.rcNormalPosition;
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi);
+    if (wp.flags & WPF_RESTORETOMAXIMIZED) return mi.rcWork;
+    if (!(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    if (GetWindowLongPtrW(w, GWL_STYLE) & WS_THICKFRAME) {
+        const UINT dpi = GetDpiForWindow(w);
+        const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        r.left += b; r.right -= b; r.bottom -= b;
+    }
+    return r;
+}
+
 // focus = the window to zoom back to, or null to just close
 static void CloseActivities(HWND focus) {
     if (!g_ov || g_ovClosing) return;
@@ -8694,8 +8719,13 @@ static void CloseActivities(HWND focus) {
     g_ovFocus = focus;
     g_ovClosedAt = GetTickCount64();
     // Bring the chosen window forward now, under the overlay, so it is already in front and painted when the tile
-    // lands on it: raising it only after the overlay was gone is the bump at the hand-off
-    if (focus && IsWindow(focus)) Focus(focus);
+    // lands on it: raising it only after the overlay was gone is the bump at the hand-off. A minimized one is restored
+    // without the system's zoom (the tile's glide is the animation), so it is in place before the tile lands.
+    if (focus && IsWindow(focus)) {
+        ANIMATIONINFO ai{sizeof(ai)};
+        if (IsIconic(focus) && SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) && ai.iMinAnimate) { OvMinAnim(false); g_ovNoMinAnim = true; }
+        Focus(focus);
+    }
     for (auto& t : g_tiles) {
         bool me = !focus || t.win == focus;
         if (me) {  // flies back to where the real window is
@@ -8794,14 +8824,15 @@ static void OpenActivities() {
         GetWindowTextW(w, b, ARRAYSIZE(b));
         t.title = b;
         t.exe = Lower(ExeOf(w));
-        RECT r = VisibleRect(w);
-        if (IsIconic(w)) {  // minimized windows have no screen position: rise from the middle
-            int cx = (g_mon.left + g_mon.right) / 2, cy = (g_mon.top + g_mon.bottom) / 2;
-            r = {cx - 200, cy - 120, cx + 200, cy + 120};
-        }
+        const bool iconic = IsIconic(w);
+        RECT r = iconic ? RestoredRect(w) : VisibleRect(w);  // a minimized window rises from, and goes back to, where it will reappear
         OffsetRect(&r, -g_mon.left, -g_mon.top);
         t.from = r;
         t.x = (float)r.left; t.y = (float)r.top; t.w = (float)(r.right - r.left); t.h = (float)(r.bottom - r.top);
+        if (iconic) {  // it is not on screen: start a little smaller and invisible, so it fades up out of its spot
+            t.x += t.w * 0.075f; t.y += t.h * 0.075f; t.w *= 0.85f; t.h *= 0.85f;
+            t.op = 0;
+        }
         if (w == fg) g_sel = (int)g_tiles.size();
         g_tiles.push_back(t);
     }

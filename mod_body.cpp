@@ -385,6 +385,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - sitedate: Website, then date (Downloads\\github.com\\2026-12-07)
 - downloadsFolder: ""
   $name: Downloads folder (empty = the Windows Downloads folder)
+- searchButton: icon
+  $name: Search button at the start of the apps (opens Spotlight search)
+  $options:
+  - off: Off
+  - icon: Search icon
+  - box: Search box (a wide button on a horizontal bar)
 - barCharacter: none
   $name: Little traveller on the bar (drives end to end and back, behind the icons)
   $options:
@@ -734,6 +740,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
+    int searchBtn = 1;  // 0 off, 1 icon, 2 box
     bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
     std::wstring meetingCal, researchUrl;
@@ -875,7 +882,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1115,6 +1122,7 @@ static void LoadSettings() {
     g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
     g_s.clock24h = Wh_GetIntSetting(L"clock24h") != 0;
     g_s.clockAmPm = Wh_GetIntSetting(L"clockAmPm") != 0;
+    { std::wstring sb = StrSetting(L"searchButton"); g_s.searchBtn = sb == L"off" ? 0 : sb == L"box" ? 2 : 1; }
     g_s.clockSec = Wh_GetIntSetting(L"clockSeconds") != 0;
     g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
     g_s.spotEverything = StrSetting(L"spotlightEngine") == L"startmenu";
@@ -5497,6 +5505,8 @@ static void DrawStrip(Strip& st) {
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (ai >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
+        const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
+        aLen += sLen;
         if (aLen > 0) aLen -= gap;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
         struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0};
@@ -5692,7 +5702,7 @@ static void DrawStrip(Strip& st) {
             if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
         }
-        float ay = bA.at, listTop = ay;
+        float ay = bA.at + sLen, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, 0, (LONG)(appsEnd - 4), (LONG)B};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -5721,6 +5731,17 @@ static void DrawStrip(Strip& st) {
             Tint(rt, pr, pillCol, (onAcc ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
+        if (sLen > 0) {  // search: a magnifier, alone or in a wide box; either opens Spotlight
+            const bool box = g_s.searchBtn == 2 && hz;
+            const float sw = box ? sBoxW : item;
+            D2D1_RECT_F srf = Rc(bA.at, cx - item / 2, bA.at + sw, cx + item / 2);
+            int sid = AddHit(srf, K_SEARCH, 0);
+            if (box || g_hover == sid) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
+            const float mr = isz * 0.24f, ca = bA.at + item / 2 - mr * 0.3f, cc = cx - mr * 0.3f;
+            rt->DrawEllipse(D2D1::Ellipse(Pt(ca, cc), mr, mr), tx, 1.6f);
+            rt->DrawLine(Pt(ca + mr * 0.72f, cc + mr * 0.72f), Pt(ca + mr * 1.55f, cc + mr * 1.55f), tx, 1.8f);
+            if (box) Text(rt, g_smallFmt, L"Search", Rc(bA.at + item - 4, cx - item / 2, bA.at + sw - 6, cx + item / 2), tx);
+        }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
             float y0 = Track(g_ay[a.key], tys[i]);
@@ -12283,6 +12304,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (m == WM_LBUTTONUP && hit.idx < (int)g_trayPins.size()) OpenTrayApp(g_trayPins[hit.idx]);
                 } else if (m == WM_LBUTTONUP && (hit.kind == K_MEDPREV || hit.kind == K_MEDIA || hit.kind == K_MEDNEXT)) {
                     MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
+                } else if (m == WM_LBUTTONUP && hit.kind == K_SEARCH) {
+                    OpenSpot();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {

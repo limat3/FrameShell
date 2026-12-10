@@ -1,3 +1,9 @@
+# FrameShell v1.22.0
+
+## Added
+
+- **A search button at the start of the apps.** A magnifier, or a wide *Search* box on a horizontal bar, that opens Spotlight search. Settings, Layout and clock, *Search button before the apps*: Off, Search icon (the default) or Search box. On a side bar the box shows as the icon.
+
 # FrameShell v1.21.0
 
 ## Added

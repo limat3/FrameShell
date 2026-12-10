@@ -109,6 +109,7 @@
 {L"organiseDownloads", L"false"},
 {L"downloadsLayout", L"datesite"},
 {L"downloadsFolder", L""},
+{L"searchButton", L"icon"},
 {L"barCharacter", L"none"},
 {L"barCharSpeed", L"60"},
 {L"cursorTrail", L"false"},

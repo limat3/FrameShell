@@ -518,6 +518,19 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - clockSeconds: false
   $name: Show seconds on the clock
 - copilotRightCtrl: false
+- soundTheme: off
+  $name: Sounds for the switcher, overview and focus timer
+  $options:
+  - off: Off
+  - soft: Soft
+  - glass: Glass
+  - retro: Retro
+- soundVolume: 60
+  $name: Sound volume
+- typeSound: false
+  $name: Typing sounds (a typewriter click for every key)
+- snippets: false
+  $name: Text snippets (type a key such as ;sig and it becomes your saved text; the list is snippets.txt in the FrameShell folder)
 - clipHistory: false
   $name: Remember what you copy (clipboard history, kept in memory only)
 - clipKeep: 30
@@ -723,6 +736,8 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
+    int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
+    bool typeSound = false, snippets = false;
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
@@ -1147,6 +1162,10 @@ static void LoadSettings() {
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
     g_s.copilotCtrl = Wh_GetIntSetting(L"copilotRightCtrl") != 0;
     g_s.clipHistory = Wh_GetIntSetting(L"clipHistory") != 0;
+    { std::wstring st = StrSetting(L"soundTheme"); g_s.soundTheme = st == L"soft" ? 1 : st == L"glass" ? 2 : st == L"retro" ? 3 : 0; }
+    g_s.soundVolume = std::clamp((int)Wh_GetIntSetting(L"soundVolume"), 0, 100);
+    g_s.typeSound = Wh_GetIntSetting(L"typeSound") != 0;
+    g_s.snippets = Wh_GetIntSetting(L"snippets") != 0;
     g_s.clipKeep = std::clamp((int)Wh_GetIntSetting(L"clipKeep"), 5, 200);
     g_s.meetingCal = StrSetting(L"meetingCalendar");
     g_s.researchUrl = StrSetting(L"researchUrl");
@@ -1824,6 +1843,8 @@ static void SavePicks() {
     swprintf_s(b, L"%d,%d,%d", Pick(0), Pick(1), Pick(2));
     Wh_SetStringValue(L"clockPick", b);
 }
+enum { SND_TICK, SND_OPEN, SND_CLOSE, SND_CHIME, SND_KEY, SND_ENTER, SND_N };
+static void Sound(int id, int theme = 0);
 enum { PH_IDLE, PH_WORK, PH_BREAK };
 static int g_phase = PH_IDLE;
 static bool g_pRun, g_pDndBefore;
@@ -1836,6 +1857,7 @@ static ULONGLONG PomoLeft() {
 }
 static void PomoEnter(int ph) {
     int prev = g_phase;
+    if (ph != prev) Sound(SND_CHIME);
     g_phase = ph;
     g_pRun = ph != PH_IDLE;
     g_pLeft = ph == PH_IDLE ? 0 : PomoLen(ph);
@@ -8777,6 +8799,7 @@ static RECT RestoredRect(HWND w) {
 
 // focus = the window to zoom back to, or null to just close
 static void CloseActivities(HWND focus) {
+    Sound(SND_CLOSE);
     if (!g_ov || g_ovClosing) return;
     g_ovClosing = true;
     g_ovFocus = focus;
@@ -8882,6 +8905,7 @@ static void OverlayTick() {
 }
 
 static void OpenActivities() {
+    Sound(SND_OPEN);
     if (g_ov) { CloseActivities(nullptr); return; }
     std::vector<HWND> wins;
     EnumWindows(EnumAllProc, (LPARAM)&wins);
@@ -9116,7 +9140,7 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 }
 
 // ---------------------------------------------------------------- Spotlight
-struct Entry { std::wstring name, sub, path; int kind = 0; HWND win = nullptr; std::wstring meta; };  // 0 app, 1 window, 2 file, 3 maths
+struct Entry { std::wstring name, sub, path; int kind = 0; HWND win = nullptr; std::wstring meta; };  // 0 app, 1 window, 2 file, 3 maths, 4 note
 
 static std::vector<Entry> g_appIndex;
 static bool g_appIndexed;
@@ -9294,6 +9318,12 @@ static void SpotSearch() {
     g_spotRes.clear();
     g_spotSel = g_spotTop = 0;
     if (g_spotQ.empty()) return;
+    if (_wcsnicmp(g_spotQ.c_str(), L"note ", 5) == 0) {  // "note buy toner": one row that saves it to the quick notes
+        std::wstring t = g_spotQ.substr(5);
+        t.erase(0, t.find_first_not_of(L" "));
+        if (!t.empty()) g_spotRes.push_back({t, L"Add to quick notes", t, 4});
+        return;
+    }
     std::wstring calc;
     if (Evaluate(g_spotQ, calc)) g_spotRes.push_back({L"= " + calc, L"Press Enter to copy", calc, 3});
     std::wstring q = Lower(g_spotQ);
@@ -9388,8 +9418,8 @@ static void DrawSpot(float anim = 1) {
         if (g_spotTop + i == g_spotSel)
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(8, y, kSpotW - 8, y + kSpotRow - 4), 12, 12), sel);
         D2D1_RECT_F ir = D2D1::RectF(20, y + 9, 52, y + 9 + 32);
-        if (e.kind == 3) {
-            Text(rt, g_glyphFmt, L"\xE8EF", ir, ac);
+        if (e.kind == 3 || e.kind == 4) {
+            Text(rt, g_glyphFmt, e.kind == 3 ? L"\xE8EF" : L"\xE70B", ir, ac);
         } else {
             App a;
             a.key = e.kind == 1 ? L"hwnd:" + std::to_wstring((UINT_PTR)e.win) : e.path;
@@ -9403,7 +9433,7 @@ static void DrawSpot(float anim = 1) {
         PathCompactPathExW(line, e.sub.c_str(), (UINT)(room / 6.5f), 0);
         Text(rt, g_spotSubFmt, line, D2D1::RectF(64, y + 26, 64 + room, y + kSpotRow - 6), dim);
         if (!e.meta.empty()) Text(rt, g_panelRightFmt, e.meta.c_str(), D2D1::RectF(kSpotW - 190, y + 26, kSpotW - 24, y + kSpotRow - 6), dim);
-        if (g_spotTop + i == g_spotSel) Text(rt, g_panelRightFmt, e.kind == 1 ? L"Switch \x21B5" : e.kind == 3 ? L"Copy \x21B5" : L"Open \x21B5", D2D1::RectF(kSpotW - 190, y + 2, kSpotW - 24, y + 28), ac);
+        if (g_spotTop + i == g_spotSel) Text(rt, g_panelRightFmt, e.kind == 1 ? L"Switch \x21B5" : e.kind == 3 ? L"Copy \x21B5" : e.kind == 4 ? L"Save \x21B5" : L"Open \x21B5", D2D1::RectF(kSpotW - 190, y + 2, kSpotW - 24, y + 28), ac);
     }
     if (total > rows) {  // a thin scroll bar when more results wait below or above
         float th = rows * kSpotRow, top = 72 + th * g_spotTop / total, len = th * rows / total;
@@ -9446,11 +9476,13 @@ static void OpenSpot() {
     SetTimer(g_spot.hwnd, 3, 15, nullptr);
 }
 
+static void NoteAppend(const std::wstring& line);
 static void SpotRun(bool reveal = false) {
     if (g_spotRes.empty()) return;
     Entry e = g_spotRes[g_spotSel];
     HideSpot();
     if (e.kind == 1) { Focus(e.win); return; }
+    if (e.kind == 4) { NoteAppend(e.path); return; }
     if (e.kind == 3) {
         if (OpenClipboard(nullptr)) {
             EmptyClipboard();
@@ -10600,6 +10632,224 @@ static LRESULT CALLBACK CkeyProc(int n, WPARAM w, LPARAM l) {
     }
     return CallNextHookEx(nullptr, n, w, l);
 }
+// ---------------------------------------------------------------- sounds
+// Small sounds for the switcher, the overview, the focus timer and (optionally) typing. They are made here in code, not
+// read from files, and played on their own thread through one waveOut device, so neither the bar nor typing waits on audio.
+// The device is closed again after 15 s without a sound. Themes: 1 soft, 2 glass, 3 retro.
+static const int kSr = 48000;  // the usual mixer rate: no resampling on every play
+struct SndBuf { std::vector<short> pcm; WAVEHDR h{}; };
+static SndBuf g_sndBuf[SND_N];
+static DWORD g_sndTid;
+static void SndBuild(int theme, int vol) {
+    std::vector<float> b[SND_N];
+    uint32_t seed = 12345;
+    // wave: 0 sine, 1 square, 2 noise; the pitch glides from f0 to f1; the level falls by e every 1/decay seconds
+    auto tone = [&](int id, float at, float dur, float f0, float f1, float amp, float decay, int wave) {
+        std::vector<float>& v = b[id];
+        size_t s0 = (size_t)(at * kSr), n = (size_t)(dur * kSr);
+        if (v.size() < s0 + n) v.resize(s0 + n);
+        float ph = 0;
+        for (size_t i = 0; i < n; i++) {
+            float t = (float)i / kSr, f = f0 + (f1 - f0) * i / n;
+            ph += 6.2831853f * f / kSr;
+            seed = seed * 1664525u + 1013904223u;
+            float w = wave == 0 ? sinf(ph) : wave == 1 ? (sinf(ph) >= 0 ? .6f : -.6f) : (seed >> 8) / 8388608.f - 1.f;
+            v[s0 + i] += w * amp * std::min(1.f, t / .002f) * expf(-t * decay);
+        }
+    };
+    if (theme == 2) {  // glass: bright sine pings
+        tone(SND_TICK, 0, .03f, 3200, 3200, .25f, 220, 0); tone(SND_TICK, 0, .03f, 6400, 6400, .08f, 260, 0);
+        tone(SND_OPEN, 0, .18f, 600, 1500, .22f, 14, 0);
+        tone(SND_CLOSE, 0, .16f, 1500, 600, .2f, 16, 0);
+        tone(SND_CHIME, 0, 1.f, 1568, 1568, .22f, 4, 0); tone(SND_CHIME, .14f, 1.f, 2093, 2093, .2f, 4, 0);
+        tone(SND_KEY, 0, .02f, 4200, 4200, .22f, 350, 0);
+        tone(SND_ENTER, 0, .35f, 2637, 2637, .2f, 10, 0);
+    } else if (theme == 3) {  // retro: square-wave beeps and arpeggios
+        tone(SND_TICK, 0, .03f, 1000, 1000, .18f, 90, 1);
+        for (int i = 0; i < 3; i++) tone(SND_OPEN, i * .05f, .06f, i == 0 ? 523 : i == 1 ? 659 : 784, i == 0 ? 523 : i == 1 ? 659 : 784, .16f, 20, 1);
+        for (int i = 0; i < 3; i++) tone(SND_CLOSE, i * .05f, .06f, i == 0 ? 784 : i == 1 ? 659 : 523, i == 0 ? 784 : i == 1 ? 659 : 523, .16f, 20, 1);
+        for (int i = 0; i < 4; i++) { float f = i == 0 ? 523 : i == 1 ? 659 : i == 2 ? 784 : 1047; tone(SND_CHIME, i * .08f, .12f, f, f, .16f, 8, 1); }
+        tone(SND_KEY, 0, .02f, 1800, 1800, .16f, 160, 1);
+        tone(SND_ENTER, 0, .06f, 1200, 1200, .18f, 40, 1); tone(SND_ENTER, .06f, .08f, 1800, 1800, .18f, 40, 1);
+    } else {  // soft: muted clicks, airy whooshes, a two-note bell, a typewriter
+        tone(SND_TICK, 0, .03f, 1400, 1400, .3f, 180, 0);
+        tone(SND_OPEN, 0, .24f, 300, 900, .14f, 10, 0); tone(SND_OPEN, 0, .24f, 0, 0, .05f, 12, 2);
+        tone(SND_CLOSE, 0, .2f, 900, 300, .14f, 12, 0); tone(SND_CLOSE, 0, .2f, 0, 0, .05f, 14, 2);
+        tone(SND_CHIME, 0, .9f, 660, 660, .25f, 5, 0); tone(SND_CHIME, .12f, .9f, 990, 990, .2f, 5, 0);
+        tone(SND_KEY, 0, .02f, 0, 0, .3f, 250, 2); tone(SND_KEY, 0, .04f, 150, 110, .35f, 90, 0);
+        tone(SND_ENTER, 0, .02f, 0, 0, .3f, 250, 2); tone(SND_ENTER, 0, .04f, 150, 110, .35f, 90, 0); tone(SND_ENTER, .03f, .4f, 2100, 2100, .14f, 9, 0);
+    }
+    for (int i = 0; i < SND_N; i++) {
+        g_sndBuf[i].pcm.resize(b[i].size());
+        for (size_t k = 0; k < b[i].size(); k++) g_sndBuf[i].pcm[k] = (short)std::clamp(b[i][k] * vol / 100.f * 32767.f, -32767.f, 32767.f);
+    }
+}
+static DWORD WINAPI SndThread(void* ready) {
+    MSG m;
+    PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE);  // the queue exists before Sound() posts to it
+    SetEvent((HANDLE)ready);
+    HWAVEOUT wo = nullptr;
+    int built = -1;
+    auto close = [&]() {
+        if (!wo) return;
+        waveOutReset(wo);
+        for (auto& s : g_sndBuf) if (s.h.dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(wo, &s.h, sizeof(WAVEHDR));
+        waveOutClose(wo);
+        wo = nullptr;
+    };
+    for (;;) {
+        if (MsgWaitForMultipleObjects(0, nullptr, FALSE, wo ? 15000 : INFINITE, QS_POSTMESSAGE) == WAIT_TIMEOUT) { close(); continue; }
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+            if (m.message != WM_APP || m.wParam >= SND_N) continue;
+            const int want = (int)m.lParam;  // theme + volume * 8
+            if (want != built) { close(); SndBuild(want & 7, want >> 3); built = want; }
+            if (!wo) {
+                WAVEFORMATEX f{WAVE_FORMAT_PCM, 1, kSr, kSr * 2, 2, 16, 0};
+                if (waveOutOpen(&wo, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) { wo = nullptr; continue; }
+                for (auto& s : g_sndBuf) {
+                    s.h = {};
+                    s.h.lpData = (LPSTR)s.pcm.data();
+                    s.h.dwBufferLength = (DWORD)(s.pcm.size() * 2);
+                    waveOutPrepareHeader(wo, &s.h, sizeof(WAVEHDR));
+                }
+            }
+            waveOutReset(wo);  // the newest sound cuts the one before, like a key striking again
+            waveOutWrite(wo, &g_sndBuf[m.wParam].h, sizeof(WAVEHDR));
+        }
+    }
+}
+static void Sound(int id, int theme) {
+    if (!theme) theme = g_s.soundTheme;
+    if (!theme || g_s.soundVolume <= 0) return;
+    if (!g_sndTid) {
+        HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (HANDLE th = CreateThread(nullptr, 0, SndThread, ready, 0, &g_sndTid)) { CloseHandle(th); WaitForSingleObject(ready, 1000); }
+        CloseHandle(ready);
+        if (!g_sndTid) return;
+    }
+    PostThreadMessageW(g_sndTid, WM_APP, id, theme + std::min(g_s.soundVolume, 100) * 8);
+}
+
+// ---------------------------------------------------------------- typing: typewriter sounds and text snippets
+// One low-level keyboard hook, installed only while typing sounds or snippets are on. Snippets live in snippets.txt
+// ("key = text" a line, \n for a new line); when the last characters typed are a key, the key is erased and the text typed
+// in its place. Only the last 40 characters are kept, in memory, and they are dropped when another window comes to the front.
+struct Snip { std::wstring key, text; };
+static std::vector<Snip> g_snips;
+static FILETIME g_snipTime;
+static std::wstring g_kbBuf;
+static HWND g_kbWin;
+static HHOOK g_kbHook;
+static const ULONG_PTR kSnipTag = 0x46535350;  // marks the keys a snippet types, so the hook skips them (the touch keyboard's own keys still count)
+static std::wstring SnipPath() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
+    return std::wstring(p) + L"\\FrameShell\\snippets.txt";
+}
+static void SnipLoad() {  // reads the file again only when it changed, so an edit counts as soon as it is saved
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    const std::wstring path = SnipPath();
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) { g_snips.clear(); return; }
+    if (!CompareFileTime(&a.ftLastWriteTime, &g_snipTime)) return;
+    g_snipTime = a.ftLastWriteTime;
+    g_snips.clear();
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = std::min<DWORD>(GetFileSize(h, nullptr), 1 << 20), got = 0;
+    std::string raw(n, 0);
+    if (n) ReadFile(h, raw.data(), n, &got, nullptr);
+    CloseHandle(h);
+    std::wstring t(MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)got, nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)got, t.data(), (int)t.size());
+    size_t at = 0;
+    while (at < t.size()) {
+        size_t e = t.find(L'\n', at);
+        std::wstring line = t.substr(at, e == std::wstring::npos ? std::wstring::npos : e - at);
+        at = e == std::wstring::npos ? t.size() : e + 1;
+        if (!line.empty() && line.back() == L'\r') line.pop_back();
+        if (!line.empty() && line[0] == 0xFEFF) line.erase(0, 1);
+        size_t eq = line.find(L'=');
+        if (line.empty() || line[0] == L'#' || eq == std::wstring::npos) continue;
+        std::wstring key = line.substr(0, eq), raw2 = line.substr(eq + 1), text;
+        key.erase(key.find_last_not_of(L" \t") + 1);
+        key.erase(0, key.find_first_not_of(L" \t"));
+        raw2.erase(0, raw2.find_first_not_of(L" \t"));
+        for (size_t i = 0; i < raw2.size(); i++) {
+            if (raw2[i] == L'\\' && i + 1 < raw2.size()) {
+                WCHAR c = raw2[++i];
+                text += c == L'n' ? L'\n' : c == L't' ? L'\t' : c;
+            } else text += raw2[i];
+        }
+        if (key.size() >= 2 && key.size() <= 30 && !text.empty()) g_snips.push_back({key, text});
+    }
+}
+static void SnipKey(const KBDLLHOOKSTRUCT* k) {
+    HWND fg = GetForegroundWindow();
+    if (fg != g_kbWin) { g_kbWin = fg; g_kbBuf.clear(); }
+    const DWORD vk = k->vkCode;
+    if (vk == VK_BACK) { if (!g_kbBuf.empty()) g_kbBuf.pop_back(); return; }
+    if ((vk >= VK_LSHIFT && vk <= VK_RMENU) || (vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_CAPITAL) return;
+    if (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0 || GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) { g_kbBuf.clear(); return; }
+    BYTE ks[256] = {};
+    if (GetAsyncKeyState(VK_SHIFT) < 0) ks[VK_SHIFT] = 0x80;
+    if (GetKeyState(VK_CAPITAL) & 1) ks[VK_CAPITAL] = 1;
+    WCHAR c[4];
+    // flag 4: do not change the keyboard state, so dead keys (accents) still work in the app being typed in
+    if (ToUnicodeEx(vk, k->scanCode, ks, c, 4, 4, GetKeyboardLayout(GetWindowThreadProcessId(fg, nullptr))) != 1 || c[0] < 32) { g_kbBuf.clear(); return; }
+    g_kbBuf += c[0];
+    if (g_kbBuf.size() > 40) g_kbBuf.erase(0, g_kbBuf.size() - 40);
+    if (c[0] == L';') SnipLoad();
+    for (size_t i = 0; i < g_snips.size(); i++) {
+        const std::wstring& key = g_snips[i].key;
+        if (g_kbBuf.size() >= key.size() && !g_kbBuf.compare(g_kbBuf.size() - key.size(), key.size(), key)) {
+            g_kbBuf.clear();
+            PostMessageW(g_strips[0].hwnd, WM_APP + 48, i, 0);  // typed after this key has reached the app
+            return;
+        }
+    }
+}
+// Types on its own thread: the keys it sends pass through the keyboard hook, which runs on the bar's thread, so sending them
+// from there would stall every key until Windows gave up on the hook (and quietly removed it).
+static DWORD WINAPI SnipType(void* p) {
+    std::unique_ptr<Snip> s((Snip*)p);
+    std::vector<INPUT> in;
+    auto key = [&](WORD vk, WCHAR ch) {
+        INPUT d{};
+        d.type = INPUT_KEYBOARD;
+        d.ki.dwExtraInfo = kSnipTag;
+        if (ch) { d.ki.wScan = ch; d.ki.dwFlags = KEYEVENTF_UNICODE; } else d.ki.wVk = vk;
+        in.push_back(d);
+        d.ki.dwFlags |= KEYEVENTF_KEYUP;
+        in.push_back(d);
+    };
+    for (size_t k = 0; k < s->key.size(); k++) key(VK_BACK, 0);
+    for (WCHAR ch : s->text) ch == L'\n' ? key(VK_RETURN, 0) : ch == L'\t' ? key(VK_TAB, 0) : key(0, ch);
+    SendInput((UINT)in.size(), in.data(), sizeof(INPUT));
+    return 0;
+}
+static void SnipExpand(size_t i) {
+    if (i >= g_snips.size()) return;
+    auto* s = new Snip(g_snips[i]);
+    if (HANDLE th = CreateThread(nullptr, 0, SnipType, s, 0, nullptr)) CloseHandle(th); else delete s;
+}
+static LRESULT CALLBACK KbProc(int n, WPARAM w, LPARAM l) {
+    auto* k = (KBDLLHOOKSTRUCT*)l;
+    if (n == HC_ACTION && k->dwExtraInfo != kSnipTag && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
+        const DWORD vk = k->vkCode;
+        const bool mod = (vk >= VK_LSHIFT && vk <= VK_RMENU) || (vk >= VK_SHIFT && vk <= VK_MENU) || vk == VK_LWIN || vk == VK_RWIN;
+        if (g_s.typeSound && !mod) Sound(vk == VK_RETURN ? SND_ENTER : SND_KEY, g_s.soundTheme ? g_s.soundTheme : 1);
+        if (g_s.snippets) SnipKey(k);
+    }
+    return CallNextHookEx(nullptr, n, w, l);
+}
+static void KeysApply() {
+    g_kbBuf.clear();
+    if (g_s.snippets) { g_snipTime = {}; SnipLoad(); }
+    const bool on = g_s.typeSound || g_s.snippets;
+    if (on && !g_kbHook) g_kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, KbProc, GetModuleHandleW(nullptr), 0);
+    else if (!on && g_kbHook) { UnhookWindowsHookEx(g_kbHook); g_kbHook = nullptr; }
+}
+
 static void CopilotApply(bool on) {
     if (on && !g_ckHook) g_ckHook = SetWindowsHookExW(WH_KEYBOARD_LL, CkeyProc, GetModuleHandleW(nullptr), 0);
     else if (!on && g_ckHook) {
@@ -10609,6 +10859,7 @@ static void CopilotApply(bool on) {
     }
 }
 
+static void KeysApply();
 static void Reload() {
     DestroyStrips();
     LoadSettings();
@@ -10617,6 +10868,7 @@ static void Reload() {
     AutoColorsApply();
     TrailApply();
     VisApply();
+    KeysApply();
     WidgetApply();
     DlApply();
     IdxEnsure();
@@ -11611,6 +11863,8 @@ static void SwScrub(float cards) {
     KillTimer(g_sw, 2);
     int n = (int)g_swc.size();
     g_swTarget = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
+    static int lastCard = -1;
+    if (SwIdx(g_swTarget) != lastCard) { lastCard = SwIdx(g_swTarget); Sound(SND_TICK); }  // a tick as each card passes the middle
 }
 
 // One step (a tap, a four-finger swipe): moves a card and picks it after a short pause, like holding Alt and tapping Tab
@@ -11622,6 +11876,7 @@ static void SwStep(int dir, bool alt = false) {
     int n = (int)g_swc.size();
     float t = fresh ? 0.f : (float)lroundf(g_swTarget);
     g_swTarget = n > 2 ? t + dir : (t > .5f ? 0.f : 1.f);
+    Sound(SND_TICK);
     SetTimer(g_sw, 2, 1100, nullptr);
 }
 
@@ -11680,6 +11935,30 @@ static void QtSaveNotes() {
     int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, nullptr, 0, nullptr, nullptr);
     std::string b(u, 0);
     WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, b.data(), u, nullptr, nullptr);
+    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w;
+    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
+    CloseHandle(h);
+}
+// "note …" in Spotlight: adds a line to the quick notes. When a notes editor is open the line goes into it (and is saved), so
+// that editor does not later save over the file without it.
+static void NoteAppend(const std::wstring& line) {
+    HWND md = g_meetDlg ? GetDlgItem(g_meetDlg, MD_NOTES) : nullptr;
+    HWND e = g_qtKind == QT_NOTES && g_qtEdit ? g_qtEdit : md;
+    if (e) {
+        const int n = GetWindowTextLengthW(e);
+        const std::wstring add = (n ? L"\r\n" : L"") + line;
+        SendMessageW(e, EM_SETSEL, n, n);
+        SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)add.c_str());
+        if (e == g_qtEdit) QtSaveNotes(); else MdSaveNotes();
+        return;
+    }
+    std::wstring t = QtReadNotes();
+    if (!t.empty() && t.back() != L'\n') t += L"\r\n";
+    t += line;
+    std::string b(WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), b.data(), (int)b.size(), nullptr, nullptr);
     HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD w;
@@ -12724,6 +13003,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_DISPLAYCHANGE:
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
+        case WM_APP + 48: SnipExpand(w); return 0;  // a snippet key was typed
         case WM_APP + 43:  // the traveller: one frame per screen refresh
             g_charPending = 0;
             if (side && g_shown && !g_animOn) {
@@ -12963,6 +13243,7 @@ static DWORD WINAPI UiThread(void*) {
     AutoColorsApply();
     TrailApply();
     VisApply();
+    KeysApply();
     WidgetApply();
     DlApply();
     IdxEnsure();

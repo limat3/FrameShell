@@ -53,6 +53,7 @@ static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fa
 static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
+static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass", L"Glass"}, {L"retro", L"Retro"}};
 static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kBatStyle[] = {{L"ios", L"Rounded body with the percent inside (iOS)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
@@ -213,6 +214,11 @@ static Field g_fields[] = {
     {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
     {L"meetingLeadMin", L"Minutes before, for calendar meetings", T_NUM, nullptr, 0, 17, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
+    {L"snippets", L"Text snippets: type a key such as ;sig and it becomes your text", T_CHK, nullptr, 0, 13},
+    {L"editSnippets", L"The list of snippets (one \"key = text\" a line)", T_BTN, nullptr, 0, 13, 0, 0, L"Edit snippets"},
+    {L"soundTheme", L"Sounds for the switcher, overview and focus timer", T_CMB, OPTS(kSoundTheme), 10},
+    {L"soundVolume", L"Sound volume", T_NUM, nullptr, 0, 10, 0, 100},
+    {L"typeSound", L"Typing sounds (a click for every key)", T_CHK, nullptr, 0, 10},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
     {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
     {L"researchUrl", L"Page Research mode opens", T_TXT, nullptr, 0, 13},
@@ -360,13 +366,14 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace",
+    L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
 static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
 static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
-    L"#QUICK TOOLS", L"clipHistory", L"clipKeep"};
+    L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
@@ -844,6 +851,26 @@ static void RestartExplorer(HWND owner) {
     if (!FindWindowW(L"Shell_TrayWnd", nullptr)) ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
 }
 // Asks the running sidebar to do something (restart, check for an update); starts it if it is not running.
+// Opens snippets.txt in Notepad, first writing a short example when there is none yet
+static void EditSnippets() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return;
+    std::wstring dir = std::wstring(p) + L"\\FrameShell", path = dir + L"\\snippets.txt";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        const char* ex =
+            "# Text snippets: type a key anywhere and FrameShell replaces it with its text.\r\n"
+            "# One a line:  key = text      \\n starts a new line, \\t is a tab. Lines starting with # are ignored.\r\n"
+            "# Start keys with ; so they never come up in normal typing. A change counts as soon as you save.\r\n"
+            ";sig = Best regards,\\nYour name\r\n"
+            ";mail = you@example.com\r\n"
+            ";thx = Thank you for reaching out! I will get back to you shortly.\r\n";
+        HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, ex, (DWORD)strlen(ex), &w, nullptr); CloseHandle(h); }
+    }
+    ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
 static void TellSidebar(UINT msg) {
     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
     if (t) PostMessageW(t, msg, 0, 0);
@@ -1201,6 +1228,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         SaveSettings();
                     }
                     else if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
+                    else if (!wcscmp(f.key, L"editSnippets")) EditSnippets();
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);

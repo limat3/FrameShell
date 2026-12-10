@@ -2,7 +2,8 @@
 
 ## Smoother
 
-- **The little traveller glides.** It moves once per screen refresh (60 steps a second, evenly spaced) with a precise clock, instead of 25 uneven steps a second, so it no longer stutters. It costs some CPU while it is on, because the bar redraws with every step.
+- **The little traveller glides.** It moves once per screen refresh (60 steps a second, evenly spaced) with a precise clock, instead of 25 uneven steps a second, so it no longer stutters. Each step repaints and sends only a small box around it, not the whole bar, so the bar uses about a quarter less CPU while it is on.
+- **Traveller speed is now Slow, Medium or Fast** instead of a pixels-per-second slider. Medium is the default.
 
 # FrameShell v1.23.1
 

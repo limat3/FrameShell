@@ -53,6 +53,7 @@ static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fa
 static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
+static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kBatStyle[] = {{L"ios", L"Rounded body with the percent inside (iOS)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
@@ -245,7 +246,7 @@ static Field g_fields[] = {
     {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"barCharacter", L"Little traveller on the bar", T_CMB, OPTS(kBarChar), 10},
-    {L"barCharSpeed", L"Traveller speed (pixels per second)", T_NUM, nullptr, 0, 10, 10, 400},
+    {L"barCharPace", L"Traveller speed", T_CMB, OPTS(kCharPace), 10},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
     {L"shuffleFx", L"Pick a random trail and traveller now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
@@ -358,7 +359,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
-    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharSpeed",
+    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
 static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};

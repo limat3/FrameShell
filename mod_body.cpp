@@ -425,8 +425,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - balloon: Hot-air balloon (drifting)
   - ghost: Ghost (floaty)
   - random: Random (a new one every time the bar restarts)
-- barCharSpeed: 60
-  $name: Traveller speed (pixels per second)
+- barCharPace: medium
+  $name: Traveller speed
+  $options:
+  - slow: Slow
+  - medium: Medium
+  - fast: Fast
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -1056,7 +1060,7 @@ static void LoadSettings() {
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : ts == L"fire" ? 7 : ts == L"lightning" ? 8 : ts == L"comet" ? 9 : ts == L"hearts" ? 10 : ts == L"snow" ? 11 : ts == L"petals" ? 12 : ts == L"matrix" ? 13 : ts == L"notes" ? 14 : ts == L"pixels" ? 15 : ts == L"random" ? (int)(GetTickCount64() % 16) : 0; }
         { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : bc == L"dino" ? 10 : bc == L"jet" ? 11 : bc == L"boat" ? 12 : bc == L"skater" ? 13 : bc == L"turtle" ? 14 : bc == L"helicopter" ? 15 : bc == L"bee" ? 16 : bc == L"balloon" ? 17 : bc == L"ghost" ? 18 : bc == L"random" ? 1 + (int)(GetTickCount64() / 7 % 18) : 0; }
-        g_s.barCharSpeed = std::clamp((int)Wh_GetIntSetting(L"barCharSpeed"), 10, 400);
+        { std::wstring bp = StrSetting(L"barCharPace"); g_s.barCharSpeed = bp == L"slow" ? 40 : bp == L"fast" ? 160 : 80; }  // pixels per second
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
         g_s.hide.clear();
@@ -5041,9 +5045,15 @@ static ID2D1Bitmap* TravellerSprite(ID2D1RenderTarget* rt, int kind) {
 
 // A little figure that travels the length of the bar and back, drawn behind the icons. It is drawn facing +x in a box about 34 x 16 and then
 // turned to the bar's direction. kind: 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket. m0..m1 is the stretch of the bar it may use.
+// Where the traveller was last drawn, in bar-window pixels (the whole thickness of the bar): its own frames redraw only around it
+static D2D1_RECT_F g_charBox;
+static bool g_charBoxOk;
+static RECT g_stripClip;  // not empty: DrawStrip paints and sends only this part of the bar
+
 static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
     const float sc = std::clamp((B - 10.f) / 24.f, .55f, 1.4f), half = 24.f * sc, speed = (float)g_s.barCharSpeed;
     const float L = m1 - m0 - 2 * half;
+    g_charBoxOk = false;
     if (L < 24.f) return;
     LARGE_INTEGER qc, qf;  // a microsecond clock: GetTickCount64 steps in 15.6 ms jumps, which made the glide stutter
     QueryPerformanceCounter(&qc);
@@ -5058,6 +5068,11 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     const float travelled = t * speed;  // wheels turn with the ground
     const D2D1_MATRIX_3X2_F keep = D2D1::Matrix3x2F::Translation(ox, 0);
     const D2D1_POINT_2F at = hz ? D2D1::Point2F(m0 + half + pos, cx) : D2D1::Point2F(cx, m0 + half + pos);
+    {
+        const float r = half * 1.6f + 6.f;  // room for wide pictures and the basketball's squash
+        g_charBox = hz ? D2D1::RectF(at.x + ox - r, 0, at.x + ox + r, 1e5f) : D2D1::RectF(0, at.y - r, 1e5f, at.y + r);
+        g_charBoxOk = true;
+    }
     D2D1_MATRIX_3X2_F loc = D2D1::Matrix3x2F::Identity();  // the basketball bounces across the bar's thickness, squashes on landing and spins
     if (kind == 5) {
         const float ph = fmodf(t / .72f, 1.f), h = 4 * ph * (1 - ph), amp = std::max(1.5f, (B / 2 - 3.f) / sc - 8.5f);
@@ -5425,7 +5440,12 @@ static void DrawStrip(Strip& st) {
     RECT r{0, 0, W, H};
     rt->BindDC(st.mdc, &r);
     rt->BeginDraw();
-    rt->Clear(D2D1::ColorF(0, 0));
+    const bool part = st.edge == 0 && !IsRectEmpty(&g_stripClip);  // only the traveller moved: the rest of the bitmap is still right
+    if (part) {
+        rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        rt->PushAxisAlignedClip(D2D1::RectF((float)g_stripClip.left, (float)g_stripClip.top, (float)g_stripClip.right, (float)g_stripClip.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+    }
+    rt->Clear(D2D1::ColorF(0, 0));  // within the clip only
     ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *ac = nullptr;
     rt->CreateSolidColorBrush(g_s.bg, &bg);
     if (bg) bg->SetOpacity(g_s.barOpacity / 100.f);
@@ -5998,6 +6018,7 @@ static void DrawStrip(Strip& st) {
     }
     Rel(bg); Rel(tx); Rel(ac);
     rt->SetTransform(D2D1::Matrix3x2F::Identity());
+    if (part) rt->PopAxisAlignedClip();
     if (FAILED(rt->EndDraw())) Wh_Log(L"EndDraw failed");
 
     // Auto-hide slides the bar window off its edge
@@ -6006,7 +6027,8 @@ static void DrawStrip(Strip& st) {
     POINT pos{st.rc.left + dx, st.rc.top + dy}, src{0, 0};
     SIZE sz{W, H};
     BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+    UPDATELAYEREDWINDOWINFO ui{sizeof(ui), nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA, part ? &g_stripClip : nullptr};
+    UpdateLayeredWindowIndirect(st.hwnd, &ui);  // a part: only that rectangle is sent to the compositor
 }
 
 static void Redraw() {
@@ -12704,7 +12726,24 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_APP + 43:  // the traveller: one frame per screen refresh
             g_charPending = 0;
-            if (side && g_shown && !g_animOn) Redraw();
+            if (side && g_shown && !g_animOn) {
+                // Only the box around the traveller, widened by 0.1 s of travel, is painted and sent: the whole bar took ~4 ms a frame.
+                // After a longer gap (or before the first full draw) the whole bar is drawn, so no old copy of the figure can be left behind.
+                static ULONGLONG last;
+                const ULONGLONG now = GetTickCount64();
+                const Strip& s0 = g_strips[0];
+                if (g_charBoxOk && now - last < 80) {
+                    const bool hz = g_s.barSide == 1 || g_s.barSide == 3;
+                    const float m = g_s.barCharSpeed * .1f;
+                    D2D1_RECT_F b = g_charBox;
+                    if (hz) { b.left -= m; b.right += m; } else { b.top -= m; b.bottom += m; }
+                    RECT c{(LONG)floorf(b.left), (LONG)floorf(b.top), (LONG)ceilf(b.right), (LONG)ceilf(b.bottom)}, all{0, 0, s0.rc.right - s0.rc.left, s0.rc.bottom - s0.rc.top};
+                    IntersectRect(&g_stripClip, &c, &all);
+                }
+                last = now;
+                if (IsRectEmpty(&g_stripClip)) Redraw();
+                else { DrawStrip(g_strips[0]); SetRectEmpty(&g_stripClip); if (!g_animOn && AnimsUnsettled()) Redraw(); }
+            }
             return 0;
         case WM_TIMER:
             if (!side) return 0;

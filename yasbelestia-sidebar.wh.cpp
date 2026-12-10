@@ -1694,17 +1694,22 @@ static DWORD WINAPI MediaThread(void*) {
                     bool playing = false;
                     double pos = 0, dur = 0;
                     if (s) {
+                        // A session that is closing can hand back empty (null) objects instead of throwing: using one is an access violation, which catch(...) cannot catch, so each is checked
                         auto p = s.TryGetMediaPropertiesAsync().get();
-                        t = p.Title().c_str();
-                        a = p.Artist().c_str();
-                        playing = s.GetPlaybackInfo().PlaybackStatus() ==
-                                  wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                        if (p) {
+                            t = p.Title().c_str();
+                            a = p.Artist().c_str();
+                        }
+                        auto pi = s.GetPlaybackInfo();
+                        playing = pi && pi.PlaybackStatus() == wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
                         try {
                             auto tl = s.GetTimelineProperties();
-                            dur = (tl.EndTime() - tl.StartTime()).count() / 1e7;
-                            pos = (tl.Position() - tl.StartTime()).count() / 1e7;
-                            if (playing) pos += (winrt::clock::now() - tl.LastUpdatedTime()).count() / 1e7;  // the app reported it a while ago
-                            if (dur < 1 || dur > 86400 * 2) dur = 0;
+                            if (tl) {
+                                dur = (tl.EndTime() - tl.StartTime()).count() / 1e7;
+                                pos = (tl.Position() - tl.StartTime()).count() / 1e7;
+                                if (playing) pos += (winrt::clock::now() - tl.LastUpdatedTime()).count() / 1e7;  // the app reported it a while ago
+                                if (dur < 1 || dur > 86400 * 2) dur = 0;
+                            }
                         } catch (...) {}
                     }
                     EnterCriticalSection(&g_mCs);

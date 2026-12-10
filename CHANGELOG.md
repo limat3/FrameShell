@@ -1,3 +1,9 @@
+# FrameShell v1.22.1
+
+## Fixed
+
+- **The bar could crash for no visible reason** while music or video was playing. When a media session was closing, Windows could hand back an empty object for its title, state or timeline, and the bar read it. Each is now checked first.
+
 # FrameShell v1.22.0
 
 ## Added

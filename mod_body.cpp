@@ -2337,9 +2337,19 @@ static int Brightness(int step, int absPct = -1) {
 }
 
 // ---------------------------------------------------------------- windows / apps
-static std::wstring ExeOf(HWND h) {
+static std::wstring ExeOfUncached(HWND h, DWORD pid);
+static std::wstring ExeOf(HWND h) {  // cached per window and process: the 500 ms refresh asked every window again, and an elevated one cost a process snapshot
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
+    static thread_local std::map<HWND, std::pair<DWORD, std::wstring>> cache;
+    auto it = cache.find(h);
+    if (it != cache.end() && it->second.first == pid) return it->second.second;
+    if (cache.size() > 400) cache.clear();
+    std::wstring r = ExeOfUncached(h, pid);
+    if (!r.empty()) cache[h] = {pid, r};
+    return r;
+}
+static std::wstring ExeOfUncached(HWND h, DWORD pid) {
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!p) {  // shortcut: only programs in System32 (Task Manager, regedit...) are found this way
         std::wstring r;
@@ -4837,8 +4847,9 @@ static DWORD WINAPI VisThread(LPVOID p) {
             const float sr = (float)wf->nSamplesPerSec;
             float ring[1024];
             int fill = 0;
+            ULONGLONG heard = GetTickCount64();
             while (gen == g_visGen) {
-                Sleep(12);
+                Sleep(GetTickCount64() - heard > 2000 ? 100 : 12);  // after 2 s of silence look 10 times a second, not 80
                 bool got = false;
                 UINT32 pk = 0;
                 while (SUCCEEDED(cap->GetNextPacketSize(&pk)) && pk) {
@@ -4851,6 +4862,7 @@ static DWORD WINAPI VisThread(LPVOID p) {
                         if (!(fl & AUDCLNT_BUFFERFLAGS_SILENT) && d) {
                             for (int c = 0; c < ch; c++) v += flt ? ((float*)d)[i * ch + c] : ((short*)d)[i * ch + c] / 32768.f;
                             v /= ch;
+                            if (fabsf(v) > 1e-4f) heard = GetTickCount64();
                         }
                         ring[fill++] = v;
                         if (fill == 1024) {
@@ -8400,8 +8412,9 @@ static bool BuildBackgrounds() {
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa);
     WCHAR key[MAX_PATH + 64];
-    swprintf_s(key, L"%s|%lu|%lu|%dx%d", path.c_str(), fa.ftLastWriteTime.dwHighDateTime,
-               fa.ftLastWriteTime.dwLowDateTime, W, H);
+    const COLORREF vc = Cr(g_s.bg);
+    swprintf_s(key, L"%s|%lu|%lu|%dx%d|%06lx", path.c_str(), fa.ftLastWriteTime.dwHighDateTime,
+               fa.ftLastWriteTime.dwLowDateTime, W, H, (unsigned long)vc);
     if (g_bgSharp && g_bgKey == key) return true;
     FreeBackgrounds();
 
@@ -8450,9 +8463,12 @@ static bool BuildBackgrounds() {
                             if (IWICFormatConverter* up = scaled(blurred, W, H)) {
                                 up->CopyPixels(nullptr, W * 4, W * 4 * H, (BYTE*)bitsB);
                                 DWORD* p = (DWORD*)bitsB;
-                                for (size_t i = 0, n = (size_t)W * H; i < n; i++)  // darken to 56 %
-                                    p[i] = (((p[i] >> 16 & 255) * 9 >> 4) << 16) | (((p[i] >> 8 & 255) * 9 >> 4) << 8) |
-                                           ((p[i] & 255) * 9 >> 4);
+                                // darken to 56 %, then lay the theme veil (45 %) on it once here, not over the whole screen every frame
+                                const DWORD vr = GetRValue(vc) * 115, vg = GetGValue(vc) * 115, vb = GetBValue(vc) * 115;
+                                for (size_t i = 0, n = (size_t)W * H; i < n; i++)
+                                    p[i] = (((((p[i] >> 16 & 255) * 9 >> 4) * 141 + vr) >> 8) << 16) |
+                                           (((((p[i] >> 8 & 255) * 9 >> 4) * 141 + vg) >> 8) << 8) |
+                                           ((((p[i] & 255) * 9 >> 4) * 141 + vb) >> 8);
                                 ok = true;
                                 up->Release();
                             }
@@ -8734,7 +8750,7 @@ static void OverlayTick() {
     float bt = g_ovClosing ? 0.f : 1.f;  // backdrop: sharp wallpaper to blurred and back
     bool fading = fabsf(bt - g_ovBg) > (g_ovClosing ? 0.02f : 0.003f);  // closing: the last 2% of the fade is invisible, and the wait after the tile landed was the lag
     g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * 8)) : bt;
-    if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); }
+    if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); UpdateWindow(g_ov); }  // paint now, in the frame the thumbnails moved: painting after DwmFlush put the plates a frame behind them
     if (g_ovClosing && ((!moving && !fading) || now - g_ovClosedAt > 900)) { FinishOverlay(); return; }
     if (moving || fading) DwmFlush();  // wait for the next refresh so frames land evenly
 }
@@ -8855,16 +8871,6 @@ static void UiBox(HDC m, RECT r, COLORREF fill, COLORREF line, int lw, int rad) 
     if (fill != CLR_NONE) DeleteObject(br);
     if (line != CLR_NONE) DeleteObject(pen);
 }
-static void UiVeil(HDC m, int W, int H, float a) {  // the theme background over what is already drawn, a = 0..1
-    if (a < .01f) return;
-    HDC t = CreateCompatibleDC(m);
-    HBITMAP b = CreateCompatibleBitmap(m, 1, 1);
-    HGDIOBJ ob = SelectObject(t, b);
-    SetPixel(t, 0, 0, Cr(g_s.bg));
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(std::clamp(a, 0.f, 1.f) * 255), 0};
-    AlphaBlend(m, 0, 0, W, H, t, 0, 0, 1, 1, bf);
-    SelectObject(t, ob); DeleteObject(b); DeleteDC(t);
-}
 // A plate that frames a card (the live thumbnail is laid over it by DWM); sel adds the accent ring and a soft halo
 static void UiPlate(HDC m, RECT r, bool sel, float op) {
     COLORREF bg = Cr(g_s.bg), tx = Cr(g_s.text), ac = Cr(g_s.accent);
@@ -8903,7 +8909,6 @@ static void PaintOverlay(HWND h) {
         FillRect(m, &rc, bg);
         DeleteObject(bg);
     }
-    if (g_s.ovMode == 0 && g_bgSharp) UiVeil(m, rc.right, rc.bottom, .45f * g_ovBg);  // a theme-coloured veil so cards and text read on any wallpaper
     SetBkMode(m, TRANSPARENT);
     HGDIOBJ oldFont = SelectObject(m, g_ovFont);
 
@@ -10725,13 +10730,28 @@ struct TrailPt { POINT p; ULONGLONG t; };
 static std::vector<TrailPt> g_trailPts;
 static ID2D1StrokeStyle* g_tFlat;
 static ID2D1PathGeometry* g_tArrow;  // the pointer shape of the ghost style, tip at 0,0
+static UINT g_trailIv;  // 8 ms while the pointer moves, 40 ms while it rests (125 wake-ups a second kept the CPU from idling)
+static HDC g_tDc;
+static HBITMAP g_tBmp;
+static HGDIOBJ g_tOld;
+static int g_tCapW, g_tCapH;
+static ID2D1DCRenderTarget* g_tRt;
+static void TrailSurfaceFree() {
+    Rel(g_tRt);
+    if (g_tDc) { SelectObject(g_tDc, g_tOld); DeleteDC(g_tDc); g_tDc = nullptr; }
+    if (g_tBmp) { DeleteObject(g_tBmp); g_tBmp = nullptr; }
+    g_tCapW = g_tCapH = 0;
+}
 static void TrailTick() {
     ULONGLONG now = GetTickCount64();
     POINT c;
-    if (GetCursorPos(&c) && (g_trailPts.empty() || c.x != g_trailPts.back().p.x || c.y != g_trailPts.back().p.y)) g_trailPts.push_back({c, now});
+    bool moved = GetCursorPos(&c) && (g_trailPts.empty() || c.x != g_trailPts.back().p.x || c.y != g_trailPts.back().p.y);
+    if (moved) g_trailPts.push_back({c, now});
     size_t drop = 0;
     while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
+    UINT iv = moved || g_trailPts.size() >= 2 ? 8 : 40;
+    if (iv != g_trailIv) { g_trailIv = iv; SetTimer(g_trail, 1, iv, nullptr); }
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
     const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
     int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailStyle == 3 || g_s.trailStyle == 4 || g_s.trailStyle == 7 || g_s.trailStyle == 10 || g_s.trailStyle >= 11 ? (int)(44 * gs) + 8 : g_s.trailStyle == 6 || g_s.trailStyle == 8 ? g_s.trailW * 2 + 6 : g_s.trailStyle == 9 ? g_s.trailW * 2 + 14 : g_s.trailW + 2;
@@ -10739,17 +10759,29 @@ static void TrailTick() {
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
     int W = b.right - b.left, H = b.bottom - b.top;
-    void* bits = nullptr;
-    BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB};
-    HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
-    HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (bmp) {
-        HGDIOBJ old = SelectObject(dc, bmp);
-        ID2D1DCRenderTarget* rt = nullptr;
-        D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
-        if (SUCCEEDED(g_d2d->CreateDCRenderTarget(&rp, &rt))) {
+    HDC screen = GetDC(nullptr);
+    if (W > g_tCapW || H > g_tCapH) {  // grow the one surface (with room to spare) instead of making one per frame
+        TrailSurfaceFree();
+        const int cw = std::max(W, 512) + 128, ch = std::max(H, 512) + 128;
+        void* bits = nullptr;
+        BITMAPINFO bi{};
+        bi.bmiHeader = {sizeof(BITMAPINFOHEADER), cw, -ch, 1, 32, BI_RGB};
+        g_tDc = CreateCompatibleDC(screen);
+        g_tBmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (g_tBmp) {
+            g_tOld = SelectObject(g_tDc, g_tBmp);
+            g_tCapW = cw; g_tCapH = ch;
+        }
+    }
+    HDC dc = g_tDc;
+    if (g_tBmp) {
+        if (!g_tRt) {
+            D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
+            g_d2d->CreateDCRenderTarget(&rp, &g_tRt);
+        }
+        ID2D1DCRenderTarget* rt = g_tRt;
+        if (rt) {
             RECT rc{0, 0, W, H};
             rt->BindDC(dc, &rc);
             ID2D1SolidColorBrush* br = nullptr;
@@ -11040,20 +11072,16 @@ static void TrailTick() {
                     }
                 }
                 rt->SetTransform(D2D1::Matrix3x2F::Identity());
-                rt->EndDraw();
+                if (rt->EndDraw() == (HRESULT)D2DERR_RECREATE_TARGET) Rel(g_tRt);
                 br->Release();
             }
-            rt->Release();
         }
         POINT pos{b.left, b.top}, src{0, 0};
         SIZE sz{W, H};
         BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
         UpdateLayeredWindow(g_trail, screen, &pos, &sz, dc, &src, 0, &bf, ULW_ALPHA);
         if (!IsWindowVisible(g_trail)) SetWindowPos(g_trail, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        SelectObject(dc, old);
-        DeleteObject(bmp);
     }
-    DeleteDC(dc);
     ReleaseDC(nullptr, screen);
 }
 static LRESULT CALLBACK TrailProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -11065,11 +11093,12 @@ static void TrailApply() {
     if (g_s.trail) {
         if (!g_trail) g_trail = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhTrail", L"", WS_POPUP,
                                                 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-        if (g_trail) SetTimer(g_trail, 1, 8, nullptr);
+        if (g_trail) { g_trailIv = 8; SetTimer(g_trail, 1, 8, nullptr); }
     } else if (g_trail) {
         KillTimer(g_trail, 1);
         ShowWindow(g_trail, SW_HIDE);
         g_trailPts.clear();
+        TrailSurfaceFree();  // a few MB that only the trail uses
     }
 }
 
@@ -11229,7 +11258,6 @@ static void SwPaint(HWND h) {
         FillRect(m, &r, b);
         DeleteObject(b);
     }
-    if (g_bgSharp && g_bgBlur) UiVeil(m, W, H, .45f * g_swBg);  // as the Activities overlay: the theme colour over the wallpaper
     SetBkMode(m, TRANSPARENT);
     HGDIOBJ oldFont = SelectObject(m, g_swFont);
     int n = (int)g_swc.size();

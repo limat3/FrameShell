@@ -110,6 +110,7 @@
 {L"downloadsLayout", L"datesite"},
 {L"downloadsFolder", L""},
 {L"searchButton", L"icon"},
+{L"batteryStyle", L"ios"},
 {L"barCharacter", L"none"},
 {L"barCharSpeed", L"60"},
 {L"cursorTrail", L"false"},

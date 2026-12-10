@@ -53,6 +53,7 @@ static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fa
 static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
+static const Opt kBatStyle[] = {{L"ios", L"Rounded body with the percent inside (iOS)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
@@ -182,6 +183,7 @@ static Field g_fields[] = {
     {L"showBluetooth", L"Bluetooth button", T_CHK, nullptr, 0, 2},
     {L"showWifi", L"Wi-Fi button", T_CHK, nullptr, 0, 2},
     {L"showBattery", L"Battery button", T_CHK, nullptr, 0, 2},
+    {L"batteryStyle", L"Battery icon style", T_CMB, OPTS(kBatStyle), 2},
     {L"hotCornerTopLeft", L"Top-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerTopRight", L"Top-right corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerBottomLeft", L"Bottom-left corner", T_CMB, OPTS(kCorner), 3},
@@ -344,7 +346,7 @@ static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accent
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};

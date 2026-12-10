@@ -391,6 +391,17 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - off: Off
   - icon: Search icon
   - box: Search box (a wide button on a horizontal bar)
+- batteryStyle: ios
+  $name: Battery icon style
+  $options:
+  - ios: Rounded body with the percent inside (iOS)
+  - outline: Outline with the percent beside it
+  - ring: Ring gauge
+  - vertical: Vertical cell
+  - pill: Pill bar
+  - dots: Row of five dots
+  - number: Percent only, with a status dot
+  - random: Random (a new one every time the bar restarts)
 - barCharacter: none
   $name: Little traveller on the bar (drives end to end and back, behind the icons)
   $options:
@@ -740,7 +751,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
-    int searchBtn = 1;  // 0 off, 1 icon, 2 box
+    int batStyle = 0, searchBtn = 1;  // 0 off, 1 icon, 2 box
     bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
     std::wstring meetingCal, researchUrl;
@@ -1122,6 +1133,7 @@ static void LoadSettings() {
     g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
     g_s.clock24h = Wh_GetIntSetting(L"clock24h") != 0;
     g_s.clockAmPm = Wh_GetIntSetting(L"clockAmPm") != 0;
+    { std::wstring bs = StrSetting(L"batteryStyle"); g_s.batStyle = bs == L"outline" ? 1 : bs == L"ring" ? 2 : bs == L"vertical" ? 3 : bs == L"pill" ? 4 : bs == L"dots" ? 5 : bs == L"number" ? 6 : bs == L"random" ? (int)(GetTickCount64() / 5 % 7) : 0; }
     { std::wstring sb = StrSetting(L"searchButton"); g_s.searchBtn = sb == L"off" ? 0 : sb == L"box" ? 2 : 1; }
     g_s.clockSec = Wh_GetIntSetting(L"clockSeconds") != 0;
     g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
@@ -4390,6 +4402,87 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             break;
         case K_BAT: {  // iOS look: a rounded body filled to the charge, the percentage inside
             IDWriteTextFormat* tf = NumFmt();
+            if (g_s.batStyle) {  // the other models: 1 outline with the percent beside, 2 ring, 3 vertical cell, 4 pill, 5 dots, 6 percent only
+                const float f = std::clamp(pct, 0, 100) / 100.f;
+                ID2D1SolidColorBrush* dk = nullptr;
+                rt->CreateSolidColorBrush(g_s.bg, &dk);
+                WCHAR t[8];
+                swprintf_s(t, L"%d", pct);
+                auto RR = [](float l, float tp, float r, float b, float rad) { return D2D1::RoundedRect(D2D1::RectF(l, tp, r, b), rad, rad); };
+                auto bolt = [&](float x, float y, float s, ID2D1Brush* b) {  // a small lightning bolt centred on (x, y), s = half its height
+                    ID2D1PathGeometry* g = nullptr;
+                    ID2D1GeometrySink* sk = nullptr;
+                    if (FAILED(g_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&sk))) { Rel(g); return; }
+                    sk->BeginFigure(D2D1::Point2F(x + s * .25f, y - s), D2D1_FIGURE_BEGIN_FILLED);
+                    for (auto q : {D2D1::Point2F(x - s * .5f, y + s * .1f), D2D1::Point2F(x, y + s * .1f), D2D1::Point2F(x - s * .25f, y + s), D2D1::Point2F(x + s * .5f, y - s * .1f), D2D1::Point2F(x, y - s * .1f)}) sk->AddLine(q);
+                    sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                    sk->Close();
+                    rt->FillGeometry(g, b);
+                    Rel(sk);
+                    Rel(g);
+                };
+                switch (g_s.batStyle) {
+                    case 1: {  // an outlined body, its fill inside, the percent beside it
+                        const float bl = cx - 15, br2 = cx - 1;
+                        br->SetOpacity(0.9f);
+                        rt->DrawRoundedRectangle(RR(bl, cy - 6.5f, br2, cy + 6.5f, 3.5f), br, 1.4f);
+                        br->SetOpacity(1);
+                        rt->FillRoundedRectangle(RR(br2 + 1.2f, cy - 2.2f, br2 + 3.f, cy + 2.2f, .9f), br);
+                        if (pct > 0) rt->FillRoundedRectangle(RR(bl + 2.4f, cy - 4.3f, bl + 2.4f + std::max(2.f, (br2 - bl - 4.8f) * f), cy + 4.3f, 1.8f), br);
+                        if (charging && dk) bolt(bl + (br2 - bl) / 2, cy, 4.2f, dk);
+                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx + 3, cy - 8, cx + 17, cy + 8), br);
+                        break;
+                    }
+                    case 2: {  // a ring that fills clockwise, the number inside
+                        const float r = 11;
+                        br->SetOpacity(0.28f);
+                        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, w, ss);
+                        br->SetOpacity(1);
+                        if (f >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, w, ss);
+                        else if (f > 0.01f) arc(0, 0, r, -90, -90 + 360 * f);
+                        if (tf && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
+                        break;
+                    }
+                    case 3: {  // an upright cell that fills from the bottom
+                        const float l = cx - 6.5f, r = cx + 6.5f, tp = cy - 8.5f, bt = cy + 10.5f;
+                        rt->FillRoundedRectangle(RR(cx - 2.6f, tp - 2.6f, cx + 2.6f, tp + 1.f, 1.f), br);
+                        br->SetOpacity(0.35f);
+                        rt->FillRoundedRectangle(RR(l, tp, r, bt, 3.2f), br);
+                        br->SetOpacity(1);
+                        if (pct > 0) rt->FillRoundedRectangle(RR(l, std::min(bt - 4.f, bt - (bt - tp) * f), r, bt, 3.2f), br);
+                        if (charging && dk) bolt(cx, (tp + bt) / 2, 4.6f, dk);
+                        break;
+                    }
+                    case 4: {  // a slim pill that fills left to right, the percent inside
+                        const float l = cx - 14, r = cx + 14, tp = cy - 6.5f, bt = cy + 6.5f;
+                        br->SetOpacity(0.35f);
+                        rt->FillRoundedRectangle(RR(l, tp, r, bt, 6.5f), br);
+                        br->SetOpacity(1);
+                        if (pct > 0) rt->FillRoundedRectangle(RR(l, tp, l + std::max(13.f, 28.f * f), bt, 6.5f), br);
+                        if (tf && dk && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(l, tp, r, bt), dk);
+                        break;
+                    }
+                    case 5: {  // five dots that fill as it charges
+                        for (int i = 0; i < 5; i++) {
+                            br->SetOpacity(0.28f + 0.72f * std::clamp(pct / 20.f - i, 0.f, 1.f));
+                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 12 + i * 6, cy), 2.4f, 2.4f), br);
+                        }
+                        br->SetOpacity(1);
+                        if (charging) bolt(cx, cy - 9.5f, 3.f, br);
+                        break;
+                    }
+                    default: {  // the percent alone, a dot beside it for the state
+                        const bool low = !charging && pct <= 20;
+                        ID2D1SolidColorBrush* st = nullptr;
+                        rt->CreateSolidColorBrush(charging ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : low ? D2D1::ColorF(1.f, 0.42f, 0.42f) : g_s.text, &st);
+                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 14, cy - 9, cx + 10, cy + 9), br);
+                        if (st) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 11.5f, cy), 2.6f, 2.6f), st);
+                        Rel(st);
+                    }
+                }
+                Rel(dk);
+                break;
+            }
             D2D1_RECT_F body = D2D1::RectF(cx - 14, cy - 7, cx + 11, cy + 7);
             auto rr = D2D1::RoundedRect(body, 4.2f, 4.2f);
             br->SetOpacity(0.35f);

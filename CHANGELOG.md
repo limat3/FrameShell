@@ -1,3 +1,9 @@
+# FrameShell v1.23.0
+
+## Added
+
+- **Six more battery icon styles.** Settings, Buttons, *Battery icon style*: the iOS rounded body (as before), an outline with the percent beside it, a ring gauge, a vertical cell, a slim pill, a row of five dots, or the percent alone with a status dot. *Random* picks one each time the bar restarts. Charging shows a small bolt on the outline and vertical styles, and the icon colours follow your icon colour setting as before.
+
 # FrameShell v1.22.1
 
 ## Fixed

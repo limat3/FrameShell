@@ -141,8 +141,6 @@
 {L"clockAmPm", L"true"},
 {L"clockSeconds", L"false"},
 {L"copilotRightCtrl", L"false"},
-{L"phoneClip", L"false"},
-{L"phoneClipPin", L""},
 {L"clipHistory", L"false"},
 {L"clipKeep", L"30"},
 {L"meetingCalendar", L""},

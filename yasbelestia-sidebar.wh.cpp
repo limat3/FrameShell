@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          itamilselvan7 (Instagram @itamilselvan7)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lws2_32 -lpdh -lwinspool -lhid
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -518,10 +518,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - clockSeconds: false
   $name: Show seconds on the clock
 - copilotRightCtrl: false
-- phoneClip: false
-  $name: Phone clipboard over Wi-Fi (a phone on the same network sends or takes the clipboard, port 8765)
-- phoneClipPin: ""
-  $name: Phone clipboard PIN (at least 4 characters; the phone sends it with every request)
 - clipHistory: false
   $name: Remember what you copy (clipboard history, kept in memory only)
 - clipKeep: 30
@@ -727,8 +723,6 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
-    bool phoneClip = false;  // the phone clipboard server (port 8765), with its PIN
-    std::wstring phoneClipPin;
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
@@ -1153,8 +1147,6 @@ static void LoadSettings() {
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
     g_s.copilotCtrl = Wh_GetIntSetting(L"copilotRightCtrl") != 0;
     g_s.clipHistory = Wh_GetIntSetting(L"clipHistory") != 0;
-    g_s.phoneClip = Wh_GetIntSetting(L"phoneClip") != 0;
-    g_s.phoneClipPin = StrSetting(L"phoneClipPin");
     g_s.clipKeep = std::clamp((int)Wh_GetIntSetting(L"clipKeep"), 5, 200);
     g_s.meetingCal = StrSetting(L"meetingCalendar");
     g_s.researchUrl = StrSetting(L"researchUrl");
@@ -10617,7 +10609,6 @@ static void CopilotApply(bool on) {
     }
 }
 
-static void PhoneClipApply();
 static void Reload() {
     DestroyStrips();
     LoadSettings();
@@ -10626,7 +10617,6 @@ static void Reload() {
     AutoColorsApply();
     TrailApply();
     VisApply();
-    PhoneClipApply();
     WidgetApply();
     DlApply();
     IdxEnsure();
@@ -12041,123 +12031,6 @@ static void QtHub() {
     if (g_qtHub) AddClipboardFormatListener(g_qtHub);
 }
 
-// ---------------------------------------------------------------- phone clipboard
-// A tiny web server on port 8765 so a phone on the same Wi-Fi can, with one tap (Android: the HTTP Shortcuts app),
-//   POST /send   put the request body (UTF-8 text) on this clipboard
-//   GET  /get    take this clipboard's text
-// The PIN comes in an X-Pin header (or ?pin=). Only local-network addresses are served, and a wrong PIN waits a second.
-// The thread sleeps in accept() between requests, so it costs nothing while idle.
-static SOCKET g_pcSock = INVALID_SOCKET;
-struct PcArgs { SOCKET s; std::string pin; };
-static bool PcLocal(const sockaddr_in& a) {
-    const unsigned char* b = (const unsigned char*)&a.sin_addr;
-    return b[0] == 10 || b[0] == 127 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 169 && b[1] == 254);
-}
-static std::string PcUtf8(const std::wstring& w) {
-    std::string s(WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), (int)s.size(), nullptr, nullptr);
-    return s;
-}
-static void PcReply(SOCKET c, const char* status, const std::string& body) {
-    std::string r = std::string("HTTP/1.1 ") + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " +
-                    std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
-    send(c, r.data(), (int)r.size(), 0);
-}
-static void PcHandle(SOCKET c, const std::string& pinWant) {
-    std::string req;
-    char buf[8192];
-    size_t hdr = std::string::npos;
-    while (hdr == std::string::npos && req.size() < 16384) {
-        int n = recv(c, buf, sizeof buf, 0);
-        if (n <= 0) return;
-        req.append(buf, n);
-        hdr = req.find("\r\n\r\n");
-    }
-    if (hdr == std::string::npos) return;
-    const std::string head = req.substr(0, hdr);
-    std::string lower = head;
-    for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
-    auto header = [&](const char* name) -> std::string {
-        size_t i = lower.find(std::string("\r\n") + name + ":");
-        if (i == std::string::npos) return "";
-        i += strlen(name) + 3;
-        std::string v = head.substr(i, head.find("\r\n", i) - i);
-        v.erase(0, v.find_first_not_of(' '));
-        v.erase(v.find_last_not_of(' ') + 1);
-        return v;
-    };
-    const size_t len = strtoul(header("content-length").c_str(), nullptr, 10);
-    if (len > (1u << 20)) { PcReply(c, "413 Payload Too Large", "too large (1 MB at most)\n"); return; }
-    std::string body = req.substr(hdr + 4);
-    while (body.size() < len) {
-        int n = recv(c, buf, sizeof buf, 0);
-        if (n <= 0) return;
-        body.append(buf, n);
-    }
-    body.resize(std::min(body.size(), len));
-    const size_t sp = head.find(' '), sp2 = head.find(' ', sp + 1);
-    if (sp == std::string::npos || sp2 == std::string::npos) return;
-    std::string path = head.substr(sp + 1, sp2 - sp - 1), pin = header("x-pin");
-    if (size_t q = path.find("pin="); pin.empty() && q != std::string::npos) pin = path.substr(q + 4, path.find('&', q) - (q + 4));
-    path = path.substr(0, path.find('?'));
-    const bool post = head.rfind("POST ", 0) == 0, get = head.rfind("GET ", 0) == 0;
-    if (pin != pinWant) {
-        Sleep(1000);  // one guess a second
-        PcReply(c, "403 Forbidden", "wrong PIN\n");
-    } else if (post && path == "/send") {
-        std::wstring w(MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), nullptr, 0), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), w.data(), (int)w.size());
-        auto* t = new std::wstring(std::move(w));
-        if (PostMessageW(g_strips[0].hwnd, WM_APP + 47, 0, (LPARAM)t)) PcReply(c, "200 OK", "copied\n");
-        else { delete t; PcReply(c, "503 Service Unavailable", "the bar is not running\n"); }
-    } else if (get && path == "/get") {
-        PcReply(c, "200 OK", PcUtf8(QtGetClipboardText()));
-    } else {
-        PcReply(c, "404 Not Found", "use POST /send or GET /get\n");
-    }
-}
-static DWORD WINAPI PcServe(void* p) {
-    PcArgs* a = (PcArgs*)p;
-    for (;;) {
-        sockaddr_in from{};
-        int fl = sizeof(from);
-        SOCKET c = accept(a->s, (sockaddr*)&from, &fl);
-        if (c == INVALID_SOCKET) break;  // the listening socket was closed: the feature was turned off or the settings reloaded
-        if (PcLocal(from)) {
-            DWORD to = 3000;  // a stalled phone cannot hold the server
-            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to, sizeof(to));
-            setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, (const char*)&to, sizeof(to));
-            PcHandle(c, a->pin);
-        }
-        closesocket(c);
-    }
-    delete a;
-    return 0;
-}
-static void PhoneClipApply() {
-    if (g_pcSock != INVALID_SOCKET) { closesocket(g_pcSock); g_pcSock = INVALID_SOCKET; }  // ends the running server
-    if (!g_s.phoneClip) return;
-    if (g_s.phoneClipPin.size() < 4) { Wh_Log(L"phone clipboard: set a PIN of 4 or more characters"); return; }
-    static bool wsa;
-    if (!wsa) {
-        WSADATA d;
-        if (WSAStartup(MAKEWORD(2, 2), &d)) return;
-        wsa = true;
-    }
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) return;
-    BOOL ex = TRUE;
-    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&ex, sizeof(ex));
-    sockaddr_in at{};
-    at.sin_family = AF_INET;
-    at.sin_port = htons(8765);
-    at.sin_addr.s_addr = INADDR_ANY;
-    if (bind(s, (sockaddr*)&at, sizeof(at)) || listen(s, 4)) { Wh_Log(L"phone clipboard: port 8765 is in use"); closesocket(s); return; }
-    auto* args = new PcArgs{s, PcUtf8(g_s.phoneClipPin)};
-    if (HANDLE th = CreateThread(nullptr, 0, PcServe, args, 0, nullptr)) { CloseHandle(th); g_pcSock = s; }
-    else { delete args; closesocket(s); }
-}
-
 static void QtFocus() {  // one gesture starts a focus session with notifications silenced, the next ends it
     if (g_phase == PH_IDLE) { PomoEnter(PH_WORK); if (!g_s.pomoDnd) SetDnd(true); }
     else { PomoEnter(PH_IDLE); if (!g_s.pomoDnd) SetDnd(false); }
@@ -12851,9 +12724,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_DISPLAYCHANGE:
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
-        case WM_APP + 47:  // text sent from the phone: the clipboard is set here, where a window can own it
-            if (auto* t = (std::wstring*)l) { QtHub(); QtSetClipboard(*t); delete t; }
-            return 0;
         case WM_APP + 43:  // the traveller: one frame per screen refresh
             g_charPending = 0;
             if (side && g_shown && !g_animOn) {
@@ -13093,7 +12963,6 @@ static DWORD WINAPI UiThread(void*) {
     AutoColorsApply();
     TrailApply();
     VisApply();
-    PhoneClipApply();
     WidgetApply();
     DlApply();
     IdxEnsure();

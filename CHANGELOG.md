@@ -1,3 +1,10 @@
+# FrameShell v1.21.0
+
+## Added
+
+- **Five more cursor trails:** snow, blossom petals, matrix rain, music notes and retro pixels.
+- **Five more little travellers:** a turtle, a helicopter, a bee, a hot-air balloon and a ghost.
+- **Random.** Both the trail style and the traveller have a *Random* choice that picks a new one every time the bar restarts. A new **Surprise me** button (Settings, Glass and trail) picks a random trail and traveller right now, switches the trail on and applies it.
 # FrameShell v1.20.0
 
 ## Changed

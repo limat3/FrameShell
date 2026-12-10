@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.20.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.21.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -114,10 +114,12 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ## Features
 
 ### Bar decoration
-- **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet** or **hearts and confetti** that follows the pointer. Settings -> Glass and trail.
-- **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train, a rocket, a dinosaur, a jet, a sailboat or a skateboarder that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
+- **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet**, **hearts and confetti**, **snow**, **blossom petals**, **matrix rain**, **music notes** or **retro pixels** that follows the pointer, or **Random** (a new one each time the bar restarts). Settings -> Glass and trail, where **Surprise me** picks a random trail and traveller at once.
+- **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train, a rocket, a dinosaur, a jet, a sailboat, a skateboarder, a turtle, a helicopter, a bee, a hot-air balloon or a ghost (or **Random**) that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
 
 ![The eleven cursor trail styles](docs/img/cursor-trails.png)
+
+![Five more trails: snow, blossom petals, matrix rain, music notes, retro pixels](docs/img/cursor-trails-more.png)
 
 ![The thirteen bar travellers](docs/img/bar-travellers.png)
 

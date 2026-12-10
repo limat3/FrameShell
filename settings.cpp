@@ -57,8 +57,8 @@ static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Flo
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
-static const Opt kBarChar[] = {{L"none", L"Off"}, {L"f1", L"F1 car"}, {L"bike", L"Bike"}, {L"astronaut", L"Astronaut"}, {L"comet", L"Comet"}, {L"basketball", L"Basketball (bounces)"}, {L"cat", L"Cat (walks)"}, {L"ufo", L"UFO (hovers, sometimes beams down)"}, {L"train", L"Train (puffs smoke)"}, {L"rocket", L"Rocket (flies with a flame)"}, {L"dino", L"Dinosaur (trots)"}, {L"jet", L"Jet plane (with a contrail)"}, {L"boat", L"Sailboat (rocks on the waves)"}, {L"skater", L"Skateboarder (ollies and kickflips)"}};
-static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}, {L"rocket", L"Rocket flame (a glowing exhaust)"}, {L"sparkle", L"Sparkle dust (twinkling stars)"}, {L"bubbles", L"Bubbles (rising soap bubbles)"}, {L"rainbow", L"Rainbow ribbon"}, {L"neon", L"Neon glow (a bright glowing line)"}, {L"fire", L"Fire and smoke (embers that cool into smoke)"}, {L"lightning", L"Lightning (a crackling bolt)"}, {L"comet", L"Comet (a bright head, a tapering tail and stars)"}, {L"hearts", L"Hearts and confetti (drifting down)"}};
+static const Opt kBarChar[] = {{L"none", L"Off"}, {L"f1", L"F1 car"}, {L"bike", L"Bike"}, {L"astronaut", L"Astronaut"}, {L"comet", L"Comet"}, {L"basketball", L"Basketball (bounces)"}, {L"cat", L"Cat (walks)"}, {L"ufo", L"UFO (hovers, sometimes beams down)"}, {L"train", L"Train (puffs smoke)"}, {L"rocket", L"Rocket (flies with a flame)"}, {L"dino", L"Dinosaur (trots)"}, {L"jet", L"Jet plane (with a contrail)"}, {L"boat", L"Sailboat (rocks on the waves)"}, {L"skater", L"Skateboarder (ollies and kickflips)"}, {L"turtle", L"Turtle (a slow crawl)"}, {L"helicopter", L"Helicopter (a spinning rotor)"}, {L"bee", L"Bee (buzzing)"}, {L"balloon", L"Hot-air balloon (drifting)"}, {L"ghost", L"Ghost (floaty)"}, {L"random", L"Random (a new one every time the bar restarts)"}};
+static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}, {L"rocket", L"Rocket flame (a glowing exhaust)"}, {L"sparkle", L"Sparkle dust (twinkling stars)"}, {L"bubbles", L"Bubbles (rising soap bubbles)"}, {L"rainbow", L"Rainbow ribbon"}, {L"neon", L"Neon glow (a bright glowing line)"}, {L"fire", L"Fire and smoke (embers that cool into smoke)"}, {L"lightning", L"Lightning (a crackling bolt)"}, {L"comet", L"Comet (a bright head, a tapering tail and stars)"}, {L"hearts", L"Hearts and confetti (drifting down)"}, {L"snow", L"Snow (flakes sinking slowly)"}, {L"petals", L"Blossom petals (tumbling down)"}, {L"matrix", L"Matrix rain (green streaks falling)"}, {L"notes", L"Music notes (floating up)"}, {L"pixels", L"Retro pixels (arcade blocks)"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
@@ -242,6 +242,7 @@ static Field g_fields[] = {
     {L"barCharSpeed", L"Traveller speed (pixels per second)", T_NUM, nullptr, 0, 10, 10, 400},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
+    {L"shuffleFx", L"Pick a random trail and traveller now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
     {L"trailGradient", L"Line trail fades to the text colour at its tail", T_CHK, nullptr, 0, 10},
     {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
@@ -352,7 +353,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharSpeed",
-    L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
+    L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
 static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
@@ -1181,7 +1182,18 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
-                    if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
+                    if (!wcscmp(f.key, L"shuffleFx")) {  // a random trail (not "random", not the plain line) and a random traveller, switched on and saved
+                        auto pick = [](PCWSTR key, int first) {
+                            Field& g = g_fields[FieldIdx(key)];
+                            int n = g.nopts - 1 - first;  // the last option is "Random"
+                            g.val = g.opts[first + (int)(GetTickCount64() / 3 % n)].val;
+                        };
+                        pick(L"trailStyle", 1);
+                        pick(L"barCharacter", 1);
+                        g_fields[FieldIdx(L"cursorTrail")].val = L"true";
+                        SaveSettings();
+                    }
+                    else if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);

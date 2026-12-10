@@ -403,7 +403,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - number: Percent only, with a status dot
   - random: Random (a new one every time the bar restarts)
 - barCharacter: none
-  $name: Little traveller on the bar (drives end to end and back, behind the icons)
+  $name: Little traveller on the bar (drives end to end and back, behind the icons; on Random, clicking the clock or the battery swaps it through a portal)
   $options:
   - none: Off
   - f1: F1 car
@@ -740,7 +740,7 @@ struct Settings {
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
-    bool barCharReact = true;
+    bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
@@ -1077,7 +1077,7 @@ static void LoadSettings() {
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : ts == L"fire" ? 7 : ts == L"lightning" ? 8 : ts == L"comet" ? 9 : ts == L"hearts" ? 10 : ts == L"snow" ? 11 : ts == L"petals" ? 12 : ts == L"matrix" ? 13 : ts == L"notes" ? 14 : ts == L"pixels" ? 15 : ts == L"random" ? (int)(GetTickCount64() % 16) : 0; }
-        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : bc == L"dino" ? 10 : bc == L"jet" ? 11 : bc == L"boat" ? 12 : bc == L"skater" ? 13 : bc == L"turtle" ? 14 : bc == L"helicopter" ? 15 : bc == L"bee" ? 16 : bc == L"balloon" ? 17 : bc == L"ghost" ? 18 : bc == L"random" ? 1 + (int)(GetTickCount64() / 7 % 18) : 0; }
+        { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : bc == L"dino" ? 10 : bc == L"jet" ? 11 : bc == L"boat" ? 12 : bc == L"skater" ? 13 : bc == L"turtle" ? 14 : bc == L"helicopter" ? 15 : bc == L"bee" ? 16 : bc == L"balloon" ? 17 : bc == L"ghost" ? 18 : bc == L"random" ? 1 + (int)(GetTickCount64() / 7 % 18) : 0; g_s.barCharRandom = bc == L"random"; }
         g_s.barCharReact = Wh_GetIntSetting(L"barCharReact") != 0;
         { std::wstring bp = StrSetting(L"barCharPace"); g_s.barCharSpeed = bp == L"slow" ? 40 : bp == L"fast" ? 160 : 80; }  // pixels per second
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
@@ -5086,7 +5086,20 @@ static D2D1_RECT_F g_charBox;
 static bool g_charBoxOk;
 static RECT g_stripClip;  // not empty: DrawStrip paints and sends only this part of the bar
 
+static ULONGLONG g_charSwapT;  // a portal swap in progress: when it started, and the figure coming out
+static int g_charSwapTo;
+static void CharShuffle() {
+    if (!g_s.barCharRandom || !g_s.barChar || g_charSwapT) return;
+    int k = 1 + (int)(GetTickCount64() / 7 % 17);
+    if (k >= g_s.barChar) k++;  // never the same one again
+    g_charSwapTo = k;
+    g_charSwapT = GetTickCount64();
+}
+
 static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
+    const float swP = g_charSwapT ? (GetTickCount64() - g_charSwapT) / 800.f : 1.f;
+    if (swP >= .5f && g_charSwapTo) { g_s.barChar = kind = g_charSwapTo; g_charSwapTo = 0; }  // the swap happens deep in the portal
+    if (swP >= 1) g_charSwapT = 0;
     const float sc = std::clamp((B - 10.f) / 24.f, .55f, 1.4f), half = 24.f * sc, speed = (float)g_s.barCharSpeed;
     const float L = m1 - m0 - 2 * half;
     g_charBoxOk = false;
@@ -5124,14 +5137,32 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
         const float ph = fmodf(hopP * 2, 1.f), amp = std::max(3.f, (B / 2 - 3.f) / sc - 6.f);
         loc = loc * D2D1::Matrix3x2F::Translation(0, -4 * ph * (1 - ph) * amp);
     } else g_charHop = 0;
+    if (swP < 1) {  // into the portal: shrinking and spinning faster; then out of it the other way
+        const float s = swP < .5f ? 1 - swP * 2 : swP * 2 - 1, e = s * s * (3 - 2 * s);
+        loc = loc * D2D1::Matrix3x2F::Scale(std::max(e, .02f), std::max(e, .02f)) * D2D1::Matrix3x2F::Rotation((1 - e) * 540.f * (swP < .5f ? 1 : -1));
+    }
     const D2D1_MATRIX_3X2_F outer = D2D1::Matrix3x2F::Scale(sc * dir, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep;
-    if (g_charNap || hopP < 1) {  // drawn behind the figure, in the bar's own direction (not mirrored with the figure)
+    if (g_charNap || hopP < 1 || swP < 1) {  // drawn behind the figure, in the bar's own direction (not mirrored with the figure)
         ID2D1SolidColorBrush* br = nullptr;
         rt->CreateSolidColorBrush(g_s.text, &br);  // the text colour always reads on the bar (an accent island would hide accent sparkles)
         if (br) {
             const D2D1_MATRIX_3X2_F flat = D2D1::Matrix3x2F::Scale(sc, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep;
             rt->SetTransform(flat);
-            if (g_charNap) {  // three z's drifting up and away, growing as they go
+            if (swP < 1) {  // the portal: a dark core in a ring, with a swirl turning inside it, opening and closing again
+                const float op = sinf(3.14159f * swP), rx = 17 * op + 1, ry = 10 * op + 1;
+                ID2D1SolidColorBrush* core = nullptr;
+                rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, .55f * op), &core);
+                if (core) { rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(0, 0), rx, ry), core); core->Release(); }
+                br->SetOpacity(op);
+                rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(0, 0), rx, ry), br, 1.6f);
+                for (int i = 0; i < 3; i++) {  // three ever smaller ovals, each turned a little further: a spinning swirl
+                    const float f = .75f - i * .2f;
+                    br->SetOpacity(op * (.75f - i * .2f));
+                    rt->SetTransform(D2D1::Matrix3x2F::Rotation((float)fmod(real * 500.0, 360.0) + i * 60.f) * flat);
+                    rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(0, 0), rx * f, ry * f * .6f), br, 1.f);
+                }
+                rt->SetTransform(flat);
+            } else if (g_charNap) {  // three z's drifting up and away, growing as they go
                 for (int i = 0; i < 3; i++) {
                     const float ph = (float)fmod(real * .45 + i / 3.0, 1.0), s = 2.5f + ph * 3.5f, x = 10 + ph * 14, y = -4 - ph * 10;
                     br->SetOpacity(.85f * sinf(3.14159f * ph));
@@ -8047,7 +8078,7 @@ static void HidePanel() {
 static void RefreshPanelData(bool opening) {
     switch (g_panelKind) {
         case K_APP: SampleApp(opening); break;
-        case K_BAT: ReadBattery(true); break;
+        case K_BAT: ReadBattery(true); if (opening) CharShuffle(); break;
         case K_BRI: g_bri = Brightness(0); break;
         case K_VOL: ReadAudioDevs(0); break;
         case K_MIC: ReadAudioDevs(1); break;
@@ -8062,7 +8093,7 @@ static void RefreshPanelData(bool opening) {
         case K_WEATHER: if (opening) WxTick(); break;
         case K_AI: if (opening) AiTick(true); break;
         case K_CLOCK:
-            if (opening) CalReset();
+            if (opening) { CalReset(); CharShuffle(); }
             CalRefresh();
             break;
     }

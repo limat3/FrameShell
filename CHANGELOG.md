@@ -1,5 +1,9 @@
 # FrameShell v1.23.2 (not released yet)
 
+## New
+
+- **Phone clipboard over Wi-Fi.** Turn on *Phone clipboard over Wi-Fi* and set a PIN in Settings > Quick tools. A phone on the same network can then send text to this clipboard (POST /send) or take the laptop's clipboard (GET /get) on port 8765, with one tap from an app such as HTTP Shortcuts on Android. Only local-network addresses are served, and a wrong PIN waits a second. It uses no CPU while idle, and a request takes under a millisecond on the laptop.
+
 ## Smoother
 
 - **The little traveller glides.** It moves once per screen refresh (60 steps a second, evenly spaced) with a precise clock, instead of 25 uneven steps a second, so it no longer stutters. Each step repaints and sends only a small box around it, not the whole bar, so the bar uses about a quarter less CPU while it is on.

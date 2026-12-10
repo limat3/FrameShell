@@ -213,6 +213,8 @@ static Field g_fields[] = {
     {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
     {L"meetingLeadMin", L"Minutes before, for calendar meetings", T_NUM, nullptr, 0, 17, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
+    {L"phoneClip", L"Phone clipboard over Wi-Fi (port 8765)", T_CHK, nullptr, 0, 13},
+    {L"phoneClipPin", L"Phone clipboard PIN (4+ characters)", T_TXT, nullptr, 0, 13},
     {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
     {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
     {L"researchUrl", L"Page Research mode opens", T_TXT, nullptr, 0, 13},
@@ -366,7 +368,7 @@ static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
 static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
-    L"#QUICK TOOLS", L"clipHistory", L"clipKeep"};
+    L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"phoneClip", L"phoneClipPin"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}

@@ -2,6 +2,7 @@
 // Settings: sidebar.ini ([settings], pinnedApps[0]=...) in the FrameShell folder of %APPDATA%, built-in defaults from the mod's YAML.
 // Stored values (pinned files, pins): state.ini, newlines kept as '|'.
 #pragma once
+#include <winsock2.h>  // before windows.h, which would pull in the old winsock.h (the phone clipboard server needs version 2)
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>

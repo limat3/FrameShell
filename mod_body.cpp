@@ -431,6 +431,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - slow: Slow
   - medium: Medium
   - fast: Fast
+- barCharReact: true
+  $name: The traveller reacts (naps when you are away, hops when a download or copy finishes or the charger goes in)
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -738,6 +740,7 @@ struct Settings {
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
+    bool barCharReact = true;
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
     bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
@@ -1075,6 +1078,7 @@ static void LoadSettings() {
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
         { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"ghost" ? 1 : ts == L"rocket" ? 2 : ts == L"sparkle" ? 3 : ts == L"bubbles" ? 4 : ts == L"rainbow" ? 5 : ts == L"neon" ? 6 : ts == L"fire" ? 7 : ts == L"lightning" ? 8 : ts == L"comet" ? 9 : ts == L"hearts" ? 10 : ts == L"snow" ? 11 : ts == L"petals" ? 12 : ts == L"matrix" ? 13 : ts == L"notes" ? 14 : ts == L"pixels" ? 15 : ts == L"random" ? (int)(GetTickCount64() % 16) : 0; }
         { std::wstring bc = StrSetting(L"barCharacter"); g_s.barChar = bc == L"f1" ? 1 : bc == L"bike" ? 2 : bc == L"astronaut" ? 3 : bc == L"comet" ? 4 : bc == L"basketball" ? 5 : bc == L"cat" ? 6 : bc == L"ufo" ? 7 : bc == L"train" ? 8 : bc == L"rocket" ? 9 : bc == L"dino" ? 10 : bc == L"jet" ? 11 : bc == L"boat" ? 12 : bc == L"skater" ? 13 : bc == L"turtle" ? 14 : bc == L"helicopter" ? 15 : bc == L"bee" ? 16 : bc == L"balloon" ? 17 : bc == L"ghost" ? 18 : bc == L"random" ? 1 + (int)(GetTickCount64() / 7 % 18) : 0; }
+        g_s.barCharReact = Wh_GetIntSetting(L"barCharReact") != 0;
         { std::wstring bp = StrSetting(L"barCharPace"); g_s.barCharSpeed = bp == L"slow" ? 40 : bp == L"fast" ? 160 : 80; }  // pixels per second
         g_s.trailGrad = Wh_GetIntSetting(L"trailGradient") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
@@ -1483,6 +1487,12 @@ static void OpenBatteryDevice() {
 }
 
 // The cheap fields always; power draw, health and cycles (an IOCTL to the battery driver) only with detail
+// The traveller's reactions: a happy double hop with sparkles (started here), and a nap after two idle minutes (the bar's
+// traveller frame checks for that). Asleep it stops where it is and only redraws a few times a second.
+static ULONGLONG g_charHop;
+static bool g_charNap;
+static void CharCheer() { if (g_s.barChar && g_s.barCharReact) g_charHop = GetTickCount64(); }
+
 static void ReadBattery(bool detail) {
     SYSTEM_POWER_STATUS sps;
     if (!GetSystemPowerStatus(&sps) || (sps.BatteryFlag & 128) || sps.BatteryFlag == 255) {
@@ -1491,6 +1501,9 @@ static void ReadBattery(bool detail) {
     }
     g_bat.present = true;
     g_bat.pct = sps.BatteryLifePercent == 255 ? 0 : sps.BatteryLifePercent;
+    static int wasAc = -1;  // the charger going in: a cheer (not at start-up)
+    if (sps.ACLineStatus == 1 && wasAc == 0) CharCheer();
+    wasAc = sps.ACLineStatus == 1;
     g_bat.ac = sps.ACLineStatus == 1;
     g_bat.charging = (sps.BatteryFlag & 8) != 0 && g_bat.pct < 100;  // strict: a charge limit or a full battery on AC is not charging
     g_bat.mins = sps.BatteryLifeTime == (DWORD)-1 ? -1 : (int)(sps.BatteryLifeTime / 60);
@@ -4935,7 +4948,8 @@ static volatile LONG g_charGen, g_charPending;
 static DWORD WINAPI CharPump(void* p) {
     const LONG gen = (LONG)(INT_PTR)p;
     while (g_charGen == gen) {
-        if (FAILED(DwmFlush())) Sleep(16);
+        if (g_charNap) Sleep(200);  // asleep: only the floating z's move
+        else if (FAILED(DwmFlush())) Sleep(16);
         if (!InterlockedExchange(&g_charPending, 1)) PostMessageW(g_strips[0].hwnd, WM_APP + 43, 0, 0);  // one at a time: never queue frames
     }
     return 0;
@@ -5080,7 +5094,11 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     LARGE_INTEGER qc, qf;  // a microsecond clock: GetTickCount64 steps in 15.6 ms jumps, which made the glide stutter
     QueryPerformanceCounter(&qc);
     QueryPerformanceFrequency(&qf);
-    const float t = (float)((double)(qc.QuadPart % (qf.QuadPart * 100000)) / (double)qf.QuadPart), leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
+    const double real = (double)qc.QuadPart / (double)qf.QuadPart;
+    static double clock, last;  // the traveller's own time: it stands still while it naps and carries on from the same spot
+    if (!g_charNap) clock += std::clamp(real - last, 0.0, .25);
+    last = real;
+    const float t = (float)fmod(clock, 100000.0), leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
     float pos, dir = 1;
     if (u < leg) pos = u * speed;
     else if (u < leg + pause) pos = L;
@@ -5101,7 +5119,37 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
         const float sq = h < .14f ? .72f + h / .14f * .28f : 1.f;  // flat for a moment as it lands
         loc = D2D1::Matrix3x2F::Scale(2.f - sq, sq) * D2D1::Matrix3x2F::Rotation(t * 300.f * dir) * D2D1::Matrix3x2F::Translation(0, amp * (1.f - 2.f * h) + (1.f - sq) * 8.5f);
     }
+    const float hopP = g_charHop ? (GetTickCount64() - g_charHop) / 1200.f : 1.f;
+    if (hopP < 1) {  // two hops across the bar's thickness
+        const float ph = fmodf(hopP * 2, 1.f), amp = std::max(3.f, (B / 2 - 3.f) / sc - 6.f);
+        loc = loc * D2D1::Matrix3x2F::Translation(0, -4 * ph * (1 - ph) * amp);
+    } else g_charHop = 0;
     const D2D1_MATRIX_3X2_F outer = D2D1::Matrix3x2F::Scale(sc * dir, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep;
+    if (g_charNap || hopP < 1) {  // drawn behind the figure, in the bar's own direction (not mirrored with the figure)
+        ID2D1SolidColorBrush* br = nullptr;
+        rt->CreateSolidColorBrush(g_s.text, &br);  // the text colour always reads on the bar (an accent island would hide accent sparkles)
+        if (br) {
+            const D2D1_MATRIX_3X2_F flat = D2D1::Matrix3x2F::Scale(sc, sc) * D2D1::Matrix3x2F::Rotation(hz ? 0.f : 90.f) * D2D1::Matrix3x2F::Translation(at.x, at.y) * keep;
+            rt->SetTransform(flat);
+            if (g_charNap) {  // three z's drifting up and away, growing as they go
+                for (int i = 0; i < 3; i++) {
+                    const float ph = (float)fmod(real * .45 + i / 3.0, 1.0), s = 2.5f + ph * 3.5f, x = 10 + ph * 14, y = -4 - ph * 10;
+                    br->SetOpacity(.85f * sinf(3.14159f * ph));
+                    rt->DrawLine(D2D1::Point2F(x, y - s), D2D1::Point2F(x + s, y - s), br, 1.3f);
+                    rt->DrawLine(D2D1::Point2F(x + s, y - s), D2D1::Point2F(x, y), br, 1.3f);
+                    rt->DrawLine(D2D1::Point2F(x, y), D2D1::Point2F(x + s, y), br, 1.3f);
+                }
+            } else {  // sparkles that pop out around it and fade
+                for (int i = 0; i < 5; i++) {
+                    const float a = i * 1.2566f + .3f, r = 12 + hopP * 14, cx2 = cosf(a) * r * 1.4f, cy2 = sinf(a) * r * .55f, s = 3.f * (1 - hopP) + 1;
+                    br->SetOpacity(1 - hopP);
+                    rt->DrawLine(D2D1::Point2F(cx2 - s, cy2), D2D1::Point2F(cx2 + s, cy2), br, 1.4f);
+                    rt->DrawLine(D2D1::Point2F(cx2, cy2 - s), D2D1::Point2F(cx2, cy2 + s), br, 1.4f);
+                }
+            }
+            br->Release();
+        }
+    }
     rt->SetTransform(loc * outer);
     if (ID2D1Bitmap* sp = TravellerSprite(rt, kind)) {  // the pictures, in the folder next to the exe
         static const float hh[6] = {0, 15.f, 22.f, 30.f, 0, 17.f};
@@ -6108,6 +6156,7 @@ static void ActUpdate(int tick) {
         g_as = g_prevAct == ACT_BUSY && g_termErr ? AS_ERROR : canceled ? AS_CANCEL : AS_DONE;
         g_asT0 = now;
         ending = true;
+        if (g_as == AS_DONE) CharCheer();  // a download, copy or terminal job finished
     } else if (!ending) g_as = AS_RUN;
     if (a == ACT_NONE && ending && now - g_asT0 >= (g_as == AS_DONE ? 1500u : g_as == AS_ERROR ? 1800u : 900u)) {
         g_as = AS_RUN;
@@ -13012,6 +13061,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 static ULONGLONG last;
                 const ULONGLONG now = GetTickCount64();
                 const Strip& s0 = g_strips[0];
+                LASTINPUTINFO li{sizeof(li)};
+                g_charNap = g_s.barCharReact && !g_charHop && GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
                 if (g_charBoxOk && now - last < 80) {
                     const bool hz = g_s.barSide == 1 || g_s.barSide == 3;
                     const float m = g_s.barCharSpeed * .1f;

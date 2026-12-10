@@ -253,6 +253,7 @@ static Field g_fields[] = {
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"barCharacter", L"Little traveller on the bar", T_CMB, OPTS(kBarChar), 10},
     {L"barCharPace", L"Traveller speed", T_CMB, OPTS(kCharPace), 10},
+    {L"barCharReact", L"It reacts: naps when you are away, hops when a download finishes or the charger goes in", T_CHK, nullptr, 0, 10},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
     {L"shuffleFx", L"Pick a random trail and traveller now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
@@ -365,7 +366,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
-    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace",
+    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
 static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",

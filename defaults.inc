@@ -136,6 +136,8 @@
 {L"accentColor", L"#89b4fa"},
 {L"textColor", L"#cdd6f4"},
 {L"clock24h", L"true"},
+{L"clockAmPm", L"true"},
+{L"clockSeconds", L"false"},
 {L"copilotRightCtrl", L"false"},
 {L"clipHistory", L"false"},
 {L"clipKeep", L"30"},

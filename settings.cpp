@@ -167,6 +167,8 @@ static Field g_fields[] = {
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
     {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 17},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
+    {L"clockAmPm", L"Show AM or PM (12-hour clock)", T_CHK, nullptr, 0, 1},
+    {L"clockSeconds", L"Show seconds", T_CHK, nullptr, 0, 1},
     {L"clockShowDay", L"Clock shows the day of the week", T_CHK, nullptr, 0, 1},
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},
     {L"clockDateFormat", L"Clock date format", T_CMB, OPTS(kDate), 1},
@@ -338,7 +340,7 @@ static std::wstring Unquote(std::wstring v) {
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
-    L"#CLOCK", L"showClock", L"clock24h", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
+    L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};

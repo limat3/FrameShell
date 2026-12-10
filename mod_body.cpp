@@ -492,6 +492,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Text and glyph colour (#RRGGBB)
 - clock24h: true
   $name: 24-hour clock
+- clockAmPm: true
+  $name: Show AM or PM in the 12-hour clock
+- clockSeconds: false
+  $name: Show seconds on the clock
 - copilotRightCtrl: false
 - clipHistory: false
   $name: Remember what you copy (clipboard history, kept in memory only)
@@ -730,7 +734,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
-    bool barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
+    bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
     std::wstring meetingCal, researchUrl;
     std::wstring browsers;  // exe names whose tabs the wheel steps through
@@ -1110,6 +1114,8 @@ static void LoadSettings() {
     g_s.iconSize = std::clamp((int)Wh_GetIntSetting(L"iconSize"), 12, g_s.barWidth - 8);
     g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
     g_s.clock24h = Wh_GetIntSetting(L"clock24h") != 0;
+    g_s.clockAmPm = Wh_GetIntSetting(L"clockAmPm") != 0;
+    g_s.clockSec = Wh_GetIntSetting(L"clockSeconds") != 0;
     g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
     g_s.spotEverything = StrSetting(L"spotlightEngine") == L"startmenu";
     g_s.spotFiles = Wh_GetIntSetting(L"spotlightEverything") != 0;
@@ -5359,15 +5365,35 @@ static void DrawStrip(Strip& st) {
         };
 
         // The stack at the far end, built backwards: clock, then caffeine, mic, volume, brightness, Bluetooth, Wi-Fi, battery
-        float clockLen = !g_s.showClock ? 0 : oneLine ? 150 : hz ? 64 : 44 + (g_s.showDay ? 15 : 0) + (g_s.showDate ? 15 : 0);
         float y = 0;  // where the quick-settings stack ends; set when the blocks are placed, below
         SYSTEMTIME t;
         GetLocalTime(&t);
         int hr = t.wHour;
         if (!g_s.clock24h) hr = hr % 12 ? hr % 12 : 12;
-        WCHAR clk[16];
-        if (hz) swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
-        else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
+        const bool apOn = !g_s.clock24h && g_s.clockAmPm;
+        WCHAR clk[32];  // "10:04", "10:04:07 AM" on a horizontal bar; two stacked numbers on a side bar (seconds and AM/PM go under them)
+        if (hz) {
+            swprintf_s(clk, L"%02d:%02d", hr, t.wMinute);
+            if (g_s.clockSec) swprintf_s(clk + wcslen(clk), 8, L":%02d", t.wSecond);
+            if (apOn) swprintf_s(clk + wcslen(clk), 8, L" %s", t.wHour < 12 ? L"AM" : L"PM");
+        } else swprintf_s(clk, L"%02d\n%02d", hr, t.wMinute);
+        WCHAR one[96] = L"";  // a thin bar: "Thu 3 Dec  11:54:07 PM" on one line
+        if (oneLine) {
+            WCHAR d1[32] = L"", t1[40];
+            if (g_s.showDay || g_s.showDate) GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, L"ddd d MMM", d1, ARRAYSIZE(d1), nullptr);
+            std::wstring pat = g_s.clock24h ? L"HH:mm" : L"h:mm";
+            if (g_s.clockSec) pat += L":ss";
+            if (apOn) pat += L" tt";
+            GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, pat.c_str(), t1, ARRAYSIZE(t1));
+            swprintf_s(one, L"%s%s%s", d1, d1[0] ? L"  " : L"", t1);
+        }
+        const int extraLines = (g_s.clockSec ? 1 : 0) + (apOn ? 1 : 0);  // side bar only
+        auto widest = [&](const WCHAR* s) {  // the text's width with every digit as a 0, so the clock does not jump as the digits change
+            std::wstring z = s;
+            for (auto& c : z) if (c >= L'0' && c <= L'9') c = L'0';
+            return TextWidth(g_clockFmt, z);
+        };
+        float clockLen = !g_s.showClock ? 0 : oneLine ? widest(one) + 20 : hz ? std::max(64.f, widest(clk) + 16) : 44 + 15 * (extraLines + (g_s.showDay ? 1 : 0) + (g_s.showDate ? 1 : 0));
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
@@ -5385,11 +5411,6 @@ static void DrawStrip(Strip& st) {
             if (g_s.showDate)
                 GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, g_s.datePattern.c_str(), date, ARRAYSIZE(date), nullptr);
             if (oneLine) {
-                WCHAR d1[32], t1[32];
-                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, L"ddd d MMM", d1, ARRAYSIZE(d1), nullptr);
-                GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &t, g_s.clock24h ? L"HH:mm" : L"h:mm tt", t1, ARRAYSIZE(t1));
-                WCHAR one[80];
-                swprintf_s(one, L"%s%s%s", g_s.showDay || g_s.showDate ? d1 : L"", g_s.showDay || g_s.showDate ? L"  " : L"", t1);
                 Text(rt, g_clockFmt, one, rf, ck);
             } else if (hz) {
                 bool sub = g_s.showDay || g_s.showDate;
@@ -5400,6 +5421,16 @@ static void DrawStrip(Strip& st) {
             } else {
                 Text(rt, g_clockFmt, clk, D2D1::RectF(4, yc, B - 4, yc + 44), ck);
                 float ly = yc + 44;
+                if (g_s.clockSec) {
+                    WCHAR ss[8];
+                    swprintf_s(ss, L"%02d", t.wSecond);
+                    Text(rt, g_smallFmt, ss, D2D1::RectF(0, ly, B, ly + 15), ck);
+                    ly += 15;
+                }
+                if (apOn) {
+                    Text(rt, g_smallFmt, t.wHour < 12 ? L"AM" : L"PM", D2D1::RectF(0, ly, B, ly + 15), ck);
+                    ly += 15;
+                }
                 if (g_s.showDay) {
                     Text(rt, g_smallFmt, day, D2D1::RectF(0, ly, B, ly + 15), ck);
                     ly += 15;

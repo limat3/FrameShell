@@ -4337,6 +4337,10 @@ static IDWriteTextFormat* NumFmt() {
 
 // ---- macOS-style thin line icons (SF Symbols look), drawn as vectors around the centre of rf
 static bool g_iconGlow;  // true while the soft neon halo is drawn (text is left out of it)
+static D2D1_COLOR_F InkOn(ID2D1Brush* fill) {  // a number drawn on this fill: dark on a light fill, white on a dark one
+    D2D1_COLOR_F c = ((ID2D1SolidColorBrush*)fill)->GetColor();
+    return (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) > 0.55f ? D2D1::ColorF(0.07f, 0.07f, 0.09f) : D2D1::ColorF(1.f, 1.f, 1.f);
+}
 static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging, float wmul) {
     static ID2D1StrokeStyle* ss;
     if (!ss) {
@@ -4405,7 +4409,7 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             if (g_s.batStyle) {  // the other models: 1 outline with the percent beside, 2 ring, 3 vertical cell, 4 pill, 5 dots, 6 percent only
                 const float f = std::clamp(pct, 0, 100) / 100.f;
                 ID2D1SolidColorBrush* dk = nullptr;
-                rt->CreateSolidColorBrush(g_s.bg, &dk);
+                rt->CreateSolidColorBrush(InkOn(br), &dk);
                 WCHAR t[8];
                 swprintf_s(t, L"%d", pct);
                 auto RR = [](float l, float tp, float r, float b, float rad) { return D2D1::RoundedRect(D2D1::RectF(l, tp, r, b), rad, rad); };
@@ -4492,7 +4496,7 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
                 rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(body.left, body.top, body.left + std::max(8.5f, 25.f * std::min(pct, 100) / 100), body.bottom), 4.2f, 4.2f), br);
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 12.5f, cy - 2.5f, cx + 14.5f, cy + 2.5f), 1, 1), br);
             ID2D1SolidColorBrush* dark = nullptr;
-            rt->CreateSolidColorBrush(g_s.bg, &dark);
+            rt->CreateSolidColorBrush(InkOn(br), &dark);
             WCHAR t[8];
             swprintf_s(t, L"%d", pct);
             if (tf && dark && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, body, dark);
@@ -5761,7 +5765,7 @@ static void DrawStrip(Strip& st) {
                 if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
-            ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.on ? b.onBrush : tx;  // dark icon on the filled disc
+            ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
             bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;

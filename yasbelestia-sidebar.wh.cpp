@@ -4722,7 +4722,8 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
 
 // ---- animated positions: damped springs, so icons and the highlight pill glide instead of jumping
 struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
-static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key
+static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
+static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
 static Anim g_nameLen;                     // the room the name takes beside the active icon
 static std::wstring g_nameCur, g_namePrev;
@@ -4760,6 +4761,7 @@ static bool SpringAnim(Anim& a, float dt) {
 static bool StepAnims(float dt) {
     bool moving = false;
     for (auto& [key, a] : g_ay) moving |= SpringAnim(a, dt);
+    for (auto& [key, a] : g_ayGap) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_pillY, dt);
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_nameLen, dt) | g_nameSliding;
@@ -4769,6 +4771,7 @@ static bool StepAnims(float dt) {
 static bool AnimsUnsettled() {
     auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
     for (auto& [key, a] : g_ay) if (un(a)) return true;
+    for (auto& [key, a] : g_ayGap) if (un(a)) return true;
     return un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
@@ -5609,6 +5612,13 @@ static void DrawStrip(Strip& st) {
             g_nameT0 = GetTickCount64();
         }
         float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
+        // gi = the app whose name gap is open. When no app is active any more (the overview, the desktop), the gap stays
+        // with the last active app while it closes: dropping it at once snapped the island narrower under icons still sliding.
+        static std::wstring gapKey;
+        if (ai >= 0) gapKey = g_apps[ai].key;
+        int gi = ai;
+        if (gi < 0 && extra > 0.5f)
+            for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == gapKey) { gi = (int)i; break; }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
         float qLen = (float)g_trayPins.size() * (btn + gap);
@@ -5617,7 +5627,7 @@ static void DrawStrip(Strip& st) {
             qLen += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
         }
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
-        float aLen = nA * (item + gap) + (ai >= 0 ? extra : 0.f);
+        float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
         aLen += sLen;
@@ -5822,16 +5832,17 @@ static void DrawStrip(Strip& st) {
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         float activeY = -1, tys[256];
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
-            tys[i] = listTop + i * (item + gap) + (ai >= 0 && (int)i > ai ? extra : 0);
+            tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0);
             if (g_apps[i].active) activeY = tys[i];
         }
         for (auto it = g_ay.begin(); it != g_ay.end();) {  // forget items that are gone
             bool live = std::any_of(g_apps.begin(), g_apps.end(), [&](const App& a) { return a.key == it->first; }) ||
                         (it->first.starts_with(L"file:") &&
                          std::find(g_files.begin(), g_files.end(), it->first.substr(5)) != g_files.end());
+            if (!live) g_ayGap.erase(it->first);
             it = live ? std::next(it) : g_ay.erase(it);
         }
-        if (activeY >= 0) Track(g_pillY, activeY);
+        if (activeY >= 0) Track(g_pillY, activeY - listTop);
         float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
         // The pill is a bright version of the accent colour, easing to a new one when the accent changes
         static D2D1_COLOR_F pillCol = Bright(g_s.accent);
@@ -5841,7 +5852,7 @@ static void DrawStrip(Strip& st) {
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
             float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
-            D2D1_RECT_F pr = Rc(g_pillY.x, cx - item / 2, g_pillY.x + pl, cx + item / 2);
+            D2D1_RECT_F pr = Rc(listTop + g_pillY.x, cx - item / 2, listTop + g_pillY.x + pl, cx + item / 2);
             Tint(rt, pr, pillCol, (onAcc ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
@@ -5858,7 +5869,10 @@ static void DrawStrip(Strip& st) {
         }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
-            float y0 = Track(g_ay[a.key], tys[i]);
+            // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
+            // applied as they are (both already smooth), so icons never trail the island's edges when it grows or shrinks.
+            const float slot = (float)i * (item + gap), after = gi >= 0 && (int)i > gi ? 1.f : 0.f;
+            float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra;
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
             int id = AddHit(rf, K_APP, (int)i);
             if (!a.active && g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
@@ -5886,8 +5900,8 @@ static void DrawStrip(Strip& st) {
                 Rel(ring);
             }
             if (!a.wins.empty()) rt->FillEllipse(D2D1::Ellipse(Pt(y0 + item / 2, dotC), 2, 2), a.active ? ac : tx);
-            if ((int)i == ai) nameY = y0;
-            ay = tys[i] + item + gap + ((int)i == ai && ai == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
+            if ((int)i == gi) nameY = y0;
+            ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
         // pinned files and folders, after a divider
         if (!g_files.empty()) {
@@ -5900,7 +5914,7 @@ static void DrawStrip(Strip& st) {
                 App fa;
                 fa.key = L"file:" + g_files[i];
                 fa.exe = g_files[i];
-                float y0 = Track(g_ay[fa.key], ay);
+                float y0 = listTop + Track(g_ay[fa.key], ay - listTop);  // relative to the list, like the apps
                 D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
                 int id = AddHit(rf, K_FILE, (int)i);
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
@@ -5911,9 +5925,9 @@ static void DrawStrip(Strip& st) {
         }
         // The active app's name sits beside its icon (icons after it make room) and slides when the app changes:
         // the new name comes in from the icon's side while the old one leaves the other way. Neon halo as before.
-        if (ai >= 0 && extra > 6 && g_nameFmt) {
+        if (gi >= 0 && extra > 6 && g_nameFmt) {
             float ns = nameY + item + 2;
-            AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, ai);  // the title is a target too: right-click opens the app menu
+            AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, gi);  // the title is a target too: right-click opens the app menu
             float p = g_s.nameSlideMs > 0 ? std::clamp((GetTickCount64() - g_nameT0) / (float)g_s.nameSlideMs, 0.f, 1.f) : 1.f;
             g_nameSliding = p < 1;
             float e = 1 - (1 - p) * (1 - p);

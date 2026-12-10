@@ -5,6 +5,7 @@
 - **Smoother Activities overview.** Each frame now paints in about 2.5 ms instead of 8.5 ms, and the frames around each window stay in step with its live preview. Opening and picking a window no longer drop frames.
 - **Less CPU and battery when idle.** The cursor trail checks the pointer 25 times a second while it rests, not 125, and reuses its drawing surface. The visualiser listens 10 times a second after 2 s of silence, not 80. The app list no longer looks up every window's program twice a second.
 - **Minimized windows in the Activities overview.** Picking one no longer shrinks it into a box in the middle, pauses and then pops it open. The tile now grows straight to where the window comes back (its normal or maximized size), and the window is restored without Windows' own zoom, so the glide is the only animation. When the overview opens, minimized windows fade up from that same spot.
+- **No bump in the apps island.** When the active app's name goes away (the overview opening, the desktop in front), the island used to snap narrower in one frame while the icons were still sliding, so icons stuck out past its edges. The name's space now closes smoothly with the island, and the icons follow the island's edges exactly.
 - The battery icon uses the same colour as the other quick-settings icons, and turns green only while charging.
 
 # FrameShell v1.23.0

@@ -4903,9 +4903,25 @@ static void VisStop() {
     g_visBass = 0;
 }
 
+// The traveller moves once per screen refresh: a thread waits for each refresh (DwmFlush) and asks the bar to redraw.
+// It was a 40 ms timer, 25 steps a second at uneven intervals, so the figure visibly stuttered.
+static volatile LONG g_charGen, g_charPending;
+static DWORD WINAPI CharPump(void* p) {
+    const LONG gen = (LONG)(INT_PTR)p;
+    while (g_charGen == gen) {
+        if (FAILED(DwmFlush())) Sleep(16);
+        if (!InterlockedExchange(&g_charPending, 1)) PostMessageW(g_strips[0].hwnd, WM_APP + 43, 0, 0);  // one at a time: never queue frames
+    }
+    return 0;
+}
+
 static void VisTick();
 static void VisApply() {
-    if (g_strips[0].hwnd) { KillTimer(g_strips[0].hwnd, ID_CHAR); if (g_s.barChar) SetTimer(g_strips[0].hwnd, ID_CHAR, 40, nullptr); }
+    const LONG gen = InterlockedIncrement(&g_charGen);  // stops the running pump
+    if (g_strips[0].hwnd && g_s.barChar) {
+        g_charPending = 0;
+        if (HANDLE th = CreateThread(nullptr, 0, CharPump, (void*)(INT_PTR)gen, 0, nullptr)) CloseHandle(th);
+    }
     if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_VIS);
     if (!VisWanted()) { if (g_visRun) VisStop(); return; }
     if (!g_visRun) {
@@ -5029,7 +5045,10 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     const float sc = std::clamp((B - 10.f) / 24.f, .55f, 1.4f), half = 24.f * sc, speed = (float)g_s.barCharSpeed;
     const float L = m1 - m0 - 2 * half;
     if (L < 24.f) return;
-    const float t = (float)(GetTickCount64() % 100000000ULL) / 1000.f, leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
+    LARGE_INTEGER qc, qf;  // a microsecond clock: GetTickCount64 steps in 15.6 ms jumps, which made the glide stutter
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    const float t = (float)((double)(qc.QuadPart % (qf.QuadPart * 100000)) / (double)qf.QuadPart), leg = L / speed, pause = 1.4f, cyc = 2 * (leg + pause), u = fmodf(t, cyc);
     float pos, dir = 1;
     if (u < leg) pos = u * speed;
     else if (u < leg + pause) pos = L;
@@ -12683,6 +12702,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_DISPLAYCHANGE:
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
+        case WM_APP + 43:  // the traveller: one frame per screen refresh
+            g_charPending = 0;
+            if (side && g_shown && !g_animOn) Redraw();
+            return 0;
         case WM_TIMER:
             if (!side) return 0;
             if (w == ID_BARSLIDE) { BarSlideStep(); return 0; }
@@ -12726,8 +12749,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TipTick();
             } else if (w == ID_HOT) {
                 PollHotCorner();
-            } else if (w == ID_CHAR) {
-                if (g_shown && !g_animOn) Redraw();  // the traveller moves
             } else if (w == ID_VIS) {
                 VisTick();
             } else if (w == ID_GLOW) {

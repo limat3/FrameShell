@@ -1,3 +1,9 @@
+# FrameShell v1.23.2 (not released yet)
+
+## Smoother
+
+- **The little traveller glides.** It moves once per screen refresh (60 steps a second, evenly spaced) with a precise clock, instead of 25 uneven steps a second, so it no longer stutters. It costs some CPU while it is on, because the bar redraws with every step.
+
 # FrameShell v1.23.1
 
 ## Faster

@@ -271,8 +271,8 @@ static Field g_fields[] = {
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
 };
-static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings"};
-static const int kPageCount = 18, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
+static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new"};
+static const int kPageCount = 19, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens. A neutral graphite ramp (each step a few points lighter, no colour cast) with one restrained blue accent.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
@@ -394,11 +394,12 @@ static PCWSTR kPageDesc[] = {
     L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb, and the meeting and research modes",
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
-    L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it"};
+    L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
+    L"Every release and what it added, newest first"};
 // The page list shows a small coloured icon per page, in the macOS System Settings way: a white Segoe Fluent glyph on a rounded colour square.
-static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714};
+static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789};
 static const COLORREF kPgClr[] = {RGB(191, 90, 242), RGB(10, 132, 255), RGB(94, 92, 230), RGB(50, 173, 230), RGB(142, 142, 147), RGB(255, 159, 10), RGB(255, 69, 58), RGB(255, 159, 10), RGB(90, 200, 250),
-                                  RGB(142, 142, 147), RGB(255, 55, 95), RGB(48, 209, 88), RGB(255, 159, 10), RGB(94, 92, 230), RGB(142, 142, 147), RGB(10, 132, 255), RGB(191, 90, 242), RGB(48, 209, 88)};
+                                  RGB(142, 142, 147), RGB(255, 55, 95), RGB(48, 209, 88), RGB(255, 159, 10), RGB(94, 92, 230), RGB(142, 142, 147), RGB(10, 132, 255), RGB(191, 90, 242), RGB(48, 209, 88), RGB(255, 55, 95)};
 // "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
 static std::wstring Sentence(PCWSTR s) {
     std::wstring o = s;
@@ -409,7 +410,7 @@ static std::wstring Sentence(PCWSTR s) {
     return o;
 }
 
-struct Item { int f; PCWSTR head; int y; };  // f = field index, or -1 for a heading
+struct Item { int f; PCWSTR head; int y; int kind = 0, h = 0; };  // f = field index, or -1 for a heading; kind 1-3: release, group, line of the What's new page
 static std::vector<Item> g_items;            // of the page now shown
 static const int kItemTop = 100, kRowH = 40, kRowStep = 40, kHeadStep = 36;  // the rows of a group touch: one rounded block with hairlines between them
 
@@ -419,6 +420,20 @@ static const int kViewTop = 92, kViewBot = 732;
 static int FieldIdx(PCWSTR key) {
     for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) if (!wcscmp(g_fields[i].key, key)) return i;
     return -1;
+}
+// The What's new page: every release from CHANGELOG.md (whatsnew.awk turns it into whatsnew.inc when building)
+struct News { int kind; PCWSTR text; };
+static const News kNews[] = {
+#include "whatsnew.inc"
+};
+static const int kNewsPage = 18, kNewsW = 660;
+static int NewsH(PCWSTR t) {  // height of a wrapped line
+    HDC dc = GetDC(nullptr);
+    SelectObject(dc, g_font);
+    RECT r{0, 0, Sc(kNewsW), 0};
+    DrawTextW(dc, t, -1, &r, DT_CALCRECT | DT_WORDBREAK);
+    ReleaseDC(nullptr, dc);
+    return MulDiv(r.bottom, 96, (int)GetDpiForSystem()) + 6;
 }
 static void BuildItems() {
     g_items.clear();
@@ -441,6 +456,12 @@ static void BuildItems() {
             }
         }
     } else {
+        if (g_page == kNewsPage)
+            for (auto& n : kNews) {
+                if (n.kind == 1) { if (!g_items.empty()) y += 10; g_items.push_back({-1, n.text, y, 1}); y += 30; }
+                else if (n.kind == 2) { g_items.push_back({-1, n.text, y, 2}); y += 24; }
+                else { int h = NewsH(n.text); g_items.push_back({-1, n.text, y, 3, h}); y += h; }
+            }
         for (auto& pl : kLay) {
             if (pl.page != g_page) continue;
             PCWSTR pend = nullptr;  // a heading is shown only once a setting under it is
@@ -501,8 +522,8 @@ static const NavEnt kNavList[] = {
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {6, nullptr},
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
     {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
-    {-1, L"SYSTEM"}, {9, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 22, kNavHead = 24;
+    {-1, L"SYSTEM"}, {9, nullptr}, {18, nullptr}};
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 20, kNavHead = 22;
 static int g_navY[32];  // top of each entry of the page list
 static void LayoutNav() {
     int y = kNavTop;
@@ -513,7 +534,7 @@ static void LayoutNav() {
     }
 }
 static int NavY(int k) { return g_navY[k]; }
-static RECT NavRect(int k) { return Dr(10, NavY(k), 198, NavY(k) + 23); }
+static RECT NavRect(int k) { return Dr(10, NavY(k), 198, NavY(k) + 20); }
 static int NavAt(int x, int y) {  // the page under a point, or -1
     for (int k = 0; k < kNavCount; k++) if (kNavList[k].page >= 0 && NavY(k) >= 0 && In(NavRect(k), x, y)) return kNavList[k].page;
     return -1;
@@ -603,7 +624,7 @@ static void Paint(HDC dc, int W, int H) {
         bool sel = i == g_page && g_find.empty();
         if (sel) RR(dc, r, 7, kSelBlue);
         else if (i == g_hoverNav) RR(dc, r, 7, kPanel);
-        RECT ic = Dr(17, NavY(k) + 3, 34, NavY(k) + 20);  // the page's colour square with its glyph
+        RECT ic = Dr(17, NavY(k) + 2, 34, NavY(k) + 19);  // the page's colour square with its glyph
         RR(dc, ic, 5, kPgClr[i]);
         WCHAR gl[2] = {kGlyph[i], 0};
         Txt(dc, gl, ic, RGB(255, 255, 255), g_fontI, DT_CENTER);
@@ -643,6 +664,15 @@ static void Paint(HDC dc, int W, int H) {
     }
     for (int idx = 0; idx < (int)g_items.size(); idx++) {
         Item& it = g_items[idx];
+        if (it.kind == 1) { Txt(dc, it.head, Dr(224, it.y, 700, it.y + 28), kAccent, g_fontB); continue; }
+        if (it.kind == 2) { Txt(dc, it.head, Dr(238, it.y, 700, it.y + 22), kDim, g_fontS); continue; }
+        if (it.kind == 3) {
+            RRX(dc, Dr(240, it.y + 9, 244, it.y + 13), 2, kBorder);
+            RECT r = Dr(254, it.y, 254 + kNewsW, it.y + it.h);
+            SelectObject(dc, g_font); SetTextColor(dc, kText); SetBkMode(dc, TRANSPARENT);
+            DrawTextW(dc, it.head, -1, &r, DT_LEFT | DT_WORDBREAK);
+            continue;
+        }
         if (it.f < 0) {
             Txt(dc, Sentence(it.head).c_str(), Dr(228, it.y + 10, 700, it.y + 30), kDim, g_fontH);
             continue;

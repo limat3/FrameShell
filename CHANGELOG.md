@@ -1,3 +1,13 @@
+# FrameShell v1.23.4
+
+## New
+
+- **A What's new page in Settings.** A new entry under *System*, below *General*, lists every release and what it added, newest first. It is built from the changelog, so each new release shows up in it by itself.
+
+## Changed
+
+- The page list in Settings is a little more compact to make room for it.
+
 # FrameShell v1.23.3
 
 ## New

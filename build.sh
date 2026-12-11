@@ -7,6 +7,7 @@ n=$(grep -n "^// Windhawk tool mod boilerplate" $src | cut -d: -f1)
 head -n $((n-2)) $src > mod_body.cpp
 sed -n '/==WindhawkModSettings==/,/==\/WindhawkModSettings==/p' $src | grep -E '^- ' | grep -v '\[' \
   | sed -E 's/^- ([A-Za-z0-9]+): "?([^"]*)"?$/{L"\1", L"\2"},/' > defaults.inc
+awk -f whatsnew.awk CHANGELOG.md > whatsnew.inc
 libs=$(grep '@compilerOptions' $src | sed 's/.*@compilerOptions//')
 WINRT="${WINRT_INC:-$HOME/buildtools/cppwinrt/inc}"  # C++/WinRT headers (cppwinrt.exe -in local -out inc), only needed without Windhawk's compiler
 C="/c/Program Files/Windhawk/Compiler"  # Windhawk's clang, else LLVM-MinGW from winget

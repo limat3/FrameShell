@@ -1,3 +1,9 @@
+# FrameShell v1.25.1
+
+## New
+
+- **A close button on the meeting window.** The notes, meetings and rewrite window now has an X at its top right corner, next to the existing Esc key.
+
 # FrameShell v1.25.0
 
 ## New

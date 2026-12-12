@@ -1,3 +1,6 @@
+{1, L"v1.25.1"},
+{2, L"New"},
+{3, L"A close button on the meeting window. The notes, meetings and rewrite window now has an X at its top right corner, next to the existing Esc key."},
 {1, L"v1.25.0"},
 {2, L"New"},
 {3, L"The meeting and notes window in a hot corner. Settings -> Mouse and corners: each corner can now open the Notes window, the Meetings window or the new Rewrite tab."},

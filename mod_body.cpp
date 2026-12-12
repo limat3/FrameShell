@@ -7109,6 +7109,8 @@ static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a dated h
     SendMessageW(e, EM_SETSEL, n, n);
     SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
 }
+static bool g_mdXHot;
+static RECT MdCloseRect(int right) { return {right - MdS(36), MdS(6), right - MdS(8), MdS(34)}; }
 static RECT MdTabRect(int i) { return {MdS(i == 0 ? 20 : i == 1 ? 100 : 204), MdS(8), MdS(i == 0 ? 92 : i == 1 ? 196 : 280), MdS(34)}; }
 static void MdPaintButton(const DRAWITEMSTRUCT* d) {
     const bool primary = d->CtlID == MD_SAVE || d->CtlID == MD_RWGO, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
@@ -7414,7 +7416,25 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             SelectObject(dc, g_mdFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
-            RECT e{0, MdS(14), rc.right - MdS(20), MdS(38)};
+            RECT xr = MdCloseRect(rc.right);
+            if (g_mdXHot) {  // the close button: a soft round plate under the cross while the pointer is on it
+                HBRUSH hb = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .14f));
+                HGDIOBJ ob3 = SelectObject(dc, hb), op3 = SelectObject(dc, GetStockObject(NULL_PEN));
+                RoundRect(dc, xr.left, xr.top, xr.right, xr.bottom, MdS(10), MdS(10));
+                SelectObject(dc, op3);
+                SelectObject(dc, ob3);
+                DeleteObject(hb);
+            }
+            {
+                HPEN xp = CreatePen(PS_SOLID, std::max(1, MdS(2)), g_mdXHot ? QtRgb(g_s.text) : QtMixC(g_s.bg, g_s.text, .6f));
+                HGDIOBJ op4 = SelectObject(dc, xp);
+                const int cx = (xr.left + xr.right) / 2, cy = (xr.top + xr.bottom) / 2, a = MdS(5);
+                MoveToEx(dc, cx - a, cy - a, nullptr); LineTo(dc, cx + a + 1, cy + a + 1);
+                MoveToEx(dc, cx + a, cy - a, nullptr); LineTo(dc, cx - a - 1, cy + a + 1);
+                SelectObject(dc, op4);
+                DeleteObject(xp);
+            }
+            RECT e{0, MdS(14), rc.right - MdS(20) - MdS(34), MdS(38)};
             DrawTextW(dc, L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
             EndPaint(h, &ps);
             return 0;
@@ -7432,7 +7452,28 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(290) && p.x < MdS(480)) return HTCAPTION;
             break;
         }
+        case WM_MOUSEMOVE: {
+            RECT rc; GetClientRect(h, &rc);
+            RECT xr = MdCloseRect(rc.right);
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            const bool hot = PtInRect(&xr, p) != 0;
+            if (hot != g_mdXHot) {
+                g_mdXHot = hot;
+                InvalidateRect(h, &xr, FALSE);
+                if (hot) { TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0}; TrackMouseEvent(&te); }
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (g_mdXHot) { g_mdXHot = false; InvalidateRect(h, nullptr, FALSE); }
+            return 0;
         case WM_LBUTTONDOWN:
+            {
+                RECT rc; GetClientRect(h, &rc);
+                RECT xr = MdCloseRect(rc.right);
+                POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+                if (PtInRect(&xr, p)) { DestroyWindow(h); return 0; }
+            }
             for (int i = 0; i < 3; i++) {
                 RECT t = MdTabRect(i);
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};

@@ -20,7 +20,8 @@ static const Opt kCorner[] = {
     {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"},
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
-    {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"}};
+    {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
+    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};

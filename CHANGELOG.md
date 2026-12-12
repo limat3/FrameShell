@@ -1,3 +1,11 @@
+# FrameShell v1.25.0
+
+## New
+
+- **The meeting and notes window in a hot corner.** Settings -> Mouse and corners: each corner can now open the *Notes window*, the *Meetings window* or the new *Rewrite* tab.
+- **A Rewrite tab for professional writing.** The meeting and notes window has a third tab. Paste or type text, pick a tone (Professional, Friendly, Concise or Fix grammar only) and press Rewrite (or Ctrl+Enter). It runs a small AI model, Qwen2.5 1.5B, offline on your CPU, so nothing leaves the PC. Copy the result or use it as the next input.
+- **One-click model download.** The first time, the tab offers *Download model* (about 1.1 GB, resumable). It also fetches the llama.cpp program for your PC: the ARM64 build on a Snapdragon PC, the x64 build on Intel and AMD. Until then, Rewrite does a quick rule-based polish (spacing, capitals, casual words).
+
 # FrameShell v1.24.0
 
 ## New

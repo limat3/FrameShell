@@ -593,6 +593,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
+  - notes: Meeting and notes window (Notes tab)
+  - meetings: Meeting and notes window (Meetings tab)
+  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
 - hotCornerTopRight: spotlight
   $name: Top-right hot corner
   $options:
@@ -609,6 +612,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
+  - notes: Meeting and notes window (Notes tab)
+  - meetings: Meeting and notes window (Meetings tab)
+  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
 - hotCornerBottomLeft: pinnedapps
   $name: Bottom-left hot corner
   $options:
@@ -625,6 +631,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
+  - notes: Meeting and notes window (Notes tab)
+  - meetings: Meeting and notes window (Meetings tab)
+  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
 - hotCornerBottomRight: taskview
   $name: Bottom-right hot corner
   $options:
@@ -641,6 +650,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - nextwall: Next wallpaper
   - pinnedapps: Pinned apps list
   - pinnedfiles: Pinned files and folders list
+  - notes: Meeting and notes window (Notes tab)
+  - meetings: Meeting and notes window (Meetings tab)
+  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
 - overviewBackground: wallpaper
   $name: Activities overview backdrop
   $options:
@@ -6728,14 +6740,362 @@ static void MdSaveNotes() {
     WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
     CloseHandle(h);
 }
+// ---------------------------------------------------------------- Rewrite tab: offline AI writing help
+// Uses llama.cpp (a small program that runs a language model on the CPU) and Qwen2.5 1.5B Instruct, both downloaded once from
+// the Rewrite tab on a click. The runtime is the native build of the PC: ARM64 on a Snapdragon PC, x64 on Intel and AMD.
+// Without the model the tab still does a quick rule-based polish. shortcut: CPU only, the NPU is not used (llama.cpp has no NPU
+// backend for Windows on Arm); a Rewrite is one run of the program, so the model loads again each time (a second or two).
+#include <atomic>
+enum { MD_RWIN = 120, MD_RWOUT, MD_RWGO, MD_RWTONE, MD_RWCOPY, MD_RWUSE, MD_RWDL, MD_RWSTAT, MD_RWL1, MD_RWL2 };
+static bool MdIsRw(int id) { return id >= MD_RWIN && id <= MD_RWL2; }
+static const PCWSTR kRwTones[] = {L"Professional", L"Friendly", L"Concise", L"Fix grammar only"};
+static const char* kRwSys[] = {
+    "You are a writing assistant. Rewrite the user's text so it is clear, polished and professional, in a courteous business tone. "
+    "Keep the meaning, every fact, name, number and date, and keep the same language. Do not add information, a greeting or a sign-off that is not there. "
+    "Reply with the rewritten text only.",
+    "You are a writing assistant. Rewrite the user's text so it is warm, friendly and natural, but still clear and well written. "
+    "Keep the meaning, every fact, name, number and date, and keep the same language. Do not add information. Reply with the rewritten text only.",
+    "You are a writing assistant. Rewrite the user's text so it is short and direct: remove filler and repetition, keep every fact, name, number and date, "
+    "and keep the same language. Reply with the rewritten text only.",
+    "You are a proofreader. Correct the spelling, grammar and punctuation of the user's text and change nothing else: keep the wording, tone and language. "
+    "Reply with the corrected text only."};
+static const WCHAR* kRwModelFile = L"qwen2.5-1.5b-instruct-q4_k_m.gguf";
+static const long long kRwModelSize = 1117320736;
+static const WCHAR* kRwModelUrl = L"https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+static int g_rwTone;
+static std::atomic<int> g_rwBusy;  // 0 idle, 1 downloading, 2 rewriting
+static std::atomic<long long> g_rwDone, g_rwTotal;
+static std::atomic<int> g_rwPhase;  // while downloading: 0 the program, 1 the model
+static std::atomic<HANDLE> g_rwProc;
+static std::atomic<bool> g_rwStop;
+
+static std::string RwU8(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s(n, 0);
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), s.data(), n, nullptr, nullptr);
+    return s;
+}
+static std::wstring RwW(const std::string& s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), w.data(), n);
+    return w;
+}
+static std::wstring RwDir() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
+    std::wstring d = std::wstring(p) + L"\\FrameShell";
+    CreateDirectoryW(d.c_str(), nullptr);
+    d += L"\\ai";
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d;
+}
+static bool RwNativeArm() {  // the machine, not this program: an x64 build on a Snapdragon PC still wants the ARM64 runtime
+    typedef BOOL(WINAPI * F)(HANDLE, USHORT*, USHORT*);
+    USHORT proc = 0, nat = 0;
+    if (auto fn = (F)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2"); fn && fn(GetCurrentProcess(), &proc, &nat)) return nat == IMAGE_FILE_MACHINE_ARM64;
+#ifdef _M_ARM64
+    return true;
+#else
+    return false;
+#endif
+}
+static std::wstring RwRtDir() { return RwDir() + (RwNativeArm() ? L"\\runtime-arm64" : L"\\runtime-x64"); }
+static std::wstring RwRtUrl() {
+    return std::wstring(L"https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-") + (RwNativeArm() ? L"arm64" : L"x64") + L".zip";
+}
+static long long RwFileSize(const std::wstring& p) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) return -1;
+    return ((long long)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+}
+static bool RwReady() { return RwFileSize(RwRtDir() + L"\\llama-completion.exe") > 0 && RwFileSize(RwDir() + L"\\" + kRwModelFile) == kRwModelSize; }
+
+// downloads url to file (resuming a .part left by an earlier try); false on any failure or when stopped
+static bool RwGet(const std::wstring& url, const std::wstring& file) {
+    URL_COMPONENTS uc{};
+    WCHAR host[256], path[2048];
+    uc.dwStructSize = sizeof(uc);
+    uc.lpszHostName = host; uc.dwHostNameLength = ARRAYSIZE(host);
+    uc.lpszUrlPath = path; uc.dwUrlPathLength = ARRAYSIZE(path);
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) return false;
+    std::wstring part = file + L".part";
+    long long have = std::max(0LL, RwFileSize(part));
+    bool ok = false;
+    HINTERNET s = WinHttpOpen(L"FrameShell", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET c = s ? WinHttpConnect(s, host, uc.nPort, 0) : nullptr;
+    HINTERNET rq = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, nullptr, nullptr, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
+    if (rq) {
+        if (have > 0) { std::wstring r = L"Range: bytes=" + std::to_wstring(have) + L"-"; WinHttpAddRequestHeaders(rq, r.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD); }
+        if (WinHttpSendRequest(rq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(rq, nullptr)) {
+            DWORD code = 0, sz = sizeof(code);
+            WinHttpQueryHeaders(rq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &sz, nullptr);
+            if (code == 200) have = 0;  // the server ignored the range: start over
+            if (code == 200 || code == 206) {
+                wchar_t len[32] = L"";
+                DWORD ls = sizeof(len);
+                long long total = 0;
+                if (WinHttpQueryHeaders(rq, WINHTTP_QUERY_CONTENT_LENGTH, nullptr, len, &ls, nullptr)) total = _wtoi64(len);
+                g_rwTotal = have + total;
+                g_rwDone = have;
+                HANDLE fh = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, have ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (fh != INVALID_HANDLE_VALUE) {
+                    if (have) SetFilePointer(fh, 0, nullptr, FILE_END);
+                    std::vector<char> buf(1 << 16);
+                    bool fail = false;
+                    for (;;) {
+                        DWORD got = 0;
+                        if (g_rwStop || !WinHttpReadData(rq, buf.data(), (DWORD)buf.size(), &got)) { fail = true; break; }
+                        if (!got) break;
+                        DWORD w = 0;
+                        if (!WriteFile(fh, buf.data(), got, &w, nullptr) || w != got) { fail = true; break; }
+                        g_rwDone += got;
+                    }
+                    CloseHandle(fh);
+                    ok = !fail && (g_rwTotal == 0 || g_rwDone >= g_rwTotal);
+                }
+            }
+        }
+    }
+    if (rq) WinHttpCloseHandle(rq);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    if (ok) { DeleteFileW(file.c_str()); ok = MoveFileW(part.c_str(), file.c_str()) != 0; }
+    return ok;
+}
+static DWORD RunHidden(const std::wstring& cmd, HANDLE out, DWORD waitMs, HANDLE* procOut = nullptr) {
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW | (out ? STARTF_USESTDHANDLES : 0);
+    si.wShowWindow = SW_HIDE;
+    if (out) { si.hStdOutput = out; si.hStdError = nullptr; si.hStdInput = nullptr; }
+    PROCESS_INFORMATION pi{};
+    std::wstring c = cmd;
+    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return (DWORD)-1;
+    if (procOut) *procOut = pi.hProcess;
+    DWORD code = (DWORD)-1;
+    if (WaitForSingleObject(pi.hProcess, waitMs) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
+    else GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    if (!procOut) CloseHandle(pi.hProcess);
+    return code;
+}
+static DWORD WINAPI RwDownloadThread(LPVOID p) {
+    HWND h = (HWND)p;
+    bool ok = true;
+    std::wstring dir = RwDir(), rt = RwRtDir();
+    if (RwFileSize(rt + L"\\llama-completion.exe") <= 0) {
+        g_rwPhase = 0;
+        std::wstring zip = dir + L"\\runtime.zip";
+        ok = RwGet(RwRtUrl(), zip);
+        if (ok) {
+            CreateDirectoryW(rt.c_str(), nullptr);
+            WCHAR sys[MAX_PATH];
+            GetSystemDirectoryW(sys, MAX_PATH);
+            RunHidden(L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + zip + L"\" -C \"" + rt + L"\"", nullptr, 120000);
+            DeleteFileW(zip.c_str());
+            ok = RwFileSize(rt + L"\\llama-completion.exe") > 0;
+        }
+    }
+    if (ok && RwFileSize(dir + L"\\" + kRwModelFile) != kRwModelSize) {
+        g_rwPhase = 1;
+        ok = RwGet(kRwModelUrl, dir + L"\\" + kRwModelFile) && RwFileSize(dir + L"\\" + kRwModelFile) == kRwModelSize;
+    }
+    g_rwBusy = 0;
+    PostMessageW(h, WM_APP + 60, ok, 0);
+    return 0;
+}
+
+// the quick rule-based polish used until the model is there: spacing, capitals, "i", a few casual words, a final full stop
+static std::wstring RwPolish(const std::wstring& in, int tone) {
+    static const struct { PCWSTR a, b; } kSwap[] = {{L"gonna", L"going to"}, {L"wanna", L"want to"}, {L"gotta", L"have to"}, {L"thx", L"thank you"},
+        {L"thanks", L"thank you"}, {L"pls", L"please"}, {L"plz", L"please"}, {L"btw", L"by the way"}, {L"u", L"you"}, {L"ur", L"your"},
+        {L"cant", L"cannot"}, {L"dont", L"do not"}, {L"wont", L"will not"}, {L"im", L"I am"}, {L"ive", L"I have"}, {L"hey", L"Hello"}, {L"hi", L"Hello"},
+        {L"ok", L"okay"}, {L"asap", L"as soon as possible"}, {L"lemme", L"let me"}, {L"gimme", L"give me"}, {L"kinda", L"somewhat"}, {L"info", L"information"}};
+    std::wstring o;
+    std::wstring w;
+    auto flush = [&] {
+        if (w.empty()) return;
+        std::wstring lw = w;
+        for (auto& ch : lw) ch = towlower(ch);
+        std::wstring r = w;
+        if (lw == L"i") r = L"I";
+        else if (tone != 3) for (auto& s : kSwap) if (lw == s.a) { r = s.b; if (iswupper(w[0]) && !iswupper(r[0])) r[0] = towupper(r[0]); break; }
+        o += r;
+        w.clear();
+    };
+    for (wchar_t ch : in) {
+        if (iswalpha(ch) || ch == L'\'') w += ch;
+        else { flush(); o += ch; }
+    }
+    flush();
+    std::wstring t;  // collapse spaces, trim line ends, capitalise after . ! ? and at the start
+    bool cap = true, sp = false;
+    for (wchar_t ch : o) {
+        if (ch == L' ' || ch == L'\t') { sp = true; continue; }
+        if (ch == L'\r') continue;
+        if (ch == L'\n') { while (!t.empty() && t.back() == L' ') t.pop_back(); t += L'\n'; sp = false; cap = true; continue; }
+        if (ch == L',' || ch == L'.' || ch == L'!' || ch == L'?' || ch == L';' || ch == L':') sp = false;
+        if (sp && !t.empty() && t.back() != L'\n') t += L' ';
+        sp = false;
+        if (cap && iswalpha(ch)) { ch = towupper(ch); cap = false; }
+        t += ch;
+        if (ch == L'.' || ch == L'!' || ch == L'?') cap = true;
+    }
+    while (!t.empty() && (t.back() == L' ' || t.back() == L'\n')) t.pop_back();
+    if (!t.empty() && iswalnum(t.back())) t += L'.';
+    return t;
+}
+
+struct RwJob { HWND h; std::wstring text; int tone; };
+static void WriteAll(const std::wstring& p, const std::string& s) {
+    HANDLE f = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD w;
+    WriteFile(f, s.data(), (DWORD)s.size(), &w, nullptr);
+    CloseHandle(f);
+}
+static DWORD WINAPI RwRunThread(LPVOID p) {
+    std::unique_ptr<RwJob> j((RwJob*)p);
+    std::wstring dir = RwDir(), inf = dir + L"\\prompt.txt";
+    std::wstring clean = j->text;  // the model's own chat markers must not come from the text
+    for (size_t p; (p = clean.find(L"<|")) != std::wstring::npos;) clean.erase(p, 2);
+    WriteAll(inf, std::string("<|im_start|>system\n") + kRwSys[j->tone] + "<|im_end|>\n<|im_start|>user\n" + RwU8(clean) + "<|im_end|>\n<|im_start|>assistant\n");
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr;
+    std::string out;
+    bool ran = false;
+    if (CreatePipe(&rd, &wr, &sa, 0)) {
+        SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+        std::wstring cmd = L"\"" + RwRtDir() + L"\\llama-completion.exe\" -m \"" + dir + L"\\" + kRwModelFile + L"\" -f \"" + inf +
+                           L"\" -no-cnv --simple-io --no-display-prompt --temp 0.3 -c 4096 -n 1024";
+        HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+        HANDLE nulw = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);  // the program logs to stderr: not wanted
+        HANDLE proc = nullptr;
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+        si.wShowWindow = SW_HIDE;
+        si.hStdOutput = wr;
+        si.hStdError = nulw;
+        si.hStdInput = nul;
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) {
+            proc = pi.hProcess;
+            g_rwProc = proc;
+            ran = true;
+            CloseHandle(wr);
+            wr = nullptr;
+            ULONGLONG t0 = GetTickCount64();
+            for (;;) {  // collect what it prints until it ends (or is stopped, or takes over four minutes)
+                DWORD avail = 0, n = 0;
+                char b[4096];
+                bool alive = WaitForSingleObject(proc, 0) == WAIT_TIMEOUT;
+                if (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail && ReadFile(rd, b, sizeof(b), &n, nullptr) && n) { out.append(b, n); continue; }
+                if (!alive) break;
+                if (g_rwStop || GetTickCount64() - t0 > 240000) { TerminateProcess(proc, 1); break; }
+                Sleep(25);
+            }
+            g_rwProc = nullptr;
+            CloseHandle(pi.hThread);
+            CloseHandle(proc);
+        }
+        if (wr) CloseHandle(wr);
+        if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+        if (nulw != INVALID_HANDLE_VALUE) CloseHandle(nulw);
+        CloseHandle(rd);
+    }
+    DeleteFileW(inf.c_str());
+    if (size_t e = out.rfind("[end of text]"); e != std::string::npos) out.resize(e);
+    for (size_t p = 0; (p = out.find("\x1b[", p)) != std::string::npos;) {  // colour codes the program prints
+        size_t q = p + 2;
+        while (q < out.size() && (isdigit((unsigned char)out[q]) || out[q] == ';')) q++;
+        out.erase(p, q < out.size() ? q - p + 1 : q - p);
+    }
+    std::wstring res = ran && !g_rwStop ? RwW(out) : L"";
+    g_rwBusy = 0;
+    auto* r = new std::wstring(std::move(res));
+    if (!PostMessageW(j->h, WM_APP + 61, g_rwStop ? 1 : 0, (LPARAM)r)) delete r;
+    return 0;
+}
+
+// ---- the tab's own controls
+static void RwSet(int id, const std::wstring& t) { if (g_meetDlg) SetDlgItemTextW(g_meetDlg, id, t.c_str()); }
+static void RwRefresh() {  // status line, the download button and what the Rewrite button says
+    if (!g_meetDlg) return;
+    const int busy = g_rwBusy;
+    const bool ready = RwReady();
+    const bool arm = RwNativeArm();
+    std::wstring st;
+    if (busy == 1) {
+        long long d = g_rwDone, t = g_rwTotal;
+        WCHAR b[160];
+        if (t > 0) swprintf_s(b, L"Downloading the %s... %d%%  (%lld of %lld MB)", g_rwPhase ? L"AI model" : L"AI program", (int)(d * 100 / t), d >> 20, t >> 20);
+        else swprintf_s(b, L"Downloading the %s...", g_rwPhase ? L"AI model" : L"AI program");
+        st = b;
+    } else if (busy == 2) st = L"Rewriting on the CPU... this takes a few seconds. Press Stop to cancel.";
+    else if (ready) st = std::wstring(L"Ready: Qwen2.5 1.5B on the CPU (") + (arm ? L"ARM64" : L"x64") + L" build). Nothing leaves this PC.";
+    else st = L"Quick polish only. For a full rewrite, download the offline AI model (1.1 GB, one time).";
+    RwSet(MD_RWSTAT, st);
+    RwSet(MD_RWGO, busy == 2 ? L"Stop" : L"Rewrite");
+    RwSet(MD_RWTONE, std::wstring(L"Tone: ") + kRwTones[g_rwTone]);
+    EnableWindow(GetDlgItem(g_meetDlg, MD_RWGO), busy != 1);
+    HWND dl = GetDlgItem(g_meetDlg, MD_RWDL);
+    ShowWindow(dl, g_mdTab == 2 && !ready && busy != 2 ? SW_SHOW : SW_HIDE);
+    RwSet(MD_RWDL, busy == 1 ? L"Stop download" : L"Download model (1.1 GB)");
+    if (busy) SetTimer(g_meetDlg, 2, 400, nullptr); else KillTimer(g_meetDlg, 2);
+    InvalidateRect(g_meetDlg, nullptr, TRUE);
+}
+static std::wstring RwGetText(int id) {
+    HWND e = GetDlgItem(g_meetDlg, id);
+    int n = GetWindowTextLengthW(e);
+    std::wstring t(n + 1, 0);
+    GetWindowTextW(e, t.data(), n + 1);
+    t.resize(n);
+    return t;
+}
+static void RwStart() {
+    if (g_rwBusy == 2) { g_rwStop = true; if (HANDLE p = g_rwProc) TerminateProcess(p, 1); return; }
+    if (g_rwBusy) return;
+    std::wstring t = RwGetText(MD_RWIN);
+    while (!t.empty() && iswspace(t.back())) t.pop_back();
+    if (t.empty()) { MessageBeep(MB_ICONWARNING); SetFocus(GetDlgItem(g_meetDlg, MD_RWIN)); return; }
+    if (t.size() > 6000) t.resize(6000);
+    if (!RwReady()) { RwSet(MD_RWOUT, RwPolish(t, g_rwTone)); return; }
+    g_rwStop = false;
+    g_rwBusy = 2;
+    RwSet(MD_RWOUT, L"");
+    RwRefresh();
+    HANDLE th = CreateThread(nullptr, 0, RwRunThread, new RwJob{g_meetDlg, t, g_rwTone}, 0, nullptr);
+    if (th) CloseHandle(th); else { g_rwBusy = 0; RwRefresh(); }
+}
+static void RwDownload() {
+    if (g_rwBusy == 1) { g_rwStop = true; return; }
+    if (g_rwBusy) return;
+    g_rwStop = false;
+    g_rwBusy = 1;
+    g_rwDone = g_rwTotal = 0;
+    RwRefresh();
+    HANDLE th = CreateThread(nullptr, 0, RwDownloadThread, g_meetDlg, 0, nullptr);
+    if (th) CloseHandle(th); else { g_rwBusy = 0; RwRefresh(); }
+}
+static void RwCopy() {
+    std::wstring t = RwGetText(MD_RWOUT);
+    if (t.empty() || !OpenClipboard(g_meetDlg)) return;
+    EmptyClipboard();
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (t.size() + 1) * sizeof(WCHAR));
+    if (g) { memcpy(GlobalLock(g), t.c_str(), (t.size() + 1) * sizeof(WCHAR)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
+    CloseClipboard();
+}
 static void MdTab(int t) {
     if (g_mdTab == 0 && t != 0) MdSaveNotes();
     g_mdTab = t;
     for (HWND c = GetWindow(g_meetDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
-        ShowWindow(c, GetDlgCtrlID(c) == MD_NOTES ? (t == 0 ? SW_SHOW : SW_HIDE) : (t == 1 ? SW_SHOW : SW_HIDE));
-    if (t == 1) MdEnable();  // the empty-list hint follows the list
+        { int id = GetDlgCtrlID(c); ShowWindow(c, (id == MD_NOTES ? 0 : MdIsRw(id) ? 2 : 1) == t ? SW_SHOW : SW_HIDE); }
+    if (t == 1) MdEnable();
+    if (t == 2) RwRefresh();  // the empty-list hint follows the list
     InvalidateRect(g_meetDlg, nullptr, TRUE);
-    HWND f = GetDlgItem(g_meetDlg, t == 0 ? MD_NOTES : MD_TITLE);
+    HWND f = GetDlgItem(g_meetDlg, t == 0 ? MD_NOTES : t == 2 ? MD_RWIN : MD_TITLE);
     SetFocus(f);
     if (t == 0) { int n = GetWindowTextLengthW(f); SendMessageW(f, EM_SETSEL, n, n); }
 }
@@ -6749,9 +7109,9 @@ static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a dated h
     SendMessageW(e, EM_SETSEL, n, n);
     SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
 }
-static RECT MdTabRect(int i) { return {MdS(i ? 100 : 20), MdS(8), MdS(i ? 196 : 92), MdS(34)}; }
+static RECT MdTabRect(int i) { return {MdS(i == 0 ? 20 : i == 1 ? 100 : 204), MdS(8), MdS(i == 0 ? 92 : i == 1 ? 196 : 280), MdS(34)}; }
 static void MdPaintButton(const DRAWITEMSTRUCT* d) {
-    const bool primary = d->CtlID == MD_SAVE, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
+    const bool primary = d->CtlID == MD_SAVE || d->CtlID == MD_RWGO, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
     FillRect(d->hDC, &d->rcItem, g_mdBg);
     COLORREF fill = primary ? QtRgb(g_s.accent) : QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), down ? .20f : .10f);
     if (primary && down) fill = QtMixC(g_s.accent, g_s.bg, .25f);
@@ -6807,12 +7167,12 @@ static void MdPaintItem(const DRAWITEMSTRUCT* d) {
 }
 static void MdTracks(HDC dc) {  // a lighter rounded track behind each text field, like the clipboard search box
     HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, g_mdField);
-    const int meetIds[] = {MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD}, notesId[] = {MD_NOTES};
-    for (int id : g_mdTab == 0 ? std::vector<int>(notesId, notesId + 1) : std::vector<int>(meetIds, meetIds + 5)) {
+    std::vector<int> ids = g_mdTab == 0 ? std::vector<int>{MD_NOTES} : g_mdTab == 2 ? std::vector<int>{MD_RWIN, MD_RWOUT} : std::vector<int>{MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD};
+    for (int id : ids) {
         RECT r;
         GetWindowRect(GetDlgItem(g_meetDlg, id), &r);
         MapWindowPoints(nullptr, g_meetDlg, (POINT*)&r, 2);
-        InflateRect(&r, MdS(12), MdS(id == MD_NOTES ? 10 : 6));
+        InflateRect(&r, MdS(12), MdS(id == MD_NOTES || id == MD_RWIN || id == MD_RWOUT ? 10 : 6));
         RoundRect(dc, r.left, r.top, r.right, r.bottom, MdS(18), MdS(18));
     }
     SelectObject(dc, op);
@@ -7038,7 +7398,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DeleteObject(edge);
             MdTracks(dc);
             SetBkMode(dc, TRANSPARENT);
-            for (int i = 0; i < 2; i++) {  // the two tabs, the chosen one on a soft pill
+            for (int i = 0; i < 3; i++) {  // the three tabs, the chosen one on a soft pill
                 RECT t = MdTabRect(i);
                 if (i == g_mdTab) {
                     HBRUSH pb = CreateSolidBrush(QtMixC(g_s.bg, g_s.text, .14f));
@@ -7050,7 +7410,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 SelectObject(dc, i == g_mdTab ? g_mdFontB : g_mdFont);
                 SetTextColor(dc, i == g_mdTab ? QtRgb(g_s.text) : QtMixC(g_s.bg, g_s.text, .6f));
-                DrawTextW(dc, i ? L"Meetings" : L"Notes", -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                DrawTextW(dc, i == 0 ? L"Notes" : i == 1 ? L"Meetings" : L"Rewrite", -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
             }
             SelectObject(dc, g_mdFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
@@ -7069,20 +7429,40 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_NCHITTEST: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
-            if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(204) && p.x < MdS(480)) return HTCAPTION;
+            if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(290) && p.x < MdS(480)) return HTCAPTION;
             break;
         }
         case WM_LBUTTONDOWN:
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 RECT t = MdTabRect(i);
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
                 if (PtInRect(&t, p) && i != g_mdTab) MdTab(i);
             }
             return 0;
-        case WM_TIMER: KillTimer(h, 1); MdSaveNotes(); return 0;
+        case WM_TIMER:
+            if (w == 2) { RwRefresh(); return 0; }
+            KillTimer(h, 1);
+            MdSaveNotes();
+            return 0;
+        case WM_APP + 60:  // the downloads ended
+            RwRefresh();
+            if (!w) RwSet(MD_RWSTAT, g_rwStop ? L"Download stopped. Press Download again to continue where it left off." : L"The download failed. Check the connection and press Download again to continue.");
+            return 0;
+        case WM_APP + 61: {  // a rewrite ended: l is a new std::wstring
+            std::unique_ptr<std::wstring> r((std::wstring*)l);
+            std::wstring t = *r;
+            while (!t.empty() && iswspace(t.back())) t.pop_back();
+            while (!t.empty() && iswspace(t.front())) t.erase(t.begin());
+            for (size_t p = 0; (p = t.find(L"\n", p)) != std::wstring::npos;) { if (p && t[p - 1] == L'\r') { p++; continue; } t.replace(p, 1, L"\r\n"); p += 2; }
+            if (w) t = L"";
+            else if (t.empty()) t = L"The AI could not run on this PC. Try again, or check the model in the folder %APPDATA%\\FrameShell\\ai.";
+            RwSet(MD_RWOUT, t);
+            RwRefresh();
+            return 0;
+        }
         case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
-            const bool edit = m == WM_CTLCOLOREDIT;
-            const bool label = m == WM_CTLCOLORSTATIC;
+            const bool edit = m == WM_CTLCOLOREDIT || (m == WM_CTLCOLORSTATIC && (HWND)l == GetDlgItem(h, MD_RWOUT));  // the read-only result looks like a field
+            const bool label = m == WM_CTLCOLORSTATIC && !edit;
             SetTextColor((HDC)w, label ? QtMixC(g_s.bg, g_s.text, .6f) : QtRgb(g_s.text));
             SetBkColor((HDC)w, edit ? QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f) : QtRgb(g_s.bg));
             return (LRESULT)(edit ? g_mdField : g_mdBg);
@@ -7095,6 +7475,11 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case MD_NEW: g_mdSel = -1; SendDlgItemMessageW(h, MD_LIST, LB_SETCURSEL, (WPARAM)-1, 0); MdFields(); MdEnable(); SetFocus(GetDlgItem(h, MD_TITLE)); break;
                 case MD_SAVE: MdSave(); MdEnable(); break;
+                case MD_RWGO: RwStart(); break;
+                case MD_RWTONE: g_rwTone = (g_rwTone + 1) % 4; RwRefresh(); break;
+                case MD_RWCOPY: RwCopy(); break;
+                case MD_RWUSE: { std::wstring t = RwGetText(MD_RWOUT); if (!t.empty()) { SetDlgItemTextW(h, MD_RWIN, t.c_str()); SetDlgItemTextW(h, MD_RWOUT, L""); SetFocus(GetDlgItem(h, MD_RWIN)); } break; }
+                case MD_RWDL: RwDownload(); break;
                 case MD_DPK: PkOpen(0); break;
                 case MD_TPK: PkOpen(1); break;
                 case MD_DEL:
@@ -7122,11 +7507,18 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_CLOSE: DestroyWindow(h); return 0;
-        case WM_DESTROY: KillTimer(h, 1); MdSaveNotes(); g_meetDlg = nullptr; return 0;
+        case WM_DESTROY:
+            KillTimer(h, 1);
+            KillTimer(h, 2);
+            MdSaveNotes();
+            g_rwStop = true;  // a running rewrite or download ends with the window
+            if (HANDLE p = g_rwProc) TerminateProcess(p, 1);
+            g_meetDlg = nullptr;
+            return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
-// tab 0 = notes, 1 = meetings; stamp adds a dated heading to the notes (Meeting mode, Research mode).
+// tab 0 = notes, 1 = meetings, 2 = rewrite; stamp adds a dated heading to the notes (Meeting mode, Research mode).
 // Asking for the tab that is already showing closes the window, the way the clipboard window toggles.
 static void MeetDialog(int tab, PCWSTR stamp) {
     if (g_meetDlg) {
@@ -7188,12 +7580,23 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"BUTTON", L"Google Calendar", WS_TABSTOP | BS_OWNERDRAW, 226, 332, 132, 34, MD_GCAL);
     mk(L"BUTTON", L"Join", WS_TABSTOP | BS_OWNERDRAW, 366, 332, 108, 34, MD_JOIN);
     mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 482, 332, 108, 34, MD_SAVE);
+    // the Rewrite tab: your text, a tone, the rewritten text, and the model's status
+    mk(L"STATIC", L"Your text", 0, 30, 40, 200, 16, MD_RWL1, g_mdFontS);
+    mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 30, 66, 540, 76, MD_RWIN);
+    mk(L"BUTTON", L"Tone: Professional", WS_TABSTOP | BS_OWNERDRAW, 24, 152, 200, 32, MD_RWTONE);
+    mk(L"BUTTON", L"Rewrite", WS_TABSTOP | BS_OWNERDRAW, 232, 152, 110, 32, MD_RWGO);
+    mk(L"STATIC", L"Rewritten (Ctrl+Enter rewrites)", 0, 30, 192, 300, 16, MD_RWL2, g_mdFontS);
+    mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY, 30, 218, 540, 76, MD_RWOUT);
+    mk(L"STATIC", L"", 0, 30, 304, 540, 18, MD_RWSTAT, g_mdFontS);
+    mk(L"BUTTON", L"Copy", WS_TABSTOP | BS_OWNERDRAW, 24, 332, 100, 34, MD_RWCOPY);
+    mk(L"BUTTON", L"Use as input", WS_TABSTOP | BS_OWNERDRAW, 132, 332, 130, 34, MD_RWUSE);
+    mk(L"BUTTON", L"Download model (1.1 GB)", WS_TABSTOP | BS_OWNERDRAW, 392, 332, 184, 34, MD_RWDL);
     HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 24, 62, 552, 294, MD_NOTES);
     g_mdLoading = true;
     SetWindowTextW(notes, QtReadNotes().c_str());
     g_mdLoading = false;
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
-        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), notes}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
+        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), notes, GetDlgItem(g_meetDlg, MD_RWIN), GetDlgItem(g_meetDlg, MD_RWOUT)}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     MdList(g_meets.empty() ? -1 : 0);
     MdFields();
     g_mdTab = -1;
@@ -7212,7 +7615,8 @@ static void MeetDialog(int tab, PCWSTR stamp) {
             const bool edit = !_wcsicmp(cls, L"Edit");
             if (msg.wParam == 'A') { if (edit && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(msg.hwnd, EM_SETSEL, 0, -1); continue; } }
             else if (msg.wParam == VK_ESCAPE) { DestroyWindow(g_meetDlg); continue; }
-            else if (edit && GetDlgCtrlID(msg.hwnd) != MD_NOTES) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
+            else if (edit && GetDlgCtrlID(msg.hwnd) == MD_RWIN) { if (GetKeyState(VK_CONTROL) & 0x8000) { RwStart(); continue; } }  // Ctrl+Enter rewrites; Enter is a new line
+            else if (edit && GetDlgCtrlID(msg.hwnd) != MD_NOTES && !MdIsRw(GetDlgCtrlID(msg.hwnd))) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
         }
         if (IsDialogMessageW(g_meetDlg, &msg)) continue;
         TranslateMessage(&msg);
@@ -12742,6 +13146,7 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
     else if (a == L"meetings") MeetDialog(1, nullptr);
+    else if (a == L"rewrite") MeetDialog(2, nullptr);
     else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
     else if (a == L"ocr") QtOcr();
     else if (a == L"meeting") QtMeeting();

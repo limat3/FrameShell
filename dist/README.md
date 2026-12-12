@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.24.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.25.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -200,7 +200,10 @@ One box for apps, open windows, pinned files and quick maths. Open it from a hot
 ### Quick tools
 Each can be put on any gesture:
 - **Focus mode** — starts the Pomodoro timer and silences notifications; the next gesture ends it.
-- **Quick notes and meetings** — one window with two tabs. *Notes* is a small notepad kept in `%APPDATA%\FrameShell\notes.txt`; *Meetings* is where you add meeting links and times. A touchpad gesture or hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
+- **Quick notes and meetings** — one window with three tabs. *Notes* is a small notepad kept in `%APPDATA%\FrameShell\notes.txt`; *Meetings* is where you add meeting links and times. A touchpad gesture or hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
+- **Rewrite (offline AI writing help)** — the third tab of that window. Paste text, pick a tone (Professional, Friendly, Concise, Fix grammar only) and press Rewrite or Ctrl+Enter. It runs Qwen2.5 1.5B on your CPU through llama.cpp, so nothing leaves the PC. The tab offers a one-click download of the model (1.1 GB) and the llama.cpp program for your PC (ARM64 on Snapdragon, x64 on Intel and AMD); until then it does a quick rule-based polish. Open it from a hot corner or gesture with the *Rewrite* action (the notes and meetings windows have corner actions too).
+
+  ![The Rewrite tab](docs/img/rewrite-tab.png)
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
 - **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a date and time (type them, or use the calendar and clock pickers) and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position, the reminders and your calendar links, which feed the same list; events from a Google, Outlook or other calendar get a Join link when they have a Meet, Teams, Zoom or Webex address. To put one of your meetings into Google Calendar, select it in the editor and press *Google Calendar*: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.

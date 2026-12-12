@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          itamilselvan7 (Instagram @itamilselvan7)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -294,6 +294,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: AI usage turns red at this percent
 - aiNotify: true
   $name: Notify once per 5-hour block when the AI usage passes 90 percent
+- showWallpaper: false
+  $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
 - showLaunch: false
   $name: Show the quick-launch button (opens one app of your choice)
 - liveStyle: number
@@ -727,7 +729,7 @@ struct Settings {
     bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
     float iconW = 1.7f;               // stroke width of the line icons
-    bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, netBits = false, wxF = false;
+    bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
     std::wstring wxCity, launchPath;
     bool gestOn = false, gestWin = true;
@@ -915,14 +917,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1010,6 +1012,7 @@ static void LoadSettings() {
     g_s.showNet = flag(L"showNet");
     g_s.showWeather = flag(L"showWeather");
     g_s.showLaunch = flag(L"showLaunch");
+    g_s.showWall = flag(L"showWallpaper");
     g_s.showAi = flag(L"showAi");
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
@@ -1280,6 +1283,7 @@ static DWORD g_threadId;
 static Strip g_strips[4];
 static RECT g_mon;
 static std::wstring g_wPath;  // the picture the wallpaper engine shows now
+static HWND g_wpk;  // the wallpaper picker overlay, while it is up
 static bool g_shown = true, g_caffeine = false;
 static int g_hover = -1;
 static std::vector<Hit> g_hits;
@@ -4681,6 +4685,13 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             line(4.5f, -1.5f, 9.f, -5.f); line(9.f, -5.f, 9.f, 5.f); line(9.f, 5.f, 4.5f, 1.5f);
             break;
         }
+        case K_WALL: {  // a picture: frame, hill and sun
+            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 9.5f, cy - 7.5f, cx + 9.5f, cy + 7.5f), 2.8f, 2.8f);
+            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            line(-9.5f, 5.f, -3.5f, -1.f); line(-3.5f, -1.f, 0.f, 3.f); line(0.f, 3.f, 3.f, 0.f); line(3.f, 0.f, 9.5f, 5.5f);
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 4.f, cy - 3.f), 1.5f, 1.5f), br, w, ss);
+            break;
+        }
         case K_LAUNCH:  // four tiles
             for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
                 auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
@@ -4742,6 +4753,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_CPU: case K_NET: case K_WEATHER: case K_AI: c = LiveTint(k); break;
             case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
             case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
+            case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -5727,6 +5739,7 @@ static void DrawStrip(Strip& st) {
         } btns[] = {
             {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet && g_s.meetPos == 3, nullptr, ac},  // placed elsewhere: drawn on its own, below
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
+            {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
@@ -5933,7 +5946,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -10515,12 +10528,13 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
-static void WallNext() {  // plays the transition to the next picture; used by the timer, the hot corner and the tray menu
+static void WallNext(int force = -1) {  // plays the transition to the next picture (or to file number force); used by the timer, the hot corner, the tray menu and the picker
     if (!g_wHwnd || !g_wRt || g_wBusy || g_wFiles.size() < 2) return;
     D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
-    int idx = g_wPre ? g_wPreIdx : WallPick();
-    ID2D1Bitmap* b = g_wPre ? g_wPre : WallLoad(g_wFiles[idx], px.width, px.height);
-    g_wPre = nullptr;
+    bool usePre = force < 0 && g_wPre;
+    int idx = force >= 0 ? force : usePre ? g_wPreIdx : WallPick();
+    ID2D1Bitmap* b = usePre ? g_wPre : WallLoad(g_wFiles[idx], px.width, px.height);
+    if (usePre) g_wPre = nullptr;
     if (!b) {  // unreadable picture: drop it, the next change tries another
         g_wFiles.erase(g_wFiles.begin() + idx);
         if (idx < g_wIdx) g_wIdx--;
@@ -10565,26 +10579,30 @@ static void WallStop() {
     g_wIdx = g_wPreIdx = -1;
 }
 
-static void WallScan() {
-    g_wFiles.clear();
-    std::wstring dir = g_s.wallFolder;
+static std::vector<std::wstring> ScanPics(std::wstring dir, bool sub = false) {  // the pictures in a folder (or the one picture), sorted
+    std::vector<std::wstring> out;
     DWORD at = GetFileAttributesW(dir.c_str());
-    if (at == INVALID_FILE_ATTRIBUTES) return;
-    if (!(at & FILE_ATTRIBUTE_DIRECTORY)) { g_wFiles.push_back(dir); return; }
+    if (at == INVALID_FILE_ATTRIBUTES) return out;
+    if (!(at & FILE_ATTRIBUTE_DIRECTORY)) { out.push_back(dir); return out; }
     if (dir.back() != L'\\' && dir.back() != L'/') dir += L'\\';
     WIN32_FIND_DATAW fd;
     HANDLE f = FindFirstFileW((dir + L"*").c_str(), &fd);
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (f == INVALID_HANDLE_VALUE) return out;
     do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (sub && fd.cFileName[0] != L'.') for (auto& p : ScanPics(dir + fd.cFileName)) out.push_back(p);
+            continue;
+        }
         PCWSTR dot = wcsrchr(fd.cFileName, L'.');
         if (!dot) continue;
         for (PCWSTR ext : {L".jpg", L".jpeg", L".png", L".bmp", L".webp", L".jxr", L".tif", L".tiff"})
-            if (!_wcsicmp(dot, ext)) { g_wFiles.push_back(dir + fd.cFileName); break; }
+            if (!_wcsicmp(dot, ext)) { out.push_back(dir + fd.cFileName); break; }
     } while (FindNextFileW(f, &fd));
     FindClose(f);
-    std::sort(g_wFiles.begin(), g_wFiles.end());
+    std::sort(out.begin(), out.end());
+    return out;
 }
+static void WallScan() { g_wFiles = ScanPics(g_s.wallFolder); }
 
 static bool WallCreate() {
 
@@ -10670,6 +10688,302 @@ static void WallTick() {  // from the 500 ms refresh
     if (g_s.wallMin > 0 && GetTickCount64() - g_wLast >= (ULONGLONG)g_s.wallMin * 60000) WallNext();
 }
 
+
+// ---- the wallpaper picker: a filmstrip of the wallpaper folder over the blurred desktop, opened by the wallpaper button.
+// Clicking a picture sets it (with the engine's transition when the engine is on); the wheel, arrows and Home/End browse,
+// Esc or a click outside closes. shortcut: thumbnails are decoded one per frame, and only the ones near the middle.
+struct WpkItem { std::wstring path; HBITMAP thumb = nullptr; bool failed = false; };
+static std::vector<WpkItem> g_wpkItems;
+static float g_wpkPos, g_wpkVel, g_wpkTarget, g_wpkOpen;
+static int g_wpkW, g_wpkH, g_wpkHover = -1, g_wpkCur = -1;
+static bool g_wpkClosing, g_wpkBrowseHot;
+static ULONGLONG g_wpkLastUs;
+static HDC g_wpkMem, g_wpkBlk;
+static HBITMAP g_wpkBmp, g_wpkBlkBmp;
+static HFONT g_wpkFont, g_wpkBold;
+static int WpkTw() { return std::max(220, g_wpkW * 19 / 100); }
+static int WpkTh() { return WpkTw() * 9 / 16; }
+static int WpkGap() { return WpkTw() / 12; }
+static RECT WpkRect(int i) {  // the picture's place at the current scroll position
+    int tw = WpkTw(), th = WpkTh(), cx = g_wpkW / 2 + (int)lroundf((i - g_wpkPos) * (tw + WpkGap())), cy = g_wpkH / 2;
+    return {cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2};
+}
+static RECT WpkBrowse() { return {g_wpkW / 2 - 110, g_wpkH / 2 + WpkTh() / 2 + 92, g_wpkW / 2 + 110, g_wpkH / 2 + WpkTh() / 2 + 132}; }
+
+// the picture cover-fitted into a tw x th bitmap
+static HBITMAP WpkThumb(const std::wstring& path, int tw, int th) {
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    HBITMAP out = nullptr;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+        SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&w, &h)) && w && h) {
+        double s = std::max(tw / (double)w, th / (double)h);
+        UINT sw = std::max<UINT>(tw, (UINT)ceil(w * s)), sh = std::max<UINT>(th, (UINT)ceil(h * s));
+        if (SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+            SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
+            void* bits = nullptr;
+            out = MakeDib(tw, th, &bits);
+            WICRect rc{(INT)((sw - tw) / 2), (INT)((sh - th) / 2), tw, th};
+            if (out && FAILED(cv->CopyPixels(&rc, tw * 4, tw * th * 4, (BYTE*)bits))) { DeleteObject(out); out = nullptr; }
+        }
+    }
+    Rel(cv); Rel(sc); Rel(fr); Rel(dec);
+    return out;
+}
+
+static void WpkClose() {
+    if (g_wpk && !g_wpkClosing) { g_wpkClosing = true; g_wpkLastUs = 0; }
+}
+static void WpkFinish() {
+    KillTimer(g_wpk, 1);
+    DestroyWindow(g_wpk);
+    g_wpk = nullptr;
+    for (auto& it : g_wpkItems) if (it.thumb) DeleteObject(it.thumb);
+    g_wpkItems.clear();
+    if (g_wpkMem) { DeleteDC(g_wpkMem); g_wpkMem = nullptr; }
+    if (g_wpkBmp) { DeleteObject(g_wpkBmp); g_wpkBmp = nullptr; }
+    if (g_wpkBlk) { DeleteDC(g_wpkBlk); g_wpkBlk = nullptr; }
+    if (g_wpkBlkBmp) { DeleteObject(g_wpkBlkBmp); g_wpkBlkBmp = nullptr; }
+    if (g_wpkFont) { DeleteObject(g_wpkFont); g_wpkFont = nullptr; }
+    if (g_wpkBold) { DeleteObject(g_wpkBold); g_wpkBold = nullptr; }
+    timeEndPeriod(1);
+    RedrawAll();
+}
+
+// Sets a picture: the engine plays its transition to it; with the engine off Windows just switches
+static void WallGo(const std::wstring& path) {
+    if (g_wHwnd && g_wRt && !g_wBusy && g_s.wallOn) {
+        int idx = -1;
+        for (int i = 0; i < (int)g_wFiles.size(); i++) if (!_wcsicmp(g_wFiles[i].c_str(), path.c_str())) idx = i;
+        if (idx < 0) { g_wFiles.push_back(path); idx = (int)g_wFiles.size() - 1; }
+        if (g_wFiles.size() >= 2) { WallNext(idx); return; }
+    }
+    WallSet(path);
+    g_wPath = path;
+    g_glassGen++;
+    RedrawAll();
+}
+
+static void WpkPick(int i) {
+    if (i < 0 || i >= (int)g_wpkItems.size()) return;
+    std::wstring p = g_wpkItems[i].path;
+    WpkClose();
+    WallGo(p);
+}
+
+static void WpkBrowseFile() {
+    WCHAR file[MAX_PATH] = L"";
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof(o);
+    o.hwndOwner = g_wpk;
+    o.lpstrFilter = L"Pictures\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.jxr;*.tif;*.tiff\0All files\0*.*\0";
+    o.lpstrFile = file;
+    o.nMaxFile = MAX_PATH;
+    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&o)) { WpkClose(); WallGo(file); }
+}
+
+static void WpkPaint(HWND h) {
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    HDC m = g_wpkMem;
+    if (!m) { EndPaint(h, &ps); return; }
+    int W = g_wpkW, H = g_wpkH, n = (int)g_wpkItems.size(), tw = WpkTw(), th = WpkTh();
+    if (g_bgBlur) BitBlt(m, 0, 0, W, H, g_dcBlur, 0, 0, SRCCOPY);
+    else { RECT r{0, 0, W, H}; HBRUSH b = CreateSolidBrush(Cr(g_s.bg)); FillRect(m, &r, b); DeleteObject(b); }
+    BLENDFUNCTION veil{AC_SRC_OVER, 0, 110, 0};  // a dark veil so the pictures stand out
+    AlphaBlend(m, 0, 0, W, H, g_wpkBlk, 0, 0, 1, 1, veil);
+    SetBkMode(m, TRANSPARENT);
+    COLORREF tx = RGB(245, 245, 247), dim = RGB(190, 192, 200), ac = Cr(g_s.accent);
+    HGDIOBJ of = SelectObject(m, g_wpkBold);
+    RECT t{0, H / 2 - th / 2 - 110, W, H / 2 - th / 2 - 60};
+    SetTextColor(m, tx);
+    DrawTextW(m, L"Choose a wallpaper", -1, &t, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    SelectObject(m, g_wpkFont);
+    WCHAR cnt[96];
+    swprintf_s(cnt, n == 1 ? L"1 picture" : L"%d pictures", n);
+    RECT t2{0, t.bottom - 6, W, t.bottom + 28};
+    SetTextColor(m, dim);
+    DrawTextW(m, cnt, -1, &t2, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    if (!n) {
+        RECT e{0, H / 2 - 20, W, H / 2 + 20};
+        DrawTextW(m, L"No pictures here. Set a folder under Settings > Wallpaper, or browse for one.", -1, &e, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+    for (int i = 0; i < n; i++) {
+        RECT r = WpkRect(i);
+        if (r.right < -40 || r.left > W + 40) continue;
+        bool hot = i == g_wpkHover, cur = i == g_wpkCur;
+        if (hot) { int gx = tw / 28, gy = th / 28; r = {r.left - gx, r.top - gy, r.right + gx, r.bottom + gy}; }
+        int rad = 26;
+        WpkItem& it = g_wpkItems[i];
+        if (it.thumb) {
+            HRGN rg = CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1, rad, rad);
+            SelectClipRgn(m, rg);
+            HDC src = CreateCompatibleDC(m);
+            HGDIOBJ ob = SelectObject(src, it.thumb);
+            SetStretchBltMode(m, HALFTONE);
+            StretchBlt(m, r.left, r.top, r.right - r.left, r.bottom - r.top, src, 0, 0, tw, th, SRCCOPY);
+            SelectObject(src, ob);
+            DeleteDC(src);
+            SelectClipRgn(m, nullptr);
+            DeleteObject(rg);
+        } else UiBox(m, r, RGB(44, 46, 54), CLR_NONE, 1, rad);
+        UiBox(m, r, CLR_NONE, hot ? ac : cur ? RGB(255, 255, 255) : RGB(120, 124, 136), hot || cur ? 3 : 1, rad);
+        if (hot || cur) {  // the name (or "Current") on a chip under the picture
+            std::wstring nm = cur && !hot ? L"Current" : it.path.substr(it.path.find_last_of(L"\\/") + 1);
+            size_t dot = nm.find_last_of(L'.');
+            if (dot != std::wstring::npos && nm != L"Current") nm.resize(dot);
+            RECT c{r.left + 20, r.bottom + 14, r.right - 20, r.bottom + 46};
+            UiPill(m, c, nm, true);
+        }
+    }
+    RECT b = WpkBrowse();
+    UiBox(m, b, g_wpkBrowseHot ? RGB(70, 74, 88) : RGB(44, 46, 54), g_wpkBrowseHot ? ac : RGB(100, 104, 116), 1, 40);
+    SetTextColor(m, tx);
+    DrawTextW(m, L"Browse for a file...", -1, &b, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    RECT hint{0, H - 70, W, H - 36};
+    SetTextColor(m, dim);
+    DrawTextW(m, L"Click a picture to apply it   -   wheel or arrows to browse   -   Esc to close", -1, &hint, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    SelectObject(m, of);
+    BitBlt(dc, 0, 0, W, H, m, 0, 0, SRCCOPY);
+    EndPaint(h, &ps);
+}
+
+static void WpkTick() {
+    LARGE_INTEGER qc, qf;
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    ULONGLONG us = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
+    if (!g_wpkLastUs) g_wpkLastUs = us;
+    float dt = std::min((us - g_wpkLastUs) / 1e6f, .05f);
+    g_wpkLastUs = us;
+    int steps = std::max(1, (int)ceilf(dt / .004f));
+    float hs = dt / steps, k = 220.f, c = 2 * sqrtf(k) * .9f;
+    for (int i = 0; i < steps; i++) { g_wpkVel += (-k * (g_wpkPos - g_wpkTarget) - c * g_wpkVel) * hs; g_wpkPos += g_wpkVel * hs; }
+    g_wpkOpen += ((g_wpkClosing ? 0.f : 1.f) - g_wpkOpen) * (1 - expf(-dt * 10));
+    if (g_wpkClosing && g_wpkOpen < .03f) { WpkFinish(); return; }
+    // one thumbnail a frame, the nearest to the middle first
+    int best = -1;
+    float bd = 1e9f;
+    for (int i = 0; i < (int)g_wpkItems.size(); i++) {
+        if (g_wpkItems[i].thumb || g_wpkItems[i].failed) continue;
+        float d = fabsf(i - g_wpkPos);
+        if (d < bd && d < 6.f) { bd = d; best = i; }
+    }
+    if (best >= 0) {
+        g_wpkItems[best].thumb = WpkThumb(g_wpkItems[best].path, WpkTw(), WpkTh());
+        g_wpkItems[best].failed = !g_wpkItems[best].thumb;
+    }
+    SetLayeredWindowAttributes(g_wpk, 0, (BYTE)std::clamp(g_wpkOpen * 254.f, 1.f, 254.f), LWA_ALPHA);
+    InvalidateRect(g_wpk, nullptr, FALSE);
+}
+
+static LRESULT CALLBACK WpkProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: WpkPaint(h); return 0;
+        case WM_TIMER: if (w == 1) WpkTick(); return 0;
+        case WM_MOUSEMOVE: {
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            int hv = -1;
+            for (int i = 0; i < (int)g_wpkItems.size(); i++) { RECT r = WpkRect(i); if (PtInRect(&r, p)) hv = i; }
+            RECT b = WpkBrowse();
+            bool bh = PtInRect(&b, p) != 0;
+            if (hv != g_wpkHover || bh != g_wpkBrowseHot) { g_wpkHover = hv; g_wpkBrowseHot = bh; }
+            SetCursor(LoadCursor(nullptr, hv >= 0 || bh ? IDC_HAND : IDC_ARROW));
+            return 0;
+        }
+        case WM_SETCURSOR:
+            if (LOWORD(l) == HTCLIENT) { SetCursor(LoadCursor(nullptr, g_wpkHover >= 0 || g_wpkBrowseHot ? IDC_HAND : IDC_ARROW)); return TRUE; }
+            break;
+        case WM_LBUTTONDOWN: {
+            if (g_wpkClosing) return 0;
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            RECT b = WpkBrowse();
+            if (PtInRect(&b, p)) { WpkBrowseFile(); return 0; }
+            for (int i = 0; i < (int)g_wpkItems.size(); i++) { RECT r = WpkRect(i); if (PtInRect(&r, p)) { WpkPick(i); return 0; } }
+            WpkClose();
+            return 0;
+        }
+        case WM_MOUSEWHEEL:
+            g_wpkTarget = std::clamp(g_wpkTarget - GET_WHEEL_DELTA_WPARAM(w) / 120 * 1.5f, 0.f, std::max(0.f, g_wpkItems.size() - 1.f));
+            return 0;
+        case WM_KEYDOWN: {
+            float last = std::max(0.f, g_wpkItems.size() - 1.f);
+            if (w == VK_ESCAPE) WpkClose();
+            else if (w == VK_RIGHT) g_wpkTarget = std::min(last, roundf(g_wpkTarget) + 1);
+            else if (w == VK_LEFT) g_wpkTarget = std::max(0.f, roundf(g_wpkTarget) - 1);
+            else if (w == VK_HOME) g_wpkTarget = 0;
+            else if (w == VK_END) g_wpkTarget = last;
+            else if (w == VK_RETURN) WpkPick(g_wpkHover >= 0 ? g_wpkHover : (int)roundf(g_wpkTarget));
+            return 0;
+        }
+        case WM_KILLFOCUS: case WM_ACTIVATE:
+            if (m == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE) return 0;
+            if (!g_wpkClosing && GetForegroundWindow() != h && GetWindow(GetForegroundWindow(), GW_OWNER) != h) WpkClose();  // clicking elsewhere closes it
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void WpkOpen() {
+    if (g_wpk) return;
+    std::wstring dir = g_s.wallFolder;
+    bool sub = false;
+    if (dir.empty() || GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES) {  // no folder set: the pictures that come with Windows
+        WCHAR wd[MAX_PATH];
+        GetWindowsDirectoryW(wd, MAX_PATH);
+        dir = std::wstring(wd) + L"\\Web\\Wallpaper";
+        sub = true;
+    }
+    g_wpkItems.clear();
+    for (auto& p : ScanPics(dir, sub)) g_wpkItems.push_back({p});
+    g_wpkW = g_mon.right - g_mon.left;
+    g_wpkH = g_mon.bottom - g_mon.top;
+    std::wstring cur = g_s.wallOn && !g_wPath.empty() ? g_wPath : WallpaperPath();
+    g_wpkCur = -1;
+    for (int i = 0; i < (int)g_wpkItems.size(); i++) if (!_wcsicmp(g_wpkItems[i].path.c_str(), cur.c_str())) g_wpkCur = i;
+    g_wpkPos = g_wpkTarget = (float)std::max(0, g_wpkCur);
+    g_wpkVel = g_wpkOpen = 0;
+    g_wpkHover = -1;
+    g_wpkClosing = g_wpkBrowseHot = false;
+    g_wpkLastUs = 0;
+    g_wpk = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, L"WhWallPick", L"", WS_POPUP, g_mon.left, g_mon.top, g_wpkW, g_wpkH,
+                            nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!g_wpk) return;
+    SetLayeredWindowAttributes(g_wpk, 0, 1, LWA_ALPHA);
+    g_wpkFont = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    g_wpkBold = CreateFontW(-34, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
+    BuildBackgrounds();
+    HDC dc = GetDC(g_wpk);
+    g_wpkMem = CreateCompatibleDC(dc);
+    g_wpkBmp = CreateCompatibleBitmap(dc, g_wpkW, g_wpkH);
+    SelectObject(g_wpkMem, g_wpkBmp);
+    g_wpkBlk = CreateCompatibleDC(dc);
+    void* px = nullptr;
+    g_wpkBlkBmp = MakeDib(1, 1, &px);
+    if (px) *(DWORD*)px = 0;
+    SelectObject(g_wpkBlk, g_wpkBlkBmp);
+    ReleaseDC(g_wpk, dc);
+    timeBeginPeriod(1);
+    ShowWindow(g_wpk, SW_SHOW);
+    SetWindowPos(g_wpk, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    for (auto& s : g_strips)  // the bar and frame stay above it, so the button can close it again
+        if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetForegroundWindow(g_wpk);
+    SetFocus(g_wpk);
+    SetTimer(g_wpk, 1, 12, nullptr);
+    RedrawAll();
+}
+
+static void WpkToggle() {
+    if (g_wpk && !g_wpkClosing) WpkClose();
+    else if (!g_wpk) WpkOpen();
+}
 static void TrailApply();
 static void DlApply();
 static void IdxEnsure();
@@ -12936,6 +13250,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
                 } else if (m == WM_LBUTTONUP && hit.kind == K_SEARCH) {
                     OpenSpot();
+                } else if (m == WM_LBUTTONUP && hit.kind == K_WALL) {
+                    WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
@@ -12994,6 +13310,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 }
                 if (id >= 0) switch (g_hits[id].kind) {
                     case K_WIFI: page = L"ms-settings:network-wifi"; break;
+                    case K_WALL: page = L"ms-settings:personalization-background"; break;
                     case K_BT: page = L"ms-settings:bluetooth"; break;
                     case K_BAT: page = L"ms-settings:batterysaver"; break;
                     case K_BRI: page = L"ms-settings:display"; break;
@@ -13301,6 +13618,12 @@ static DWORD WINAPI UiThread(void*) {
     swc.hInstance = GetModuleHandle(nullptr);
     swc.lpszClassName = L"WhSwitcher";
     RegisterClassW(&swc);
+    WNDCLASSW wpc{};
+    wpc.lpfnWndProc = WpkProc;
+    wpc.hInstance = GetModuleHandle(nullptr);
+    wpc.lpszClassName = L"WhWallPick";
+    wpc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&wpc);
 
     WNDCLASSW osc{};
     osc.lpfnWndProc = OsdProc;

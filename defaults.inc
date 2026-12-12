@@ -82,6 +82,7 @@
 {L"aiWarn", L"80"},
 {L"aiCrit", L"95"},
 {L"aiNotify", L"true"},
+{L"showWallpaper", L"false"},
 {L"showLaunch", L"false"},
 {L"liveStyle", L"number"},
 {L"liveRate", L"1"},

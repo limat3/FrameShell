@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.23.4** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.24.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -163,6 +163,9 @@ FrameShell briefly had Shift + drag snap zones and a link to the GlazeWM tiling 
 
 ### Wallpaper engine
 Point it at a folder of pictures (settings → **Wallpaper**) and the sidebar changes your desktop wallpaper on a timer, with a transition: **fade**, **wipe**, **grow from the pointer**, **slide** or random. Change it by hand with the hot corner action *Next wallpaper* or the tray menu. The transition plays in a click-through overlay for about a second, then the real Windows wallpaper stays — so it works on Windows 11 24H2 and nothing runs while idle. Turning it on replaces your current wallpaper.
+- **Wallpaper button** - turn it on under Settings -> Buttons. Clicking it blurs the desktop and shows a filmstrip of your wallpaper folder; click a picture and the wallpaper morphs to it with your chosen transition. Wheel or arrows browse, Esc closes, *Browse for a file* picks any picture.
+
+![The wallpaper picker](docs/img/wallpaper-picker.png)
 
 ### Start with Windows, restart and updates
 Settings → **General**:

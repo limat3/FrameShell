@@ -1,3 +1,6 @@
+{1, L"v1.24.0"},
+{2, L"New"},
+{3, L"A wallpaper button. Turn it on under Settings -> Buttons -> Wallpaper button. Clicking it dims and blurs the desktop and shows a filmstrip of your wallpaper folder in the middle of the screen. Click a picture to apply it, and the wallpaper morphs to it with the transition you chose (fade, wipe, grow or slide). Scroll with the wheel or the arrow keys, press Esc or click outside to close, or use Browse for a file for any picture. With no folder set it lists the pictures that come with Windows. Right-click the button for Windows' own background settings."},
 {1, L"v1.23.4"},
 {2, L"New"},
 {3, L"A What's new page in Settings. A new entry under System, below General, lists every release and what it added, newest first. It is built from the changelog, so each new release shows up in it by itself."},

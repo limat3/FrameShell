@@ -114,6 +114,7 @@
 {L"swSpeed", L"normal"},
 {L"organiseDownloads", L"false"},
 {L"downloadsLayout", L"datesite"},
+{L"downloadsOther", L"true"},
 {L"downloadsFolder", L""},
 {L"searchButton", L"icon"},
 {L"batteryStyle", L"ios"},

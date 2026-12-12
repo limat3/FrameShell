@@ -389,12 +389,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - normal: Normal
   - fast: Fast
 - organiseDownloads: false
-  $name: Put new downloads in Date\\Site folders
+  $name: Put new downloads in Date\\Website or App folders
 - downloadsLayout: datesite
   $name: Download folder layout
   $options:
   - datesite: Date, then website (Downloads\\2026-12-07\\github.com)
   - sitedate: Website, then date (Downloads\\github.com\\2026-12-07)
+- downloadsOther: true
+  $name: Also file downloads with no known website or app (under Other)
 - downloadsFolder: ""
   $name: Downloads folder (empty = the Windows Downloads folder)
 - searchButton: icon
@@ -772,7 +774,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1133,6 +1135,7 @@ static void LoadSettings() {
         }
         g_s.dlRoot = StrSetting(L"downloadsFolder");
         g_s.dlSiteFirst = StrSetting(L"downloadsLayout") == L"sitedate";
+        g_s.dlOther = Wh_GetIntSetting(L"downloadsOther") != 0;
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
@@ -11900,9 +11903,25 @@ static std::wstring DlSite(const std::wstring& file) {
         if (w.empty()) continue;
         // Microsoft apps and WhatsApp open their files through a web address: file them under the app, not the address
         static const std::pair<PCWSTR, PCWSTR> apps[] = {{L"whatsapp.", L"WhatsApp"}, {L"teams.", L"Teams"}, {L"outlook.", L"Outlook"}, {L"sharepoint.", L"SharePoint"},
-                                                         {L"onedrive.", L"OneDrive"}, {L"office.", L"Office"}, {L"live.com", L"Microsoft"}};
+                                                         {L"onedrive.", L"OneDrive"}, {L"office.", L"Office"}, {L"live.com", L"Microsoft"}, {L"t.me", L"Telegram"}, {L"telegram.", L"Telegram"},
+                                                         {L"discord", L"Discord"}, {L"slack.", L"Slack"}, {L"zoom.", L"Zoom"}, {L"dropbox.", L"Dropbox"}, {L"drive.google.", L"Google Drive"},
+                                                         {L"docs.google.", L"Google Docs"}, {L"mail.google.", L"Gmail"}, {L"notion.", L"Notion"}, {L"figma.", L"Figma"}};
         for (auto& a : apps) if (w.find(a.first) != std::wstring::npos) return a.second;
         return w;
+    }
+    // no address: Store apps and Windows record the app that wrote the file, as "<publisher>.<App>_<id>"
+    {
+        size_t p = z.find("LastWriterPackageFamilyName=");
+        if (p != std::string::npos) {
+            p += 28;
+            std::string pf = z.substr(p, z.find_first_of("\r\n", p) - p);
+            pf = pf.substr(0, pf.find('_'));
+            if (size_t d = pf.find('.'); d != std::string::npos) pf.erase(0, d + 1);
+            std::wstring w;
+            for (char c : pf) if (isalnum((unsigned char)c)) w += (WCHAR)c;
+            if (_wcsicmp(w.substr(0, 8).c_str(), L"whatsapp") == 0) return L"WhatsApp";
+            if (!w.empty()) return w;
+        }
     }
     return L"";
 }
@@ -11911,6 +11930,7 @@ static std::wstring DlSite(const std::wstring& file) {
 static std::wstring DlSource(const std::wstring& dir, const std::wstring& n) {
     std::wstring site = DlSite(dir + L"\\" + n);
     if (site.empty() && Lower(n).starts_with(L"whatsapp ")) site = L"WhatsApp";
+    if (site.empty() && g_s.dlOther) site = L"Other";  // no address, no app name: filed together so nothing is left loose
     return site;
 }
 

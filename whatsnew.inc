@@ -1,3 +1,6 @@
+{1, L"v1.26.1"},
+{2, L"New"},
+{3, L"Downloads from every app go into Date\\App folders. The download organiser now recognises more apps (Telegram, Discord, Slack, Zoom, Dropbox, Google Drive, Docs, Gmail and any Store app Windows records as the writer), and files with no known source are filed under Other instead of being left loose. A new switch, Also file downloads with no known source, turns that last part off."},
 {1, L"v1.26.0"},
 {2, L"New"},
 {3, L"Gaming mode. A game-controller button on the bar (Settings -> Buttons -> Gaming mode button), or the Gaming mode hot-corner action, freezes the apps on a list so the game gets the PC: they use no CPU and their memory is trimmed to free RAM. Nothing is killed, so no unsaved work is lost. Apps wake while you have one in front and resume the moment the mode ends."},

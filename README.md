@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.26.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.26.1** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -183,7 +183,7 @@ Settings → **Wallpaper → Colours follow the wallpaper** picks the background
 On a Precision Touchpad, three-finger and four-finger taps and swipes can each run an action (settings → **Touchpad**). Pick from: Activities overview, Spotlight, Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot, Next wallpaper, Window switcher, Middle click, Play / pause, the quick tools below, and (four fingers) volume and brightness. Swipe sensitivity is Low, Medium or High.
 
 ### Download sorting
-Settings → **Search and files → Downloads**. Turn on *Organise downloads* and each file that finishes in your Downloads folder moves into `Downloads\<date>\<website>` (or website first, your choice). The website comes from the page the browser says the file came from; files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app's name, and files called "WhatsApp Image / Video / Audio ..." under `WhatsApp`. Files with no known source stay where they are, and only files that appear after FrameShell starts are moved. Off by default.
+Settings → **Search and files → Downloads**. Turn on *Organise downloads* and each file that finishes in your Downloads folder moves into `Downloads\<date>\<website>` (or website first, your choice). The website comes from the page the browser says the file came from; files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app's name, and files called "WhatsApp Image / Video / Audio ..." under `WhatsApp`. More apps are recognised: Telegram, Discord, Slack, Zoom, Dropbox, Google Drive, Docs and Gmail, plus any Store app that Windows records as the file's writer (for example `WhatsApp`). Files with no known website or app go to a folder called `Other`, so nothing is left loose; turn off *Also file downloads with no known source* to leave them where they are. Only files that appear after FrameShell starts are moved. Off by default.
 
 ### Window switcher and Alt+Tab
 A full-screen overlay of your open windows with live previews. A three-finger swipe **follows your fingers** and lifting picks the card in the middle; the picked card then **morphs into its real window** while the rest fade away.

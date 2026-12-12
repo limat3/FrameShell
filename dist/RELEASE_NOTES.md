@@ -1,3 +1,9 @@
+# FrameShell v1.26.1
+
+## New
+
+- **Downloads from every app go into Date\App folders.** The download organiser now recognises more apps (Telegram, Discord, Slack, Zoom, Dropbox, Google Drive, Docs, Gmail and any Store app Windows records as the writer), and files with no known source are filed under *Other* instead of being left loose. A new switch, *Also file downloads with no known source*, turns that last part off.
+
 # FrameShell v1.26.0
 
 ## New

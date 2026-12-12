@@ -269,7 +269,8 @@ static Field g_fields[] = {
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
     {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
     {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
-    {L"organiseDownloads", L"Put new downloads in Date\\Site folders", T_CHK, nullptr, 0, 5},
+    {L"organiseDownloads", L"Put new downloads in Date\\Website or App folders", T_CHK, nullptr, 0, 5},
+    {L"downloadsOther", L"Also file downloads with no known source (under Other)", T_CHK, nullptr, 0, 5},
     {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 5},
     {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 5},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
@@ -366,7 +367,7 @@ static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"i
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
-    L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsFolder"};
+    L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
 static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"iconWeight", L"iconColor", L"accentButtons", L"#ACTIVE APP", L"nameGlow", L"nameSlideMs", L"activeBarStyle", L"activeFillMotion",
     L"#WHAT GLOWS", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",

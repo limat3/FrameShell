@@ -21,7 +21,7 @@ static const Opt kCorner[] = {
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
     {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
-    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}};
+    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
@@ -207,6 +207,11 @@ static Field g_fields[] = {
     {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 13},
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 13},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 2},
+    {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 2},
+    {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
+    {L"gameAuto", L"Start by itself in a full-screen game", T_CHK, nullptr, 0, 2},
+    {L"gamePower", L"Best-performance power mode", T_CHK, nullptr, 0, 2},
+    {L"gameDnd", L"Turn Do Not Disturb on", T_CHK, nullptr, 0, 2},
     {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 13, 1, 180},
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
@@ -356,7 +361,7 @@ static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accent
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};

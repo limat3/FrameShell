@@ -1,3 +1,12 @@
+# FrameShell v1.26.0
+
+## New
+
+- **Gaming mode.** A game-controller button on the bar (Settings -> Buttons -> Gaming mode button), or the *Gaming mode* hot-corner action, freezes the apps on a list so the game gets the PC: they use no CPU and their memory is trimmed to free RAM. Nothing is killed, so no unsaved work is lost. Apps wake while you have one in front and resume the moment the mode ends.
+- **Safe by design.** Windows' own processes, security software and FrameShell are never frozen, whatever the list says. A note of what was frozen is kept, so if the bar is ever killed, the next start resumes everything.
+- **The rest of the boost.** The full-screen game gets a higher priority, Windows is asked for its best-performance power mode, and Do Not Disturb turns on; all of it is put back afterwards. Each part has its own switch, and the app list is editable.
+- **Automatic option.** Turn on *Start by itself in a full-screen game* and the mode starts when a game goes full screen and ends a few seconds after you leave it.
+
 # FrameShell v1.25.1
 
 ## New

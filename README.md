@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.25.1** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.26.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -201,6 +201,8 @@ One box for apps, open windows, pinned files and quick maths. Open it from a hot
 Each can be put on any gesture:
 - **Focus mode** — starts the Pomodoro timer and silences notifications; the next gesture ends it.
 - **Quick notes and meetings** — one window with three tabs. *Notes* is a small notepad kept in `%APPDATA%\FrameShell\notes.txt`; *Meetings* is where you add meeting links and times. A touchpad gesture or hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
+- **Gaming mode** — a game-controller button (Settings → Buttons) or the *Gaming mode* hot-corner action. It **freezes** (suspends, never kills) the programs on a list (browsers, chat, Office, sync apps by default; you can edit it), so they use no CPU and their memory is trimmed for the game. They wake while you have one in front, and resume when the mode ends. It also raises the full-screen game's priority, asks Windows for its best-performance power mode and turns Do Not Disturb on, then puts everything back. Windows' own processes, security software and FrameShell are never frozen. *Start by itself in a full-screen game* is optional. If the bar is killed while the mode is on, the next start resumes everything.
+
 - **Rewrite (offline AI writing help)** — the third tab of that window. Paste text, pick a tone (Professional, Friendly, Concise, Fix grammar only) and press Rewrite or Ctrl+Enter. It runs Qwen2.5 1.5B on your CPU through llama.cpp, so nothing leaves the PC. The tab offers a one-click download of the model (1.1 GB) and the llama.cpp program for your PC (ARM64 on Snapdragon, x64 on Intel and AMD); until then it does a quick rule-based polish. Open it from a hot corner or gesture with the *Rewrite* action (the notes and meetings windows have corner actions too).
 
   ![The Rewrite tab](docs/img/rewrite-tab.png)

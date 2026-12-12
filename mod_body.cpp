@@ -296,6 +296,16 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Notify once per 5-hour block when the AI usage passes 90 percent
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
+- showGaming: false
+  $name: Show the gaming mode button (freezes the apps in the list below so the game gets the PC)
+- gameApps: "chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,Spotify.exe,WhatsApp.exe,Telegram.exe,Slack.exe,Teams.exe,ms-teams.exe,OneDrive.exe,Dropbox.exe,EXCEL.EXE,WINWORD.EXE,POWERPNT.EXE,Notion.exe"
+  $name: Gaming mode freezes these programs (exe names, commas). They wake while you have one in front and resume when the mode ends
+- gameAuto: false
+  $name: Start gaming mode by itself when a full-screen game starts, and end it when you leave
+- gamePower: true
+  $name: Gaming mode asks Windows for its best-performance power mode
+- gameDnd: true
+  $name: Gaming mode turns Do Not Disturb on
 - showLaunch: false
   $name: Show the quick-launch button (opens one app of your choice)
 - liveStyle: number
@@ -596,6 +606,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
+  - gaming: Gaming mode (freeze the apps in the list)
 - hotCornerTopRight: spotlight
   $name: Top-right hot corner
   $options:
@@ -615,6 +626,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
+  - gaming: Gaming mode (freeze the apps in the list)
 - hotCornerBottomLeft: pinnedapps
   $name: Bottom-left hot corner
   $options:
@@ -634,6 +646,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
+  - gaming: Gaming mode (freeze the apps in the list)
 - hotCornerBottomRight: taskview
   $name: Bottom-right hot corner
   $options:
@@ -653,6 +666,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
+  - gaming: Gaming mode (freeze the apps in the list)
 - overviewBackground: wallpaper
   $name: Activities overview backdrop
   $options:
@@ -741,6 +755,8 @@ struct Settings {
     bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
     float iconW = 1.7f;               // stroke width of the line icons
+    bool showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
+    std::wstring gameApps;
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
     std::wstring wxCity, launchPath;
@@ -929,14 +945,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1025,6 +1041,11 @@ static void LoadSettings() {
     g_s.showWeather = flag(L"showWeather");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
+    g_s.showGame = flag(L"showGaming");
+    g_s.gameAuto = flag(L"gameAuto");
+    g_s.gamePower = flag(L"gamePower");
+    g_s.gameDnd = flag(L"gameDnd");
+    g_s.gameApps = StrSetting(L"gameApps");
     g_s.showAi = flag(L"showAi");
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
@@ -1838,6 +1859,8 @@ static void MediaCmd(LONG c) {
 // ---------------------------------------------------------------- Do Not Disturb and the focus timer
 // Do Not Disturb is the switch Settings itself flips: banners off for every app, toasts still reach the Action Center.
 static bool g_dnd;
+static void GameToggle();
+static bool g_game;  // gaming mode is on
 static const WCHAR kNotifKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
 static void ReadDnd() {
     DWORD v = 1, n = sizeof(v);
@@ -4704,6 +4727,14 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 4.f, cy - 3.f), 1.5f, 1.5f), br, w, ss);
             break;
         }
+        case K_GAME: {  // a game controller: body, d-pad and two buttons
+            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 10.f, cy - 5.5f, cx + 10.f, cy + 6.5f), 5.5f, 5.5f);
+            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            line(-5.5f, -0.5f, -2.5f, -0.5f); line(-4.f, -2.f, -4.f, 1.f);
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 3.f, cy + 1.f), 1.f, 1.f), br, w, ss);
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.f, cy - 1.5f), 1.f, 1.f), br, w, ss);
+            break;
+        }
         case K_LAUNCH:  // four tiles
             for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
                 auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
@@ -4766,6 +4797,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
             case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
             case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
+            case K_GAME: c = D2D1::ColorF(0.45f, 0.90f, 0.45f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -5752,6 +5784,7 @@ static void DrawStrip(Strip& st) {
             {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet && g_s.meetPos == 3, nullptr, ac},  // placed elsewhere: drawn on its own, below
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
+            {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
@@ -5940,7 +5973,7 @@ static void DrawStrip(Strip& st) {
             int id = AddHit(rf, b.k, b.idx);
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
-            bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND ||
+            bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
                           b.k == K_POMO || b.k == K_MEDIA;
             bool filled = g_s.accentButtons && toggle && b.on;
             if (g_s.accentButtons) {
@@ -5958,7 +5991,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -13183,6 +13216,7 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"pinnedapps" && c >= 0) CornerPanel(K_PINAPPS, c);
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
+    else if (a == L"gaming") GameToggle();
     else if (a == L"switcher") SwStep(1);
     else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
@@ -13287,6 +13321,199 @@ static bool FrontCoversScreen(bool exact = false) {
     if (!GetWindowRect(f, &r) || !GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mi)) return false;
     if (exact) return r.left == mi.rcMonitor.left && r.top == mi.rcMonitor.top && r.right == mi.rcMonitor.right && r.bottom == mi.rcMonitor.bottom;
     return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+}
+
+// ---------------------------------------------------------------- Gaming mode
+// Freezes (suspends, never kills) the apps named in "gameApps", so they use no CPU and their memory is trimmed for the game; they
+// resume the moment the mode ends, or while one is in front of the game. It also raises the full-screen game's priority, asks
+// Windows for its best-performance power mode and turns Do Not Disturb on, and puts all of it back afterwards. Windows' own
+// processes, security software and anything the bar needs are never frozen, whatever the list says.
+// shortcut: apps started after the mode began are not frozen (it takes the list once); a crash leaves them frozen until the
+// bar starts again (gaming.txt records them and the next start resumes them).
+struct GameProc { DWORD pid; FILETIME ct; std::wstring exe; bool frozen; };
+static bool g_gameAuto;
+static int g_gameQuiet;
+static std::vector<GameProc> g_gameProcs;
+static DWORD g_gameFg;                // the game whose priority was raised
+static DWORD g_gameFgPrio;
+static bool g_gamePrevDnd, g_gameDndSet;
+static GUID g_gamePrevOv;
+static bool g_gameOvSet;
+typedef LONG(NTAPI* NtProcFn)(HANDLE);
+typedef DWORD(WINAPI* PwrGetOv)(GUID*);
+typedef DWORD(WINAPI* PwrSetOv)(const GUID*);
+static const GUID kOvBest = {0xded574b5, 0x45a0, 0x4f42, {0x87, 0x37, 0x46, 0x34, 0x5c, 0x09, 0xc2, 0x38}};
+
+static std::wstring GamePath() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
+    std::wstring d = std::wstring(p) + L"\\FrameShell";
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d + L"\\gaming.txt";
+}
+static std::wstring LowerW(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
+static std::wstring ExeOfPid(DWORD pid) {
+    std::wstring r;
+    if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        WCHAR b[MAX_PATH];
+        DWORD n = MAX_PATH;
+        if (QueryFullProcessImageNameW(h, 0, b, &n)) { r = b; r = r.substr(r.find_last_of(L'\\') + 1); }
+        CloseHandle(h);
+    }
+    return LowerW(r);
+}
+static bool GameNever(const std::wstring& e) {  // lower case exe names that are never frozen
+    static const PCWSTR kNever[] = {L"explorer.exe", L"dwm.exe", L"winlogon.exe", L"csrss.exe", L"lsass.exe", L"services.exe", L"svchost.exe",
+        L"smss.exe", L"sihost.exe", L"ctfmon.exe", L"fontdrvhost.exe", L"wininit.exe", L"taskmgr.exe", L"msmpeng.exe", L"securityhealthsystray.exe",
+        L"searchhost.exe", L"startmenuexperiencehost.exe", L"shellexperiencehost.exe", L"textinputhost.exe", L"audiodg.exe", L"frameshell.exe",
+        L"settings.exe", L"fsindex.exe", L"system", L"registry", L"conhost.exe", L"runtimebroker.exe", L"wudfhost.exe"};
+    for (PCWSTR n : kNever) if (e == n) return true;
+    return false;
+}
+static void GameSave() {
+    std::string s = std::string("D ") + (g_gameDndSet ? (g_gamePrevDnd ? "1" : "0") : "-") + " ";
+    if (g_gameOvSet) { char b[48]; sprintf_s(b, "%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X", g_gamePrevOv.Data1, g_gamePrevOv.Data2, g_gamePrevOv.Data3, g_gamePrevOv.Data4[0], g_gamePrevOv.Data4[1], g_gamePrevOv.Data4[2], g_gamePrevOv.Data4[3], g_gamePrevOv.Data4[4], g_gamePrevOv.Data4[5], g_gamePrevOv.Data4[6], g_gamePrevOv.Data4[7]); s += b; }
+    else s += "-";
+    s += "\n";
+    for (auto& p : g_gameProcs) s += "P " + std::to_string(p.pid) + " " + std::to_string(p.ct.dwLowDateTime) + " " + std::to_string(p.ct.dwHighDateTime) + "\n";
+    std::wstring path = GamePath();
+    if (g_gameProcs.empty() && !g_gameDndSet && !g_gameOvSet) { DeleteFileW(path.c_str()); return; }
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w;
+    WriteFile(h, s.data(), (DWORD)s.size(), &w, nullptr);
+    CloseHandle(h);
+}
+static void GameFreeze(GameProc& p, bool on) {  // the process is the same one (same start time) or nothing happens
+    static auto fn = [](bool suspend) { return (NtProcFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), suspend ? "NtSuspendProcess" : "NtResumeProcess"); };
+    HANDLE h = OpenProcess(PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, FALSE, p.pid);
+    if (!h) return;
+    FILETIME c, e, k, u;
+    if (GetProcessTimes(h, &c, &e, &k, &u) && c.dwLowDateTime == p.ct.dwLowDateTime && c.dwHighDateTime == p.ct.dwHighDateTime) {
+        if (auto f = fn(on)) f(h);
+        if (on) EmptyWorkingSet(h);  // its memory goes to the page file: the game gets the RAM
+        p.frozen = on;
+    }
+    CloseHandle(h);
+}
+static void GamePrio(DWORD pid, DWORD cls) {
+    if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid)) { SetPriorityClass(h, cls); CloseHandle(h); }
+}
+static void GameTick() {  // runs twice a second while the mode is on
+    if (!g_game) return;
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0;
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    std::wstring fe = pid ? ExeOfPid(pid) : L"";
+    for (auto& p : g_gameProcs) {  // an app you switch to wakes up, and sleeps again when you leave it
+        const bool want = p.exe != fe;
+        if (want != p.frozen) GameFreeze(p, want);
+    }
+    if (pid && pid != g_gameFg && FrontCoversScreen() && !GameNever(fe) && pid != GetCurrentProcessId()) {
+        if (g_gameFg) GamePrio(g_gameFg, g_gameFgPrio);
+        g_gameFg = pid;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        g_gameFgPrio = h ? GetPriorityClass(h) : NORMAL_PRIORITY_CLASS;
+        if (h) CloseHandle(h);
+        if (g_gameFgPrio != HIGH_PRIORITY_CLASS) GamePrio(pid, HIGH_PRIORITY_CLASS);
+    }
+}
+static void GameOn() {
+    if (g_game) return;
+    g_game = true;
+    std::vector<std::wstring> names;
+    {
+        std::wstring cur;
+        for (wchar_t c : g_s.gameApps + L",") {
+            if (c == L',' || c == L';' || c == L'\n' || c == L'\r') { while (!cur.empty() && iswspace(cur.back())) cur.pop_back(); if (!cur.empty()) names.push_back(LowerW(cur)); cur.clear(); }
+            else if (!(cur.empty() && iswspace(c))) cur += c;
+        }
+    }
+    DWORD session = 0, me = GetCurrentProcessId();
+    ProcessIdToSessionId(me, &session);
+    if (HANDLE sn = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)) {
+        PROCESSENTRY32W pe{sizeof(pe)};
+        for (BOOL ok = Process32FirstW(sn, &pe); ok; ok = Process32NextW(sn, &pe)) {
+            std::wstring e = LowerW(pe.szExeFile);
+            if (pe.th32ProcessID == me || GameNever(e) || std::find(names.begin(), names.end(), e) == names.end()) continue;
+            DWORD s2 = 0;
+            if (!ProcessIdToSessionId(pe.th32ProcessID, &s2) || s2 != session) continue;
+            HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+            if (!h) continue;
+            FILETIME c, x, k, u;
+            if (GetProcessTimes(h, &c, &x, &k, &u)) g_gameProcs.push_back({pe.th32ProcessID, c, e, false});
+            CloseHandle(h);
+        }
+        CloseHandle(sn);
+    }
+    if (g_s.gameDnd) { g_gamePrevDnd = g_dnd; g_gameDndSet = true; SetDnd(true); }
+    if (g_s.gamePower) {
+        HMODULE pw = LoadLibraryW(L"powrprof.dll");
+        auto get = pw ? (PwrGetOv)GetProcAddress(pw, "PowerGetActualOverlayScheme") : nullptr;
+        auto set = pw ? (PwrSetOv)GetProcAddress(pw, "PowerSetActiveOverlayScheme") : nullptr;
+        if (get && set && get(&g_gamePrevOv) == 0 && set(&kOvBest) == 0) g_gameOvSet = true;
+    }
+    GameSave();  // before anything is frozen: a crash must not leave apps asleep without a note
+    GameTick();
+}
+static void GameResumeAll() {
+    for (auto& p : g_gameProcs) if (p.frozen) GameFreeze(p, false);
+}
+static void GameOff() {
+    if (!g_game) return;
+    g_game = false;
+    GameResumeAll();
+    g_gameProcs.clear();
+    if (g_gameFg) { GamePrio(g_gameFg, g_gameFgPrio); g_gameFg = 0; }
+    if (g_gameDndSet) { SetDnd(g_gamePrevDnd); g_gameDndSet = false; }
+    if (g_gameOvSet) {
+        if (HMODULE pw = LoadLibraryW(L"powrprof.dll"))
+            if (auto set = (PwrSetOv)GetProcAddress(pw, "PowerSetActiveOverlayScheme")) set(&g_gamePrevOv);
+        g_gameOvSet = false;
+    }
+    GameSave();
+}
+static void GameToggle() { g_gameAuto = false; if (g_game) GameOff(); else GameOn(); Redraw(); }
+// the start after a crash or a kill: resume what the last run froze and put the settings back
+static void GameRecover() {
+    std::wstring path = GamePath();
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    char b[8192];
+    DWORD n = 0;
+    ReadFile(h, b, sizeof(b) - 1, &n, nullptr);
+    CloseHandle(h);
+    b[n] = 0;
+    char* ctx = nullptr;
+    for (char* ln = strtok_s(b, "\n", &ctx); ln; ln = strtok_s(nullptr, "\n", &ctx)) {
+        if (ln[0] == 'P') {
+            unsigned long pid = 0, lo = 0, hi = 0;
+            if (sscanf_s(ln, "P %lu %lu %lu", &pid, &lo, &hi) == 3) { GameProc p{pid, {lo, hi}, L"", true}; GameFreeze(p, false); }
+        } else if (ln[0] == 'D') {
+            char d = 0;
+            if (sscanf_s(ln, "D %c", &d, 1) == 1 && (d == '0' || d == '1')) SetDnd(d == '1');
+            GUID g{};
+            unsigned a[11];
+            if (const char* sp = strchr(ln + 2, ' ')) if (sscanf_s(sp + 1, "%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6], &a[7], &a[8], &a[9], &a[10]) == 11) {
+                g.Data1 = a[0]; g.Data2 = (USHORT)a[1]; g.Data3 = (USHORT)a[2];
+                for (int i = 0; i < 8; i++) g.Data4[i] = (BYTE)a[3 + i];
+                if (HMODULE pw = LoadLibraryW(L"powrprof.dll"))
+                    if (auto set = (PwrSetOv)GetProcAddress(pw, "PowerSetActiveOverlayScheme")) set(&g);
+            }
+        }
+    }
+    DeleteFileW(path.c_str());
+}
+// called from the half-second refresh: starts and ends the mode by itself when "gameAuto" is on
+static void GameAuto(bool full) {
+    if (g_s.gameAuto) {
+        if (full && !g_game) { GameOn(); g_gameAuto = true; g_gameQuiet = 0; Redraw(); }
+        else if (g_game && g_gameAuto) {
+            g_gameQuiet = full ? 0 : g_gameQuiet + 1;
+            if (g_gameQuiet >= 6) { GameOff(); g_gameAuto = false; Redraw(); }  // three seconds out of the game, so alt-tab does not flap it
+        }
+    }
+    GameTick();
 }
 
 static void BarAutoHide() {
@@ -13698,6 +13925,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     OpenSpot();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_WALL) {
                     WpkToggle();
+                } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
+                    GameToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
@@ -13757,6 +13986,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (id >= 0) switch (g_hits[id].kind) {
                     case K_WIFI: page = L"ms-settings:network-wifi"; break;
                     case K_WALL: page = L"ms-settings:personalization-background"; break;
+                    case K_GAME: page = L"ms-settings:gaming-gamemode"; break;
                     case K_BT: page = L"ms-settings:bluetooth"; break;
                     case K_BAT: page = L"ms-settings:batterysaver"; break;
                     case K_BRI: page = L"ms-settings:display"; break;
@@ -13896,6 +14126,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                             (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen())) ||
                             FrontCoversScreen(true);
                 ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
+                GameAuto(full);
                 RefreshApps();
                 ReadAudio();
                 ReadBattery(false);
@@ -14150,6 +14381,7 @@ BOOL WhTool_ModInit() {
     if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) SetProcessDPIAware();  // older Windows: unscaled pixels, so the bar and its reserved strip stay the same size
     g_msgReload = RegisterWindowMessageW(L"WhSidebarFrameReload");
     g_msgWall = RegisterWindowMessageW(L"WhSidebarFrameNextWall");
+    GameRecover();
     LoadSettings();
     g_thread = CreateThread(nullptr, 0, UiThread, nullptr, 0, &g_threadId);
     return g_thread != nullptr;
@@ -14167,6 +14399,7 @@ void WhTool_NextWallpaper() {  // from the standalone tray menu
 void WhTool_ModUninit() {
     PostThreadMessage(g_threadId, WM_QUIT, 0, 0);
     WaitForSingleObject(g_thread, 5000);
+    GameOff();  // nothing stays frozen when the bar quits (the UI thread has ended, so this is the only user)
     CloseHandle(g_thread);
 }
 

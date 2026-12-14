@@ -1,3 +1,6 @@
+{1, L"v1.26.2"},
+{2, L"New"},
+{3, L"No stray pop-ups after waking from sleep. Waking the PC or changing the screens can leave the pointer in a corner, which opened the hot-corner action (for example the meeting window) by itself. Hot corners now stay quiet after a wake until the pointer has left every corner and three seconds have passed. A meeting that had already started while the PC slept no longer pops up as a reminder on wake."},
 {1, L"v1.26.1"},
 {2, L"New"},
 {3, L"Downloads from every app go into Date\\App folders. The download organiser now recognises more apps (Telegram, Discord, Slack, Zoom, Dropbox, Google Drive, Docs, Gmail and any Store app Windows records as the writer), and files with no known source are filed under Other instead of being left loose. A new switch, Also file downloads with no known source, turns that last part off."},

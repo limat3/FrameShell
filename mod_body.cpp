@@ -1350,6 +1350,8 @@ static bool g_mute[2];
 static UINT g_msgReload, g_msgWall;
 static DWORD g_hotSince;
 static int g_hotActive = -1;
+static bool g_hotBlock;       // after a wake from sleep or a display change the pointer can land in a corner by itself: no corner fires until it has left
+static ULONGLONG g_wakeAt;    // when the PC last woke or its displays changed
 
 template <class T> static void Rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
@@ -8678,6 +8680,7 @@ static void MeetingTick() {
         size_t key = std::hash<std::wstring>()(title) ^ (size_t)(s * 1000003LL);
         if (std::find(done.begin(), done.end(), key) != done.end()) return;
         done.push_back(key);
+        if (s < m && g_wakeAt && GetTickCount64() - g_wakeAt < 120000) return;  // just woke: a meeting that already started is not a reminder
         SYSTEMTIME ss = StOf(s);
         WCHAR tm[32], line[240];
         GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, tm, ARRAYSIZE(tm));
@@ -13781,6 +13784,10 @@ static void PollHotCorner() {
     GetCursorPos(&p);
     bool l = p.x <= g_mon.left, r = p.x >= g_mon.right - 1, t = p.y <= g_mon.top, b = p.y >= g_mon.bottom - 1;
     int c = t && l ? 0 : t && r ? 1 : b && l ? 2 : b && r ? 3 : -1;
+    if (g_hotBlock) {  // free again once the pointer is out of every corner and three seconds have passed
+        if (c < 0 && GetTickCount64() - g_wakeAt > 3000) g_hotBlock = false;
+        else { g_hotActive = c; g_hotSince = 0; return; }
+    }
     if (c != g_hotActive) { g_hotActive = c; g_hotSince = GetTickCount(); return; }
     if (c >= 0 && g_hotSince && GetTickCount() - g_hotSince >= (DWORD)g_s.hotDelay) {
         g_hotSince = 0;  // once per visit
@@ -14093,7 +14100,12 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_INPUT:
             GestInput((HRAWINPUT)l);
             return DefWindowProcW(h, m, w, l);
+        case WM_POWERBROADCAST:
+            if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) { g_hotBlock = true; g_wakeAt = GetTickCount64(); }
+            return DefWindowProcW(h, m, w, l);
         case WM_DISPLAYCHANGE:
+            g_hotBlock = true;
+            g_wakeAt = GetTickCount64();
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
         case WM_APP + 48: SnipExpand(w); return 0;  // a snippet key was typed

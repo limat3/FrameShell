@@ -1,3 +1,9 @@
+# FrameShell v1.27.0
+
+## New
+
+- **Export and import your settings.** Settings > General > Back up and move has Export (saves every setting, your pinned apps and the hidden list to a file) and Import (loads such a file, keeping the old settings as sidebar.ini.bak). Use it to back up or move FrameShell to another PC.
+
 # FrameShell v1.26.2
 
 ## New

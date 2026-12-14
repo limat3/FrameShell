@@ -1,3 +1,6 @@
+{1, L"v1.27.0"},
+{2, L"New"},
+{3, L"Export and import your settings. Settings > General > Back up and move has Export (saves every setting, your pinned apps and the hidden list to a file) and Import (loads such a file, keeping the old settings as sidebar.ini.bak). Use it to back up or move FrameShell to another PC."},
 {1, L"v1.26.2"},
 {2, L"New"},
 {3, L"No stray pop-ups after waking from sleep. Waking the PC or changing the screens can leave the pointer in a corner, which opened the hot-corner action (for example the meeting window) by itself. Hot corners now stay quiet after a wake until the pointer has left every corner and three seconds have passed. A meeting that had already started while the PC slept no longer pops up as a reminder on wake."},

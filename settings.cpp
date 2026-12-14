@@ -278,6 +278,8 @@ static Field g_fields[] = {
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
+    {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
+    {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
 };
 static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new"};
 static const int kPageCount = 19, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
@@ -372,7 +374,7 @@ static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"iconWeight", L"iconColor
     L"#WHAT GLOWS", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
     L"#OVERVIEW", L"overviewBackground"};
-static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow"};
+static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
@@ -941,6 +943,38 @@ static void FillSettings() {
     g_dirty = false;
 }
 
+// Export copies sidebar.ini (every setting, pinned apps and hidden list included) to a file the user picks; Import copies one back,
+// reloads this window from it and tells the bar. The old file is kept as sidebar.ini.bak.
+static void ExportImport(HWND owner, bool imp) {
+    WCHAR f[MAX_PATH] = L"FrameShell-settings.ini";
+    OPENFILENAMEW o = {sizeof o};
+    o.hwndOwner = owner; o.lpstrFile = f; o.nMaxFile = MAX_PATH;
+    o.lpstrFilter = L"FrameShell settings (*.ini)\0*.ini\0All files\0*.*\0";
+    o.lpstrDefExt = L"ini";
+    std::wstring ini = ShimIni();
+    if (!imp) {
+        o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+        if (!GetSaveFileNameW(&o)) return;
+        if (CopyFileW(ini.c_str(), f, FALSE)) MessageBoxW(owner, L"Settings exported. If you changed something just now, use Save and apply first and export again.", L"Export settings", MB_ICONINFORMATION);
+        else MessageBoxW(owner, L"Could not write that file.", L"Export settings", MB_ICONERROR);
+        return;
+    }
+    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    if (!GetOpenFileNameW(&o)) return;
+    WCHAR probe[8];
+    if (!GetPrivateProfileSectionW(L"settings", probe, ARRAYSIZE(probe), f)) {
+        MessageBoxW(owner, L"That file has no FrameShell settings in it.", L"Import settings", MB_ICONWARNING);
+        return;
+    }
+    if (MessageBoxW(owner, L"Replace all your current settings with the ones in this file?\n\nYour current settings are kept as sidebar.ini.bak.", L"Import settings", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    CopyFileW(ini.c_str(), (ini + L".bak").c_str(), FALSE);
+    if (!CopyFileW(f, ini.c_str(), FALSE)) { MessageBoxW(owner, L"Could not read that file.", L"Import settings", MB_ICONERROR); return; }
+    FillSettings();
+    InvalidateRect(owner, nullptr, FALSE);
+    HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
+    if (t) PostMessageW(t, WM_APP + 21, 0, 0);
+}
+
 static void SaveSettings() {
     std::wstring ini = ShimIni();
     for (auto& f : g_fields) {
@@ -1266,6 +1300,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         g_fields[FieldIdx(L"cursorTrail")].val = L"true";
                         SaveSettings();
                     }
+                    else if (!wcscmp(f.key, L"exportSettings")) ExportImport(h, false);
+                    else if (!wcscmp(f.key, L"importSettings")) ExportImport(h, true);
                     else if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
                     else if (!wcscmp(f.key, L"editSnippets")) EditSnippets();
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");

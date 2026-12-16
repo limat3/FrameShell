@@ -58,7 +58,7 @@ static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass
 static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kBatStyle[] = {{L"ios", L"Rounded body with the percent inside (iOS)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
-static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"macos", L"macOS style (menu bar, dock, Stage Manager)"}};
+static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
@@ -153,7 +153,6 @@ static Field g_fields[] = {
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
     {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 1},
     {L"barStyle", L"Look of the bar", T_CMB, OPTS(kBarStyle), 1},
-    {L"stageManager", L"macOS style: Stage Manager (push the pointer to the left edge to see your other windows)", T_CHK, nullptr, 0, 1},
     {L"widgetOn", L"Show the desktop clock widget", T_CHK, nullptr, 0, 16},
     {L"widgetStyle", L"Widget style", T_CMB, OPTS(kWgStyle), 16},
     {L"widgetSeconds", L"Show seconds", T_CHK, nullptr, 0, 16},
@@ -367,7 +366,7 @@ static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", 
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"stageManager", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
+static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",

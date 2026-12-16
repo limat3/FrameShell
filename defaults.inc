@@ -54,7 +54,6 @@
 {L"qsPos", L"end"},
 {L"meetingPos", L"stack"},
 {L"barStyle", L"solid"},
-{L"stageManager", L"true"},
 {L"islandAccent", L"true"},
 {L"widgetOn", L"false"},
 {L"widgetStyle", L"bigclock"},

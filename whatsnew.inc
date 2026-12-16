@@ -1,7 +1,3 @@
-{1, L"v1.29.0"},
-{2, L"New"},
-{3, L"macOS style. Settings > Bar and frame > Look of the bar > macOS style: a menu bar along the top (logo tile, the front app's name, Search, Notes and Meetings on the left; Wi-Fi, sound, battery, date and time on the right) and your bar as the dock. Drag an empty spot of the dock to the left, bottom or right edge and it moves there. It is a separate choice: Solid and Floating islands are unchanged."},
-{3, L"Stage Manager. In the macOS style, push the pointer to the left edge of the screen and your other open windows slide in as live thumbnails; click one to bring it to the front. It does not resize your windows. A switch in the same settings page turns it off."},
 {1, L"v1.28.0"},
 {2, L"New"},
 {3, L"Lighter on CPU and memory. The charging glow now animates at 10 frames a second instead of 15, the traveller stops waking the PC when the bar is hidden behind a full-screen app, copy detection checks every second instead of twice a second, and FrameShell hands back memory it is not using once a minute."},

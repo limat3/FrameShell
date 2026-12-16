@@ -215,9 +215,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - solid: One solid bar
   - islands: Floating islands
-  - macos: macOS style (menu bar on top, dock, Stage Manager)
-- stageManager: true
-  $name: Stage Manager in the macOS style (push the pointer to the left edge to see the other windows)
 - islandAccent: true
   $name: Fill each floating island with the accent colour (text and icons switch to dark or white to stay readable)
 - widgetOn: false
@@ -794,7 +791,6 @@ struct Settings {
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
-    bool mac = false, stage = true;  // macOS style: menu bar on top, the bar as a dock, Stage Manager
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
@@ -1242,10 +1238,7 @@ static void LoadSettings() {
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
         std::wstring mp = StrSetting(L"meetingPos");
         g_s.meetPos = mp == L"start" ? 0 : mp == L"center" ? 1 : mp == L"end" ? 2 : 3;
-        g_s.mac = StrSetting(L"barStyle") == L"macos";
-        g_s.islands = g_s.mac || StrSetting(L"barStyle") == L"islands";
-        g_s.stage = Wh_GetIntSetting(L"stageManager") != 0;
-        if (g_s.mac && g_s.barSide == 1) { g_s.barSide = 3; g_s.barRight = false; g_s.barHz = true; }  // the menu bar owns the top: the dock goes to the bottom
+        g_s.islands = StrSetting(L"barStyle") == L"islands";
         g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
         g_s.wgOn = Wh_GetIntSetting(L"widgetOn") != 0;
         { std::wstring st = StrSetting(L"widgetStyle"); g_s.wgStyle = st == L"card" ? 1 : st == L"disc" ? 2 : 0; }
@@ -5595,100 +5588,7 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
 
 // Frame thickness 0 means no frame at all: the three frame strips (and their rounded corners) are not shown and reserve nothing.
 // Before, 0 was raised to 1 px, so a hairline frame and its corners stayed on screen.
-// ---------------------------------------------------------------- macOS style menu bar (the top frame strip)
-// App menus cannot be read from Windows, so the left side shows the front app's name and three real actions instead.
-struct MacHit { RECT r; int id; };  // 1 logo (settings), 2 app name (overview), 3 Notes, 4 Meetings, 5 Spotlight, 10 wifi, 11 volume, 12 battery, 13 clock
-static std::vector<MacHit> g_macHits;
-static IDWriteTextFormat *g_macFmt, *g_macBold, *g_macIco;
-static const int kMacMenuH = 28;
-
-static float MacTextW(IDWriteTextFormat* f, const std::wstring& s) {
-    float w = 0;
-    IDWriteTextLayout* tl = nullptr;
-    if (SUCCEEDED(g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f, 600, 40, &tl))) {
-        DWRITE_TEXT_METRICS m{};
-        tl->GetMetrics(&m);
-        w = m.widthIncludingTrailingWhitespace;
-        tl->Release();
-    }
-    return w;
-}
-
-static std::wstring MacClockText() {
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    WCHAR d[48] = L"", c[24] = L"";
-    GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"ddd d MMM", d, ARRAYSIZE(d));
-    GetTimeFormatW(LOCALE_USER_DEFAULT, TIME_NOSECONDS, &t, nullptr, c, ARRAYSIZE(c));
-    return std::wstring(d) + L"   " + c;
-}
-
-static std::wstring MacMenuKey() {
-    std::wstring k = g_fgName + L"|" + MacClockText();
-    k += g_wifiOn ? L"w" : L"-";
-    k += std::to_wstring((int)(g_vol[0] * 100)) + L"|" + std::to_wstring(g_bat.present ? g_bat.pct : -1) + (g_bat.charging ? L"c" : L"");
-    return k;
-}
-
-static void MacMenuDraw(ID2D1RenderTarget* rt, int W, int H, ID2D1Brush* tx, ID2D1Brush* ac) {
-    if (!g_macFmt) {
-        g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13, L"", &g_macFmt);
-        g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13, L"", &g_macBold);
-        g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13, L"", &g_macIco);
-        for (auto* f : {g_macFmt, g_macBold, g_macIco}) if (f) {
-            f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-        }
-        if (g_macIco) g_macIco->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-    }
-    if (!g_macFmt || !g_macBold || !g_macIco) return;
-    g_macHits.clear();
-    const float h = (float)H;
-    auto put = [&](IDWriteTextFormat* f, const std::wstring& s, float x, float w, int id, float op) {
-        tx->SetOpacity(op);
-        Text(rt, f, s.c_str(), D2D1::RectF(x, 0, x + w, h), tx);
-        tx->SetOpacity(1);
-        if (id) g_macHits.push_back({{(LONG)x - 6, 0, (LONG)(x + w) + 6, H}, id});
-    };
-    // left: a small accent tile as the logo, the front app, then three actions
-    float x = 14;
-    ac->SetOpacity(1);
-    rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, h / 2 - 6, x + 12, h / 2 + 6), 4, 4), ac);
-    g_macHits.push_back({{(LONG)x - 6, 0, (LONG)x + 18, H}, 1});
-    x += 26;
-    std::wstring app = g_fgName.empty() ? L"Desktop" : g_fgName;
-    float w = std::min(MacTextW(g_macBold, app) + 4, 220.f);
-    put(g_macBold, app, x, w, 2, 1);
-    x += w + 22;
-    for (auto [label, id] : {std::pair<PCWSTR, int>{L"Search", 5}, {L"Notes", 3}, {L"Meetings", 4}}) {
-        float lw = MacTextW(g_macFmt, label) + 4;
-        put(g_macFmt, label, x, lw, id, .85f);
-        x += lw + 20;
-    }
-    // right: clock, battery, sound, wifi, reading from the edge
-    float r = (float)W - 14;
-    std::wstring clk = MacClockText();
-    float cw = MacTextW(g_macFmt, clk) + 4;
-    put(g_macFmt, clk, r - cw, cw, 13, 1);
-    r -= cw + 16;
-    if (g_bat.present) {
-        std::wstring b = std::to_wstring(g_bat.pct) + L"%" + (g_bat.charging ? L" +" : L"");
-        float bw = MacTextW(g_macFmt, b) + 4;
-        put(g_macFmt, b, r - bw, bw, 12, 1);
-        r -= bw + 16;
-    }
-    put(g_macIco, g_vol[0] == 0 ? L"\xE74F" : L"\xE767", r - 18, 18, 11, 1);
-    r -= 34;
-    if (g_wifiHas) { put(g_macIco, L"\xE701", r - 18, 18, 10, g_wifiOn ? 1.f : .4f); }
-}
-
-static int MacMenuHit(int x) {
-    for (auto& h : g_macHits) if (x >= h.r.left && x < h.r.right) return h.id;
-    return 0;
-}
-
-
-static bool StripOn(const Strip& s) { return s.side == g_s.barSide || g_s.frameWidth > 0 || (g_s.mac && s.side == 1); }
+static bool StripOn(const Strip& s) { return s.side == g_s.barSide || g_s.frameWidth > 0; }
 
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
@@ -5723,7 +5623,6 @@ static void DrawStrip(Strip& st) {
     const bool bar = st.edge == 0, hz = bar && (side == 1 || side == 3);
     float th[4] = {F, F, F, F};  // thickness of each edge
     th[g_s.barSide] = B;
-    if (g_s.mac && g_s.barSide != 1) th[1] = std::max(th[1], (float)kMacMenuH);
     const float ox = bar && side == 2 ? R : 0;  // a right-hand bar draws its content after the corner area
     // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
     ID2D1Brush* glass = GlassBrush(st, rt, g_s.barOpacity / 100.f);
@@ -6285,7 +6184,6 @@ static void DrawStrip(Strip& st) {
         rt->PopAxisAlignedClip();
 
     }
-    if (g_s.mac && !bar && side == 1) MacMenuDraw(rt, W, H, tx, ac);
     Rel(bg); Rel(tx); Rel(ac);
     rt->SetTransform(D2D1::Matrix3x2F::Identity());
     if (part) rt->PopAxisAlignedClip();
@@ -10269,7 +10167,6 @@ static void Layout() {
     int B = g_s.barWidth, F = std::max(1, g_s.frameWidth), R = g_s.cornerRadius;
     int th[4] = {F, F, F, F};
     th[g_s.barSide] = B;
-    if (g_s.mac && g_s.barSide != 1) th[1] = std::max(th[1], kMacMenuH);
     // The left and right windows reach R pixels past their edge to carry the rounded corners; the top and bottom are plain
     auto rect = [&](int s) -> RECT {
         switch (s) {
@@ -13883,135 +13780,8 @@ static void GestRegister(HWND h) {
     g_gExpect = 0;
 }
 
-// ---------------------------------------------------------------- Stage Manager (macOS style)
-// A strip of the other open windows as live thumbnails. It stays out of the way: push the pointer to the left edge of the
-// screen and it slides in; click a thumbnail to bring that window to the front; move away and it hides.
-// shortcut: it does not move or resize the windows (macOS's stage does); minimised windows show an empty thumbnail.
-static HWND g_stg;
-static std::vector<HWND> g_stgWins;
-static std::vector<HTHUMBNAIL> g_stgTh;
-static std::vector<std::wstring> g_stgTitles;
-static HFONT g_stgFont;
-static const int kStgW = 168, kStgItem = 118;
-
-static void StageHide() {
-    for (auto t : g_stgTh) if (t) DwmUnregisterThumbnail(t);
-    g_stgTh.clear(); g_stgWins.clear(); g_stgTitles.clear();
-    if (g_stg) ShowWindow(g_stg, SW_HIDE);
-}
-
-static void StageKill() {
-    StageHide();
-    if (g_stg) { DestroyWindow(g_stg); g_stg = nullptr; }
-    if (g_stgFont) { DeleteObject(g_stgFont); g_stgFont = nullptr; }
-}
-
-static LRESULT CALLBACK StageProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    switch (m) {
-        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-        case WM_ERASEBKGND: return 1;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(h, &ps);
-            RECT rc;
-            GetClientRect(h, &rc);
-            HBRUSH b = CreateSolidBrush(Cr(g_s.bg));
-            FillRect(dc, &rc, b);
-            DeleteObject(b);
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, Cr(g_s.text));
-            HGDIOBJ old = SelectObject(dc, g_stgFont);
-            for (size_t i = 0; i < g_stgTitles.size(); i++) {
-                RECT t{10, 8 + (int)i * kStgItem + kStgItem - 22, kStgW - 10, 8 + (int)i * kStgItem + kStgItem - 4};
-                DrawTextW(dc, g_stgTitles[i].c_str(), -1, &t, DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-            }
-            SelectObject(dc, old);
-            EndPaint(h, &ps);
-            return 0;
-        }
-        case WM_LBUTTONUP: {
-            int i = ((short)HIWORD(l) - 8) / kStgItem;
-            if (i >= 0 && i < (int)g_stgWins.size()) { HWND t = g_stgWins[i]; StageHide(); Focus(t); }
-            return 0;
-        }
-    }
-    return DefWindowProcW(h, m, w, l);
-}
-
-static void StageShow() {
-    std::vector<HWND> all, pick;
-    EnumWindows(EnumAllProc, (LPARAM)&all);
-    HWND fg = GetForegroundWindow();
-    for (HWND w : all) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(w, &pid);
-        if (w == fg || pid == GetCurrentProcessId()) continue;
-        if (pick.size() < 6) pick.push_back(w);
-    }
-    if (pick.empty()) return;
-    if (!g_stg) {
-        g_stg = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"WhStage", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-        if (!g_stg) return;
-    }
-    if (!g_stgFont) g_stgFont = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
-    for (auto t : g_stgTh) if (t) DwmUnregisterThumbnail(t);
-    g_stgTh.clear(); g_stgWins = pick; g_stgTitles.clear();
-    const int H = (int)pick.size() * kStgItem + 16;
-    const int top = (int)g_mon.top + (g_s.mac && g_s.barSide != 1 ? 28 : (int)g_s.frameWidth) + 12;
-    const int x = g_mon.left + (g_s.barSide == 0 ? g_s.barWidth : g_s.frameWidth) + 10;
-    const int y = std::max<int>(top, (g_mon.top + g_mon.bottom - H) / 2);
-    SetWindowPos(g_stg, HWND_TOPMOST, x, y, kStgW, H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    SetWindowRgn(g_stg, CreateRoundRectRgn(0, 0, kStgW + 1, H + 1, 22, 22), TRUE);
-    for (size_t i = 0; i < pick.size(); i++) {
-        WCHAR t[128] = L"";
-        GetWindowTextW(pick[i], t, ARRAYSIZE(t));
-        g_stgTitles.push_back(t);
-        HTHUMBNAIL th = nullptr;
-        if (SUCCEEDED(DwmRegisterThumbnail(g_stg, pick[i], &th))) {
-            SIZE sz{};
-            DwmQueryThumbnailSourceSize(th, &sz);
-            const int bw = kStgW - 20, bh = kStgItem - 32, ty = 8 + (int)i * kStgItem;
-            float s = sz.cx > 0 && sz.cy > 0 ? std::min(bw / (float)sz.cx, bh / (float)sz.cy) : 1.f;
-            int w = std::max(8, (int)(sz.cx * s)), hh = std::max(8, (int)(sz.cy * s));
-            DWM_THUMBNAIL_PROPERTIES p{};
-            p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY;
-            p.rcDestination = {10 + (bw - w) / 2, ty + (bh - hh) / 2, 10 + (bw - w) / 2 + w, ty + (bh - hh) / 2 + hh};
-            p.fVisible = TRUE;
-            p.opacity = 255;
-            DwmUpdateThumbnailProperties(th, &p);
-        }
-        g_stgTh.push_back(th);
-    }
-    InvalidateRect(g_stg, nullptr, TRUE);
-}
-
-// Called every 40 ms from the hot-corner poll
-static void StageTick() {
-    static ULONGLONG since, away;
-    const bool vis = g_stg && IsWindowVisible(g_stg);
-    if (!g_s.mac || !g_s.stage || !g_shown) { if (vis) StageHide(); since = away = 0; return; }
-    POINT p;
-    GetCursorPos(&p);
-    const ULONGLONG now = GetTickCount64();
-    if (!vis) {
-        const bool edge = p.x <= g_mon.left && p.y > g_mon.top + 80 && p.y < g_mon.bottom - 80;  // clear of the hot corners
-        if (!edge) since = 0;
-        else if (!since) since = now;
-        else if (now - since >= 250) { since = 0; StageShow(); away = 0; }
-    } else {
-        RECT r;
-        GetWindowRect(g_stg, &r);
-        InflateRect(&r, 30, 30);
-        if (PtInRect(&r, p) || p.x <= g_mon.left) away = 0;
-        else if (!away) away = now;
-        else if (now - away > 700) StageHide();
-    }
-}
-
-
 static void PollHotCorner() {
     BarAutoHide();
-    StageTick();
     static int tb;
     if (g_s.hideTaskbar && tb++ % 5 == 0) HideTaskbars(true);  // five times a second keeps Explorer's bar hidden
     POINT p;
@@ -14133,9 +13903,6 @@ static void TipTick() {
     TipPaint(age < 750 ? 255 : (BYTE)(255 * (1000 - age) / 250));
 }
 
-static bool g_dockDrag;
-static POINT g_dockFrom;
-
 static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
     Strip* st = (Strip*)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -14161,34 +13928,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_LBUTTONUP:
         case WM_MBUTTONUP:
-            if (m == WM_LBUTTONUP && g_dockDrag) {  // the dock was dragged: it moves to the nearest side edge
-                g_dockDrag = false;
-                ReleaseCapture();
-                POINT p;
-                GetCursorPos(&p);
-                if (abs(p.x - g_dockFrom.x) + abs(p.y - g_dockFrom.y) >= 60) {
-                    int dl = p.x - g_mon.left, dr = g_mon.right - p.x, db = g_mon.bottom - p.y, ns = dl <= dr && dl <= db ? 0 : dr <= db ? 2 : 3;
-                    if (ns != g_s.barSide) {
-                        WritePrivateProfileStringW(L"settings", L"barSide", ns == 0 ? L"left" : ns == 2 ? L"right" : L"bottom", ShimIni().c_str());
-                        PostThreadMessage(g_threadId, g_msgReload, 0, 0);
-                    }
-                }
-                return 0;
-            }
-            if (m == WM_LBUTTONUP && g_s.mac && st && st->edge != 0 && st->side == 1) {  // the menu bar
-                switch (MacMenuHit((short)LOWORD(l))) {
-                    case 1: ShellExecuteW(nullptr, L"open", (ShimDir() + L"settings.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL); break;
-                    case 2: OpenActivities(); break;
-                    case 3: MeetDialog(0, nullptr); break;
-                    case 4: MeetDialog(1, nullptr); break;
-                    case 5: OpenSpot(); break;
-                    case 10: ShellExecuteW(nullptr, L"open", L"ms-settings:network-wifi", nullptr, nullptr, SW_SHOWNORMAL); break;
-                    case 11: ShellExecuteW(nullptr, L"open", L"ms-settings:sound", nullptr, nullptr, SW_SHOWNORMAL); break;
-                    case 12: ShellExecuteW(nullptr, L"open", L"ms-settings:batterysaver", nullptr, nullptr, SW_SHOWNORMAL); break;
-                    case 13: ShellExecuteW(nullptr, L"open", L"ms-settings:dateandtime", nullptr, nullptr, SW_SHOWNORMAL); break;
-                }
-                return 0;
-            }
             if (m == WM_LBUTTONUP && g_reorder >= 0) { ReorderDrop({(short)LOWORD(l), (short)HIWORD(l)}); return 0; }
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
@@ -14239,12 +13978,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_LBUTTONDOWN:
-            if (side && g_s.mac && GetKeyState(VK_SHIFT) >= 0 && HitTest({(short)LOWORD(l), (short)HIWORD(l)}) < 0) {  // the empty part of the dock: drag it to another edge
-                g_dockDrag = true;
-                GetCursorPos(&g_dockFrom);
-                SetCapture(h);
-                return 0;
-            }
             if (side && GetKeyState(VK_SHIFT) < 0) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id >= 0 && IsBtnKind(g_hits[id].kind)) { g_reorder = g_hits[id].kind; SetCapture(h); }
@@ -14441,7 +14174,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ActUpdate(g_tick);
                 WallTick();
                 Redraw();  // also ticks the clock
-                if (g_s.mac) { static std::wstring last; std::wstring k = MacMenuKey(); if (k != last) { last = k; for (int i = 1; i < 4; i++) if (g_strips[i].hwnd && g_strips[i].side == 1) DrawStrip(g_strips[i]); } }
                 PanelTick();
             } else if (w == ID_ACT) {
                 ActStep();
@@ -14506,7 +14238,7 @@ static void BuildStrips() {
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
     const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
-    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.mac && s == 1 ? std::max(g_s.frameWidth, kMacMenuH) : g_s.frameWidth; };  // 0: no frame, nothing reserved
+    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };  // 0: no frame, nothing reserved
     for (int i = 0; i < 4; i++) {
         Strip& st = g_strips[i];
         st.edge = i;
@@ -14623,12 +14355,6 @@ static DWORD WINAPI UiThread(void*) {
     wgc.lpszClassName = L"WhWidget";
     wgc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&wgc);
-    WNDCLASSW stc{};
-    stc.lpfnWndProc = StageProc;
-    stc.hInstance = GetModuleHandle(nullptr);
-    stc.lpszClassName = L"WhStage";
-    stc.hCursor = LoadCursor(nullptr, IDC_HAND);
-    RegisterClassW(&stc);
     StartWheelWorker();
     StartMedia();
     BuildStrips();
@@ -14676,10 +14402,8 @@ static DWORD WINAPI UiThread(void*) {
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
-    StageKill();
     WidgetKill();
     VisStop();
-    UnregisterClassW(L"WhStage", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhWidget", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
     InterlockedIncrement(&g_dlGen);

@@ -1,3 +1,10 @@
+# FrameShell v1.28.0
+
+## New
+
+- **Lighter on CPU and memory.** The charging glow now animates at 10 frames a second instead of 15, the traveller stops waking the PC when the bar is hidden behind a full-screen app, copy detection checks every second instead of twice a second, and FrameShell hands back memory it is not using once a minute.
+- **Low resource mode.** Settings > General > Performance has a switch that turns off the traveller, cursor trail, sound bars and charging glow, the parts that keep the CPU busy all day.
+
 # FrameShell v1.27.0
 
 ## New

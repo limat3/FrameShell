@@ -277,6 +277,7 @@ static Field g_fields[] = {
     {L"copilotRightCtrl", L"Copilot key acts as Right Ctrl", T_CHK, nullptr, 0, 9},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
+    {L"lowResource", L"Low resource mode: no traveller, cursor trail, sound bars or charging glow (least CPU and battery)", T_CHK, nullptr, 0, 9},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
@@ -374,7 +375,7 @@ static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"iconWeight", L"iconColor
     L"#WHAT GLOWS", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
     L"#OVERVIEW", L"overviewBackground"};
-static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
+static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",

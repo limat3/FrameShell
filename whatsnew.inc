@@ -1,3 +1,7 @@
+{1, L"v1.28.0"},
+{2, L"New"},
+{3, L"Lighter on CPU and memory. The charging glow now animates at 10 frames a second instead of 15, the traveller stops waking the PC when the bar is hidden behind a full-screen app, copy detection checks every second instead of twice a second, and FrameShell hands back memory it is not using once a minute."},
+{3, L"Low resource mode. Settings > General > Performance has a switch that turns off the traveller, cursor trail, sound bars and charging glow, the parts that keep the CPU busy all day."},
 {1, L"v1.27.0"},
 {2, L"New"},
 {3, L"Export and import your settings. Settings > General > Back up and move has Export (saves every setting, your pinned apps and the hidden list to a file) and Import (loads such a file, keeping the old settings as sidebar.ini.bak). Use it to back up or move FrameShell to another PC."},

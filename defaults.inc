@@ -121,6 +121,7 @@
 {L"barCharacter", L"none"},
 {L"barCharPace", L"medium"},
 {L"barCharReact", L"true"},
+{L"lowResource", L"false"},
 {L"cursorTrail", L"false"},
 {L"trailStyle", L"line"},
 {L"trailGradient", L"true"},

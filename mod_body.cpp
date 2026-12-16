@@ -447,6 +447,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - fast: Fast
 - barCharReact: true
   $name: The traveller reacts (naps when you are away, hops when a download or copy finishes or the charger goes in)
+- lowResource: false
+  $name: Low resource mode (turns off the traveller, cursor trail, sound bars and the charging glow)
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -1250,6 +1252,7 @@ static void LoadSettings() {
         g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
         g_s.visB = Wh_GetIntSetting(L"visBar") != 0;
         g_s.visF = Wh_GetIntSetting(L"visFrame") != 0;
+        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.barChar = 0; g_s.barCharRandom = false; g_s.visW = g_s.visB = g_s.visF = false; g_s.actCharge = false; }
         { std::wstring v = StrSetting(L"visStyle"); g_s.visStyle = v == L"mirror" ? 1 : v == L"wave" ? 2 : v == L"area" ? 3 : v == L"dots" ? 4 : 0; }
         g_s.visGain = std::clamp((int)Wh_GetIntSetting(L"visGain"), 20, 300);
     }
@@ -5009,7 +5012,8 @@ static volatile LONG g_charGen, g_charPending;
 static DWORD WINAPI CharPump(void* p) {
     const LONG gen = (LONG)(INT_PTR)p;
     while (g_charGen == gen) {
-        if (g_charNap) Sleep(200);  // asleep: only the floating z's move
+        if (!g_shown) Sleep(250);  // bar hidden (a full-screen app, the lock screen): nothing to animate
+        else if (g_charNap) Sleep(200);  // asleep: only the floating z's move
         else if (FAILED(DwmFlush())) Sleep(16);
         if (!InterlockedExchange(&g_charPending, 1)) PostMessageW(g_strips[0].hwnd, WM_APP + 43, 0, 0);  // one at a time: never queue frames
     }
@@ -6215,7 +6219,7 @@ static void ActUpdate(int tick) {
             if (g_s.actDownload) DownloadScan(); else g_dlOn = g_dlPaused = false;
             if (g_s.actBusy) BusyScan(); else g_busyOn = false;
         }
-        if (g_s.actCopy) { CopyScan(); if (tick % 2 == 0) DiskSample(); } else { g_cpOn = g_cpWin = false; g_copyPct = -1; }
+        if (g_s.actCopy) { if (tick % 2 == 0) { CopyScan(); DiskSample(); } } else { g_cpOn = g_cpWin = false; g_copyPct = -1; }
         if (g_busyOn && tick % 4 == 2) TermScan();
     }
     float noPct = -1;
@@ -6263,7 +6267,7 @@ static void ActUpdate(int tick) {
     g_act = show;
     if (show != ACT_NONE) g_actCol = g_as == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_as == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[show];
     // Charging can last for hours, so it animates at 15 fps; short-lived activities get 30 (each frame repaints the whole strip).
-    UINT iv = show == ACT_CHARGE ? 66 : 33;
+    UINT iv = show == ACT_CHARGE ? 100 : 33;  // charging can last all day: 10 fps
     static UINT cur;
     if ((show != ACT_NONE || g_actA > 0.f) && (!g_actTimer || iv != cur) && g_strips[0].hwnd) {
         if (!g_actTimer) g_actTick = GetTickCount64();
@@ -14165,6 +14169,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 LiveTick();
                 if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
                 if (g_tick % 2 == 0) ReadDnd();
+                if (g_tick % 120 == 0) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);  // once a minute hand back the pages nothing is using
                 PomoTick();
                 ActUpdate(g_tick);
                 WallTick();

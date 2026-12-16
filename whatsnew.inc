@@ -1,3 +1,7 @@
+{1, L"v1.28.1"},
+{2, L"New"},
+{3, L"No more freezing while WSL (or a busy Explorer) is running. Hiding the Windows taskbar waits for Explorer to answer, and Explorer is slow while WSL is busy; the wait happened on the bar's own thread, so the bar froze, the taskbar flickered back and the window switcher stopped. That call now runs on its own short-lived thread, and window icons are asked for at most once every 10 seconds instead of twice every refresh."},
+{3, L"Alt+Tab and key shortcuts recover by themselves. Windows silently drops a keyboard hook when the program was too slow to answer once. FrameShell now puts its hooks back once a minute, so a stall can no longer leave the switcher dead."},
 {1, L"v1.28.0"},
 {2, L"New"},
 {3, L"Lighter on CPU and memory. The charging glow now animates at 10 frames a second instead of 15, the traveller stops waking the PC when the bar is hidden behind a full-screen app, copy detection checks every second instead of twice a second, and FrameShell hands back memory it is not using once a minute."},

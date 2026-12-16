@@ -2479,13 +2479,26 @@ static bool IsTaskbarWindow(HWND h) {
     return true;
 }
 
-static HICON WindowIcon(HWND h) {
+static HICON WindowIconAsk(HWND h) {
     DWORD_PTR r = 0;
     for (WPARAM w : {(WPARAM)ICON_BIG, (WPARAM)ICON_SMALL2}) {
         SendMessageTimeoutW(h, WM_GETICON, w, 0, SMTO_ABORTIFHUNG, 50, &r);
         if (r) return (HICON)r;
     }
     return (HICON)GetClassLongPtrW(h, GCLP_HICON);
+}
+
+// Asking another program for its icon can wait up to 50 ms a try. The answer is kept for 10 s (also when it is none), so a busy window
+// (a terminal under WSL load) is asked once in a while instead of twice every refresh, which froze the bar.
+static HICON WindowIcon(HWND h) {
+    static std::map<HWND, std::pair<HICON, ULONGLONG>> cache;
+    const ULONGLONG now = GetTickCount64();
+    auto it = cache.find(h);
+    if (it != cache.end() && now - it->second.second < 10000) return it->second.first;
+    if (cache.size() > 256) cache.clear();
+    HICON ic = WindowIconAsk(h);
+    cache[h] = {ic, now};
+    return ic;
 }
 
 // The name a person knows an app by: the exe's FileDescription, else its file name; a window title without a path
@@ -13178,6 +13191,15 @@ static void AltTabApply(bool on) {
     else if (!on && g_atHook) { UnhookWindowsHookEx(g_atHook); g_atHook = nullptr; g_atHeld = false; }
 }
 
+// Windows drops a low-level keyboard hook without a word when the thread that owns it was too slow to answer once (a busy machine, WSL under
+// load): Alt+Tab and the key shortcuts then just stop. Putting the hooks back once a minute makes that last at most a minute.
+static void HooksRefresh() {
+    if (g_atHeld || g_sw) return;  // not while the switcher is in use
+    if (g_atHook) { UnhookWindowsHookEx(g_atHook); g_atHook = SetWindowsHookExW(WH_KEYBOARD_LL, AltTabProc, GetModuleHandleW(nullptr), 0); }
+    if (g_kbHook) { UnhookWindowsHookEx(g_kbHook); g_kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, KbProc, GetModuleHandleW(nullptr), 0); }
+    if (g_ckHook) { UnhookWindowsHookEx(g_ckHook); g_ckHook = SetWindowsHookExW(WH_KEYBOARD_LL, CkeyProc, GetModuleHandleW(nullptr), 0); }
+}
+
 static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
     if (m == WM_AT_STEP) {
@@ -13296,7 +13318,7 @@ static bool g_tbHidden;
 // Switching Explorer's taskbar to auto-hide while we run releases it; the original state is put back on exit.
 static LPARAM g_tbState = -1;
 
-static void HideTaskbars(bool hide) {
+static void HideTaskbarsNow(bool hide) {
     APPBARDATA ab{sizeof(ab)};
     ab.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
     if (hide && g_tbState < 0 && ab.hWnd) {
@@ -13314,6 +13336,32 @@ static void HideTaskbars(bool hide) {
             else if (!hide && !IsWindowVisible(h)) ShowWindow(h, SW_SHOWNA);
         }
     if (!hide) g_tbHidden = false;
+}
+
+// Hiding or showing Explorer's taskbar is a call into Explorer that waits for its answer. Explorer is slow while WSL or a network path is busy, and
+// waiting on the bar's own thread froze the bar and the switcher. It runs on a short-lived thread now, one at a time; the 200 ms poll only
+// starts it when the taskbar is actually showing.
+static volatile LONG g_tbBusy;
+static DWORD WINAPI TaskbarThread(LPVOID p) {
+    HideTaskbarsNow(p != nullptr);
+    InterlockedExchange(&g_tbBusy, 0);
+    return 0;
+}
+
+static void HideTaskbars(bool hide) {
+    if (hide) {  // nothing to do unless a taskbar is visible (or the auto-hide flag is still to be set); these calls never wait on Explorer
+        bool work = g_tbState < 0 && FindWindowW(L"Shell_TrayWnd", nullptr);
+        for (PCWSTR cls : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+            for (HWND h = nullptr; !work && (h = FindWindowExW(nullptr, h, cls, nullptr));) work = IsWindowVisible(h);
+        if (!work) return;
+    } else {
+        for (int i = 0; i < 40 && g_tbBusy; i++) Sleep(50);  // closing: let a running call finish first
+    }
+    if (InterlockedExchange(&g_tbBusy, 1)) return;
+    HANDLE t = CreateThread(nullptr, 0, TaskbarThread, (LPVOID)(INT_PTR)hide, 0, nullptr);
+    if (!t) { InterlockedExchange(&g_tbBusy, 0); return; }
+    if (!hide) WaitForSingleObject(t, 3000);  // closing: the taskbar must be back before the bar is gone
+    CloseHandle(t);
 }
 
 // ---- auto-hide: the bar slides off its edge when the pointer leaves it and returns at the screen edge
@@ -14169,6 +14217,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 LiveTick();
                 if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
                 if (g_tick % 2 == 0) ReadDnd();
+                if (g_tick % 120 == 60) HooksRefresh();
                 if (g_tick % 120 == 0) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);  // once a minute hand back the pages nothing is using
                 PomoTick();
                 ActUpdate(g_tick);

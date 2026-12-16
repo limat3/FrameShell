@@ -1,3 +1,10 @@
+# FrameShell v1.28.1
+
+## New
+
+- **No more freezing while WSL (or a busy Explorer) is running.** Hiding the Windows taskbar waits for Explorer to answer, and Explorer is slow while WSL is busy; the wait happened on the bar's own thread, so the bar froze, the taskbar flickered back and the window switcher stopped. That call now runs on its own short-lived thread, and window icons are asked for at most once every 10 seconds instead of twice every refresh.
+- **Alt+Tab and key shortcuts recover by themselves.** Windows silently drops a keyboard hook when the program was too slow to answer once. FrameShell now puts its hooks back once a minute, so a stall can no longer leave the switcher dead.
+
 # FrameShell v1.28.0
 
 ## New

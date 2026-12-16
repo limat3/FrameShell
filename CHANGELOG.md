@@ -1,3 +1,9 @@
+# FrameShell v1.28.2
+
+## New
+
+- **Alt+Tab no longer shows Windows' own switcher over FrameShell's.** The Alt+Tab key hook ran on the bar's main thread, which is busy for a moment each time the switcher opens. If Alt+Tab was pressed again in that moment, Windows skipped the hook and opened its built-in switcher as well, so the two took turns on screen. The hook now has a thread of its own, so a busy bar can no longer make it miss a key.
+
 # FrameShell v1.28.1
 
 ## New

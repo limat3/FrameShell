@@ -1,3 +1,6 @@
+{1, L"v1.28.2"},
+{2, L"New"},
+{3, L"Alt+Tab no longer shows Windows' own switcher over FrameShell's. The Alt+Tab key hook ran on the bar's main thread, which is busy for a moment each time the switcher opens. If Alt+Tab was pressed again in that moment, Windows skipped the hook and opened its built-in switcher as well, so the two took turns on screen. The hook now has a thread of its own, so a busy bar can no longer make it miss a key."},
 {1, L"v1.28.1"},
 {2, L"New"},
 {3, L"No more freezing while WSL (or a busy Explorer) is running. Hiding the Windows taskbar waits for Explorer to answer, and Explorer is slow while WSL is busy; the wait happened on the bar's own thread, so the bar froze, the taskbar flickered back and the window switcher stopped. That call now runs on its own short-lived thread, and window icons are asked for at most once every 10 seconds instead of twice every refresh."},

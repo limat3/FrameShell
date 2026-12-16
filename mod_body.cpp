@@ -13166,7 +13166,7 @@ static DWORD WINAPI QtOcrThread(LPVOID p) {
 // (the hook itself must return fast); letting go of Alt picks the card, Esc cancels.
 // shortcut: works only while FrameShell runs, and not inside elevated windows (Windows keeps those keys from a non-elevated hook).
 static const UINT WM_AT_STEP = WM_APP + 44, WM_AT_PICK = WM_APP + 45;
-static HHOOK g_atHook;
+static HHOOK volatile g_atHook;
 static bool g_atHeld;
 static LRESULT CALLBACK AltTabProc(int n, WPARAM w, LPARAM l) {
     auto* k = (KBDLLHOOKSTRUCT*)l;
@@ -13186,16 +13186,35 @@ static LRESULT CALLBACK AltTabProc(int n, WPARAM w, LPARAM l) {
     }
     return CallNextHookEx(nullptr, n, w, l);
 }
+// The hook lives on a thread of its own. A low-level hook is called on the thread that installed it, and Windows skips it (so Alt+Tab opens
+// the built-in switcher over ours) when that thread does not answer within a fraction of a second. The bar's thread is busy for a moment each time
+// the switcher opens (it draws the blurred wallpaper), which made the two switchers fight when Alt+Tab was pressed quickly.
+static HANDLE g_atThread;
+static DWORD g_atTid;
+static DWORD WINAPI AltTabThread(LPVOID) {
+    MSG m;
+    PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE);  // makes the message queue
+    g_atHook = SetWindowsHookExW(WH_KEYBOARD_LL, AltTabProc, GetModuleHandleW(nullptr), 0);
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {}
+    if (g_atHook) UnhookWindowsHookEx(g_atHook);
+    g_atHook = nullptr;
+    return 0;
+}
 static void AltTabApply(bool on) {
-    if (on && !g_atHook) g_atHook = SetWindowsHookExW(WH_KEYBOARD_LL, AltTabProc, GetModuleHandleW(nullptr), 0);
-    else if (!on && g_atHook) { UnhookWindowsHookEx(g_atHook); g_atHook = nullptr; g_atHeld = false; }
+    if (on && !g_atThread) g_atThread = CreateThread(nullptr, 0, AltTabThread, nullptr, 0, &g_atTid);
+    else if (!on && g_atThread) {
+        PostThreadMessageW(g_atTid, WM_QUIT, 0, 0);
+        WaitForSingleObject(g_atThread, 1000);
+        CloseHandle(g_atThread);
+        g_atThread = nullptr;
+        g_atHeld = false;
+    }
 }
 
 // Windows drops a low-level keyboard hook without a word when the thread that owns it was too slow to answer once (a busy machine, WSL under
 // load): Alt+Tab and the key shortcuts then just stop. Putting the hooks back once a minute makes that last at most a minute.
 static void HooksRefresh() {
-    if (g_atHeld || g_sw) return;  // not while the switcher is in use
-    if (g_atHook) { UnhookWindowsHookEx(g_atHook); g_atHook = SetWindowsHookExW(WH_KEYBOARD_LL, AltTabProc, GetModuleHandleW(nullptr), 0); }
+    if (g_sw) return;  // not while the switcher is in use
     if (g_kbHook) { UnhookWindowsHookEx(g_kbHook); g_kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, KbProc, GetModuleHandleW(nullptr), 0); }
     if (g_ckHook) { UnhookWindowsHookEx(g_ckHook); g_ckHook = SetWindowsHookExW(WH_KEYBOARD_LL, CkeyProc, GetModuleHandleW(nullptr), 0); }
 }

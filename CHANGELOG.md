@@ -1,3 +1,9 @@
+# FrameShell v1.28.5
+
+## New
+
+- **The three-finger window switcher is gone.** Swiping three fingers left or right now switches straight to the next or previous window, with no switcher screen, so nothing can be left stuck on screen. The two new gesture actions are "Next window" and "Previous window"; a "Window switcher" setting saved by an older version is treated the same way. Alt+Tab, bar buttons and hot corners still open the switcher.
+
 # FrameShell v1.28.4
 
 ## New

@@ -342,9 +342,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Swipe distance (low, medium or high sensitivity)
 - g3Tap: spotlight
   $name: Three-finger tap action
-- g3Left: switcher
+- g3Left: nextwin
   $name: Three-finger swipe left action
-- g3Right: switcher
+- g3Right: prevwin
   $name: Three-finger swipe right action
 - g3Up: activities
   $name: Three-finger swipe up action
@@ -13280,6 +13280,13 @@ static void QtOcr() {
 }
 
 // c = the corner the action comes from (anchors the pinned lists), or -1 when a touchpad gesture runs it
+// Next (dir 1) or previous (dir -1) window in most-recently-used order, switched directly: no overlay, so nothing can be left on screen.
+static void CycleWin(int dir) {
+    std::vector<HWND> w = SwWindows();
+    if (w.size() < 2) return;
+    HWND to = dir > 0 ? w[1] : w.back();
+    if (HANDLE th = CreateThread(nullptr, 0, SwFocusThread, to, 0, nullptr)) CloseHandle(th); else Focus(to);
+}
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
     else if (a == L"activities") OpenActivities();
@@ -13289,6 +13296,8 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"lock") LockWorkStation();
     else if (a == L"displayoff") SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2, SMTO_ABORTIFHUNG, 200, nullptr);
     else if (a == L"prevapp") PrevApp();
+    else if (a == L"nextwin") CycleWin(1);
+    else if (a == L"prevwin") CycleWin(-1);
     else if (a == L"screenshot") SendChord({VK_LWIN, VK_SHIFT, 'S'});
     else if (a == L"pinnedapps" && c >= 0) CornerPanel(K_PINAPPS, c);
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
@@ -13741,7 +13750,7 @@ static void GestRun(int code) {
     int f = code / 10, k = code % 10;
     if (f < 3 || f > 4 || k < 1 || k > 5) return;
     const std::wstring& a = g_s.gestAct[f - 3][k - 1];
-    if (a == L"switcher") { Wh_Log(L"Gesture %d: switcher step", code); SwStep(k == 3 ? -1 : 1); return; }  // right = back, like Shift+Tab
+    if (a == L"switcher") { CycleWin(k == 3 ? -1 : 1); return; }  // saved by an older version: the overlay is gone, the swipe switches directly
     if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
 }
 
@@ -13781,14 +13790,6 @@ static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
     bool was = g_gt.active;
     DWORD now = GetTickCount();
     int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, t.aspect);
-    // Live scrub: three fingers moving sideways with the switcher on a left or right swipe: the cards follow the fingers
-    bool scrubWanted = g_gt.active && g_gt.peak == 3 && (g_s.gestAct[0][1] == L"switcher" || g_s.gestAct[0][2] == L"switcher");
-    if (scrubWanted) {
-        float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
-        if (g_swScrub || (fabsf(dx) > g_s.gestSwipe * .2f && fabsf(dx) > 1.5f * fabsf(dy))) SwScrub(-dx / (g_s.gestSwipe * .9f));
-    }
-    if (g_swScrub) code = 0;  // the swipe is being followed, not fired
-    if (was && !g_gt.active && g_swScrub) SwCommit();
     if (was && !g_gt.active)
         Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
                code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");

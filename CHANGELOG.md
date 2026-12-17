@@ -1,3 +1,9 @@
+# FrameShell v1.28.4
+
+## New
+
+- **Fixes the screen freezing on the window switcher after a three-finger swipe (or Alt+Tab).** When you let go, FrameShell brought the chosen window forward and waited for that program to answer. If it was busy or not responding, FrameShell waited too, and its full-screen switcher stayed frozen on top while everything else carried on behind it. Bringing the window forward now happens on a separate thread, and reading window titles gives up after a fraction of a second instead of waiting, so a stuck program can no longer freeze the bar.
+
 # FrameShell v1.28.3
 
 ## New

@@ -2466,11 +2466,18 @@ static std::wstring Lower(std::wstring s) {
     return s;
 }
 
+// GetWindowText waits for the other program to answer; a busy or hung one would hang the bar (and leave a full-screen overlay frozen on top). This gives up after 80 ms.
+static int WinText(HWND w, WCHAR* b, int n) {
+    DWORD_PTR r = 0;
+    b[0] = 0;
+    if (!SendMessageTimeoutW(w, WM_GETTEXT, n, (LPARAM)b, SMTO_ABORTIFHUNG, 80, &r)) { b[0] = 0; return 0; }
+    return (int)r;
+}
 static bool IsTaskbarWindow(HWND h) {
     if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return false;
     LONG ex = GetWindowLong(h, GWL_EXSTYLE);
     if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW)) return false;
-    if (GetWindowTextLengthW(h) == 0) return false;
+    { WCHAR t[2]; if (!WinText(h, t, 2)) return false; }
     BOOL cloaked = FALSE;
     DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (cloaked) return false;
@@ -2510,7 +2517,7 @@ static ULONGLONG g_wheelUntil; // how long to trust it
 static std::wstring AppDisplayName(const std::wstring& exe, HWND w) {
     if (exe.empty()) {
         WCHAR b[128] = L"";
-        if (w) GetWindowTextW(w, b, ARRAYSIZE(b));
+        if (w) WinText(w, b, ARRAYSIZE(b));
         return b;
     }
     auto it = g_nameCache.find(exe);
@@ -2704,7 +2711,7 @@ static WinId ClassifyWindow(const std::wstring& exe, HWND h) {
     BrowserDef* b = BrowserOf(exe);
     if (!b) return id;
     WCHAR t[256] = L"";
-    GetWindowTextW(h, t, ARRAYSIZE(t));
+    WinText(h, t, ARRAYSIZE(t));
     std::wstring s, rl = RelaunchOf(h);
     for (WCHAR* c = t; *c; c++) if (!(*c >= 0x200B && *c <= 0x200F) && *c != 0xFEFF) s += *c;  // Edge hides a zero-width space in "Microsoft Edge"
     size_t cut = s.rfind(L" - ");
@@ -3291,7 +3298,7 @@ static BOOL CALLBACK CopyWinProc(HWND w, LPARAM out) {
     if (!IsWindowVisible(w)) return TRUE;
     WCHAR c[64], t[128];
     GetClassNameW(w, c, ARRAYSIZE(c));
-    GetWindowTextW(w, t, ARRAYSIZE(t));
+    WinText(w, t, ARRAYSIZE(t));
     bool match = !wcscmp(c, L"OperationStatusWindow") || wcsstr(t, L"% complete") ||
                  (!wcsncmp(t, L"Copying", 7) || !wcsncmp(t, L"Moving", 6) || !wcsncmp(t, L"Deleting", 8) || !wcsncmp(t, L"Preparing", 9));
     if (!match) return TRUE;
@@ -3310,7 +3317,7 @@ static void CopyScan() {
     if (!w) { g_cpHwnd = nullptr; return; }
     g_cpWin = true;
     WCHAR t[128];
-    if (GetWindowTextW(w, t, ARRAYSIZE(t)))
+    if (WinText(w, t, ARRAYSIZE(t)))
         for (WCHAR* p = wcschr(t, L'%'); p; p = nullptr) {
             WCHAR* s = p;
             while (s > t && iswdigit(s[-1])) s--;
@@ -9536,7 +9543,7 @@ static void OpenActivities() {
         Tile t;
         t.win = w;
         WCHAR b[256];
-        GetWindowTextW(w, b, ARRAYSIZE(b));
+        WinText(w, b, ARRAYSIZE(b));
         t.title = b;
         t.exe = Lower(ExeOf(w));
         const bool iconic = IsIconic(w);
@@ -9928,7 +9935,7 @@ static void SpotSearch() {
     EnumWindows(EnumAllProc, (LPARAM)&wins);
     for (HWND w : wins) {
         WCHAR b[256];
-        GetWindowTextW(w, b, ARRAYSIZE(b));
+        WinText(w, b, ARRAYSIZE(b));
         if (int r = Rank(b, q); r >= 0) all.push_back({r + 1, {b, L"Switch to window", L"", 1, w}});
     }
     for (auto& f : g_files) {
@@ -12718,7 +12725,7 @@ static bool SwOpen() {
         SwCard c;
         c.win = w;
         WCHAR b[256];
-        GetWindowTextW(w, b, ARRAYSIZE(b));
+        WinText(w, b, ARRAYSIZE(b));
         c.title = b;
         c.icon = WindowIcon(w);
         RECT r;
@@ -12741,6 +12748,8 @@ static bool SwOpen() {
 }
 
 // Pick the card in the middle (the first one is the window you are already on: nothing to do) and let the overlay fade out
+// Restoring and focusing the picked window waits for that program; run here, a busy one froze the bar with the switcher still on screen.
+static DWORD WINAPI SwFocusThread(LPVOID p) { Focus((HWND)p); return 0; }
 static void SwCommit() {
     if (!g_sw || g_swClosing) return;
     KillTimer(g_sw, 2);
@@ -12756,8 +12765,7 @@ static void SwCommit() {
         if (i != 0) {
             ANIMATIONINFO ai{sizeof(ai)};  // the card's glide is the animation: restore without the system's zoom
             if (icon && !g_ovNoMinAnim && SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) && ai.iMinAnimate) { OvMinAnim(false); g_ovNoMinAnim = true; }
-            if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
-            Focus(w);
+            if (HANDLE th = CreateThread(nullptr, 0, SwFocusThread, w, 0, nullptr)) CloseHandle(th); else Focus(w);
         }
     }
     g_swClosing = true;

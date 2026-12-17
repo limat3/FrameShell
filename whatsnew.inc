@@ -1,3 +1,6 @@
+{1, L"v1.28.4"},
+{2, L"New"},
+{3, L"Fixes the screen freezing on the window switcher after a three-finger swipe (or Alt+Tab). When you let go, FrameShell brought the chosen window forward and waited for that program to answer. If it was busy or not responding, FrameShell waited too, and its full-screen switcher stayed frozen on top while everything else carried on behind it. Bringing the window forward now happens on a separate thread, and reading window titles gives up after a fraction of a second instead of waiting, so a stuck program can no longer freeze the bar."},
 {1, L"v1.28.3"},
 {2, L"New"},
 {3, L"The window switcher can no longer get stuck on screen after a three-finger swipe. The switcher follows your fingers and closes when you lift them. If that \"fingers lifted\" report was ever lost, nothing closed it: its full-screen picture stayed on top of everything while the apps kept running behind it. It now closes by itself two seconds after the last movement, and a closing animation that does not finish is taken down after two and a half seconds."},

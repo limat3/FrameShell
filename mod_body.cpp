@@ -12657,7 +12657,8 @@ static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: SwPaint(h); return 0;
         case WM_TIMER:
-            if (w == 1 && !g_swPump) SwTick();
+            if (w == 1 && g_swClosing && GetTickCount64() - g_swCloseAt > 2500) SwFinish();  // a closing animation that never finished (its frame message was lost): take the overlay down
+            else if (w == 1 && !g_swPump) SwTick();
             else if (w == 2) SwCommit();
             return 0;
         case WM_APP + 42: g_swPump = false; if (g_sw) SwTick(); return 0;
@@ -12772,7 +12773,7 @@ static void SwScrub(float cards) {
     if (!g_sw || g_swClosing) g_swViaAlt = false;
     if (!SwOpen()) return;
     g_swScrub = true;
-    KillTimer(g_sw, 2);
+    SetTimer(g_sw, 2, 2000, nullptr);  // the fingers following the cards end it by lifting; if that report is ever lost (a pad that stops reporting, a driver hiccup) this picks the card 2 s after the last move, so the overlay can never stay up
     int n = (int)g_swc.size();
     g_swTarget = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
     static int lastCard = -1;

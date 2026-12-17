@@ -1,3 +1,6 @@
+{1, L"v1.28.3"},
+{2, L"New"},
+{3, L"The window switcher can no longer get stuck on screen after a three-finger swipe. The switcher follows your fingers and closes when you lift them. If that \"fingers lifted\" report was ever lost, nothing closed it: its full-screen picture stayed on top of everything while the apps kept running behind it. It now closes by itself two seconds after the last movement, and a closing animation that does not finish is taken down after two and a half seconds."},
 {1, L"v1.28.2"},
 {2, L"New"},
 {3, L"Alt+Tab no longer shows Windows' own switcher over FrameShell's. The Alt+Tab key hook ran on the bar's main thread, which is busy for a moment each time the switcher opens. If Alt+Tab was pressed again in that moment, Windows skipped the hook and opened its built-in switcher as well, so the two took turns on screen. The hook now has a thread of its own, so a busy bar can no longer make it miss a key."},

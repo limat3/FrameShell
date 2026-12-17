@@ -1,3 +1,9 @@
+# FrameShell v1.28.3
+
+## New
+
+- **The window switcher can no longer get stuck on screen after a three-finger swipe.** The switcher follows your fingers and closes when you lift them. If that "fingers lifted" report was ever lost, nothing closed it: its full-screen picture stayed on top of everything while the apps kept running behind it. It now closes by itself two seconds after the last movement, and a closing animation that does not finish is taken down after two and a half seconds.
+
 # FrameShell v1.28.2
 
 ## New

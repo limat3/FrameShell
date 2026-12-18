@@ -291,16 +291,16 @@ static const int kPageCount = 19, kPinsPage = 6, kHidePage = 14, kMeetingsPage =
 
 // ---- design tokens. A neutral graphite ramp (each step a few points lighter, no colour cast) with one restrained blue accent.
 //   spacing  4 / 8 / 12 / 16 / 24   radius  6 (small) / 8 (control) / 10 (card)   type  12 caption, 13 body-small, 14 body, 22 title
-static const COLORREF kBg = RGB(20, 21, 24),      // window
-                      kNav = RGB(26, 27, 31),     // page list column
-                      kPanel = RGB(32, 33, 38),   // card
-                      kCardHi = RGB(38, 40, 46),  // card, hovered
-                      kLine = RGB(46, 48, 55),    // card outline, dividers
-                      kHover = RGB(52, 54, 62),   // selected / raised
-                      kBorder = RGB(72, 75, 85),  // control outline, switch track
-                      kText = RGB(232, 234, 238), kDim = RGB(140, 145, 156),
-                      kAccent = RGB(90, 150, 255), kAccentHi = RGB(125, 174, 255),
-                      kDanger = RGB(240, 113, 120), kDangerBg = RGB(48, 28, 32), kSelBlue = RGB(10, 100, 215), kGreen = RGB(48, 209, 88);
+static const COLORREF kBg = RGB(242, 242, 247),     // window (macOS grouped background)
+                      kNav = RGB(231, 231, 236),    // page list column
+                      kPanel = RGB(255, 255, 255),  // card
+                      kCardHi = RGB(247, 247, 250), // card, hovered
+                      kLine = RGB(221, 221, 227),   // card outline, dividers
+                      kHover = RGB(226, 226, 232),  // pressed / raised
+                      kBorder = RGB(197, 197, 205), // control outline, switch track
+                      kText = RGB(28, 28, 30), kDim = RGB(108, 108, 116),
+                      kAccent = RGB(0, 122, 255), kAccentHi = RGB(64, 156, 255),
+                      kDanger = RGB(255, 59, 48), kDangerBg = RGB(255, 236, 234), kSelBlue = RGB(0, 122, 255), kGreen = RGB(52, 199, 89);
 enum { ID_PINS = 300, ID_HIDE = 301, ID_FIND = 302, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
 static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontH, g_fontI;
@@ -706,12 +706,12 @@ static void Paint(HDC dc, int W, int H) {
         Txt(dc, lbl, lab, lock ? kBorder : kText, g_font);
         if (f.type == T_CHK) {
             bool on = f.val == L"true";
-            RRX(dc, c, 12, on ? kGreen : (hot ? RGB(86, 90, 102) : kBorder));
+            RRX(dc, c, 12, on ? kGreen : (hot ? RGB(176, 176, 186) : kBorder));
             int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
             RECT knob{x, c.top + Sc(3), x + d, c.top + Sc(3) + d};
             RRX(dc, knob, 9, RGB(255, 255, 255));
         } else if (f.type == T_CMB) {
-            RRX(dc, c, 8, lock ? kNav : kBg, 255, lock ? kLine : (hot ? RGB(100, 104, 116) : kBorder));
+            RRX(dc, c, 8, lock ? kNav : kBg, 255, lock ? kLine : (hot ? RGB(150, 150, 160) : kBorder));
             RECT t = c;
             t.left += Sc(12);
             t.right -= Sc(28);
@@ -737,10 +737,10 @@ static void Paint(HDC dc, int W, int H) {
             RRX(dc, c, 8, hot ? kAccentHi : kAccent);
             Txt(dc, f.val.c_str(), c, kBg, g_fontB, DT_CENTER);
         } else if (f.type == T_CLR) {
-            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(100, 104, 116) : kBorder));
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(150, 150, 160) : kBorder));
             RRX(dc, SwatchRect(it.y), 5, ParseHex(f.val), 255, kBorder);
         } else if (f.type == T_TXT) {
-            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(100, 104, 116) : kBorder));
+            RRX(dc, c, 8, kBg, 255, g_focusEdit == f.edit ? kAccent : (hot ? RGB(150, 150, 160) : kBorder));
         }
     }
     SelectClipRgn(dc, nullptr);
@@ -762,13 +762,13 @@ static void Paint(HDC dc, int W, int H) {
     }
     RECT unin = BtnUninstall(), save = BtnSave(), close = BtnClose(), ex = BtnExit();
     RRX(dc, Dr(12, 592, 196, 593), 0, kLine);  // a hairline above the buttons
-    RRX(dc, save, 8, g_hoverBtn == 1 ? RGB(40, 125, 235) : kSelBlue);
+    RRX(dc, save, 8, g_hoverBtn == 1 ? RGB(0, 105, 224) : kSelBlue);
     Txt(dc, L"Save and apply", save, RGB(255, 255, 255), g_fontB, DT_CENTER);
     RRX(dc, close, 8, g_hoverBtn == 2 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Close", close, kText, g_fontS, DT_CENTER);
     RRX(dc, ex, 8, g_hoverBtn == 7 ? kHover : kPanel, 255, kLine);
     Txt(dc, L"Exit", ex, kText, g_fontS, DT_CENTER);
-    RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(104, 60, 66));  // quiet until hovered: it is the destructive one
+    RRX(dc, unin, 8, g_hoverBtn == 3 ? kDangerBg : kBg, 255, g_hoverBtn == 3 ? kDanger : RGB(255, 190, 185));  // quiet until hovered: it is the destructive one
     Txt(dc, L"Uninstall", unin, kDanger, g_fontS, DT_CENTER);
     Txt(dc, (std::wstring(L"FrameShell ") + kVerW).c_str(), Dr(12, 680, 196, 700), kDim, g_fontS, DT_CENTER);
     Txt(dc, L"by Tamilselvan", Dr(12, 698, 196, 718), kDim, g_fontS, DT_CENTER);
@@ -1390,11 +1390,11 @@ static void ShowSettings(HINSTANCE inst) {
     dc.lpszClassName = L"YasbDrop";
     dc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&dc);
-    g_font = CreateFontW(-Sc(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fontB = CreateFontW(-Sc(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fontS = CreateFontW(-Sc(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-    g_fontH = CreateFontW(-Sc(12), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_font = CreateFontW(-Sc(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI Variable Text");
+    g_fontB = CreateFontW(-Sc(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI Variable Text");
+    g_fontT = CreateFontW(-Sc(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI Variable Display");
+    g_fontS = CreateFontW(-Sc(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI Variable Text");
+    g_fontH = CreateFontW(-Sc(12), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI Variable Text");
     g_fontI = CreateFontW(-Sc(10), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe Fluent Icons");
     g_logo = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, Sc(40), Sc(40), 0);
     Gdiplus::GdiplusStartupInput gsi;
@@ -1411,8 +1411,8 @@ static void ShowSettings(HINSTANCE inst) {
         SetWindowPos(g_setWin, nullptr, std::max((int)wa.left, (int)(wa.left + (wa.right - wa.left - w) / 2)),
                      std::max((int)wa.top, (int)(wa.top + (wa.bottom - wa.top - h) / 2)), 0, 0, SWP_NOSIZE | SWP_NOZORDER);
     }
-    BOOL dark = TRUE;
-    DwmSetWindowAttribute(g_setWin, 20, &dark, sizeof(dark));  // dark title bar
+    BOOL dark = FALSE;
+    DwmSetWindowAttribute(g_setWin, 20, &dark, sizeof(dark));  // light title bar
     COLORREF cap = kBg;
     DwmSetWindowAttribute(g_setWin, 35, &cap, sizeof(cap));
     auto mkEdit = [&](DWORD style, int id) {
@@ -1424,9 +1424,9 @@ static void ShowSettings(HINSTANCE inst) {
     for (auto& f : g_fields) f.edit = (f.type == T_TXT || f.type == T_CLR) ? mkEdit(ES_AUTOHSCROLL, id++) : nullptr;
     g_findEdit = mkEdit(ES_AUTOHSCROLL, ID_FIND);
     g_pinsEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_PINS);
-    SetWindowTheme(g_pinsEdit, L"DarkMode_Explorer", nullptr);  // dark scrollbar for the pinned-apps box
+    SetWindowTheme(g_pinsEdit, L"Explorer", nullptr);  // dark scrollbar for the pinned-apps box
     g_hideEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_HIDE);
-    SetWindowTheme(g_hideEdit, L"DarkMode_Explorer", nullptr);
+    SetWindowTheme(g_hideEdit, L"Explorer", nullptr);
     FillSettings();
     LayoutNav();
     BuildItems();

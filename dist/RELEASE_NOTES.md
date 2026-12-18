@@ -5,6 +5,7 @@
 - **FrameShell Drop: get files and text from an Android phone, with no app.** The Drop button is now a Quick Share (Nearby Share) receiver built into the bar. Turn it on in Settings, Live buttons. On the phone, share a photo, a file or some text and pick "FrameShell Drop" from the Quick Share list. The bar asks Accept or Decline (or turn on "Accept without asking"), shows the progress, and saves files in Downloads, FrameShell Drop. Shared text goes straight to the clipboard. The flyout lists what arrived; click one to show it in its folder.
 - **Pop-ups for what arrives.** A toast when a file is received or text lands on the clipboard. "Pop up when something arrives" turns it off.
 - **Place the Drop button where you want it.** Beside the clock, or at the start, centre or end of the bar.
+- **A light, macOS-style look for Settings and the welcome guide.** A soft grey window with white grouped cards, a light sidebar with coloured page icons, a blue selection and green switches, in Segoe UI Variable. It is light whatever Windows uses.
 - **The welcome guide covers FrameShell Drop, and opens after an upgrade.** A new page turns the Drop button on, sets whether to accept without asking and where the button sits, and shows how to send from the phone. The guide now also opens the first time you start a new major or minor version (1.29 to 1.30), not just on the first install.
 
 ## Changed

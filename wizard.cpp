@@ -194,10 +194,10 @@ static void WzPaint(HDC dc, RECT rc) {
                 Txt(dc, kWzSwitch[i].label, a, kText, g_fontB);
                 Txt(dc, kWzSwitch[i].sub, b, kDim, g_fontS);
                 RECT tr{c.right - Sc(60), c.top + Sc(13), c.right - Sc(20), c.top + Sc(33)};
-                RRX(dc, tr, 10, on ? kAccent : kBorder);
+                RRX(dc, tr, 10, on ? kGreen : kBorder);
                 int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
                 RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
-                RRX(dc, kn, 8, on ? RGB(14, 16, 20) : kText);
+                RRX(dc, kn, 8, on ? RGB(255, 255, 255) : kPanel);
             }
             break;
         }
@@ -213,10 +213,10 @@ static void WzPaint(HDC dc, RECT rc) {
                 Txt(dc, kWzDrop[i].label, a, kText, g_fontB);
                 Txt(dc, kWzDrop[i].sub, b, kDim, g_fontS);
                 RECT tr{c.right - Sc(60), c.top + Sc(13), c.right - Sc(20), c.top + Sc(33)};
-                RRX(dc, tr, 10, on ? kAccent : kBorder);
+                RRX(dc, tr, 10, on ? kGreen : kBorder);
                 int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
                 RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
-                RRX(dc, kn, 8, on ? RGB(14, 16, 20) : kText);
+                RRX(dc, kn, 8, on ? RGB(255, 255, 255) : kPanel);
             }
             Txt(dc, L"WHERE THE BUTTON SITS", Dr(40, 268, 600, 288), kDim, g_fontH);
             for (int i = 0; i < 4; i++) {
@@ -265,7 +265,7 @@ static void WzPaint(HDC dc, RECT rc) {
     }
     RECT n = Dr(504, 444, 600, 480);
     RRX(dc, n, 8, hov(n) ? kAccentHi : kAccent);
-    Txt(dc, g_wzStep == 0 ? L"Start" : g_wzStep == kWzSteps - 1 ? L"Finish" : L"Next", n, RGB(14, 16, 20), g_fontB, DT_CENTER);
+    Txt(dc, g_wzStep == 0 ? L"Start" : g_wzStep == kWzSteps - 1 ? L"Finish" : L"Next", n, RGB(255, 255, 255), g_fontB, DT_CENTER);
     hit(n, WZ_NEXT);
 }
 
@@ -367,7 +367,7 @@ static int RunWizard(HINSTANCE inst) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     GetWindowRect(g_wz, &wr);
     SetWindowPos(g_wz, HWND_TOP, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2, 0, 0, SWP_NOSIZE);
-    BOOL dark = TRUE;
+    BOOL dark = FALSE;
     DwmSetWindowAttribute(g_wz, 20, &dark, sizeof(dark));
     COLORREF cap = kBg;
     DwmSetWindowAttribute(g_wz, 35, &cap, sizeof(cap));

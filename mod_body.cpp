@@ -267,6 +267,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - showAi: false
   $name: Show the AI usage button (Claude Code, Codex and Antigravity logs on this PC; right-click for details)
+- showPhone: false
+  $name: Show the phone button (needs the FrameShell build of AirBridge: your phone's battery, calls, notifications and file transfers)
+- phoneNotify: true
+  $name: Pop up when the phone rings, gets a notification or a file transfer finishes
 - aiLabel: percent
   $name: AI usage button shows
   $options:
@@ -776,7 +780,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showPhone = false, phoneNotify = true, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -949,14 +953,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_PHONE };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_PHONE, L"phone"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1051,6 +1055,8 @@ static void LoadSettings() {
     g_s.gameDnd = flag(L"gameDnd");
     g_s.gameApps = StrSetting(L"gameApps");
     g_s.showAi = flag(L"showAi");
+    g_s.showPhone = flag(L"showPhone");
+    g_s.phoneNotify = Wh_GetIntSetting(L"phoneNotify") != 0;
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
         g_s.aiLabel = l == L"tokens" ? 1 : l == L"cost" ? 2 : 0;
@@ -4389,6 +4395,67 @@ static void AiTick(bool force = false) {
     }
 }
 
+// ---------------------------------------------------------------- the phone button
+// The FrameShell build of AirBridge (airbridge-fork) keeps %LOCALAPPDATA%\AirBridge\frameshell.json current: connected devices and
+// their batteries, calls, the latest phone notifications and file transfers. This side only reads it (and treats a file whose
+// "ts" is more than 20 s old as "AirBridge is not running"), so the stock Android app works with it unchanged.
+struct JV { char t = 0; std::wstring s; double n = 0; std::vector<std::pair<std::string, JV>> kv; };  // t: s string, n number or bool, o object, a array
+static JV JvParse(const std::string& s, size_t& i, int depth = 0) {
+    JV v;
+    while (i < s.size() && isspace((unsigned char)s[i])) i++;
+    if (i >= s.size() || depth > 8) return v;
+    const char c = s[i];
+    if (c == '"') { v.t = 's'; v.s = JsonStr(s, i); }
+    else if (c == '{' || c == '[') {
+        v.t = c == '{' ? 'o' : 'a';
+        i++;
+        for (;;) {
+            while (i < s.size() && (isspace((unsigned char)s[i]) || s[i] == ',')) i++;
+            if (i >= s.size() || s[i] == '}' || s[i] == ']') { i++; break; }
+            std::string key;
+            if (c == '{') {
+                if (s[i] != '"') break;
+                std::wstring w = JsonStr(s, i);
+                key.assign(w.begin(), w.end());
+                while (i < s.size() && (isspace((unsigned char)s[i]) || s[i] == ':')) i++;
+            }
+            const size_t before = i;
+            JV child = JvParse(s, i, depth + 1);
+            v.kv.emplace_back(key, std::move(child));
+            if (i == before) break;
+        }
+    } else {
+        size_t e = i;
+        while (e < s.size() && s[e] != ',' && s[e] != '}' && s[e] != ']') e++;
+        const std::string tok = s.substr(i, e - i);
+        v.t = 'n';
+        v.n = tok.rfind("true", 0) == 0 ? 1 : atof(tok.c_str());
+        i = e;
+    }
+    return v;
+}
+static const JV* JvGet(const JV& o, const char* k) { for (auto& p : o.kv) if (p.first == k) return &p.second; return nullptr; }
+static std::wstring JvS(const JV& o, const char* k) { auto* p = JvGet(o, k); return p && p->t == 's' ? p->s : std::wstring(); }
+static double JvN(const JV& o, const char* k, double d = 0) { auto* p = JvGet(o, k); return p && p->t == 'n' ? p->n : d; }
+
+struct PhDev { std::wstring name, plat; int pct = -1; bool chg = false; };
+struct PhCall { std::wstring phone, state, who; };
+struct PhNotif { std::wstring phone, app, title, text, id; };
+struct PhXfer { std::wstring peer, label, state; bool in = false, waiting = false; int pct = 0; };
+struct PhData { bool ok = false; std::vector<PhDev> dev; int pcPct = -1; bool pcChg = false; std::vector<PhCall> calls; std::vector<PhNotif> notifs; std::vector<PhXfer> xfers; };
+static PhData g_ph;  // the bar's own thread only
+static ULONGLONG g_phTry;
+static void PhoneTick(bool force = false);
+
+static bool PhRinging() { for (auto& c : g_ph.calls) if (c.state == L"ringing") return true; return false; }
+// the first phone's battery (a phone before a computer), -1 if none is known
+static int PhPct(bool* chg = nullptr) {
+    for (int pass = 0; pass < 2; pass++)
+        for (auto& d : g_ph.dev)
+            if (d.pct >= 0 && ((d.plat == L"android" || d.plat == L"ios") == (pass == 0))) { if (chg) *chg = d.chg; return d.pct; }
+    return -1;
+}
+
 // the live number shown with the button; false when there is none yet
 static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
     if (k == K_CPU) { swprintf_s(b, n, L"%d/%d", (int)(g_cpu + .5f), (int)(g_ram + .5f)); return true; }
@@ -4402,6 +4469,12 @@ static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
         else wcscpy_s(b, n, AiTok((double)a.day).c_str());
         return true;
     }
+    if (k == K_PHONE) {
+        const int p = PhPct();
+        if (!g_ph.ok || p < 0) return false;
+        swprintf_s(b, n, L"%d", p);
+        return true;
+    }
     if (k == K_WEATHER) {
         Wx w = WxGet();
         if (!w.ok) return false;
@@ -4413,6 +4486,7 @@ static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
 // 0..1 fill of the ring style
 static float LiveFrac(Kind k) {
     if (k == K_CPU) return g_cpu / 100;
+    if (k == K_PHONE) return std::clamp(PhPct() / 100.f, 0.f, 1.f);
     if (k == K_AI) return std::clamp(AiPct() / 100, 0.f, 1.f);
     if (k == K_NET) return std::clamp((float)(log10(1 + g_netDn + g_netUp) / 8), 0.f, 1.f);
     if (k == K_WEATHER) return std::clamp((WxTemp(WxGet().t) - (g_s.wxF ? 14.f : -10.f)) / (g_s.wxF ? 90.f : 50.f), 0.f, 1.f);
@@ -4420,6 +4494,10 @@ static float LiveFrac(Kind k) {
 }
 // the tint of the icon-only style
 static D2D1_COLOR_F LiveTint(Kind k) {
+    if (k == K_PHONE) {
+        const int p = PhPct();
+        return PhRinging() ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : p >= 0 && p <= 20 ? D2D1::ColorF(1.f, 0.42f, 0.42f) : D2D1::ColorF(0.40f, 0.80f, 0.95f);
+    }
     if (k == K_CPU) {
         float l = std::max(g_cpu, g_ram);
         return l < 60 ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : l < 85 ? D2D1::ColorF(1.f, 0.78f, 0.28f) : D2D1::ColorF(1.f, 0.42f, 0.42f);
@@ -4438,7 +4516,7 @@ static D2D1_COLOR_F LiveTint(Kind k) {
         default: return g_s.text;
     }
 }
-static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_NET || k == K_WEATHER || k == K_AI; }
+static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_NET || k == K_WEATHER || k == K_AI || k == K_PHONE; }
 // small bold digits for inside icons
 static IDWriteTextFormat* NumFmt() {
     static IDWriteTextFormat* tf;
@@ -4742,6 +4820,12 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             star(6, -6.5f, 3.6f, 1.1f);
             break;
         }
+        case K_PHONE: {  // a phone: a tall rounded body, a speaker slit and a home line
+            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 5.5f, cy - 8.5f, cx + 5.5f, cy + 8.5f), 2.6f, 2.6f);
+            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
+            line(-1.5f, -6.2f, 1.5f, -6.2f); line(-1.5f, 6.2f, 1.5f, 6.2f);
+            break;
+        }
         case K_MEET: {  // a video camera: a body and a lens
             auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 9.f, cy - 5.5f, cx + 2.5f, cy + 5.5f), 2.5f, 2.5f);
             shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
@@ -4821,7 +4905,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_BRI: case K_CAF: c = D2D1::ColorF(1.f, 0.78f, 0.28f); break;
             case K_MIC: case K_POMO: c = D2D1::ColorF(1.f, 0.45f, 0.45f); break;
             case K_DND: c = D2D1::ColorF(0.72f, 0.58f, 1.f); break;
-            case K_CPU: case K_NET: case K_WEATHER: case K_AI: c = LiveTint(k); break;
+            case K_CPU: case K_NET: case K_WEATHER: case K_AI: case K_PHONE: c = LiveTint(k); break;
             case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
             case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
             case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
@@ -5802,10 +5886,10 @@ static void DrawStrip(Strip& st) {
         WCHAR batLabel[8] = L"";
         if (g_bat.present) swprintf_s(batLabel, L"%d", g_bat.pct);
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
-        WCHAR lblCpu[16] = L"", lblNet[16] = L"", lblWx[16] = L"", lblAi[16] = L"";  // the live numbers under the icons (style "icon with number")
+        WCHAR lblCpu[16] = L"", lblNet[16] = L"", lblWx[16] = L"", lblAi[16] = L"", lblPh[16] = L"";  // the live numbers under the icons (style "icon with number")
         const bool liveNum = g_s.liveStyle == 0;
         PCWSTR pCpu = liveNum && LiveLabel(K_CPU, lblCpu, 16) ? lblCpu : nullptr, pNet = liveNum && LiveLabel(K_NET, lblNet, 16) ? lblNet : nullptr,
-               pWx = liveNum && LiveLabel(K_WEATHER, lblWx, 16) ? lblWx : nullptr, pAi = liveNum && LiveLabel(K_AI, lblAi, 16) ? lblAi : nullptr;
+               pWx = liveNum && LiveLabel(K_WEATHER, lblWx, 16) ? lblWx : nullptr, pAi = liveNum && LiveLabel(K_AI, lblAi, 16) ? lblAi : nullptr, pPh = liveNum && LiveLabel(K_PHONE, lblPh, 16) ? lblPh : nullptr;
         struct Btn {
             Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
             ID2D1Brush* onBrush;
@@ -5815,6 +5899,7 @@ static void DrawStrip(Strip& st) {
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
+            {K_PHONE, 0, L"", g_glyphFmt, false, false, g_s.showPhone, pPh, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu, pCpu, ac},
@@ -7862,7 +7947,7 @@ static std::vector<Row> BuildRows() {
             card.act = A_MEDPLAY;
             break;
         }
-        case K_CPU: case K_NET: case K_WEATHER: case K_LAUNCH: case K_AI: {
+        case K_CPU: case K_NET: case K_WEATHER: case K_LAUNCH: case K_AI: case K_PHONE: {
             // "Button options" rows shared by the details flyouts of the live buttons
             auto options = [&](bool rate, int unit /*0 none, 1 network, 2 temperature*/, Kind hide) {
                 add(R_LABEL, L"Button options");
@@ -7986,6 +8071,52 @@ static std::vector<Row> BuildRows() {
                 add(R_ITEM, L"Refresh now").act = A_AIREFRESH;
                 add(R_ITEM, L"Match claude.ai\x2026").act = A_SETTINGS;
                 options(false, 0, K_AI);
+            } else if (g_panelKind == K_PHONE) {
+                auto trunc = [](const std::wstring& s, size_t n) { return s.size() > n ? s.substr(0, n - 1) + L"\x2026" : s; };
+                if (!g_ph.ok) {
+                    add(R_TITLE, L"Phone", L"AirBridge is not running");
+                    add(R_LABEL, L"Start the FrameShell build of AirBridge on this PC and pair your phone.");
+                    options(false, 0, K_PHONE);
+                    break;
+                }
+                bool chg = false;
+                const int pp = PhPct(&chg);
+                add(R_TITLE, L"Phone", pp >= 0 ? std::to_wstring(pp) + L"%" + (chg ? L" charging" : L"") : (g_ph.dev.empty() ? std::wstring(L"No device connected") : std::to_wstring(g_ph.dev.size()) + L" connected"));
+                for (auto& c : g_ph.calls) {
+                    Row& r = add(R_ITEM, c.state == L"ringing" ? L"Incoming call" : c.state == L"held" ? L"Call on hold" : L"On a call");
+                    r.sub = trunc(c.who, 28);
+                }
+                for (auto& d : g_ph.dev) {
+                    if (d.pct < 0) { add(R_ITEM, trunc(d.name, 26)).sub = L"connected"; continue; }
+                    swprintf_s(b, L"%d%%", d.pct);
+                    Row& r = add(R_BAR, trunc(d.name, 26), b);
+                    r.val = d.pct / 100.f;
+                    r.arg = d.pct <= 15 ? 2 : d.pct <= 30 ? 1 : 0;
+                    r.url = d.chg ? L"Charging" : (d.plat == L"android" ? L"Android" : d.plat == L"ios" ? L"iPhone" : d.plat == L"windows" ? L"Windows PC" : d.plat == L"macos" ? L"Mac" : L"Device");
+                }
+                if (g_ph.pcPct >= 0) {
+                    swprintf_s(b, L"%d%%", g_ph.pcPct);
+                    Row& r = add(R_BAR, L"This PC", b);
+                    r.val = g_ph.pcPct / 100.f;
+                    r.arg = g_ph.pcPct <= 15 ? 2 : g_ph.pcPct <= 30 ? 1 : 0;
+                    r.url = g_ph.pcChg ? L"Charging" : L"Battery";
+                }
+                if (!g_ph.xfers.empty()) add(R_LABEL, L"File transfers");
+                for (auto& x : g_ph.xfers) {
+                    swprintf_s(b, L"%d%%", x.pct);
+                    Row& r = add(R_BAR, trunc(x.label, 26), x.state == L"done" ? L"Done" : x.state == L"failed" ? L"Failed" : x.waiting ? L"Waiting" : b);
+                    r.val = x.state == L"done" ? 1.f : x.pct / 100.f;
+                    r.arg = x.state == L"failed" ? 2 : 0;
+                    r.url = (x.in ? L"From " : L"To ") + x.peer;
+                }
+                if (!g_ph.notifs.empty()) add(R_LABEL, L"Notifications");
+                size_t shown = 0;
+                for (auto& n : g_ph.notifs) {
+                    if (shown++ >= (g_panelDetail ? 8u : 3u)) break;
+                    Row& r = add(R_ITEM, trunc(n.app, 12));
+                    r.sub = trunc(n.title.empty() ? n.text : n.title, 24);
+                }
+                options(false, 0, K_PHONE);
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
                 size_t sl = p.find_last_of(L"\\/");
@@ -8612,6 +8743,7 @@ static void RefreshPanelData(bool opening) {
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
         case K_WEATHER: if (opening) WxTick(); break;
         case K_AI: if (opening) AiTick(true); break;
+        case K_PHONE: if (opening) PhoneTick(true); break;
         case K_CLOCK:
             if (opening) { CalReset(); CharShuffle(); }
             CalRefresh();
@@ -8729,12 +8861,80 @@ static void MeetingTick() {
 }
 
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
+// Reads the feed (about every 2 s) and, with the pop-ups on, shows a toast for a call, a new phone notification or a finished
+// transfer; a ringing call also opens the phone flyout. What is already there when the feed is first read is not announced.
+static void PhoneTick(bool force) {
+    if (!g_s.showPhone && g_panelKind != K_PHONE && !force) return;
+    const ULONGLONG now = GetTickCount64();
+    if (!force && now - g_phTry < (g_panelKind == K_PHONE ? 1000u : 1900u)) return;
+    g_phTry = now;
+    WCHAR lp[MAX_PATH];
+    PhData nd;
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", lp, MAX_PATH)) {
+        HANDLE h = CreateFileW((std::wstring(lp) + L"\\AirBridge\\frameshell.json").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            DWORD n = std::min<DWORD>(GetFileSize(h, nullptr), 1 << 20), got = 0;
+            std::string raw(n, 0);
+            if (n) ReadFile(h, raw.data(), n, &got, nullptr);
+            CloseHandle(h);
+            raw.resize(got);
+            size_t i = 0;
+            JV root = JvParse(raw, i);
+            if (root.t == 'o' && (double)time(nullptr) - JvN(root, "ts") < 20) {
+                nd.ok = true;
+                if (auto* a = JvGet(root, "devices")) for (auto& e : a->kv) {
+                    PhDev d{JvS(e.second, "name"), JvS(e.second, "platform")};
+                    d.pct = JvGet(e.second, "pct") ? (int)JvN(e.second, "pct") : -1;
+                    d.chg = JvN(e.second, "charging") != 0;
+                    nd.dev.push_back(d);
+                }
+                if (auto* pc = JvGet(root, "pc")) { nd.pcPct = (int)JvN(*pc, "pct", -1); nd.pcChg = JvN(*pc, "charging") != 0; }
+                if (auto* a = JvGet(root, "calls")) for (auto& e : a->kv) nd.calls.push_back({JvS(e.second, "phone"), JvS(e.second, "state"), JvS(e.second, "who")});
+                if (auto* a = JvGet(root, "notifs")) for (auto& e : a->kv) nd.notifs.push_back({JvS(e.second, "phone"), JvS(e.second, "app"), JvS(e.second, "title"), JvS(e.second, "text"), JvS(e.second, "id")});
+                if (auto* a = JvGet(root, "transfers")) for (auto& e : a->kv) {
+                    PhXfer x{JvS(e.second, "peer"), JvS(e.second, "label"), JvS(e.second, "state")};
+                    x.in = JvN(e.second, "in") != 0; x.waiting = JvN(e.second, "waiting") != 0; x.pct = (int)JvN(e.second, "pct");
+                    nd.xfers.push_back(x);
+                }
+            }
+        }
+    }
+    static bool primed;
+    static std::vector<std::wstring> seen;  // notification ids, call and finished-transfer keys already announced
+    auto fresh = [&](const std::wstring& k) {
+        if (std::find(seen.begin(), seen.end(), k) != seen.end()) return false;
+        seen.push_back(k);
+        if (seen.size() > 300) seen.erase(seen.begin(), seen.begin() + 100);
+        return !primed ? false : true;
+    };
+    const bool was = g_ph.ok;
+    if (nd.ok) {
+        for (auto& n : nd.notifs) if (fresh(L"n|" + n.id) && g_s.phoneNotify) ToastText(n.app + L": " + n.title + (n.text.empty() ? L"" : L" - " + n.text));
+        for (auto& x : nd.xfers) if (x.state == L"done" && fresh(L"x|" + x.peer + L"|" + x.label + L"|" + (x.in ? L"i" : L"o")) && g_s.phoneNotify)
+            ToastText((x.in ? L"Received from " : L"Sent to ") + x.peer + L": " + x.label);
+        for (auto& c : nd.calls) if (c.state == L"ringing" && fresh(L"c|" + c.phone + L"|" + c.who)) {
+            Wh_Log(L"Phone: incoming call from %s", c.who.c_str());
+            if (g_s.phoneNotify) ToastText(L"Incoming call on " + c.phone + L": " + c.who);
+            if (g_panelKind != K_PHONE && g_s.showPhone)
+                for (auto& hit : g_hits) if (hit.kind == K_PHONE) { g_ph = nd; TogglePanelD(K_PHONE, HitAnchor(hit.r), false); break; }
+        }
+        primed = true;
+    } else if (was) primed = false;  // AirBridge restarted: read what is there first
+    static std::wstring lastSig;
+    std::wstring sig = nd.ok ? L"1" : L"0";
+    for (auto& d : nd.dev) sig += d.name + std::to_wstring(d.pct) + (d.chg ? L"+" : L"-");
+    for (auto& c : nd.calls) sig += c.state + c.who;
+    g_ph = std::move(nd);
+    if (sig != lastSig) { lastSig = sig; Redraw(); }
+}
+
 static void LiveTick() {
     static int n;
     const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET;
     if ((g_s.showCpu || g_s.showNet || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
     AiTick();
+    PhoneTick();
     MeetingTick();
 }
 
@@ -8773,8 +8973,8 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             break;
         case A_HIDEBTN: {
             Kind k = (Kind)r.arg;
-            PCWSTR key = k == K_CPU ? L"showCpu" : k == K_NET ? L"showNet" : k == K_WEATHER ? L"showWeather" : k == K_AI ? L"showAi" : L"showLaunch";
-            bool& flag = k == K_CPU ? g_s.showCpu : k == K_NET ? g_s.showNet : k == K_WEATHER ? g_s.showWeather : k == K_AI ? g_s.showAi : g_s.showLaunch;
+            PCWSTR key = k == K_CPU ? L"showCpu" : k == K_NET ? L"showNet" : k == K_WEATHER ? L"showWeather" : k == K_AI ? L"showAi" : k == K_PHONE ? L"showPhone" : L"showLaunch";
+            bool& flag = k == K_CPU ? g_s.showCpu : k == K_NET ? g_s.showNet : k == K_WEATHER ? g_s.showWeather : k == K_AI ? g_s.showAi : k == K_PHONE ? g_s.showPhone : g_s.showLaunch;
             OvrSave(key, std::to_wstring(Wh_GetIntSetting(key) != 0), L"0");
             flag = false;
             HidePanel();
@@ -8943,7 +9143,7 @@ static void PanelTick() {
     bool inside = inPanel || PtInRect(&g_strips[0].rc, p) || g_drag >= 0;
     if (inside) g_panelAway = 0;
     else if (!g_panelAway) g_panelAway = GetTickCount();
-    else if (GetTickCount() - g_panelAway > 2000) { HidePanel(); return; }
+    else if (GetTickCount() - g_panelAway > 2000 && !(g_panelKind == K_PHONE && PhRinging())) { HidePanel(); return; }  // a ringing call keeps its flyout up
     if (!inPanel) g_rowHover = -1;
     if (g_drag >= 0) return;  // do not fight the slider being dragged
     // Slow reads (network list, Bluetooth devices) every few ticks, cheap ones each tick
@@ -14077,7 +14277,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     TrayMenu(h, g_trayPins[g_hits[id].idx]);
                     return 0;
                 }
-                if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH || g_hits[id].kind == K_AI)) {
+                if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH || g_hits[id].kind == K_AI || g_hits[id].kind == K_PHONE)) {
                     TogglePanelD(g_hits[id].kind, HitAnchor(g_hits[id].r), true);  // right click: the details flyout
                     return 0;
                 }

@@ -1,3 +1,7 @@
+{1, L"v1.29.0"},
+{2, L"New"},
+{3, L"A phone button, from AirBridge. Shows your phone on the bar: its battery next to the icon, and a flyout with every connected device and its battery, the call in progress, the latest phone notifications and file transfers with their progress. It works through a small fork of AirBridge's Windows app (in the airbridge-fork folder); your Android phone keeps the stock AirBridge app and pairs as usual. Turn on \"Phone button\" in Settings, Live buttons."},
+{3, L"Pop-ups for your phone. A toast when the phone rings (and the flyout opens and stays up while it rings), for each new phone notification, and when a file transfer finishes. \"Pop up for calls, notifications and finished transfers\" turns them off."},
 {1, L"v1.28.5"},
 {2, L"New"},
 {3, L"The three-finger window switcher is gone. Swiping three fingers left or right now switches straight to the next or previous window, with no switcher screen, so nothing can be left stuck on screen. The two new gesture actions are \"Next window\" and \"Previous window\"; a \"Window switcher\" setting saved by an older version is treated the same way. Alt+Tab, bar buttons and hot corners still open the switcher."},

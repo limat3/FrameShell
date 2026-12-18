@@ -1,3 +1,10 @@
+# FrameShell v1.29.0
+
+## New
+
+- **A phone button, from AirBridge.** Shows your phone on the bar: its battery next to the icon, and a flyout with every connected device and its battery, the call in progress, the latest phone notifications and file transfers with their progress. It works through a small fork of AirBridge's Windows app (in the `airbridge-fork` folder); your Android phone keeps the stock AirBridge app and pairs as usual. Turn on "Phone button" in Settings, Live buttons.
+- **Pop-ups for your phone.** A toast when the phone rings (and the flyout opens and stays up while it rings), for each new phone notification, and when a file transfer finishes. "Pop up for calls, notifications and finished transfers" turns them off.
+
 # FrameShell v1.28.5
 
 ## New

@@ -1,0 +1,25 @@
+diff --git a/windows/AirBridge/App.xaml.cs b/windows/AirBridge/App.xaml.cs
+index b38ad24..6ee591b 100644
+--- a/windows/AirBridge/App.xaml.cs
++++ b/windows/AirBridge/App.xaml.cs
+@@ -141,6 +141,7 @@ namespace AirBridge
+                 AirBridge.Drop.DropShelf.Start();
+                 // Windows 11 widgets (Batteries, Screen Time): their data, and their package when they can work here.
+                 Phone.WidgetFeed.Start();
++                Phone.FrameShellFeed.Start(Peers);  // FRAMESHELL FORK
+             }
+             catch (Exception ex) { Log.Error("Drop shelf / transfer cards failed to start", ex); }
+ 
+diff --git a/windows/AirBridge/Phone/PhoneNotifHub.cs b/windows/AirBridge/Phone/PhoneNotifHub.cs
+index 2f3c60d..6e0362a 100644
+--- a/windows/AirBridge/Phone/PhoneNotifHub.cs
++++ b/windows/AirBridge/Phone/PhoneNotifHub.cs
+@@ -88,6 +88,8 @@ namespace AirBridge.Phone
+ 
+         /// <summary>The list or the call changed (UI thread).</summary>
+         public static event Action? Changed;
++        /// FRAMESHELL FORK: the calls in progress, for frameshell.json.
++        public static IReadOnlyList<PhoneCall> ActiveCalls => Board.Calls.Values.ToList();
+ 
+         /// <summary>One plain sentence about the last thing that didn't work (a refused clear), shown in the panel.</summary>
+         public static string? LastError { get; private set; }

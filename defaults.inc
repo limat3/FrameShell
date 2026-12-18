@@ -73,6 +73,8 @@
 {L"showNet", L"false"},
 {L"showWeather", L"false"},
 {L"showAi", L"false"},
+{L"showPhone", L"false"},
+{L"phoneNotify", L"true"},
 {L"aiLabel", L"percent"},
 {L"aiSessionPct", L"0"},
 {L"aiWeekPct", L"0"},

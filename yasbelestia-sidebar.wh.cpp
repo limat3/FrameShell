@@ -4424,6 +4424,43 @@ static std::wstring DropDir() {
     CoTaskMemFree(dl);
     return d + L"\\FrameShell Drop";
 }
+static void DropSendClipboard(int phone) {
+    std::wstring t;
+    if (OpenClipboard(nullptr)) {
+        if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) { if (auto* p = (const WCHAR*)GlobalLock(h)) { t = p; GlobalUnlock(h); } }
+        CloseClipboard();
+    }
+    if (t.empty()) { ToastText(L"The clipboard has no text to send"); return; }
+    fsdrop::SendText(t, phone);
+}
+static void DropPickFiles(int phone) {
+    std::vector<WCHAR> buf(32768, 0);
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof(o);
+    o.lpstrFilter = L"All files\0*.*\0";
+    o.lpstrFile = buf.data();
+    o.nMaxFile = (DWORD)buf.size();
+    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+    if (!GetOpenFileNameW(&o)) return;
+    std::vector<std::wstring> v;
+    std::wstring dir = buf.data();
+    const WCHAR* q = buf.data() + dir.size() + 1;
+    if (!*q) v.push_back(dir);  // one file: the whole path comes back in one piece
+    else for (; *q; q += wcslen(q) + 1) v.push_back(dir + L"\\" + q);
+    fsdrop::SendFiles(v, phone);
+}
+// "Send with FrameShell Drop" in Explorer's right-click menu: on while the Drop button is on, gone when it is off.
+static void DropVerb(bool on) {
+    const WCHAR* key = L"Software\\Classes\\*\\shell\\FrameShellDrop";
+    if (!on) { RegDeleteTreeW(HKEY_CURRENT_USER, key); return; }
+    WCHAR exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const std::wstring q = std::wstring(L"\"") + exe + L"\"", cmd = q + L" --send \"%1\"", sub = std::wstring(key) + L"\\command";
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, nullptr, REG_SZ, L"Send with FrameShell Drop", (DWORD)(wcslen(L"Send with FrameShell Drop") + 1) * 2);
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Icon", REG_SZ, q.c_str(), (DWORD)(q.size() + 1) * 2);
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"MultiSelectModel", REG_SZ, L"Player", 14);
+    RegSetKeyValueW(HKEY_CURRENT_USER, sub.c_str(), nullptr, REG_SZ, cmd.c_str(), (DWORD)(cmd.size() + 1) * 2);
+}
 
 // the live number shown with the button; false when there is none yet
 static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
@@ -6566,7 +6603,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPYES, A_DROPNO, A_DROPFOLDER, A_DROPOPEN, A_DROPAUTO, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPYES, A_DROPNO, A_DROPFOLDER, A_DROPOPEN, A_DROPAUTO, A_DROPCLIP, A_DROPPICK, A_DROPSCAN, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -8050,10 +8087,10 @@ static std::vector<Row> BuildRows() {
                 } else if (g_dr.busy && g_dr.total) {
                     const int pct = (int)std::min<unsigned long long>(100, g_dr.got * 100 / g_dr.total);
                     swprintf_s(b, L"%d%%", pct);
-                    add(R_TITLE, L"FrameShell Drop", L"Receiving");
+                    add(R_TITLE, L"FrameShell Drop", g_dr.sending ? L"Sending" : L"Receiving");
                     Row& r = add(R_BAR, trunc(g_dr.curName.empty() ? g_dr.peer : g_dr.curName, 26), b);
                     r.val = pct / 100.f;
-                    r.url = L"From " + trunc(g_dr.peer, 20);
+                    r.url = (g_dr.sending ? L"To " : L"From ") + trunc(g_dr.peer, 20);
                 } else if (g_dr.busy) {
                     add(R_TITLE, L"FrameShell Drop", L"Connecting\x2026");
                 } else {
@@ -8066,6 +8103,17 @@ static std::vector<Row> BuildRows() {
                     Row& r = add(R_ITEM, trunc(it.name, 28));
                     r.sub = it.ok ? std::wstring(it.size >= 1048576 ? std::to_wstring(it.size / 1048576) + L" MB" : std::to_wstring(std::max<unsigned long long>(1, it.size / 1024)) + L" KB") : std::wstring(L"failed");
                     if (it.ok && !it.path.empty()) { r.act = A_DROPOPEN; r.arg = (int)i; }
+                }
+                if (!g_dr.busy && !g_dr.pending) {
+                    add(R_LABEL, L"Send to a phone");
+                    if (g_dr.phones.empty()) {
+                        add(R_LABEL, g_dr.scanning ? L"Looking for phones\x2026" : L"No phone found. On the phone open Quick Share and let everyone see it.");
+                        if (!g_dr.scanning) add(R_ITEM, L"Look again").act = A_DROPSCAN;
+                    }
+                    for (size_t i = 0; i < g_dr.phones.size() && i < 3; i++) {
+                        Row& c = add(R_ITEM, L"Send clipboard"); c.sub = trunc(g_dr.phones[i], 18); c.act = A_DROPCLIP; c.arg = (int)i;
+                        Row& f = add(R_ITEM, L"Send files\x2026"); f.sub = trunc(g_dr.phones[i], 18); f.act = A_DROPPICK; f.arg = (int)i;
+                    }
                 }
                 add(R_ITEM, L"Open folder").act = A_DROPFOLDER;
                 Row& au = add(R_TOGGLE, L"Accept without asking");
@@ -8697,6 +8745,7 @@ static void RefreshPanelData(bool opening) {
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
         case K_WEATHER: if (opening) WxTick(); break;
         case K_AI: if (opening) AiTick(true); break;
+        case K_DROP: if (opening) fsdrop::Scan(); break;
         case K_CLOCK:
             if (opening) { CalReset(); CharShuffle(); }
             CalRefresh();
@@ -8818,18 +8867,18 @@ static void MeetingTick() {
 static void DropTick(bool force) {
     static bool started;
     if (!g_s.showDrop) {
-        if (started) { fsdrop::Stop(); started = false; g_dr = fsdrop::Snapshot(); Redraw(); }
+        if (started) { fsdrop::Stop(); started = false; DropVerb(false); g_dr = fsdrop::Snapshot(); Redraw(); }
         return;
     }
     fsdrop::Config c;
     { WCHAR ap[MAX_PATH]; if (GetEnvironmentVariableW(L"APPDATA", ap, MAX_PATH)) c.logPath = std::wstring(ap) + L"\\FrameShell\\drop.log"; }
     c.dir = DropDir(); c.name = L"FrameShell Drop"; c.autoAccept = g_s.dropAuto;
-    if (!started) { started = true; fsdrop::Start(c); } else fsdrop::Configure(c);
+    if (!started) { started = true; fsdrop::Start(c); DropVerb(true); } else fsdrop::Configure(c);
     for (auto& e : fsdrop::TakeEvents()) if (g_s.dropNotify) ToastText(e);
     fsdrop::Snapshot s = fsdrop::Snap();
     if (s.ver == g_drVer && !force) return;
     g_drVer = s.ver;
-    const bool shape = s.pending != g_dr.pending || s.busy != g_dr.busy || s.on != g_dr.on || s.recent.size() != g_dr.recent.size() || (s.total != 0) != (g_dr.total != 0);
+    const bool shape = s.pending != g_dr.pending || s.busy != g_dr.busy || s.on != g_dr.on || s.recent.size() != g_dr.recent.size() || s.phones.size() != g_dr.phones.size() || s.sending != g_dr.sending || s.scanning != g_dr.scanning || (s.total != 0) != (g_dr.total != 0);
     const bool wasPending = g_dr.pending;
     g_dr = std::move(s);
     if (g_panelKind == K_DROP && shape) {
@@ -8918,6 +8967,9 @@ static void RowClick(Row r) {  // by value: some actions close the panel
                 ShellExecuteW(nullptr, L"open", L"explorer.exe", a.c_str(), nullptr, SW_SHOWNORMAL);
             }
             return;
+        case A_DROPSCAN: fsdrop::Scan(); return;
+        case A_DROPCLIP: HidePanel(); DropSendClipboard(r.arg); return;
+        case A_DROPPICK: HidePanel(); DropPickFiles(r.arg); return;
         case A_DROPAUTO:
             OvrSave(L"dropAuto", std::to_wstring(Wh_GetIntSetting(L"dropAuto") != 0), g_s.dropAuto ? L"0" : L"1");
             g_s.dropAuto = !g_s.dropAuto;
@@ -14171,6 +14223,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
+                } else if (m == WM_MBUTTONUP && hit.kind == K_DROP) {  // middle click on Drop: send the clipboard to the phone
+                    DropSendClipboard(-1);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
                     if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
                     else if (hit.kind == K_WIFI) { ToggleWifi(); Sleep(400); ReadWifi(); }
@@ -14292,6 +14346,19 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 HDROP d = (HDROP)w;
                 POINT dp{};
                 DragQueryPoint(d, &dp);
+                if (g_s.showDrop) {  // dropped on the Drop button: send to the phone instead of pinning
+                    const int hid = HitTest(dp);
+                    if (hid >= 0 && g_hits[hid].kind == K_DROP) {
+                        std::vector<std::wstring> fl;
+                        for (UINT i = 0, cnt = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < cnt; i++) {
+                            WCHAR pp[MAX_PATH];
+                            if (DragQueryFileW(d, i, pp, ARRAYSIZE(pp))) fl.push_back(pp);
+                        }
+                        DragFinish(d);
+                        fsdrop::SendFiles(fl, -1);
+                        return 0;
+                    }
+                }
                 UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
                 // Programs (.exe, or a shortcut to one) are pinned as apps; everything else (files, folders) as pinned files.
                 for (UINT i = 0; i < n; i++) {

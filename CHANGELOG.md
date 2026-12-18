@@ -1,3 +1,11 @@
+# FrameShell v1.31.0
+
+## New
+
+- **Send from the PC to your phone with FrameShell Drop.** Open the Drop flyout: it lists phones that have Quick Share open and visible to everyone. "Send clipboard" sends the text on your clipboard, "Send files" picks files. The phone asks Accept, and the progress shows in the flyout and on the button.
+- **Drop files on the Drop button** to send them to the phone, and **middle-click the Drop button** to send the clipboard.
+- **"Send with FrameShell Drop" in Explorer's right-click menu.** Pick one or several files, right-click, and they go to the phone. The entry appears while the Drop button is on and goes away when it is off.
+
 # FrameShell v1.30.0
 
 ## New

@@ -17,6 +17,8 @@ struct Snapshot {
     bool on = false, listening = false;
     std::wstring err;                       // why it is not listening
     bool busy = false;                      // a phone is connected
+    bool sending = false, scanning = false;  // busy because we are sending, or looking for phones
+    std::vector<std::wstring> phones;         // phones in Quick Share receive mode, found on this network
     std::wstring peer, pin;                 // who, and the 4 digits both screens show
     bool pending = false;                   // waiting for Accept / Decline
     std::wstring pendText;                  // "Tamilselvan's phone wants to send 2 files (83 MB)"
@@ -40,5 +42,8 @@ void Configure(const Config& c);  // new folder / name / auto-accept, without re
 Snapshot Snap();
 void Answer(bool accept);         // the user's choice for the pending request
 std::vector<std::wstring> TakeEvents();  // short messages ("Received photo.jpg") for a toast; each is returned once
+void Scan();                                                     // look for phones (about 2.5 s), result in Snapshot.phones
+void SendFiles(const std::vector<std::wstring>& paths, int phone);  // phone: index in Snapshot.phones, or -1 to look and take the first
+void SendText(const std::wstring& text, int phone);
 
 }  // namespace fsdrop

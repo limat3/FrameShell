@@ -495,6 +495,248 @@ void MdnsLoop(std::string inst, std::string host, uint16_t port, std::string txt
     closesocket(u);
 }
 
+// ------------------------------------------------------------------------------------------------------- the sending side
+struct Phone { std::wstring name; std::string ip; uint16_t port = 0; };
+std::vector<Phone> g_phones;
+
+Bytes B64UrlDecode(const std::string& s) {
+    Bytes o; uint32_t acc = 0; int bits = 0;
+    for (char c : s) {
+        int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '-' || c == '+' ? 62 : c == '_' || c == '/' ? 63 : -1;
+        if (v < 0) continue;
+        acc = acc << 6 | v; bits += 6;
+        if (bits >= 8) { bits -= 8; o.push_back((uint8_t)(acc >> bits)); }
+    }
+    return o;
+}
+
+std::string DnsRead(const uint8_t* b, size_t n, size_t& p) {  // a name, with compression pointers
+    std::string out; size_t q = p; bool jumped = false; int hops = 0;
+    while (q < n && hops < 20) {
+        uint8_t l = b[q];
+        if (l == 0) { q++; break; }
+        if ((l & 0xC0) == 0xC0) { if (q + 1 >= n) break; size_t off = ((l & 0x3F) << 8) | b[q + 1]; if (!jumped) p = q + 2; jumped = true; q = off; hops++; continue; }
+        q++; if (q + l > n) break;
+        out.append((const char*)b + q, l); out += '.'; q += l;
+    }
+    if (!jumped) p = q;
+    if (!out.empty()) out.pop_back();
+    return out;
+}
+
+// Looks for phones that are in Quick Share's receive mode: they advertise the same mDNS service as FrameShell Drop does.
+std::vector<Phone> Discover(int ms) {
+    std::vector<Phone> res;
+    SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (u == INVALID_SOCKET) return res;
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = INADDR_ANY;
+    bind(u, (sockaddr*)&a, sizeof a);
+    const uint32_t me = LanIp();
+    in_addr ifa; ifa.s_addr = me; if (me) setsockopt(u, IPPROTO_IP, IP_MULTICAST_IF, (const char*)&ifa, sizeof ifa);
+    int ttl = 255; setsockopt(u, IPPROTO_IP, IP_MULTICAST_TTL, (const char*)&ttl, sizeof ttl);
+    DWORD to = 250; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to, sizeof to);
+    sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons(5353); dst.sin_addr.s_addr = inet_addr("224.0.0.251");
+    Bytes q; P16(q, 0); P16(q, 0); P16(q, 1); P16(q, 0); P16(q, 0); P16(q, 0);
+    { Bytes n = DnsName("_FC9F5ED42C8A._tcp.local"); q.insert(q.end(), n.begin(), n.end()); P16(q, 12); P16(q, 1); }
+    struct Inst { uint16_t port = 0; std::string host, from, txt; };
+    std::map<std::string, Inst> inst; std::map<std::string, std::string> addr;
+    const ULONGLONG t0 = GetTickCount64(); int sent = 0;
+    while ((int)(GetTickCount64() - t0) < ms) {
+        if ((int)(GetTickCount64() - t0) >= sent * 800) { sendto(u, (const char*)q.data(), (int)q.size(), 0, (sockaddr*)&dst, sizeof dst); sent++; }
+        uint8_t b[4096]; sockaddr_in from{}; int fl = sizeof from;
+        int n = recvfrom(u, (char*)b, sizeof b, 0, (sockaddr*)&from, &fl);
+        if (n < 12 || !(b[2] & 0x80)) continue;
+        const std::string fromIp = inet_ntoa(from.sin_addr);
+        int qd = b[4] << 8 | b[5], rr = (b[6] << 8 | b[7]) + (b[8] << 8 | b[9]) + (b[10] << 8 | b[11]);
+        size_t p = 12;
+        for (int i = 0; i < qd && p < (size_t)n; i++) { DnsRead(b, n, p); p += 4; }
+        for (int i = 0; i < rr && p + 10 <= (size_t)n; i++) {
+            std::string nm = Lower(DnsRead(b, n, p));
+            if (p + 10 > (size_t)n) break;
+            int type = b[p] << 8 | b[p + 1], rl = b[p + 8] << 8 | b[p + 9]; p += 10;
+            if (p + rl > (size_t)n) break;
+            size_t rp = p;
+            if (type == 12) { std::string in = Lower(DnsRead(b, n, rp)); if (in.find("_fc9f5ed42c8a._tcp") != std::string::npos) inst[in].from = fromIp; }
+            else if (type == 33 && rl >= 7) { size_t hp = p + 6; Inst& x = inst[nm]; x.port = (uint16_t)(b[p + 4] << 8 | b[p + 5]); x.host = Lower(DnsRead(b, n, hp)); x.from = fromIp; }
+            else if (type == 16) { Inst& x = inst[nm]; size_t k = p; while (k < p + rl) { size_t l = b[k++]; if (k + l > p + rl) break; std::string kv((const char*)b + k, l); if (kv.rfind("n=", 0) == 0) x.txt = kv.substr(2); k += l; } }
+            else if (type == 1 && rl == 4) { char ip[20]; snprintf(ip, sizeof ip, "%d.%d.%d.%d", b[p], b[p + 1], b[p + 2], b[p + 3]); addr[nm] = ip; }
+            p += rl;
+        }
+    }
+    closesocket(u);
+    char mine[20] = ""; if (me) { in_addr m; m.s_addr = me; snprintf(mine, sizeof mine, "%s", inet_ntoa(m)); }
+    for (auto& kv : inst) {
+        Inst& x = kv.second; if (!x.port) continue;
+        std::string ip = addr.count(x.host) ? addr[x.host] : x.from;
+        if (ip.empty() || ip == mine) continue;
+        std::wstring name = L"Android phone"; Bytes info = B64UrlDecode(x.txt);
+        if (info.size() > 18 && 18u + info[17] <= info.size() && info[17]) name = W(std::string((const char*)&info[18], info[17]));
+        bool dup = false; for (auto& r : res) if (r.ip == ip && r.port == x.port) dup = true;
+        if (!dup) res.push_back({name, ip, x.port});
+    }
+    return res;
+}
+
+bool Chunk(Sess& S, int64_t id, int type, uint64_t total, uint64_t off, int flags, const uint8_t* body, size_t n) {
+    Bytes hd; PutVarF(hd, 1, (uint64_t)id); PutVarF(hd, 2, type); PutVarF(hd, 3, total);
+    Bytes ch; PutVarF(ch, 1, flags); PutVarF(ch, 2, off); PutBytesF(ch, 3, Bytes(body, body + n));
+    Bytes pt; PutVarF(pt, 1, 1); PutBytesF(pt, 2, hd); PutBytesF(pt, 3, ch);
+    return S.SendSecure(Sess::Offline(3, 4, pt));
+}
+int64_t NewId() { Bytes r = Rand(8); int64_t id; memcpy(&id, r.data(), 8); return (id & 0x7FFFFFFFFFFFFFFF) | 1; }
+
+// One send: connect, handshake as the client, offer, wait for the phone's yes, push the bytes.
+bool SendRun(const Phone& ph, const std::vector<std::wstring>& paths, const std::wstring& text, std::wstring& err) {
+    CryptoInit();
+    Config cfg; { std::lock_guard<std::mutex> l(g_mu); cfg = g_cfg; }
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(ph.port); a.sin_addr.s_addr = inet_addr(ph.ip.c_str());
+    u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
+    connect(s, (sockaddr*)&a, sizeof a);
+    fd_set w; FD_ZERO(&w); FD_SET(s, &w); timeval tv{5, 0};
+    if (select(0, nullptr, &w, nullptr, &tv) <= 0) { closesocket(s); err = L"the phone did not answer"; return false; }
+    nb = 0; ioctlsocket(s, FIONBIO, &nb);
+    DWORD to = 70000; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to, sizeof to);
+    int nd = 1; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&nd, sizeof nd);
+    Sess S; S.s = s;
+    std::atomic<bool> stop{false}; std::thread ka;
+    auto done = [&](bool ok) { stop = true; if (ka.joinable()) ka.join(); shutdown(s, SD_SEND); closesocket(s); return ok; };
+    std::string name = U8(cfg.name.empty() ? L"FrameShell Drop" : cfg.name);
+    Bytes ei; ei.push_back(0x06); Bytes salt = Rand(16); ei.insert(ei.end(), salt.begin(), salt.end()); ei.push_back((uint8_t)name.size()); ei.insert(ei.end(), name.begin(), name.end());
+    Bytes epId; { static const char* al = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"; Bytes r = Rand(4); for (auto c : r) epId.push_back((uint8_t)al[c % 62]); }
+    { Bytes cr; PutBytesF(cr, 1, epId); PutBytesF(cr, 2, Bytes(name.begin(), name.end())); PutVarF(cr, 4, (uint64_t)(*(uint32_t*)Rand(4).data() & 0x7FFFFFFF)); PutVarF(cr, 5, 5); PutBytesF(cr, 6, ei);
+      if (!S.SendRaw(Sess::Offline(1, 2, cr))) { err = L"connection lost"; return done(false); } }
+    // UKEY2 as the client
+    BCRYPT_KEY_HANDLE kp = nullptr; BCryptGenerateKeyPair(g_ecdh, &kp, 256, 0); BCryptFinalizeKeyPair(kp, 0);
+    Bytes blob(72); ULONG got = 0; BCryptExportKey(kp, nullptr, BCRYPT_ECCPUBLIC_BLOB, blob.data(), (ULONG)blob.size(), &got, 0);
+    Bytes cfMsg;
+    { Bytes ec, gk, cf; PutBytesF(ec, 1, ToSigned(&blob[8])); PutBytesF(ec, 2, ToSigned(&blob[40])); PutVarF(gk, 1, 1); PutBytesF(gk, 2, ec); PutBytesF(cf, 1, gk); PutVarF(cfMsg, 1, 4); PutBytesF(cfMsg, 2, cf); }
+    Bytes ciMsg;
+    { Bytes cc, ci; PutVarF(cc, 1, 100); PutBytesF(cc, 2, Sha(g_sha512, 64, cfMsg)); PutVarF(ci, 1, 1); PutBytesF(ci, 2, Rand(32)); PutBytesF(ci, 3, cc); PutBytesF(ci, 4, Str("AES_256_CBC-HMAC_SHA256")); PutVarF(ciMsg, 1, 2); PutBytesF(ciMsg, 2, ci); }
+    Bytes siMsg;
+    if (!S.SendRaw(ciMsg) || !S.ReadFrame(siMsg)) { BCryptDestroyKey(kp); err = L"the phone dropped the connection"; return done(false); }
+    Bytes dhs;
+    {
+        auto m = Parse(siMsg); auto* t = Get(m, 1); auto* d = Get(m, 2);
+        if (!t || t->v != 3 || !d) { BCryptDestroyKey(kp); err = L"the phone refused the handshake"; return done(false); }
+        auto si = Parse(d->b); auto* pk = Get(si, 4); auto gk = pk ? Parse(pk->b) : std::vector<Fld>(); auto* ecb = Get(gk, 2); auto ec = ecb ? Parse(ecb->b) : std::vector<Fld>();
+        auto* x = Get(ec, 1); auto* y = Get(ec, 2);
+        if (!x || !y) { BCryptDestroyKey(kp); err = L"bad handshake"; return done(false); }
+        Bytes pb(8, 0); ((ULONG*)pb.data())[0] = BCRYPT_ECDH_PUBLIC_P256_MAGIC; ((ULONG*)pb.data())[1] = 32;
+        Bytes X = To32(x->b), Y = To32(y->b); pb.insert(pb.end(), X.begin(), X.end()); pb.insert(pb.end(), Y.begin(), Y.end());
+        BCRYPT_KEY_HANDLE peer = nullptr; BCRYPT_SECRET_HANDLE sec = nullptr;
+        if (BCryptImportKeyPair(g_ecdh, nullptr, BCRYPT_ECCPUBLIC_BLOB, &peer, pb.data(), (ULONG)pb.size(), 0) < 0) { BCryptDestroyKey(kp); err = L"bad handshake"; return done(false); }
+        BCryptSecretAgreement(kp, peer, &sec, 0);
+        dhs.assign(32, 0); ULONG n = 0; BCryptDeriveKey(sec, BCRYPT_KDF_RAW_SECRET, nullptr, dhs.data(), 32, &n, 0);
+        std::reverse(dhs.begin(), dhs.end());
+        BCryptDestroySecret(sec); BCryptDestroyKey(peer);
+    }
+    BCryptDestroyKey(kp);
+    if (!S.SendRaw(cfMsg)) { err = L"connection lost"; return done(false); }
+    Bytes Sx = Sha(g_sha256, 32, dhs), info = ciMsg; info.insert(info.end(), siMsg.begin(), siMsg.end());
+    Bytes nextSec = Hkdf(Sx, Str("UKEY2 v1 next"), info);
+    Bytes d2dSalt = Sha(g_sha256, 32, Str("D2D")), smSalt = Sha(g_sha256, 32, Str("SecureMessage"));
+    Bytes dClient = Hkdf(nextSec, d2dSalt, Str("client")), dServer = Hkdf(nextSec, d2dSalt, Str("server"));
+    S.encKey = Hkdf(dClient, smSalt, Str("ENC:2")); S.sendHmac = Hkdf(dClient, smSalt, Str("SIG:1"));
+    S.decKey = Hkdf(dServer, smSalt, Str("ENC:2")); S.recvHmac = Hkdf(dServer, smSalt, Str("SIG:1"));
+    { static const uint8_t resp[] = {0x08, 0x01, 0x12, 0x0C, 0x08, 0x02, 0x1A, 0x08, 0x08, 0x00, 0x18, 0x01, 0x22, 0x02, 0x08, 0x03};
+      if (!S.SendRaw(Bytes(resp, resp + sizeof resp))) { err = L"connection lost"; return done(false); } }
+    Bytes pr;
+    if (!S.ReadFrame(pr)) { err = L"the phone dropped the connection"; return done(false); }
+    ka = std::thread([&] { while (!stop) { for (int i = 0; i < 80 && !stop; i++) Sleep(100); if (!stop) { Bytes k; PutVarF(k, 1, 1); S.SendSecure(Sess::Offline(5, 6, k)); } } });
+    std::map<int64_t, Bytes> buf;
+    auto next = [&](Bytes& out) {  // the next whole sharing frame from the phone; false when it is gone
+        for (;;) {
+            Bytes fr; if (!S.ReadFrame(fr)) return false;
+            Bytes off; if (!S.OpenSecure(fr, off)) return false;
+            auto o = Parse(off); auto* v1b = Get(o, 2); if (!v1b) continue; auto v1 = Parse(v1b->b); auto* ty = Get(v1, 1); int type = ty ? (int)ty->v : 0;
+            if (type == 6) return false;
+            if (type != 3) continue;
+            auto* ptb = Get(v1, 4); if (!ptb) continue; auto pt = Parse(ptb->b); auto* ph2 = Get(pt, 2); auto* pc = Get(pt, 3); if (!ph2 || !pc) continue;
+            auto hd = Parse(ph2->b); auto ch = Parse(pc->b);
+            int64_t id = (int64_t)(Get(hd, 1) ? Get(hd, 1)->v : 0); int flags = (int)(Get(ch, 1) ? Get(ch, 1)->v : 0); Bytes body = Get(ch, 3) ? Get(ch, 3)->b : Bytes();
+            if ((Get(hd, 2) ? Get(hd, 2)->v : 0) != 1) continue;
+            Bytes& b = buf[id]; b.insert(b.end(), body.begin(), body.end());
+            if (flags & 1) { out = std::move(b); buf.erase(id); return true; }
+        }
+    };
+    { Bytes pke; PutBytesF(pke, 1, Rand(72)); PutBytesF(pke, 2, Rand(6)); if (!S.SendPayload(Sess::Sharing(3, 4, pke))) { err = L"connection lost"; return done(false); } }
+    { Bytes r; PutVarF(r, 1, 3); if (!S.SendPayload(Sess::Sharing(4, 5, r))) { err = L"connection lost"; return done(false); } }
+    // the Introduction: what we are about to send
+    struct Out { std::wstring path; std::string name; uint64_t size; int64_t id; };
+    std::vector<Out> outs; Bytes textUtf8; int64_t textId = NewId();
+    Bytes intro;
+    for (auto& p : paths) {
+        WIN32_FILE_ATTRIBUTE_DATA fa; if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &fa) || (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        Out o; o.path = p; o.size = ((uint64_t)fa.nFileSizeHigh << 32) | fa.nFileSizeLow; o.id = NewId();
+        size_t sl = p.find_last_of(L"\\/"); o.name = U8(sl == std::wstring::npos ? p : p.substr(sl + 1));
+        std::string ext = Lower(o.name.substr(o.name.find_last_of('.') == std::string::npos ? o.name.size() : o.name.find_last_of('.')));
+        static const struct { const char* e; const char* m; int t; } mt[] = {{".jpg", "image/jpeg", 1}, {".jpeg", "image/jpeg", 1}, {".png", "image/png", 1}, {".gif", "image/gif", 1}, {".webp", "image/webp", 1}, {".heic", "image/heic", 1},
+            {".mp4", "video/mp4", 2}, {".mkv", "video/x-matroska", 2}, {".mov", "video/quicktime", 2}, {".mp3", "audio/mpeg", 4}, {".m4a", "audio/mp4", 4}, {".wav", "audio/wav", 4}, {".flac", "audio/flac", 4},
+            {".pdf", "application/pdf", 0}, {".txt", "text/plain", 0}, {".apk", "application/vnd.android.package-archive", 3}};
+        const char* mime = "application/octet-stream"; int mtype = 0;
+        for (auto& m : mt) if (ext == m.e) { mime = m.m; mtype = m.t; }
+        Bytes fm; PutBytesF(fm, 1, Bytes(o.name.begin(), o.name.end())); PutVarF(fm, 2, mtype); PutVarF(fm, 3, (uint64_t)o.id); PutVarF(fm, 4, o.size); PutBytesF(fm, 5, Str(mime));
+        PutBytesF(intro, 1, fm); outs.push_back(o);
+    }
+    if (outs.empty() && !text.empty()) {
+        std::string t8 = U8(text); textUtf8.assign(t8.begin(), t8.end());
+        std::wstring ttl = text.substr(0, 40); for (auto& c : ttl) if (c == L'\n' || c == L'\r') c = L' ';
+        Bytes tm; PutBytesF(tm, 2, Str(U8(ttl).c_str())); PutVarF(tm, 3, 1); PutVarF(tm, 4, (uint64_t)textId); PutVarF(tm, 5, textUtf8.size());
+        PutBytesF(intro, 2, tm);
+    }
+    if (outs.empty() && textUtf8.empty()) { err = L"nothing to send"; return done(false); }
+    uint64_t total = 0; for (auto& o : outs) total += o.size;
+    { std::lock_guard<std::mutex> l(g_mu); g_s.total = total; g_s.got = 0; g_s.bps = 0; g_s.curName.clear(); Bump(); }
+    if (!S.SendPayload(Sess::Sharing(1, 2, intro))) { err = L"connection lost"; return done(false); }
+    for (;;) {  // wait for the person to tap Accept on the phone
+        Bytes fr; if (!next(fr)) { err = L"the phone did not accept"; return done(false); }
+        auto fm = Parse(fr); auto* v1b = Get(fm, 2); if (!v1b) continue; auto v1 = Parse(v1b->b); auto* ty = Get(v1, 1);
+        if (!ty || ty->v != 2) continue;
+        auto* rb = Get(v1, 3); auto rs = rb ? Parse(rb->b) : std::vector<Fld>(); auto* st = Get(rs, 1);
+        if (!st || st->v != 1) { err = st && st->v == 3 ? L"the phone has no room" : st && st->v == 4 ? L"the phone cannot take that" : L"declined on the phone"; return done(false); }
+        break;
+    }
+    const ULONGLONG t0 = GetTickCount64(); uint64_t sentTotal = 0;
+    if (!textUtf8.empty()) {
+        if (!Chunk(S, textId, 1, textUtf8.size(), 0, 0, textUtf8.data(), textUtf8.size()) || !Chunk(S, textId, 1, textUtf8.size(), textUtf8.size(), 1, nullptr, 0)) { err = L"connection lost"; return done(false); }
+    }
+    for (auto& o : outs) {
+        HANDLE h = CreateFileW(o.path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (h == INVALID_HANDLE_VALUE) { err = L"could not read " + W(o.name); return done(false); }
+        { std::lock_guard<std::mutex> l(g_mu); g_s.curName = W(o.name); Bump(); }
+        std::vector<uint8_t> bufb(64 * 1024); uint64_t off = 0; DWORD n = 0; bool ok = true;
+        while (off < o.size && ReadFile(h, bufb.data(), (DWORD)bufb.size(), &n, nullptr) && n) {
+            if (!Chunk(S, o.id, 2, o.size, off, 0, bufb.data(), n)) { ok = false; break; }
+            off += n; sentTotal += n;
+            std::lock_guard<std::mutex> l(g_mu); g_s.got = sentTotal; double secs = (GetTickCount64() - t0) / 1000.0; g_s.bps = secs > 0.2 ? sentTotal / secs : 0; Bump();
+        }
+        CloseHandle(h);
+        if (!ok || off < o.size || !Chunk(S, o.id, 2, o.size, o.size, 1, nullptr, 0)) { err = L"connection lost"; return done(false); }
+    }
+    { Bytes tmp; for (int i = 0; i < 1; i++) { DWORD short_to = 8000; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&short_to, sizeof short_to); next(tmp); } }  // let the phone finish, up to 8 s
+    S.SendSecure(Sess::Offline(6, 7, Bytes()));
+    return done(true);
+}
+
+void SendJob(int phone, std::vector<std::wstring> paths, std::wstring text) {
+    { std::lock_guard<std::mutex> l(g_mu); if (g_s.busy) { g_events.push_back(L"FrameShell Drop is busy"); Bump(); return; } g_s.busy = true; g_s.sending = true; g_s.peer.clear(); Bump(); }
+    Phone ph; bool have = false;
+    { std::lock_guard<std::mutex> l(g_mu); if (phone >= 0 && phone < (int)g_phones.size()) { ph = g_phones[phone]; have = true; } }
+    if (!have) {
+        auto found = Discover(2500);
+        { std::lock_guard<std::mutex> l(g_mu); g_phones = found; g_s.phones.clear(); for (auto& p : found) g_s.phones.push_back(p.name); Bump(); }
+        if (!found.empty()) { ph = found[0]; have = true; }
+    }
+    std::wstring err; bool ok = false;
+    if (!have) err = L"no phone found. Open Quick Share on the phone and let everyone see it";
+    else { { std::lock_guard<std::mutex> l(g_mu); g_s.peer = ph.name; Bump(); } ok = SendRun(ph, paths, text, err); }
+    Log("send to %s: %s %s", have ? U8(ph.name).c_str() : "(none)", ok ? "ok" : "failed", U8(err).c_str());
+    { std::lock_guard<std::mutex> l(g_mu); g_s.busy = false; g_s.sending = false; g_s.peer.clear(); g_s.curName.clear(); g_s.total = g_s.got = 0; g_s.bps = 0; Bump(); }
+    if (ok) Event(paths.empty() ? L"Clipboard sent to " + ph.name : L"Sent to " + ph.name);
+    else Event(L"Could not send: " + err);
+}
+
 void AcceptLoop() {
     while (!g_stop) {
         sockaddr_in from{}; int fl = sizeof from; SOCKET c = accept(g_listen, (sockaddr*)&from, &fl);
@@ -566,4 +808,18 @@ void Answer(bool accept) {
 
 std::vector<std::wstring> TakeEvents() { std::lock_guard<std::mutex> l(g_mu); auto e = std::move(g_events); g_events.clear(); return e; }
 
+}  // namespace fsdrop
+
+namespace fsdrop {
+void Scan() {
+    { std::lock_guard<std::mutex> l(g_mu); if (g_s.scanning || g_s.busy) return; g_s.scanning = true; Bump(); }
+    std::thread([] {
+        auto found = Discover(2500);
+        std::lock_guard<std::mutex> l(g_mu);
+        g_phones = found; g_s.phones.clear(); for (auto& p : found) g_s.phones.push_back(p.name);
+        g_s.scanning = false; Bump();
+    }).detach();
+}
+void SendFiles(const std::vector<std::wstring>& paths, int phone) { std::thread(SendJob, phone, paths, std::wstring()).detach(); }
+void SendText(const std::wstring& text, int phone) { std::thread(SendJob, phone, std::vector<std::wstring>(), text).detach(); }
 }  // namespace fsdrop

@@ -271,6 +271,15 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the phone button (needs the FrameShell build of AirBridge: your phone's battery, calls, notifications and file transfers)
 - phoneNotify: true
   $name: Pop up when the phone rings, gets a notification or a file transfer finishes
+- showDrop: false
+  $name: Show the Drop button (click to pick files, or drop files on it, to send them through AirBridge)
+- phonePos: stack
+  $name: Where the phone and Drop buttons sit on the bar
+  $options:
+  - stack: Beside the clock
+  - start: Start of the bar (left / top)
+  - center: Centre of the bar
+  - end: End of the bar (right / bottom)
 - aiLabel: percent
   $name: AI usage button shows
   $options:
@@ -781,7 +790,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showPhone = false, phoneNotify = true, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showPhone = false, showDrop = false, phoneNotify = true, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -797,6 +806,7 @@ struct Settings {
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
+    int phonePos = 3;  // the phone and Drop buttons: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
     std::wstring calFeeds;
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
@@ -954,14 +964,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_PHONE };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_PHONE, K_DROP };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_PHONE, L"phone"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_PHONE, L"phone"}, {K_DROP, L"drop"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1057,6 +1067,11 @@ static void LoadSettings() {
     g_s.gameApps = StrSetting(L"gameApps");
     g_s.showAi = flag(L"showAi");
     g_s.showPhone = flag(L"showPhone");
+    g_s.showDrop = flag(L"showDrop");
+    {
+        std::wstring pp = StrSetting(L"phonePos");
+        g_s.phonePos = pp == L"start" ? 0 : pp == L"center" ? 1 : pp == L"end" ? 2 : 3;
+    }
     g_s.phoneNotify = Wh_GetIntSetting(L"phoneNotify") != 0;
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
@@ -4821,6 +4836,10 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             star(6, -6.5f, 3.6f, 1.1f);
             break;
         }
+        case K_DROP:  // an arrow into a tray
+            line(0, -8, 0, 2.5f); line(-4.5f, -2, 0, 2.5f); line(0, 2.5f, 4.5f, -2);
+            line(-8, 4, -8, 8); line(-8, 8, 8, 8); line(8, 8, 8, 4);
+            break;
         case K_PHONE: {  // a phone: a tall rounded body, a speaker slit and a home line
             auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 5.5f, cy - 8.5f, cx + 5.5f, cy + 8.5f), 2.6f, 2.6f);
             shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
@@ -5901,6 +5920,7 @@ static void DrawStrip(Strip& st) {
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_PHONE, 0, L"", g_glyphFmt, false, false, g_s.showPhone, pPh, ac},
+            {K_DROP, 0, L"", g_glyphFmt, false, false, g_s.showDrop, L"Drop", ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu, pCpu, ac},
@@ -5939,9 +5959,15 @@ static void DrawStrip(Strip& st) {
             for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == gapKey) { gi = (int)i; break; }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
+        const bool phoneAlone = g_s.phonePos != 3 && (g_s.showPhone || g_s.showDrop);  // the phone and Drop buttons as a block of their own
+        float pLen = 0;
+        if (phoneAlone) {
+            for (auto& b : btns) if ((b.k == K_PHONE || b.k == K_DROP) && b.show) pLen += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
+            if (pLen > 0) pLen -= gap;
+        }
         float qLen = (float)g_trayPins.size() * (btn + gap);
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
-            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
+            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show || (phoneAlone && (b.k == K_PHONE || b.k == K_DROP))) continue;
             qLen += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
         }
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
@@ -5951,15 +5977,16 @@ static void DrawStrip(Strip& st) {
         aLen += sLen;
         if (aLen > 0) aLen -= gap;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
-        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0};
+        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0};
         const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
+        const int rP = g_s.phonePos;
         auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
         float regTot[3] = {0, 0, 0}, regAt[3];
         std::vector<char> seq[3];
         for (int r = 0; r < 3; r++)
-            for (const char* p = r == 0 ? "MCAQ" : "AQCM"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
-                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : *p == 'M' ? rM : rC;
-                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : *p == 'M' ? bM.len : bC.len;
+            for (const char* p = r == 0 ? "PMCAQ" : "AQCMP"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
+                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : *p == 'M' ? rM : *p == 'P' ? rP : rC;
+                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : *p == 'M' ? bM.len : *p == 'P' ? bP.len : bC.len;
                 if (rr != r || len <= 0) continue;
                 if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
                 regTot[r] += len;
@@ -5974,7 +6001,7 @@ static void DrawStrip(Strip& st) {
             char prev = 0;
             for (char c : seq[r]) {
                 if (prev) p += gapBetween(prev, c);
-                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : bC;
+                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'P' ? bP : bC;
                 b.at = p;
                 p += b.len;
                 prev = c;
@@ -5986,9 +6013,9 @@ static void DrawStrip(Strip& st) {
         if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
             struct Sp { float a, b; int r; };
             std::vector<Sp> sp;
-            const Blk* bl[4] = {&bA, &bQ, &bC, &bM};
-            const int rg[4] = {rA, rQ, rC, rM};
-            for (int k = 0; k < 4; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
+            const Blk* bl[5] = {&bA, &bQ, &bC, &bM, &bP};
+            const int rg[5] = {rA, rQ, rC, rM, rP};
+            for (int k = 0; k < 5; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
             std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
             for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
@@ -6067,7 +6094,7 @@ static void DrawStrip(Strip& st) {
         if (g_actA > 0.01f && g_s.actStyle) {  // activity glow: only behind the icon group, drawn before the icons
             float tot = 0;
             for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
-                if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
+                if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show || (phoneAlone && (b.k == K_PHONE || b.k == K_DROP))) continue;
                 tot += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
             }
             float half = clockAfterQ ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
@@ -6076,11 +6103,12 @@ static void DrawStrip(Strip& st) {
         }
         drawClock();
         const float yStack = y;
-        for (int pass = 0; pass < 2; pass++) {  // pass 1 draws the Meetings button when it sits apart from the stack
-        if (pass == 1) { if (!meetAlone) break; y = bM.at + btn + gap; }
+        for (int pass = 0; pass < 3; pass++) {  // pass 1 draws the Meetings button, pass 2 the phone and Drop buttons, when they sit apart from the stack
+        if (pass == 1) { if (!meetAlone) continue; y = bM.at + btn + gap; }
+        if (pass == 2) { if (!phoneAlone || pLen <= 0) break; y = bP.at + pLen + gap; }
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
-            if (pass == 1 ? b.k != K_MEET : !b.show) continue;
+            if (pass == 0 ? (!b.show || (phoneAlone && (b.k == K_PHONE || b.k == K_DROP))) : pass == 1 ? b.k != K_MEET : !(b.show && (b.k == K_PHONE || b.k == K_DROP))) continue;
             if (g_s.macIcons && !IsLiveKind(b.k)) b.label = nullptr;  // the percentage is inside the battery icon
             float bh = b.label ? 46.f : btn;
             y -= bh + gap;
@@ -6106,7 +6134,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME || b.k == K_DROP;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -6139,7 +6167,7 @@ static void DrawStrip(Strip& st) {
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
         float appsTop = startM, appsEnd = M - endM;  // the free stretch the apps may use: from the block before them to the block after
-        for (const Blk* o : {&bQ, &bC, &bM}) {
+        for (const Blk* o : {&bQ, &bC, &bM, &bP}) {
             if (o->len <= 0) continue;
             if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
@@ -14292,6 +14320,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     GameToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
+                } else if (m == WM_LBUTTONUP && hit.kind == K_DROP) {
+                    PhoneSendPick();
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
@@ -14416,9 +14446,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 HDROP d = (HDROP)w;
                 POINT dp{};
                 DragQueryPoint(d, &dp);
-                if (g_s.showPhone) {  // dropped on the phone button: send through AirBridge instead of pinning
+                if (g_s.showPhone || g_s.showDrop) {  // dropped on the phone or Drop button: send through AirBridge instead of pinning
                     const int hid = HitTest(dp);
-                    if (hid >= 0 && g_hits[hid].kind == K_PHONE) {
+                    if (hid >= 0 && (g_hits[hid].kind == K_PHONE || g_hits[hid].kind == K_DROP)) {
                         std::vector<std::wstring> fl;
                         for (UINT i = 0, cnt = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < cnt; i++) {
                             WCHAR pp[MAX_PATH];

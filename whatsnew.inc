@@ -1,3 +1,7 @@
+{1, L"v1.29.2"},
+{2, L"New"},
+{3, L"A Drop button, next to the phone button. Click it to pick files, or drop files on it, and AirBridge opens its send window with them. Turn on \"Drop button\" in Settings, Live buttons."},
+{3, L"Place the phone and Drop buttons where you want them. \"Where the phone and Drop buttons sit on the bar\" puts them beside the clock (as before), or at the start, centre or end of the bar. On the islands style they get an island of their own."},
 {1, L"v1.29.1"},
 {2, L"New"},
 {3, L"Drop files on the phone button to send them. Drag files onto the phone button, on the bar or on the islands, and AirBridge opens its send window with them ready to go. The phone flyout also has a \"Send files\" row. It uses AirBridge's own send pipe, so it works with the stock AirBridge as well as the FrameShell build."},

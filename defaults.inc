@@ -75,6 +75,8 @@
 {L"showAi", L"false"},
 {L"showPhone", L"false"},
 {L"phoneNotify", L"true"},
+{L"showDrop", L"false"},
+{L"phonePos", L"stack"},
 {L"aiLabel", L"percent"},
 {L"aiSessionPct", L"0"},
 {L"aiWeekPct", L"0"},

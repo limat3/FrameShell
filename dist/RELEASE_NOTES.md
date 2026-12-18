@@ -1,3 +1,10 @@
+# FrameShell v1.29.2
+
+## New
+
+- **A Drop button, next to the phone button.** Click it to pick files, or drop files on it, and AirBridge opens its send window with them. Turn on "Drop button" in Settings, Live buttons.
+- **Place the phone and Drop buttons where you want them.** "Where the phone and Drop buttons sit on the bar" puts them beside the clock (as before), or at the start, centre or end of the bar. On the islands style they get an island of their own.
+
 # FrameShell v1.29.1
 
 ## New

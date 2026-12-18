@@ -496,7 +496,7 @@ void MdnsLoop(std::string inst, std::string host, uint16_t port, std::string txt
 }
 
 // ------------------------------------------------------------------------------------------------------- the sending side
-struct Phone { std::wstring name; std::string ip; uint16_t port = 0; };
+struct Phone { std::wstring name; std::string ip; uint16_t port = 0; int kind = 0; };  // kind: the device type from its endpoint info (1 phone, 2 tablet, 3 laptop)
 std::vector<Phone> g_phones;
 
 Bytes B64UrlDecode(const std::string& s) {
@@ -526,12 +526,16 @@ std::string DnsRead(const uint8_t* b, size_t n, size_t& p) {  // a name, with co
 
 // Looks for phones that are in Quick Share's receive mode: they advertise the same mDNS service as FrameShell Drop does.
 std::vector<Phone> Discover(int ms) {
+    BleWake(true);
     std::vector<Phone> res;
     SOCKET u = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (u == INVALID_SOCKET) return res;
-    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = INADDR_ANY;
-    bind(u, (sockaddr*)&a, sizeof a);
+    int one = 1; setsockopt(u, SOL_SOCKET, SO_REUSEADDR, (const char*)&one, sizeof one);
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(5353); a.sin_addr.s_addr = INADDR_ANY;  // also hears the phone's multicast answers
+    if (bind(u, (sockaddr*)&a, sizeof a) != 0) { a.sin_port = 0; bind(u, (sockaddr*)&a, sizeof a); }
     const uint32_t me = LanIp();
+    if (me) { ip_mreq m{}; m.imr_multiaddr.s_addr = inet_addr("224.0.0.251"); m.imr_interface.s_addr = me; setsockopt(u, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char*)&m, sizeof m); }
+    Log("scan: my address %s", me ? "known" : "unknown");
     in_addr ifa; ifa.s_addr = me; if (me) setsockopt(u, IPPROTO_IP, IP_MULTICAST_IF, (const char*)&ifa, sizeof ifa);
     int ttl = 255; setsockopt(u, IPPROTO_IP, IP_MULTICAST_TTL, (const char*)&ttl, sizeof ttl);
     DWORD to = 250; setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to, sizeof to);
@@ -542,11 +546,12 @@ std::vector<Phone> Discover(int ms) {
     std::map<std::string, Inst> inst; std::map<std::string, std::string> addr;
     const ULONGLONG t0 = GetTickCount64(); int sent = 0;
     while ((int)(GetTickCount64() - t0) < ms) {
-        if ((int)(GetTickCount64() - t0) >= sent * 800) { sendto(u, (const char*)q.data(), (int)q.size(), 0, (sockaddr*)&dst, sizeof dst); sent++; }
+        if ((int)(GetTickCount64() - t0) >= sent * 400) { sendto(u, (const char*)q.data(), (int)q.size(), 0, (sockaddr*)&dst, sizeof dst); sent++; }
         uint8_t b[4096]; sockaddr_in from{}; int fl = sizeof from;
         int n = recvfrom(u, (char*)b, sizeof b, 0, (sockaddr*)&from, &fl);
         if (n < 12 || !(b[2] & 0x80)) continue;
         const std::string fromIp = inet_ntoa(from.sin_addr);
+        { std::string nm0; size_t q0 = 12; int qd0 = b[4] << 8 | b[5]; for (int i = 0; i < qd0 && q0 < (size_t)n; i++) { nm0 += DnsRead(b, n, q0) + " "; q0 += 4; } Log("mdns from %s: %d answers, questions: %s", fromIp.c_str(), b[6] << 8 | b[7], nm0.c_str()); }
         int qd = b[4] << 8 | b[5], rr = (b[6] << 8 | b[7]) + (b[8] << 8 | b[9]) + (b[10] << 8 | b[11]);
         size_t p = 12;
         for (int i = 0; i < qd && p < (size_t)n; i++) { DnsRead(b, n, p); p += 4; }
@@ -556,6 +561,7 @@ std::vector<Phone> Discover(int ms) {
             int type = b[p] << 8 | b[p + 1], rl = b[p + 8] << 8 | b[p + 9]; p += 10;
             if (p + rl > (size_t)n) break;
             size_t rp = p;
+            Log("  record type %d name %s", type, nm.c_str());
             if (type == 12) { std::string in = Lower(DnsRead(b, n, rp)); if (in.find("_fc9f5ed42c8a._tcp") != std::string::npos) inst[in].from = fromIp; }
             else if (type == 33 && rl >= 7) { size_t hp = p + 6; Inst& x = inst[nm]; x.port = (uint16_t)(b[p + 4] << 8 | b[p + 5]); x.host = Lower(DnsRead(b, n, hp)); x.from = fromIp; }
             else if (type == 16) { Inst& x = inst[nm]; size_t k = p; while (k < p + rl) { size_t l = b[k++]; if (k + l > p + rl) break; std::string kv((const char*)b + k, l); if (kv.rfind("n=", 0) == 0) x.txt = kv.substr(2); k += l; } }
@@ -564,16 +570,19 @@ std::vector<Phone> Discover(int ms) {
         }
     }
     closesocket(u);
+    BleWake(false);
     char mine[20] = ""; if (me) { in_addr m; m.s_addr = me; snprintf(mine, sizeof mine, "%s", inet_ntoa(m)); }
     for (auto& kv : inst) {
-        Inst& x = kv.second; if (!x.port) continue;
+        Inst& x = kv.second; if (!x.port || kv.first.find("_fc9f5ed42c8a._tcp") == std::string::npos) continue;
         std::string ip = addr.count(x.host) ? addr[x.host] : x.from;
         if (ip.empty() || ip == mine) continue;
         std::wstring name = L"Android phone"; Bytes info = B64UrlDecode(x.txt);
         if (info.size() > 18 && 18u + info[17] <= info.size() && info[17]) name = W(std::string((const char*)&info[18], info[17]));
+        Log("found %s:%u txt=%s info=%zu bytes type=%d", ip.c_str(), x.port, x.txt.c_str(), info.size(), info.empty() ? -1 : (info[0] & 7) >> 1);
         bool dup = false; for (auto& r : res) if (r.ip == ip && r.port == x.port) dup = true;
-        if (!dup) res.push_back({name, ip, x.port});
+        if (!dup) res.push_back({name, ip, x.port, info.empty() ? 1 : (info[0] & 7) >> 1});
     }
+    std::stable_sort(res.begin(), res.end(), [](const Phone& a, const Phone& b) { auto rank = [](int k) { return k == 1 || k == 2 || k == 5 ? 0 : 1; }; return rank(a.kind) < rank(b.kind); });  // phones first
     return res;
 }
 
@@ -724,7 +733,7 @@ void SendJob(int phone, std::vector<std::wstring> paths, std::wstring text) {
     Phone ph; bool have = false;
     { std::lock_guard<std::mutex> l(g_mu); if (phone >= 0 && phone < (int)g_phones.size()) { ph = g_phones[phone]; have = true; } }
     if (!have) {
-        auto found = Discover(2500);
+        auto found = Discover(4000);
         { std::lock_guard<std::mutex> l(g_mu); g_phones = found; g_s.phones.clear(); for (auto& p : found) g_s.phones.push_back(p.name); Bump(); }
         if (!found.empty()) { ph = found[0]; have = true; }
     }
@@ -812,14 +821,15 @@ std::vector<std::wstring> TakeEvents() { std::lock_guard<std::mutex> l(g_mu); au
 
 namespace fsdrop {
 void Scan() {
+    WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); CryptoInit();
     { std::lock_guard<std::mutex> l(g_mu); if (g_s.scanning || g_s.busy) return; g_s.scanning = true; Bump(); }
     std::thread([] {
-        auto found = Discover(2500);
+        auto found = Discover(4000);
         std::lock_guard<std::mutex> l(g_mu);
         g_phones = found; g_s.phones.clear(); for (auto& p : found) g_s.phones.push_back(p.name);
         g_s.scanning = false; Bump();
     }).detach();
 }
-void SendFiles(const std::vector<std::wstring>& paths, int phone) { std::thread(SendJob, phone, paths, std::wstring()).detach(); }
-void SendText(const std::wstring& text, int phone) { std::thread(SendJob, phone, std::vector<std::wstring>(), text).detach(); }
+void SendFiles(const std::vector<std::wstring>& paths, int phone) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); std::thread(SendJob, phone, paths, std::wstring()).detach(); }
+void SendText(const std::wstring& text, int phone) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); std::thread(SendJob, phone, std::vector<std::wstring>(), text).detach(); }
 }  // namespace fsdrop

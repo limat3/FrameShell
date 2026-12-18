@@ -43,6 +43,7 @@ Snapshot Snap();
 void Answer(bool accept);         // the user's choice for the pending request
 std::vector<std::wstring> TakeEvents();  // short messages ("Received photo.jpg") for a toast; each is returned once
 void Scan();                                                     // look for phones (about 2.5 s), result in Snapshot.phones
+void BleWake(bool on);   // Bluetooth LE "someone wants to share" beacon, on while looking for phones
 void SendFiles(const std::vector<std::wstring>& paths, int phone);  // phone: index in Snapshot.phones, or -1 to look and take the first
 void SendText(const std::wstring& text, int phone);
 

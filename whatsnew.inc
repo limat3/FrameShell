@@ -1,3 +1,6 @@
+{1, L"v1.29.1"},
+{2, L"New"},
+{3, L"Drop files on the phone button to send them. Drag files onto the phone button, on the bar or on the islands, and AirBridge opens its send window with them ready to go. The phone flyout also has a \"Send files\" row. It uses AirBridge's own send pipe, so it works with the stock AirBridge as well as the FrameShell build."},
 {1, L"v1.29.0"},
 {2, L"New"},
 {3, L"A phone button, from AirBridge. Shows your phone on the bar: its battery next to the icon, and a flyout with every connected device and its battery, the call in progress, the latest phone notifications and file transfers with their progress. It works through a small fork of AirBridge's Windows app (in the airbridge-fork folder); your Android phone keeps the stock AirBridge app and pairs as usual. Turn on \"Phone button\" in Settings, Live buttons."},

@@ -1,3 +1,9 @@
+# FrameShell v1.29.1
+
+## New
+
+- **Drop files on the phone button to send them.** Drag files onto the phone button, on the bar or on the islands, and AirBridge opens its send window with them ready to go. The phone flyout also has a "Send files" row. It uses AirBridge's own send pipe, so it works with the stock AirBridge as well as the FrameShell build.
+
 # FrameShell v1.29.0
 
 ## New

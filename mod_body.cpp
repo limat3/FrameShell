@@ -721,6 +721,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <shlwapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <sddl.h>
 #include <propsys.h>
 #include <commoncontrols.h>
 #include <dwmapi.h>
@@ -6600,7 +6601,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_PHONESEND, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -8116,6 +8117,8 @@ static std::vector<Row> BuildRows() {
                     Row& r = add(R_ITEM, trunc(n.app, 12));
                     r.sub = trunc(n.title.empty() ? n.text : n.title, 24);
                 }
+                add(R_ITEM, L"Send files\x2026").act = A_PHONESEND;
+                add(R_LABEL, L"Or drop files on this button");
                 options(false, 0, K_PHONE);
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
@@ -8863,6 +8866,57 @@ static void MeetingTick() {
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
 // Reads the feed (about every 2 s) and, with the pop-ups on, shows a toast for a call, a new phone notification or a finished
 // transfer; a ringing call also opens the phone flyout. What is already there when the feed is first read is not announced.
+// Sends files through AirBridge (the stock app too): its single-instance pipe takes one line of paths joined with | and opens its
+// send window to pick the device. Runs on a thread so a slow pipe never holds the bar.
+static DWORD WINAPI PhoneSendThread(LPVOID p) {
+    std::unique_ptr<std::vector<std::wstring>> files((std::vector<std::wstring>*)p);
+    std::wstring sid;
+    HANDLE tok = nullptr;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) {
+        DWORD n = 0;
+        GetTokenInformation(tok, TokenUser, nullptr, 0, &n);
+        std::vector<BYTE> buf(n);
+        LPWSTR s = nullptr;
+        if (n && GetTokenInformation(tok, TokenUser, buf.data(), n, &n) && ConvertSidToStringSidW(((TOKEN_USER*)buf.data())->User.Sid, &s)) { sid = s; LocalFree(s); }
+        CloseHandle(tok);
+    }
+    const std::wstring pipe = L"\\\\.\\pipe\\AirBridge_v2_Files_" + sid;
+    std::wstring line;
+    for (auto& f : *files) line += (line.empty() ? L"" : L"|") + f;
+    std::string u(WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), u.data(), (int)u.size(), nullptr, nullptr);
+    u += "\r\n";
+    WaitNamedPipeW(pipe.c_str(), 800);
+    HANDLE h = CreateFileW(pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { ToastText(L"AirBridge is not running, so the files were not sent."); return 0; }
+    DWORD w = 0;
+    WriteFile(h, u.data(), (DWORD)u.size(), &w, nullptr);
+    CloseHandle(h);
+    return 0;
+}
+static void PhoneSend(std::vector<std::wstring> files) {
+    if (files.empty()) return;
+    auto* p = new std::vector<std::wstring>(std::move(files));
+    if (HANDLE t = CreateThread(nullptr, 0, PhoneSendThread, p, 0, nullptr)) CloseHandle(t);
+    else delete p;
+}
+static void PhoneSendPick() {
+    std::vector<WCHAR> buf(32768, 0);
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof(o);
+    o.lpstrFilter = L"All files\0*.*\0";
+    o.lpstrFile = buf.data();
+    o.nMaxFile = (DWORD)buf.size();
+    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+    if (!GetOpenFileNameW(&o)) return;
+    std::vector<std::wstring> v;
+    std::wstring dir = buf.data();
+    const WCHAR* q = buf.data() + dir.size() + 1;
+    if (!*q) v.push_back(dir);  // one file: the whole path comes back in one piece
+    else for (; *q; q += wcslen(q) + 1) v.push_back(dir + L"\\" + q);
+    PhoneSend(std::move(v));
+}
+
 static void PhoneTick(bool force) {
     if (!g_s.showPhone && g_panelKind != K_PHONE && !force) return;
     const ULONGLONG now = GetTickCount64();
@@ -8991,6 +9045,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
 #endif
             return;
         case A_AIREFRESH: AiTick(true); break;
+        case A_PHONESEND: HidePanel(); PhoneSendPick(); return;
         case A_LAUNCHRUN: LaunchRun(false); HidePanel(); return;
         case A_LAUNCHADMIN: LaunchRun(true); HidePanel(); return;
         case A_LAUNCHDIR: LaunchShowDir(); HidePanel(); return;
@@ -14359,6 +14414,21 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_DROPFILES:
             if (side) {
                 HDROP d = (HDROP)w;
+                POINT dp{};
+                DragQueryPoint(d, &dp);
+                if (g_s.showPhone) {  // dropped on the phone button: send through AirBridge instead of pinning
+                    const int hid = HitTest(dp);
+                    if (hid >= 0 && g_hits[hid].kind == K_PHONE) {
+                        std::vector<std::wstring> fl;
+                        for (UINT i = 0, cnt = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < cnt; i++) {
+                            WCHAR pp[MAX_PATH];
+                            if (DragQueryFileW(d, i, pp, ARRAYSIZE(pp))) fl.push_back(pp);
+                        }
+                        DragFinish(d);
+                        PhoneSend(std::move(fl));
+                        return 0;
+                    }
+                }
                 UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
                 // Programs (.exe, or a shortcut to one) are pinned as apps; everything else (files, folders) as pinned files.
                 for (UINT i = 0; i < n; i++) {

@@ -1,3 +1,15 @@
+# FrameShell v1.30.0
+
+## New
+
+- **FrameShell Drop: get files and text from an Android phone, with no app.** The Drop button is now a Quick Share (Nearby Share) receiver built into the bar. Turn it on in Settings, Live buttons. On the phone, share a photo, a file or some text and pick "FrameShell Drop" from the Quick Share list. The bar asks Accept or Decline (or turn on "Accept without asking"), shows the progress, and saves files in Downloads, FrameShell Drop. Shared text goes straight to the clipboard. The flyout lists what arrived; click one to show it in its folder.
+- **Pop-ups for what arrives.** A toast when a file is received or text lands on the clipboard. "Pop up when something arrives" turns it off.
+- **Place the Drop button where you want it.** Beside the clock, or at the start, centre or end of the bar.
+
+## Changed
+
+- **AirBridge is gone from FrameShell.** The phone button (battery, calls, notifications, file transfers through AirBridge) and the AirBridge send window are removed, and so is the copy of AirBridge that came along. Sending from the PC to the phone is not in FrameShell Drop yet.
+
 # FrameShell v1.29.2
 
 ## New

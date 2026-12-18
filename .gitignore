@@ -10,3 +10,7 @@ shots/
 /fsindex.exe
 
 traveller/
+
+# the trimmed AirBridge fork (AGPL): local only until it is decided to publish it
+/airbridge/
+/next/airbridge/

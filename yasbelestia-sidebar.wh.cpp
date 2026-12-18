@@ -4424,6 +4424,48 @@ static std::wstring DropDir() {
     CoTaskMemFree(dl);
     return d + L"\\FrameShell Drop";
 }
+// The shelf: files dropped on the Drop button wait here (kept between runs) until you send them.
+static std::vector<std::wstring> g_shelf;
+static bool g_shelfOpen, g_shelfWant;  // the Drop flyout shows the shelf instead of the status; Want: the next open does
+static std::wstring ShelfFile() {
+    WCHAR ap[MAX_PATH];
+    return GetEnvironmentVariableW(L"APPDATA", ap, MAX_PATH) ? std::wstring(ap) + L"\\FrameShell\\shelf.txt" : std::wstring();
+}
+static void ShelfLoad() {
+    g_shelf.clear();
+    HANDLE h = CreateFileW(ShelfFile().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = std::min<DWORD>(GetFileSize(h, nullptr), 1 << 20), got = 0;
+    std::string raw(n, 0);
+    if (n) ReadFile(h, raw.data(), n, &got, nullptr);
+    CloseHandle(h);
+    raw.resize(got);
+    std::wstring w(MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)raw.size(), nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, raw.data(), (int)raw.size(), w.data(), (int)w.size());
+    for (size_t i = 0; i < w.size();) {
+        size_t e = w.find(L'\n', i);
+        if (e == std::wstring::npos) e = w.size();
+        std::wstring l = w.substr(i, e - i);
+        while (!l.empty() && l.back() == L'\r') l.pop_back();
+        if (!l.empty() && GetFileAttributesW(l.c_str()) != INVALID_FILE_ATTRIBUTES) g_shelf.push_back(l);
+        i = e + 1;
+    }
+}
+static void ShelfSave() {
+    std::wstring w;
+    for (auto& p : g_shelf) w += p + L"\n";
+    std::string u(WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), u.data(), (int)u.size(), nullptr, nullptr);
+    HANDLE h = CreateFileW(ShelfFile().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n;
+    WriteFile(h, u.data(), (DWORD)u.size(), &n, nullptr);
+    CloseHandle(h);
+}
+static void ShelfAdd(const std::vector<std::wstring>& f) {
+    for (auto& p : f) if (std::find(g_shelf.begin(), g_shelf.end(), p) == g_shelf.end()) g_shelf.push_back(p);
+    ShelfSave();
+}
 static void DropSendClipboard(int phone) {
     std::wstring t;
     if (OpenClipboard(nullptr)) {
@@ -6603,7 +6645,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPYES, A_DROPNO, A_DROPFOLDER, A_DROPOPEN, A_DROPAUTO, A_DROPCLIP, A_DROPPICK, A_DROPSCAN, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPYES, A_DROPNO, A_DROPFOLDER, A_DROPOPEN, A_DROPAUTO, A_DROPCLIP, A_DROPPICK, A_DROPSCAN, A_SHELFSEND, A_SHELFALL, A_SHELFCLEAR, A_SHELFVIEW, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -8076,7 +8118,23 @@ static std::vector<Row> BuildRows() {
                 options(false, 0, K_AI);
             } else if (g_panelKind == K_DROP) {
                 auto trunc = [](const std::wstring& s, size_t n) { return s.size() > n ? s.substr(0, n - 1) + L"\x2026" : s; };
-                if (!g_dr.on) {
+                if (g_shelfOpen) {
+                    add(R_TITLE, L"Shelf", g_shelf.empty() ? std::wstring(L"Empty") : std::to_wstring(g_shelf.size()) + (g_shelf.size() == 1 ? L" file" : L" files"));
+                    if (g_shelf.empty()) add(R_LABEL, L"Drop files on the Drop button to keep them here until you send them.");
+                    else add(R_LABEL, L"Click a file to send it to the phone.");
+                    for (size_t i = 0; i < g_shelf.size() && i < 10; i++) {
+                        const size_t sl = g_shelf[i].find_last_of(L"\\/");
+                        Row& r = add(R_ITEM, trunc(sl == std::wstring::npos ? g_shelf[i] : g_shelf[i].substr(sl + 1), 28));
+                        WIN32_FILE_ATTRIBUTE_DATA fa;
+                        if (GetFileAttributesExW(g_shelf[i].c_str(), GetFileExInfoStandard, &fa)) {
+                            const unsigned long long sz = ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+                            r.sub = sz >= 1048576 ? std::to_wstring(sz / 1048576) + L" MB" : std::to_wstring(std::max<unsigned long long>(1, sz / 1024)) + L" KB";
+                        }
+                        r.act = A_SHELFSEND; r.arg = (int)i;
+                    }
+                    if (!g_shelf.empty()) { add(R_ITEM, L"Send all to the phone").act = A_SHELFALL; add(R_ITEM, L"Clear the shelf").act = A_SHELFCLEAR; }
+                    Row& bk = add(R_ITEM, L"Back to Drop"); bk.act = A_SHELFVIEW; bk.arg = 0;
+                } else if (!g_dr.on) {
                     add(R_TITLE, L"FrameShell Drop", g_dr.err.empty() ? std::wstring(L"Starting\x2026") : g_dr.err);
                 } else if (g_dr.pending) {
                     add(R_TITLE, L"FrameShell Drop", L"Incoming");
@@ -8097,6 +8155,7 @@ static std::vector<Row> BuildRows() {
                     add(R_TITLE, L"FrameShell Drop", L"Ready");
                     add(R_LABEL, L"On the phone: Share, Quick Share, FrameShell Drop");
                 }
+                if (!g_shelfOpen) {
                 if (!g_dr.recent.empty()) add(R_LABEL, L"Received");
                 for (size_t i = 0; i < g_dr.recent.size() && i < (g_panelDetail ? 8u : 3u); i++) {
                     const auto& it = g_dr.recent[i];
@@ -8115,10 +8174,12 @@ static std::vector<Row> BuildRows() {
                         Row& f = add(R_ITEM, L"Send files\x2026"); f.sub = trunc(g_dr.phones[i], 18); f.act = A_DROPPICK; f.arg = (int)i;
                     }
                 }
+                if (!g_shelfOpen) { Row& sh = add(R_ITEM, L"Shelf"); sh.sub = std::to_wstring(g_shelf.size()) + (g_shelf.size() == 1 ? L" file" : L" files"); sh.act = A_SHELFVIEW; sh.arg = 1; }
                 add(R_ITEM, L"Open folder").act = A_DROPFOLDER;
                 Row& au = add(R_TOGGLE, L"Accept without asking");
                 au.on = g_s.dropAuto; au.act = A_DROPAUTO;
                 options(false, 0, K_DROP);
+                }
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
                 size_t sl = p.find_last_of(L"\\/");
@@ -8765,6 +8826,7 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
     HidePanel();
     if (same) return;
     g_panelKind = kind;
+    if (kind == K_DROP) { g_shelfOpen = g_shelfWant; g_shelfWant = false; }
     RefreshPanelData(true);
     int h = 20;
     for (auto& r : BuildRows()) h += (int)RowHeight(r.type);
@@ -8864,6 +8926,13 @@ static void MeetingTick() {
 
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
 // Starts or stops the receiver with the button, shows what it received, and brings the flyout up when a phone asks to send.
+static void DropReopen(bool shelf) {  // the Drop flyout again, showing the shelf or the status
+    int anchor = 0;
+    for (auto& hit : g_hits) if (hit.kind == K_DROP) { anchor = HitAnchor(hit.r); break; }
+    HidePanel();
+    g_shelfWant = shelf;
+    TogglePanelD(K_DROP, anchor, false);
+}
 static void DropTick(bool force) {
     static bool started;
     if (!g_s.showDrop) {
@@ -8873,7 +8942,7 @@ static void DropTick(bool force) {
     fsdrop::Config c;
     { WCHAR ap[MAX_PATH]; if (GetEnvironmentVariableW(L"APPDATA", ap, MAX_PATH)) c.logPath = std::wstring(ap) + L"\\FrameShell\\drop.log"; }
     c.dir = DropDir(); c.name = L"FrameShell Drop"; c.autoAccept = g_s.dropAuto;
-    if (!started) { started = true; fsdrop::Start(c); DropVerb(true); } else fsdrop::Configure(c);
+    if (!started) { started = true; ShelfLoad(); fsdrop::Start(c); DropVerb(true); } else fsdrop::Configure(c);
     for (auto& e : fsdrop::TakeEvents()) if (g_s.dropNotify) ToastText(e);
     fsdrop::Snapshot s = fsdrop::Snap();
     if (s.ver == g_drVer && !force) return;
@@ -8882,9 +8951,7 @@ static void DropTick(bool force) {
     const bool wasPending = g_dr.pending;
     g_dr = std::move(s);
     if (g_panelKind == K_DROP && shape) {
-        int anchor = 0;
-        for (auto& hit : g_hits) if (hit.kind == K_DROP) { anchor = HitAnchor(hit.r); break; }
-        HidePanel(); TogglePanelD(K_DROP, anchor, g_panelDetail);
+        DropReopen(g_shelfOpen);
     } else if (g_dr.pending && !wasPending && g_panelKind != K_DROP)
         for (auto& hit : g_hits) if (hit.kind == K_DROP) { TogglePanelD(K_DROP, HitAnchor(hit.r), false); break; }
     Redraw();
@@ -8967,6 +9034,10 @@ static void RowClick(Row r) {  // by value: some actions close the panel
                 ShellExecuteW(nullptr, L"open", L"explorer.exe", a.c_str(), nullptr, SW_SHOWNORMAL);
             }
             return;
+        case A_SHELFSEND: if (r.arg >= 0 && r.arg < (int)g_shelf.size()) fsdrop::SendFiles({g_shelf[r.arg]}, -1); HidePanel(); return;
+        case A_SHELFALL: if (!g_shelf.empty()) fsdrop::SendFiles(g_shelf, -1); HidePanel(); return;
+        case A_SHELFCLEAR: g_shelf.clear(); ShelfSave(); DropReopen(true); return;
+        case A_SHELFVIEW: DropReopen(r.arg != 0); return;
         case A_DROPSCAN: fsdrop::Scan(); return;
         case A_DROPCLIP: HidePanel(); DropSendClipboard(r.arg); return;
         case A_DROPPICK: HidePanel(); DropPickFiles(r.arg); return;
@@ -14220,6 +14291,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     GameToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
+                } else if (m == WM_LBUTTONUP && hit.kind == K_DROP) {  // click: pick files to send to the phone
+                    DropPickFiles(-1);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
@@ -14262,7 +14335,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     TrayMenu(h, g_trayPins[g_hits[id].idx]);
                     return 0;
                 }
-                if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH || g_hits[id].kind == K_AI)) {
+                if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH || g_hits[id].kind == K_AI || g_hits[id].kind == K_DROP)) {
                     TogglePanelD(g_hits[id].kind, HitAnchor(g_hits[id].r), true);  // right click: the details flyout
                     return 0;
                 }
@@ -14346,7 +14419,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 HDROP d = (HDROP)w;
                 POINT dp{};
                 DragQueryPoint(d, &dp);
-                if (g_s.showDrop) {  // dropped on the Drop button: send to the phone instead of pinning
+                if (g_s.showDrop) {  // dropped on the Drop button: onto the shelf instead of pinning
                     const int hid = HitTest(dp);
                     if (hid >= 0 && g_hits[hid].kind == K_DROP) {
                         std::vector<std::wstring> fl;
@@ -14355,7 +14428,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                             if (DragQueryFileW(d, i, pp, ARRAYSIZE(pp))) fl.push_back(pp);
                         }
                         DragFinish(d);
-                        fsdrop::SendFiles(fl, -1);
+                        ShelfAdd(fl);
+                        g_shelfWant = true;
+                        if (g_panelKind == K_DROP) DropReopen(true); else TogglePanelD(K_DROP, HitAnchor(g_hits[hid].r), false);
                         return 0;
                     }
                 }

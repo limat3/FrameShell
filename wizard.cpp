@@ -16,6 +16,12 @@ static const WzOpt kWzGlass[] = {{L"glassEffect", L"off", L"Off", nullptr}, {L"g
                                  {L"glassEffect", L"clear", L"Clear", nullptr}, {L"glassEffect", L"liquid", L"Liquid", nullptr},
                                  {L"glassEffect", L"mica", L"Mica", nullptr}};
 // "val" is null for a switch: on or off
+static const WzOpt kWzDropPos[] = {{L"dropPos", L"stack", L"Beside the clock", nullptr}, {L"dropPos", L"start", L"Start", nullptr},
+                                  {L"dropPos", L"center", L"Centre", nullptr}, {L"dropPos", L"end", L"End", nullptr}};
+static const WzOpt kWzDrop[] = {
+    {L"showDrop", nullptr, L"Show the FrameShell Drop button", L"Receive files and text from an Android phone with Quick Share. No app needed."},
+    {L"dropAuto", nullptr, L"Accept without asking", L"Otherwise the bar asks Accept or Decline for each transfer."},
+    {L"dropNotify", nullptr, L"Pop up when something arrives", L"A short message when a file is saved or text is copied."}};
 static const WzOpt kWzSwitch[] = {
     {L"autostart", nullptr, L"Start FrameShell with Windows", L"So the bar is there every time you sign in."},
     {L"hideTaskbar", nullptr, L"Hide the Windows taskbar", L"FrameShell's bar takes its place. Turn off to keep both."},
@@ -24,12 +30,12 @@ static const WzOpt kWzSwitch[] = {
     {L"gestOn", nullptr, L"Use touchpad gestures", L"Three and four finger swipes. Needs a Precision Touchpad."},
     {L"checkUpdates", nullptr, L"Check GitHub for updates", L"One quiet check at start. Nothing is installed without asking."}};
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates"};
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates", L"showDrop", L"dropAuto", L"dropNotify", L"dropPos"};
 struct WzHit { RECT r; int id; const WzOpt* o; };
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_OPT, WZ_THEME };
 static HWND g_wz;
 static int g_wzStep, g_wzHover = -1;
-static const int kWzSteps = 5;
+static const int kWzSteps = 6;
 static bool g_wzDone;
 static std::vector<WzHit> g_wzHits;
 static std::wstring g_wzOrig[ARRAYSIZE(kWzKeys)];
@@ -48,10 +54,14 @@ static void WzSet(PCWSTR key, PCWSTR val) {
 static bool WzOn(PCWSTR key) {
     if (!wcscmp(key, L"autostart")) return AutostartOn();
     std::wstring v = ShimGet(key);
-    if (v.empty() && !wcscmp(key, L"checkUpdates")) return true;  // on unless set to false, as the bar and the settings window read it
+    if (v.empty() && (!wcscmp(key, L"checkUpdates") || !wcscmp(key, L"dropNotify"))) return true;  // on unless set to false, as the bar and the settings window read it
     return v == L"true" || v == L"1";
 }
-static bool WzIs(const WzOpt& o) { return Unquote(ShimGet(o.key)) == o.val; }
+static bool WzIs(const WzOpt& o) {
+    std::wstring v = Unquote(ShimGet(o.key));
+    if (v.empty() && !wcscmp(o.key, L"dropPos")) v = L"stack";
+    return v == o.val;
+}
 
 static void WzRevert() {
     std::wstring ini = ShimIni();
@@ -87,10 +97,10 @@ static void WzPaint(HDC dc, RECT rc) {
     g_wzHits.clear();
     auto hit = [&](RECT r, int id, const WzOpt* o = nullptr) { g_wzHits.push_back({r, id, o}); };
     auto hov = [&](RECT r) { POINT p; GetCursorPos(&p); ScreenToClient(g_wz, &p); return In(r, p.x, p.y); };
-    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Where should the bar sit?", L"Pick a look", L"Switch on what you want", L"You are all set"};
+    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Where should the bar sit?", L"Pick a look", L"Switch on what you want", L"FrameShell Drop", L"You are all set"};
     static const PCWSTR kSub[] = {L"A bar and a thin frame for your screen, in a minute.", L"Choose an edge and a style. The real bar moves as you click.",
                                   L"A colour theme and an optional glass effect. Everything can be changed later.",
-                                  L"These are the choices people usually look at first.", L"Here is where things live."};
+                                  L"These are the choices people usually look at first.", L"Send files and text from your Android phone to this PC. No app on either side.", L"Here is where things live."};
     RECT t = Dr(40, 32, 600, 66), s = Dr(40, 68, 600, 92);
     if (g_wzStep == 0) { t.top += Sc(76); t.bottom += Sc(76); s.top += Sc(76); s.bottom += Sc(76); }
     Txt(dc, kTitle[g_wzStep], t, kText, g_fontT);
@@ -100,14 +110,14 @@ static void WzPaint(HDC dc, RECT rc) {
         case 0: {
             if (g_logo) DrawIconEx(dc, Sc(40), Sc(30), g_logo, Sc(64), Sc(64), 0, nullptr, DI_NORMAL);
             WzPara(dc, L"This takes about a minute. We will choose:", Dr(40, 190, 600, 214), kText, g_font);
-            static const PCWSTR b[] = {L"Which edge of the screen the bar sits on", L"A colour theme and glass effect", L"A few features to switch on or off"};
-            for (int i = 0; i < 3; i++) {
+            static const PCWSTR b[] = {L"Which edge of the screen the bar sits on", L"A colour theme and glass effect", L"A few features to switch on or off", L"FrameShell Drop: receive files from your phone"};
+            for (int i = 0; i < 4; i++) {
                 RECT d = Dr(44, 228 + i * 32, 52, 236 + i * 32);
                 RRX(dc, d, 4, kAccent);
                 RECT l = Dr(64, 220 + i * 32, 600, 244 + i * 32);
                 Txt(dc, b[i], l, kText, g_font);
             }
-            WzPara(dc, L"Nothing is final. You can open the settings window any time from the bar or the tray icon, or run this wizard again from the tray menu.", Dr(40, 340, 600, 400), kDim, g_fontS);
+            WzPara(dc, L"Nothing is final. You can open the settings window any time from the bar or the tray icon, or run this wizard again from the tray menu.", Dr(40, 360, 600, 420), kDim, g_fontS);
             break;
         }
         case 1: {
@@ -192,6 +202,34 @@ static void WzPaint(HDC dc, RECT rc) {
             break;
         }
         case 4: {
+            for (int i = 0; i < 3; i++) {
+                RECT c = Dr(40, 108 + i * 52, 600, 108 + i * 52 + 46);
+                bool on = WzOn(kWzDrop[i].key);
+                WzCard(dc, c, false, hov(c));
+                hit(c, WZ_OPT, &kWzDrop[i]);
+                RECT a = c, b = c;
+                a.left += Sc(16); a.right -= Sc(70); a.bottom = a.top + Sc(26); a.top += Sc(4);
+                b.left += Sc(16); b.right -= Sc(70); b.top = b.top + Sc(24); b.bottom -= Sc(2);
+                Txt(dc, kWzDrop[i].label, a, kText, g_fontB);
+                Txt(dc, kWzDrop[i].sub, b, kDim, g_fontS);
+                RECT tr{c.right - Sc(60), c.top + Sc(13), c.right - Sc(20), c.top + Sc(33)};
+                RRX(dc, tr, 10, on ? kAccent : kBorder);
+                int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
+                RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
+                RRX(dc, kn, 8, on ? RGB(14, 16, 20) : kText);
+            }
+            Txt(dc, L"WHERE THE BUTTON SITS", Dr(40, 268, 600, 288), kDim, g_fontH);
+            for (int i = 0; i < 4; i++) {
+                RECT c = Dr(40 + i * 142, 292, 40 + i * 142 + 130, 292 + 40);
+                bool sel = WzIs(kWzDropPos[i]);
+                WzCard(dc, c, sel, hov(c));
+                hit(c, WZ_OPT, &kWzDropPos[i]);
+                Txt(dc, kWzDropPos[i].label, c, sel ? kAccentHi : kText, g_fontB, DT_CENTER);
+            }
+            WzPara(dc, L"To send: on the phone, open a photo or select some text, tap Share, then Quick Share, then FrameShell Drop. Use the Share button inside the app, not the Quick Share screen that asks you to pick a file. Files are saved in Downloads, FrameShell Drop. Text goes to the clipboard.", Dr(40, 342, 600, 432), kDim, g_fontS);
+            break;
+        }
+        case 5: {
             static const PCWSTR h[] = {L"Right-click the bar", L"Alt+Space", L"The tray icon", L"Settings"};
             static const PCWSTR d[] = {L"Opens every setting, with a search box. Changes show as soon as you save.", L"Spotlight: apps, files, maths and the web in one box.",
                                        L"Left-click opens settings. Right-click for reload, next wallpaper, updates and this wizard.", L"There are 17 pages: widget, glow, wallpaper engine, hot corners, switcher and more."};

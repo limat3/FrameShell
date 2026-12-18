@@ -30,10 +30,10 @@ static const WzOpt kWzSwitch[] = {
     {L"gestOn", nullptr, L"Use touchpad gestures", L"Three and four finger swipes. Needs a Precision Touchpad."},
     {L"checkUpdates", nullptr, L"Check GitHub for updates", L"One quiet check at start. Nothing is installed without asking."}};
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates", L"showDrop", L"dropAuto", L"dropNotify", L"dropPos"};
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates", L"showDrop", L"dropAuto", L"dropNotify", L"dropPos", L"dropName"};
 struct WzHit { RECT r; int id; const WzOpt* o; };
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_OPT, WZ_THEME };
-static HWND g_wz;
+static HWND g_wz, g_wzEdit;
 static int g_wzStep, g_wzHover = -1;
 static const int kWzSteps = 6;
 static bool g_wzDone;
@@ -226,7 +226,8 @@ static void WzPaint(HDC dc, RECT rc) {
                 hit(c, WZ_OPT, &kWzDropPos[i]);
                 Txt(dc, kWzDropPos[i].label, c, sel ? kAccentHi : kText, g_fontB, DT_CENTER);
             }
-            WzPara(dc, L"To send: on the phone, open a photo or select some text, tap Share, then Quick Share, then FrameShell Drop. Use the Share button inside the app, not the Quick Share screen that asks you to pick a file. Files are saved in Downloads, FrameShell Drop. Text goes to the clipboard.", Dr(40, 342, 600, 432), kDim, g_fontS);
+            Txt(dc, L"YOUR NAME ON THE PHONE", Dr(40, 342, 600, 362), kDim, g_fontH);
+            WzPara(dc, L"Phones list this PC under that name in Quick Share. To send to the PC, tap Share in an app, then Quick Share. Files land in Downloads, FrameShell Drop; text goes to the clipboard.", Dr(40, 400, 600, 440), kDim, g_fontS);
             break;
         }
         case 5: {
@@ -269,6 +270,17 @@ static void WzPaint(HDC dc, RECT rc) {
     hit(n, WZ_NEXT);
 }
 
+static void WzSyncEdit() {
+    if (!g_wzEdit) return;
+    bool show = g_wzStep == 4;
+    if (show && IsWindowVisible(g_wzEdit) == FALSE && GetWindowTextLengthW(g_wzEdit) == 0) {  // first visit: the Windows account name, unless one is already saved
+        std::wstring v = Unquote(ShimGet(L"dropName"));
+        if (v.empty()) { WCHAR u[64]; DWORD n = ARRAYSIZE(u); if (GetUserNameW(u, &n)) v = u; }
+        SetWindowTextW(g_wzEdit, v.c_str());
+    }
+    ShowWindow(g_wzEdit, show ? SW_SHOW : SW_HIDE);
+}
+
 static void WzFinishOrNext() {
     if (g_wzStep < kWzSteps - 1) { g_wzStep++; InvalidateRect(g_wz, nullptr, FALSE); return; }
     g_wzDone = true;
@@ -280,6 +292,7 @@ static LRESULT CALLBACK WzProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(h, &ps);
+            WzSyncEdit();
             RECT rc;
             GetClientRect(h, &rc);
             HDC mem = CreateCompatibleDC(dc);
@@ -292,6 +305,9 @@ static LRESULT CALLBACK WzProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             EndPaint(h, &ps);
             return 0;
         }
+        case WM_COMMAND:
+            if (HIWORD(w) == EN_CHANGE && (HWND)l == g_wzEdit) { WCHAR b[64]; GetWindowTextW(g_wzEdit, b, ARRAYSIZE(b)); WzSet(L"dropName", b); }
+            return 0;
         case WM_ERASEBKGND: return 1;
         case WM_MOUSEMOVE: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
@@ -371,6 +387,9 @@ static int RunWizard(HINSTANCE inst) {
     DwmSetWindowAttribute(g_wz, 20, &dark, sizeof(dark));
     COLORREF cap = kBg;
     DwmSetWindowAttribute(g_wz, 35, &cap, sizeof(cap));
+    g_wzEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, Sc(40), Sc(364), Sc(560), Sc(30), g_wz, nullptr, inst, nullptr);
+    SendMessageW(g_wzEdit, WM_SETFONT, (WPARAM)g_fontB, TRUE);
+    SendMessageW(g_wzEdit, EM_LIMITTEXT, 30, 0);
     ShowWindow(g_wz, SW_SHOW);
     SetForegroundWindow(g_wz);
     MSG msg;

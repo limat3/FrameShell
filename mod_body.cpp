@@ -271,6 +271,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the FrameShell Drop button (receive files and text from an Android phone through Quick Share)
 - dropAuto: false
   $name: Accept FrameShell Drop transfers without asking
+- dropName: ""
+  $name: Your name, shown on the phone as the name of this PC in Quick Share (applies after a restart)
 - dropNotify: true
   $name: Pop up when a file or text arrives through FrameShell Drop
 - dropPos: stack
@@ -777,7 +779,7 @@ struct Settings {
     std::wstring gameApps;
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
-    std::wstring wxCity, launchPath;
+    std::wstring wxCity, launchPath, dropName;
     bool gestOn = false, gestWin = true;
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
@@ -1072,6 +1074,7 @@ static void LoadSettings() {
         g_s.dropPos = pp == L"start" ? 0 : pp == L"center" ? 1 : pp == L"end" ? 2 : 3;
     }
     g_s.dropAuto = flag(L"dropAuto");
+    g_s.dropName = StrSetting(L"dropName");
     g_s.dropNotify = Wh_GetIntSetting(L"dropNotify") != 0;
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
@@ -8941,7 +8944,7 @@ static void DropTick(bool force) {
     }
     fsdrop::Config c;
     { WCHAR ap[MAX_PATH]; if (GetEnvironmentVariableW(L"APPDATA", ap, MAX_PATH)) c.logPath = std::wstring(ap) + L"\\FrameShell\\drop.log"; }
-    c.dir = DropDir(); c.name = L"FrameShell Drop"; c.autoAccept = g_s.dropAuto;
+    c.dir = DropDir(); c.name = g_s.dropName.empty() ? L"FrameShell Drop" : g_s.dropName; c.autoAccept = g_s.dropAuto;
     if (!started) { started = true; ShelfLoad(); fsdrop::Start(c); DropVerb(true); } else fsdrop::Configure(c);
     for (auto& e : fsdrop::TakeEvents()) if (g_s.dropNotify) ToastText(e);
     fsdrop::Snapshot s = fsdrop::Snap();

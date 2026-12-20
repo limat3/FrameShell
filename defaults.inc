@@ -72,7 +72,6 @@
 {L"showCpu", L"false"},
 {L"showNet", L"false"},
 {L"showWeather", L"false"},
-{L"showLive", L"true"},
 {L"showAi", L"false"},
 {L"aiLabel", L"percent"},
 {L"aiSessionPct", L"0"},

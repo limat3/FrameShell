@@ -107,7 +107,6 @@ static Field g_fields[] = {
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
     {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
     {L"showAi", L"AI usage button", T_CHK, nullptr, 0, 11},
-    {L"showLive", L"Live activity island (music, timers, downloads, meetings)", T_CHK, nullptr, 0, 11},
     {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},
     {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
     {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
@@ -381,7 +380,7 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"showLive", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"showDrop", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};

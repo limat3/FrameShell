@@ -1,16 +1,8 @@
 # FrameShell v1.31.0
 
-## New
-
-- **Send files between the PC and your phone, fast.** Click the Drop button and pick files: a code appears, and scanning it with the phone camera opens a page where the files download over Wi-Fi at full speed. The same page has a button to send files from the phone to the PC; they land in Downloads\FrameShell Drop.
-- **Right-click the Drop button for the status flyout.** It shows the code again, the files received from the phone and a shelf.
-- **Your name on the page.** The welcome guide asks for your name and shows it as the heading of the page the phone opens (also in Settings, Drop).
-- **A shelf for later.** Drag files onto the Drop button and they wait on a shelf, kept between runs. Open it to put them on the page.
-- **"Send with FrameShell Drop" in Explorer's right-click menu.** Pick one or several files, right-click, and the code for the phone appears.
-
 ## Changed
 
-- Quick Share, clipboard sending and the Bluetooth wake-up are gone from FrameShell Drop. Nothing is accepted without the code, so there is no Accept or Decline.
+- **FrameShell Drop is removed.** The Drop button, file sharing with a phone, the shelf and the "Send with FrameShell Drop" entry in Explorer's right-click menu are gone, and so is the Drop page of the welcome guide and its settings. FrameShell is a bar and a frame again.
 
 # FrameShell v1.30.0
 

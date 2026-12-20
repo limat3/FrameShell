@@ -169,7 +169,7 @@ void WebLoop() {
 }
 
 bool WebStart() {
-    { uint8_t r[8]; BCryptGenRandom(nullptr, r, 8, BCRYPT_USE_SYSTEM_PREFERRED_RNG); static const char* hx = "0123456789abcdef"; std::string t; for (auto ch : r) { t += hx[ch >> 4]; t += hx[ch & 15]; } std::lock_guard<std::mutex> l(g_mu); g_token = t; }
+    { uint8_t r[8]; BCryptGenRandom(nullptr, r, 8, BCRYPT_USE_SYSTEM_PREFERRED_RNG); static const char* hx = "0123456789abcdef"; std::string t; for (int i = 0; i < 5; i++) { t += hx[r[i] >> 4]; t += hx[r[i] & 15]; } std::lock_guard<std::mutex> l(g_mu); g_token = t; }
     g_web = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     for (int p = 47800; p < 47810; p++) {
         sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)p); a.sin_addr.s_addr = INADDR_ANY;

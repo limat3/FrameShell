@@ -4485,16 +4485,16 @@ static LRESULT CALLBACK QrProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DeleteObject(dark);
             const int dpi = (int)GetDpiForWindow(h);
             HFONT fb = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"),
-                  fs = CreateFontW(-MulDiv(11, dpi, 96), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+                  fs = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
             SetBkMode(dc, TRANSPARENT);
             HGDIOBJ old = SelectObject(dc, fb);
-            RECT t{pad, y0 + side + pad / 2, rc.right - pad, y0 + side + pad / 2 + MulDiv(24, dpi, 96)};
+            RECT t{pad, y0 + side + pad / 2, rc.right - pad, y0 + side + pad / 2 + MulDiv(46, dpi, 96)};
             SetTextColor(dc, RGB(28, 28, 30));
-            DrawTextW(dc, L"Scan with the phone camera", -1, &t, DT_CENTER | DT_SINGLELINE);
+            DrawTextW(dc, L"Scan with the phone camera, or type this address in Chrome", -1, &t, DT_CENTER | DT_WORDBREAK);
             SelectObject(dc, fs);
             std::wstring u(g_qrText.begin(), g_qrText.end());
             RECT t2{pad, t.bottom + 4, rc.right - pad, rc.bottom - 4};
-            SetTextColor(dc, RGB(108, 108, 116));
+            SetTextColor(dc, RGB(60, 60, 67));
             DrawTextW(dc, u.c_str(), -1, &t2, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
             SelectObject(dc, old);
             DeleteObject(fb); DeleteObject(fs);
@@ -4516,7 +4516,7 @@ static void ShowDropQr() {
     if (!reg) { WNDCLASSW wc{}; wc.lpfnWndProc = QrProc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"FrameShellDropQr"; wc.hCursor = LoadCursor(nullptr, IDC_HAND); RegisterClassW(&wc); reg = true; }
     if (HWND old = FindWindowW(L"FrameShellDropQr", nullptr)) DestroyWindow(old);
     const UINT dpi = GetDpiForSystem();
-    RECT rc{0, 0, (LONG)MulDiv(340, dpi, 96), (LONG)MulDiv(420, dpi, 96)};
+    RECT rc{0, 0, (LONG)MulDiv(440, dpi, 96), (LONG)MulDiv(540, dpi, 96)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
     const int W = rc.right - rc.left, H = rc.bottom - rc.top;
     HWND h = CreateWindowExW(WS_EX_TOPMOST, L"FrameShellDropQr", L"FrameShell Drop", WS_CAPTION | WS_SYSMENU, (GetSystemMetrics(SM_CXSCREEN) - W) / 2, (GetSystemMetrics(SM_CYSCREEN) - H) / 2, W, H, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);

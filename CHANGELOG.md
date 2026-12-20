@@ -6,6 +6,7 @@
 - **Click the Drop button to pick files and send them.** Right-click it for the status flyout (incoming requests, received files, nearby phones). Middle-click sends the clipboard.
 - **Finds your phone over Bluetooth and the network.** FrameShell sends a short Bluetooth "someone wants to share" signal while it looks, so a phone with Quick Share visible to everyone answers even when it was quiet, and the scan now hears its replies reliably. Phones are listed before computers.
 - **Your name on the phone.** The welcome guide asks for your name and Quick Share shows it as the name of this PC (also in Settings, Drop).
+- **Fast two-way file transfer.** Files you send from the PC now go as a link: Quick Share carries only the address, and the phone fetches the files in its browser over plain Wi-Fi, much faster than Quick Share. The same page has a button to send files from the phone back to the PC.
 - **A shelf for later.** Drag files onto the Drop button and they wait on a shelf, kept between runs. Open it to send one file, send them all, or clear it.
 - **"Send with FrameShell Drop" in Explorer's right-click menu.** Pick one or several files, right-click, and they go to the phone. The entry appears while the Drop button is on and goes away when it is off.
 

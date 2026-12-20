@@ -691,7 +691,7 @@ bool SendRun(const Phone& ph, const std::vector<std::wstring>& paths, const std:
     if (outs.empty() && !text.empty()) {
         std::string t8 = U8(text); textUtf8.assign(t8.begin(), t8.end());
         std::wstring ttl = text.substr(0, 40); for (auto& c : ttl) if (c == L'\n' || c == L'\r') c = L' ';
-        Bytes tm; PutBytesF(tm, 2, Str(U8(ttl).c_str())); PutVarF(tm, 3, 1); PutVarF(tm, 4, (uint64_t)textId); PutVarF(tm, 5, textUtf8.size());
+        Bytes tm; PutBytesF(tm, 2, Str(U8(ttl).c_str())); PutVarF(tm, 3, text.compare(0, 7, L"http://") == 0 ? 2 : 1); PutVarF(tm, 4, (uint64_t)textId); PutVarF(tm, 5, textUtf8.size());
         PutBytesF(intro, 2, tm);
     }
     if (outs.empty() && textUtf8.empty()) { err = L"nothing to send"; return done(false); }
@@ -728,7 +728,7 @@ bool SendRun(const Phone& ph, const std::vector<std::wstring>& paths, const std:
     return done(true);
 }
 
-void SendJob(int phone, std::vector<std::wstring> paths, std::wstring text) {
+void SendJob(int phone, std::vector<std::wstring> paths, std::wstring text, bool link = false) {
     { std::lock_guard<std::mutex> l(g_mu); if (g_s.busy) { g_events.push_back(L"FrameShell Drop is busy"); Bump(); return; } g_s.busy = true; g_s.sending = true; g_s.peer.clear(); Bump(); }
     Phone ph; bool have = false;
     { std::lock_guard<std::mutex> l(g_mu); if (phone >= 0 && phone < (int)g_phones.size()) { ph = g_phones[phone]; have = true; } }
@@ -742,8 +742,128 @@ void SendJob(int phone, std::vector<std::wstring> paths, std::wstring text) {
     else { { std::lock_guard<std::mutex> l(g_mu); g_s.peer = ph.name; Bump(); } ok = SendRun(ph, paths, text, err); }
     Log("send to %s: %s %s", have ? U8(ph.name).c_str() : "(none)", ok ? "ok" : "failed", U8(err).c_str());
     { std::lock_guard<std::mutex> l(g_mu); g_s.busy = false; g_s.sending = false; g_s.peer.clear(); g_s.curName.clear(); g_s.total = g_s.got = 0; g_s.bps = 0; Bump(); }
-    if (ok) Event(paths.empty() ? L"Clipboard sent to " + ph.name : L"Sent to " + ph.name);
+    if (ok) Event(link ? L"Link sent to " + ph.name + L". Open it on the phone" : paths.empty() ? L"Clipboard sent to " + ph.name : L"Sent to " + ph.name);
     else Event(L"Could not send: " + err);
+}
+
+// ------------------------------------------------------------------------------------------------------ the fast lane (web page)
+// Quick Share only carries a small link; the files themselves move over plain HTTP on the local network, which runs at the full
+// Wi-Fi speed. A random token in the address is the only key, and it only travels inside the encrypted Quick Share message.
+struct Offer { std::wstring path; std::string name; uint64_t size; };
+std::vector<Offer> g_offers; std::string g_token; SOCKET g_web = INVALID_SOCKET; uint16_t g_webPort = 0; std::thread g_tWeb;
+
+const char* kPage = R"(<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>FrameShell Drop</title>
+<style>body{font:16px system-ui,sans-serif;background:#f2f2f7;color:#1c1c1e;margin:0;padding:20px;max-width:560px;margin:auto}
+h1{font-size:22px}h2{font-size:13px;color:#6c6c74;text-transform:uppercase;margin:24px 0 8px}
+.c{background:#fff;border-radius:12px;padding:4px 16px}.r{padding:12px 0;border-bottom:1px solid #e5e5ea;display:flex;justify-content:space-between;gap:10px}
+.r:last-child{border:0}a{color:#007aff;text-decoration:none;word-break:break-all}.b{display:block;background:#007aff;color:#fff;text-align:center;padding:14px;border-radius:10px;margin-top:8px}
+progress{width:100%}small{color:#6c6c74}</style>
+<h1>FrameShell Drop</h1><h2>From the PC</h2><div class=c id=l><div class=r><small>Nothing yet</small></div></div>
+<h2>To the PC</h2><label class=b>Choose files to send<input id=f type=file multiple hidden></label><div id=u></div>
+<script>
+const sz=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
+async function load(){try{const j=await (await fetch('list')).json();document.getElementById('l').innerHTML=j.length?j.map(o=>`<div class=r><a href="get/${o.i}" download>${o.n.replace(/</g,'&lt;')}</a><small>${sz(o.s)}</small></div>`).join(''):'<div class=r><small>Nothing yet</small></div>'}catch(e){}}
+load();setInterval(load,3000);
+document.getElementById('f').onchange=e=>{for(const f of e.target.files){const d=document.createElement('div');d.className='r';d.innerHTML='<span></span><progress max=1 value=0></progress>';d.firstChild.textContent=f.name;document.getElementById('u').prepend(d);
+const x=new XMLHttpRequest();x.open('POST','up?n='+encodeURIComponent(f.name));x.upload.onprogress=p=>d.lastChild.value=p.loaded/p.total;x.onload=()=>d.lastChild.replaceWith(x.status==200?'Sent':'Failed');x.onerror=()=>d.lastChild.replaceWith('Failed');x.send(f)}e.target.value=''};
+</script>)";
+
+std::string UrlDecode(const std::string& s) {
+    std::string o; for (size_t i = 0; i < s.size(); i++) { if (s[i] == '%' && i + 2 < s.size()) { o += (char)strtol(s.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else if (s[i] == '+') o += ' '; else o += s[i]; }
+    return o;
+}
+void HttpReply(SOCKET c, int code, const char* type, const std::string& body, const std::string& extra = "") {
+    std::string h = "HTTP/1.1 " + std::to_string(code) + (code == 200 ? " OK" : " Error") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\nCache-Control: no-store\r\n" + extra + "\r\n";
+    send(c, h.c_str(), (int)h.size(), 0); if (!body.empty()) send(c, body.data(), (int)body.size(), 0);
+}
+
+void WebConn(SOCKET c) {
+    DWORD to = 30000; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to, sizeof to);
+    std::string req; char b[8192]; size_t hend = std::string::npos;
+    while (req.size() < 16384 && (hend = req.find("\r\n\r\n")) == std::string::npos) { int n = recv(c, b, sizeof b, 0); if (n <= 0) { closesocket(c); return; } req.append(b, n); }
+    if (hend == std::string::npos) { closesocket(c); return; }
+    std::string head = req.substr(0, hend), body0 = req.substr(hend + 4);
+    size_t sp1 = head.find(' '), sp2 = head.find(' ', sp1 + 1);
+    std::string method = head.substr(0, sp1), path = sp1 == std::string::npos || sp2 == std::string::npos ? "" : head.substr(sp1 + 1, sp2 - sp1 - 1), query;
+    if (size_t q = path.find('?'); q != std::string::npos) { query = path.substr(q + 1); path.resize(q); }
+    uint64_t clen = 0; { std::string lh = Lower(head); size_t p = lh.find("content-length:"); if (p != std::string::npos) clen = strtoull(lh.c_str() + p + 15, nullptr, 10); }
+    std::string tok; { std::lock_guard<std::mutex> l(g_mu); tok = g_token; }
+    std::string pre = "/" + tok + "/";
+    if (path == "/" + tok) { HttpReply(c, 302, "text/plain", "", "Location: " + pre + "\r\n"); closesocket(c); return; }
+    if (path.compare(0, pre.size(), pre) != 0) { HttpReply(c, 404, "text/plain", "not found"); closesocket(c); return; }
+    std::string rest = path.substr(pre.size());
+    Config cfg; { std::lock_guard<std::mutex> l(g_mu); cfg = g_cfg; }
+    if (method == "GET" && rest.empty()) HttpReply(c, 200, "text/html; charset=utf-8", kPage);
+    else if (method == "GET" && rest == "list") {
+        std::string j = "["; std::lock_guard<std::mutex> l(g_mu);
+        for (size_t i = 0; i < g_offers.size(); i++) {
+            std::string n; for (char ch : g_offers[i].name) { if (ch == '"' || ch == '\\') n += '\\'; if ((unsigned char)ch >= 32) n += ch; }
+            j += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":\"" + n + "\",\"s\":" + std::to_string(g_offers[i].size) + "}";
+        }
+        HttpReply(c, 200, "application/json", j + "]");
+    } else if (method == "GET" && rest.compare(0, 4, "get/") == 0) {
+        Offer o; bool ok = false; size_t i = strtoull(rest.c_str() + 4, nullptr, 10);
+        { std::lock_guard<std::mutex> l(g_mu); if (i < g_offers.size()) { o = g_offers[i]; ok = true; } }
+        HANDLE h = ok ? CreateFileW(o.path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr) : INVALID_HANDLE_VALUE;
+        if (h == INVALID_HANDLE_VALUE) { HttpReply(c, 404, "text/plain", "gone"); closesocket(c); return; }
+        LARGE_INTEGER sz; GetFileSizeEx(h, &sz);
+        std::string enc; for (unsigned char ch : o.name) { char t[4]; if (isalnum(ch) || ch == '.' || ch == '-' || ch == '_') enc += (char)ch; else { snprintf(t, sizeof t, "%%%02X", ch); enc += t; } }
+        std::string hd = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + std::to_string(sz.QuadPart) + "\r\nContent-Disposition: attachment; filename*=UTF-8''" + enc + "\r\nConnection: close\r\n\r\n";
+        send(c, hd.c_str(), (int)hd.size(), 0);
+        std::vector<char> buf(256 * 1024); DWORD n; bool good = true; uint64_t sent = 0;
+        while (ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr) && n) { for (DWORD o2 = 0; o2 < n;) { int r = send(c, buf.data() + o2, (int)(n - o2), 0); if (r <= 0) { good = false; break; } o2 += r; } if (!good) break; sent += n; }
+        CloseHandle(h);
+        if (good && sent) Event(L"Sent " + W(o.name) + L" to the phone");
+    } else if (method == "POST" && rest == "up") {
+        std::string nm; { size_t p = query.find("n="); if (p != std::string::npos) nm = UrlDecode(query.substr(p + 2)); }
+        std::wstring path2 = CleanName(cfg.dir, nm.empty() ? "file" : nm);
+        CreateDirectoryW(cfg.dir.c_str(), nullptr);
+        HANDLE h = CreateFileW(path2.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) { HttpReply(c, 500, "text/plain", "cannot save"); closesocket(c); return; }
+        uint64_t got = 0; DWORD w; WriteFile(h, body0.data(), (DWORD)body0.size(), &w, nullptr); got += body0.size();
+        bool good = true; DWORD to2 = 60000; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char*)&to2, sizeof to2);
+        std::vector<char> buf(256 * 1024);
+        while (got < clen) { int n = recv(c, buf.data(), (int)std::min<uint64_t>(buf.size(), clen - got), 0); if (n <= 0) { good = false; break; } WriteFile(h, buf.data(), n, &w, nullptr); got += n; }
+        CloseHandle(h);
+        if (!good) DeleteFileW(path2.c_str());
+        size_t sl = path2.find_last_of(L'\\'); std::wstring base = path2.substr(sl + 1);
+        if (good) { Finish(true, base, path2, got); Event(L"Received " + base + L" from the phone"); }
+        HttpReply(c, good ? 200 : 500, "text/plain", good ? "ok" : "failed");
+    } else HttpReply(c, 404, "text/plain", "not found");
+    shutdown(c, SD_SEND); closesocket(c);
+}
+
+void WebLoop() {
+    while (!g_stop) {
+        SOCKET c = accept(g_web, nullptr, nullptr);
+        if (c == INVALID_SOCKET) { if (g_stop) break; Sleep(100); continue; }
+        std::thread(WebConn, c).detach();
+    }
+}
+
+bool WebStart() {
+    { Bytes r = Rand(8); static const char* hx = "0123456789abcdef"; std::string t; for (auto ch : r) { t += hx[ch >> 4]; t += hx[ch & 15]; } std::lock_guard<std::mutex> l(g_mu); g_token = t; }
+    g_web = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    for (int p = 47800; p < 47810; p++) {
+        sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)p); a.sin_addr.s_addr = INADDR_ANY;
+        if (bind(g_web, (sockaddr*)&a, sizeof a) == 0 && listen(g_web, 8) == 0) { g_webPort = (uint16_t)p; g_tWeb = std::thread(WebLoop); Log("web page on TCP %d", p); return true; }
+        closesocket(g_web); g_web = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    }
+    closesocket(g_web); g_web = INVALID_SOCKET; Log("web page: no free port"); return false;
+}
+
+// Puts the files on offer and returns the link the phone opens.
+std::wstring WebOffer(const std::vector<std::wstring>& paths) {
+    if (g_web == INVALID_SOCKET) return L"";
+    std::lock_guard<std::mutex> l(g_mu);
+    for (auto& p : paths) {
+        WIN32_FILE_ATTRIBUTE_DATA fa; if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &fa) || (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        size_t sl = p.find_last_of(L"\\/");
+        g_offers.push_back({p, U8(sl == std::wstring::npos ? p : p.substr(sl + 1)), ((uint64_t)fa.nFileSizeHigh << 32) | fa.nFileSizeLow});
+    }
+    if (g_offers.size() > 60) g_offers.erase(g_offers.begin(), g_offers.begin() + (g_offers.size() - 60));
+    in_addr ia; ia.s_addr = LanIp();
+    return W("http://" + std::string(inet_ntoa(ia)) + ":" + std::to_string(g_webPort) + "/" + g_token + "/");
 }
 
 void AcceptLoop() {
@@ -794,6 +914,7 @@ void Start(const Config& c) {
     { std::lock_guard<std::mutex> l(g_mu); g_s.listening = true; Bump(); }
     g_tAccept = std::thread(AcceptLoop);
     g_tMdns = std::thread(MdnsLoop, inst, host, (uint16_t)port, txtN);
+    WebStart();
 }
 
 void Stop() {
@@ -802,6 +923,8 @@ void Stop() {
     { std::lock_guard<std::mutex> l(g_mu); g_answer = 2; }
     g_cv.notify_all();
     if (g_listen != INVALID_SOCKET) { closesocket(g_listen); g_listen = INVALID_SOCKET; }
+    if (g_web != INVALID_SOCKET) { closesocket(g_web); g_web = INVALID_SOCKET; }
+    if (g_tWeb.joinable()) g_tWeb.join();
     SOCKET a = g_active.load(); if (a != INVALID_SOCKET) shutdown(a, SD_BOTH);
     if (g_tAccept.joinable()) g_tAccept.join();
     if (g_tMdns.joinable()) g_tMdns.join();
@@ -830,6 +953,12 @@ void Scan() {
         g_s.scanning = false; Bump();
     }).detach();
 }
-void SendFiles(const std::vector<std::wstring>& paths, int phone) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); std::thread(SendJob, phone, paths, std::wstring()).detach(); }
-void SendText(const std::wstring& text, int phone) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); std::thread(SendJob, phone, std::vector<std::wstring>(), text).detach(); }
+void SendFiles(const std::vector<std::wstring>& paths, int phone) {  // files go by link: Quick Share sends the address, the phone fetches over plain Wi-Fi
+    WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd);
+    std::wstring url = WebOffer(paths);
+    if (url.empty()) { Event(L"Could not send: the file page is not running"); return; }
+    Log("link %s", U8(url).c_str());
+    std::thread(SendJob, phone, std::vector<std::wstring>(), url, true).detach();
+}
+void SendText(const std::wstring& text, int phone) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); std::thread(SendJob, phone, std::vector<std::wstring>(), text, false).detach(); }
 }  // namespace fsdrop

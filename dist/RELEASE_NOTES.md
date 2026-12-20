@@ -1,5 +1,9 @@
 # FrameShell v1.31.0
 
+## New
+
+- **Live activity island.** A fourth island in the middle of the bar that appears only while something is going on: music playing, the focus timer or a timer running, a browser download in your Downloads folder, or a meeting within 15 minutes. When several are going on it shows each for a few seconds. Click it to pause music, start or stop the timer, open the Downloads folder or join the meeting. Turn it off with "Live activity island" in Settings.
+
 ## Changed
 
 - **FrameShell Drop is removed.** The Drop button, file sharing with a phone, the shelf and the "Send with FrameShell Drop" entry in Explorer's right-click menu are gone, and so is the Drop page of the welcome guide and its settings. FrameShell is a bar and a frame again.

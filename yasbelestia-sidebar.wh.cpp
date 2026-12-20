@@ -265,6 +265,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the network speed button (live up and down; right-click for details)
 - showWeather: false
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
+- showLive: true
+  $name: Show the live activity island in the middle of the bar (music, timers, downloads and meetings, only while something is going on)
 - showAi: false
   $name: Show the AI usage button (Claude Code, Codex and Antigravity logs on this PC; right-click for details)
   $options:
@@ -782,7 +784,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showLive = true, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -955,7 +957,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_LIVE };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1057,6 +1059,7 @@ static void LoadSettings() {
     g_s.gameDnd = flag(L"gameDnd");
     g_s.gameApps = StrSetting(L"gameApps");
     g_s.showAi = flag(L"showAi");
+    g_s.showLive = flag(L"showLive");
     {
         std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
         g_s.aiLabel = l == L"tokens" ? 1 : l == L"cost" ? 2 : 0;
@@ -4425,6 +4428,87 @@ static float LiveFrac(Kind k) {
     return 0;
 }
 // the tint of the icon-only style
+// ---------------------------------------------------------------- the live activity island: music, timers, downloads and meetings
+// A fourth island in the centre of the bar, only there while something is going on. When several things are, it shows each for a few seconds.
+static std::wstring LiveDownloadName(unsigned long long* bytes) {  // a browser's unfinished download in the Downloads folder (.crdownload, .part), or empty
+    static ULONGLONG last;
+    static std::wstring name;
+    static unsigned long long size;
+    const ULONGLONG now = GetTickCount64();
+    if (now - last > 2000) {
+        last = now;
+        name.clear();
+        size = 0;
+        std::wstring dir = g_s.dlRoot;
+        if (dir.empty()) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) dir = p; CoTaskMemFree(p); }
+        FILETIME best{};
+        for (PCWSTR pat : {L"\\*.crdownload", L"\\*.part"}) {
+            WIN32_FIND_DATAW fd;
+            HANDLE h = FindFirstFileW((dir + pat).c_str(), &fd);
+            if (h == INVALID_HANDLE_VALUE) continue;
+            do {
+                ULARGE_INTEGER w{fd.ftLastWriteTime.dwLowDateTime, fd.ftLastWriteTime.dwHighDateTime}, b{best.dwLowDateTime, best.dwHighDateTime};
+                ULARGE_INTEGER age; FILETIME nf; GetSystemTimeAsFileTime(&nf); age.LowPart = nf.dwLowDateTime; age.HighPart = nf.dwHighDateTime;
+                if (age.QuadPart - w.QuadPart > 20000000ull * 15 || w.QuadPart <= b.QuadPart) continue;  // untouched for 15 s: not downloading any more
+                best = fd.ftLastWriteTime;
+                name = fd.cFileName;
+                size = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+                size_t dot = name.rfind(L'.'); if (dot != std::wstring::npos) name.resize(dot);
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
+    if (bytes) *bytes = size;
+    return name;
+}
+// What the island shows right now. kind: 1 meeting, 2 timer, 3 download, 4 music. frac: progress 0..1, or -1.
+static bool LivePick(int& kind, std::wstring& text, float& frac) {
+    struct A { int k; std::wstring t; float f; };
+    std::vector<A> v;
+    WCHAR b[64];
+    static ULONGLONG meetAt;
+    static std::wstring meetTxt;
+    const ULONGLONG now = GetTickCount64();
+    if (g_s.showMeet && now - meetAt > 5000) {
+        meetAt = now;
+        meetTxt.clear();
+        auto up = MeetUpcoming(1, 1);
+        if (!up.empty()) {
+            SYSTEMTIME st; GetLocalTime(&st);
+            const long long d = up[0].s - MinOf(st);
+            if (d <= 15) {
+                std::wstring t = up[0].title.size() > 24 ? up[0].title.substr(0, 23) + L"\x2026" : up[0].title;
+                meetTxt = d <= 0 ? t + L" now" : t + L" in " + std::to_wstring(d) + L" min";
+            }
+        }
+    }
+    if (!meetTxt.empty()) v.push_back({1, meetTxt, -1.f});
+    if (g_phase != PH_IDLE && g_pRun) {
+        const ULONGLONG left = PomoLeft();
+        swprintf_s(b, L"%s %llu:%02llu", g_phase == PH_WORK ? L"Focus" : L"Break", left / 60000, left / 1000 % 60);
+        v.push_back({2, b, 1.f - std::min(1.f, (float)left / (float)PomoLen(g_phase))});
+    } else if (g_tmState == 1) {
+        const ULONGLONG left = TimerLeft();
+        swprintf_s(b, L"Timer %llu:%02llu", left / 60000, left / 1000 % 60);
+        v.push_back({2, b, g_tmLen ? 1.f - std::min(1.f, (float)left / (float)g_tmLen) : -1.f});
+    }
+    unsigned long long dl = 0;
+    std::wstring dn = LiveDownloadName(&dl);
+    if (!dn.empty()) {
+        if (dn.size() > 22) dn = dn.substr(0, 21) + L"\x2026";
+        swprintf_s(b, L"  %llu MB", dl >> 20);
+        v.push_back({3, L"Downloading " + dn + b, -1.f});
+    }
+    if (g_mHas && g_mPlaying && !g_mTitle.empty()) {
+        std::wstring t = g_mArtist.empty() ? g_mTitle : g_mTitle + L" \x2013 " + g_mArtist;
+        v.push_back({4, t, -1.f});
+    }
+    if (v.empty()) return false;
+    const A& a = v[(now / 5000) % v.size()];
+    kind = a.k; text = a.t; frac = a.f;
+    return true;
+}
+
 static D2D1_COLOR_F LiveTint(Kind k) {
     if (k == K_CPU) {
         float l = std::max(g_cpu, g_ram);
@@ -5860,6 +5944,16 @@ static void DrawStrip(Strip& st) {
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
                 float pLen = 0;
+        int liveKind = 0;
+        float liveFrac = -1;
+        std::wstring liveTxt;
+        if (hz && g_s.showLive && LivePick(liveKind, liveTxt, liveFrac)) {
+            const float maxW = 230.f;
+            bool cut = false;
+            while (liveTxt.size() > 6 && TextWidth(g_smallFmt, liveTxt) > maxW) { liveTxt.pop_back(); cut = true; }
+            if (cut) liveTxt += L"\x2026";
+            pLen = std::max(90.f, TextWidth(g_smallFmt, liveTxt) + 34.f);
+        }
         float qLen = (float)g_trayPins.size() * (btn + gap);
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
@@ -5874,7 +5968,7 @@ static void DrawStrip(Strip& st) {
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
         struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0};
         const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
-        const int rP = 3;
+        const int rP = 1;
         auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
         float regTot[3] = {0, 0, 0}, regAt[3];
         std::vector<char> seq[3];
@@ -5960,6 +6054,19 @@ static void DrawStrip(Strip& st) {
                 pg->Release();
             }
             Rel(accFill);
+        }
+        if (pLen > 0) {  // the live activity island's content
+            D2D1_RECT_F rf = Rc(bP.at, 4, bP.at + pLen, B - 4);
+            const int id = AddHit(rf, K_LIVE, liveKind);
+            if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
+            static const D2D1_COLOR_F dots[] = {{0.f, 0.f, 0.f, 0.f}, {1.f, 0.30f, 0.27f, 1.f}, {1.f, 0.62f, 0.04f, 1.f}, {0.04f, 0.52f, 1.f, 1.f}, {0.19f, 0.82f, 0.35f, 1.f}};
+            ID2D1SolidColorBrush *dot = nullptr, *tx = nullptr;
+            rt->CreateSolidColorBrush(dots[liveKind], &dot);
+            rt->CreateSolidColorBrush(g_s.text, &tx);
+            if (dot) rt->FillEllipse(D2D1::Ellipse(Pt(bP.at + 12, B / 2), 4.f, 4.f), dot);
+            if (tx) Text(rt, g_smallFmt, liveTxt.c_str(), Rc(bP.at + 22, 4, bP.at + pLen - 8, B - 4), tx);
+            if (dot && liveFrac >= 0) rt->FillRectangle(Rc(bP.at + 10, B - 6, bP.at + 10 + (pLen - 20) * liveFrac, B - 4), dot);
+            Rel(dot); Rel(tx);
         }
         if (g_s.visB && bA.len > 0) {  // the music, faint behind the app icons
             D2D1_COLOR_F vc = g_s.text;
@@ -8740,6 +8847,7 @@ static void MeetingTick() {
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
 static void LiveTick() {
     static int n;
+    { static int r; static int lk; std::wstring lt; float lf; if (g_s.showLive && LivePick(lk, lt, lf) && ++r % 2 == 0) Redraw(); }  // the island counts down
     const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET;
     if ((g_s.showCpu || g_s.showNet || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
@@ -14046,6 +14154,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     GameToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
+                } else if (m == WM_LBUTTONUP && hit.kind == K_LIVE) {  // the live activity island: act on what it shows
+                    if (hit.idx == 1) { auto up = MeetUpcoming(1, 1); if (!up.empty() && !up[0].link.empty()) ShellExecuteW(nullptr, L"open", up[0].link.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+                    else if (hit.idx == 2) PomoToggle();
+                    else if (hit.idx == 3) { std::wstring d = g_s.dlRoot; if (d.empty()) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) d = p; CoTaskMemFree(p); } ShellExecuteW(nullptr, L"open", d.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+                    else if (hit.idx == 4) MediaCmd(2);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);

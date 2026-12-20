@@ -268,11 +268,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - showAi: false
   $name: Show the AI usage button (Claude Code, Codex and Antigravity logs on this PC; right-click for details)
 - showDrop: false
-  $name: Show the FrameShell Drop button (receive files and text from an Android phone through Quick Share)
-- dropAuto: false
-  $name: Accept FrameShell Drop transfers without asking
+  $name: Show the FrameShell Drop button (send files between this PC and an Android phone through a web page)
 - dropName: ""
-  $name: Your name, shown on the phone as the name of this PC in Quick Share (applies after a restart)
+  $name: Your name, shown as the heading of the Drop page on the phone
 - dropNotify: true
   $name: Pop up when a file or text arrives through FrameShell Drop
 - dropPos: stack
@@ -792,7 +790,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showDrop = false, dropAuto = false, dropNotify = true, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, showDrop = false, dropNotify = true, aiNotify = true, meetNotify = true, showMeet = true;
     int meetLead = 10;
     int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1073,7 +1071,6 @@ static void LoadSettings() {
         std::wstring pp = StrSetting(L"dropPos");
         g_s.dropPos = pp == L"start" ? 0 : pp == L"center" ? 1 : pp == L"end" ? 2 : 3;
     }
-    g_s.dropAuto = flag(L"dropAuto");
     g_s.dropName = StrSetting(L"dropName");
     g_s.dropNotify = Wh_GetIntSetting(L"dropNotify") != 0;
     {
@@ -4415,8 +4412,8 @@ static void AiTick(bool force = false) {
 }
 
 // ---------------------------------------------------------------- the Drop button
-// FrameShell Drop is a Quick Share (Nearby Share) receiver built into the bar (fsdrop.cpp): the phone lists this PC in its Share sheet,
-// no app on either side. Files land in Downloads\FrameShell Drop, shared text goes to the clipboard.
+// FrameShell Drop moves files between the PC and a phone through a web page on the local network (fsdrop.cpp): the phone scans a QR code,
+// no app on either side. Files from the phone land in Downloads\FrameShell Drop.
 static fsdrop::Snapshot g_dr;  // the bar's own thread only
 static unsigned g_drVer;
 static void DropTick(bool force = false);
@@ -4469,16 +4466,70 @@ static void ShelfAdd(const std::vector<std::wstring>& f) {
     for (auto& p : f) if (std::find(g_shelf.begin(), g_shelf.end(), p) == g_shelf.end()) g_shelf.push_back(p);
     ShelfSave();
 }
-static void DropSendClipboard(int phone) {
-    std::wstring t;
-    if (OpenClipboard(nullptr)) {
-        if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) { if (auto* p = (const WCHAR*)GlobalLock(h)) { t = p; GlobalUnlock(h); } }
-        CloseClipboard();
+// The code the phone scans: a small window with the QR of the Drop page address.
+static qr::Grid g_qrGrid;
+static std::string g_qrText;
+static LRESULT CALLBACK QrProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            RECT rc;
+            GetClientRect(h, &rc);
+            FillRect(dc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH));
+            const int n = (int)g_qrGrid.size(), quiet = 4, pad = rc.right / 12;
+            const int s = std::max<int>(1, (rc.right - 2 * pad) / (n + 2 * quiet)), side = s * (n + 2 * quiet), x0 = (rc.right - side) / 2, y0 = pad;
+            HBRUSH dark = CreateSolidBrush(RGB(0, 0, 0));
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                if (g_qrGrid[y][x]) { RECT r{x0 + (x + quiet) * s, y0 + (y + quiet) * s, x0 + (x + quiet + 1) * s, y0 + (y + quiet + 1) * s}; FillRect(dc, &r, dark); }
+            DeleteObject(dark);
+            const int dpi = (int)GetDpiForWindow(h);
+            HFONT fb = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"),
+                  fs = CreateFontW(-MulDiv(11, dpi, 96), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+            SetBkMode(dc, TRANSPARENT);
+            HGDIOBJ old = SelectObject(dc, fb);
+            RECT t{pad, y0 + side + pad / 2, rc.right - pad, y0 + side + pad / 2 + MulDiv(24, dpi, 96)};
+            SetTextColor(dc, RGB(28, 28, 30));
+            DrawTextW(dc, L"Scan with the phone camera", -1, &t, DT_CENTER | DT_SINGLELINE);
+            SelectObject(dc, fs);
+            std::wstring u(g_qrText.begin(), g_qrText.end());
+            RECT t2{pad, t.bottom + 4, rc.right - pad, rc.bottom - 4};
+            SetTextColor(dc, RGB(108, 108, 116));
+            DrawTextW(dc, u.c_str(), -1, &t2, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+            SelectObject(dc, old);
+            DeleteObject(fb); DeleteObject(fs);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_KEYDOWN: if (w == VK_ESCAPE) DestroyWindow(h); return 0;
+        case WM_LBUTTONUP: DestroyWindow(h); return 0;
     }
-    if (t.empty()) { ToastText(L"The clipboard has no text to send"); return; }
-    fsdrop::SendText(t, phone);
+    return DefWindowProcW(h, m, w, l);
 }
-static void DropPickFiles(int phone) {
+static void ShowDropQr() {
+    const std::wstring url = fsdrop::Snap().url;
+    qr::Grid g;
+    std::string t(url.begin(), url.end());
+    if (url.empty() || !qr::QrMake(t, g)) { ToastText(L"FrameShell Drop is not ready yet"); return; }
+    g_qrGrid = g; g_qrText = t;
+    static bool reg;
+    if (!reg) { WNDCLASSW wc{}; wc.lpfnWndProc = QrProc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"FrameShellDropQr"; wc.hCursor = LoadCursor(nullptr, IDC_HAND); RegisterClassW(&wc); reg = true; }
+    if (HWND old = FindWindowW(L"FrameShellDropQr", nullptr)) DestroyWindow(old);
+    const UINT dpi = GetDpiForSystem();
+    RECT rc{0, 0, (LONG)MulDiv(340, dpi, 96), (LONG)MulDiv(420, dpi, 96)};
+    AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
+    const int W = rc.right - rc.left, H = rc.bottom - rc.top;
+    HWND h = CreateWindowExW(WS_EX_TOPMOST, L"FrameShellDropQr", L"FrameShell Drop", WS_CAPTION | WS_SYSMENU, (GetSystemMetrics(SM_CXSCREEN) - W) / 2, (GetSystemMetrics(SM_CYSCREEN) - H) / 2, W, H, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ShowWindow(h, SW_SHOW);
+    SetForegroundWindow(h);
+}
+// Puts files on the Drop page and shows the code the phone scans to get them.
+static void DropOffer(const std::vector<std::wstring>& v) {
+    if (v.empty()) return;
+    fsdrop::Offer(v);
+    ShowDropQr();
+}
+static void DropPickFiles() {
     std::vector<WCHAR> buf(32768, 0);
     OPENFILENAMEW o{};
     o.lStructSize = sizeof(o);
@@ -4492,7 +4543,7 @@ static void DropPickFiles(int phone) {
     const WCHAR* q = buf.data() + dir.size() + 1;
     if (!*q) v.push_back(dir);  // one file: the whole path comes back in one piece
     else for (; *q; q += wcslen(q) + 1) v.push_back(dir + L"\\" + q);
-    fsdrop::SendFiles(v, phone);
+    DropOffer(v);
 }
 // "Send with FrameShell Drop" in Explorer's right-click menu: on while the Drop button is on, gone when it is off.
 static void DropVerb(bool on) {
@@ -5926,8 +5977,6 @@ static void DrawStrip(Strip& st) {
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
         WCHAR lblCpu[16] = L"", lblNet[16] = L"", lblWx[16] = L"", lblAi[16] = L"";  // the live numbers under the icons (style "icon with number")
         const bool liveNum = g_s.liveStyle == 0;
-        WCHAR lblDr[16] = L"";
-        if (g_dr.total) swprintf_s(lblDr, L"%d%%", (int)std::min<unsigned long long>(100, g_dr.got * 100 / g_dr.total));
         PCWSTR pCpu = liveNum && LiveLabel(K_CPU, lblCpu, 16) ? lblCpu : nullptr, pNet = liveNum && LiveLabel(K_NET, lblNet, 16) ? lblNet : nullptr,
                pWx = liveNum && LiveLabel(K_WEATHER, lblWx, 16) ? lblWx : nullptr, pAi = liveNum && LiveLabel(K_AI, lblAi, 16) ? lblAi : nullptr;
         struct Btn {
@@ -5939,7 +5988,7 @@ static void DrawStrip(Strip& st) {
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
-            {K_DROP, 0, L"", g_glyphFmt, false, false, g_s.showDrop, g_dr.busy && g_dr.total ? lblDr : L"Drop", ac},
+            {K_DROP, 0, L"", g_glyphFmt, false, false, g_s.showDrop, L"Drop", ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu, pCpu, ac},
@@ -6648,7 +6697,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPYES, A_DROPNO, A_DROPFOLDER, A_DROPOPEN, A_DROPAUTO, A_DROPCLIP, A_DROPPICK, A_DROPSCAN, A_SHELFSEND, A_SHELFALL, A_SHELFCLEAR, A_SHELFVIEW, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_DROPFOLDER, A_DROPOPEN, A_DROPQR, A_DROPCLEAR, A_DROPPICK, A_SHELFSEND, A_SHELFALL, A_SHELFCLEAR, A_SHELFVIEW, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -8139,26 +8188,14 @@ static std::vector<Row> BuildRows() {
                     Row& bk = add(R_ITEM, L"Back to Drop"); bk.act = A_SHELFVIEW; bk.arg = 0;
                 } else if (!g_dr.on) {
                     add(R_TITLE, L"FrameShell Drop", g_dr.err.empty() ? std::wstring(L"Starting\x2026") : g_dr.err);
-                } else if (g_dr.pending) {
-                    add(R_TITLE, L"FrameShell Drop", L"Incoming");
-                    add(R_LABEL, g_dr.pendText);
-                    if (!g_dr.pin.empty()) add(R_LABEL, L"Code " + g_dr.pin + L", the phone shows the same");
-                    add(R_ITEM, L"Accept").act = A_DROPYES;
-                    add(R_ITEM, L"Decline").act = A_DROPNO;
-                } else if (g_dr.busy && g_dr.total) {
-                    const int pct = (int)std::min<unsigned long long>(100, g_dr.got * 100 / g_dr.total);
-                    swprintf_s(b, L"%d%%", pct);
-                    add(R_TITLE, L"FrameShell Drop", g_dr.sending ? L"Sending" : L"Receiving");
-                    Row& r = add(R_BAR, trunc(g_dr.curName.empty() ? g_dr.peer : g_dr.curName, 26), b);
-                    r.val = pct / 100.f;
-                    r.url = (g_dr.sending ? L"To " : L"From ") + trunc(g_dr.peer, 20);
-                } else if (g_dr.busy) {
-                    add(R_TITLE, L"FrameShell Drop", L"Connecting\x2026");
                 } else {
-                    add(R_TITLE, L"FrameShell Drop", L"Ready");
-                    add(R_LABEL, L"On the phone: Share, Quick Share, FrameShell Drop");
+                    add(R_TITLE, L"FrameShell Drop", g_dr.offered ? std::to_wstring(g_dr.offered) + (g_dr.offered == 1 ? L" file ready" : L" files ready") : std::wstring(L"Ready"));
+                    add(R_LABEL, L"On the phone, scan the code to send and get files");
                 }
                 if (!g_shelfOpen) {
+                add(R_ITEM, L"Show the code for the phone").act = A_DROPQR;
+                add(R_ITEM, L"Send files\x2026").act = A_DROPPICK;
+                if (g_dr.offered) add(R_ITEM, L"Clear the files on the page").act = A_DROPCLEAR;
                 if (!g_dr.recent.empty()) add(R_LABEL, L"Received");
                 for (size_t i = 0; i < g_dr.recent.size() && i < (g_panelDetail ? 8u : 3u); i++) {
                     const auto& it = g_dr.recent[i];
@@ -8166,21 +8203,8 @@ static std::vector<Row> BuildRows() {
                     r.sub = it.ok ? std::wstring(it.size >= 1048576 ? std::to_wstring(it.size / 1048576) + L" MB" : std::to_wstring(std::max<unsigned long long>(1, it.size / 1024)) + L" KB") : std::wstring(L"failed");
                     if (it.ok && !it.path.empty()) { r.act = A_DROPOPEN; r.arg = (int)i; }
                 }
-                if (!g_dr.busy && !g_dr.pending) {
-                    add(R_LABEL, L"Send to a phone");
-                    if (g_dr.phones.empty()) {
-                        add(R_LABEL, g_dr.scanning ? L"Looking for phones\x2026" : L"No phone found. On the phone open Quick Share and let everyone see it.");
-                        if (!g_dr.scanning) add(R_ITEM, L"Look again").act = A_DROPSCAN;
-                    }
-                    for (size_t i = 0; i < g_dr.phones.size() && i < 3; i++) {
-                        Row& c = add(R_ITEM, L"Send clipboard"); c.sub = trunc(g_dr.phones[i], 18); c.act = A_DROPCLIP; c.arg = (int)i;
-                        Row& f = add(R_ITEM, L"Send files\x2026"); f.sub = trunc(g_dr.phones[i], 18); f.act = A_DROPPICK; f.arg = (int)i;
-                    }
-                }
-                if (!g_shelfOpen) { Row& sh = add(R_ITEM, L"Shelf"); sh.sub = std::to_wstring(g_shelf.size()) + (g_shelf.size() == 1 ? L" file" : L" files"); sh.act = A_SHELFVIEW; sh.arg = 1; }
+                { Row& sh = add(R_ITEM, L"Shelf"); sh.sub = std::to_wstring(g_shelf.size()) + (g_shelf.size() == 1 ? L" file" : L" files"); sh.act = A_SHELFVIEW; sh.arg = 1; }
                 add(R_ITEM, L"Open folder").act = A_DROPFOLDER;
-                Row& au = add(R_TOGGLE, L"Accept without asking");
-                au.on = g_s.dropAuto; au.act = A_DROPAUTO;
                 options(false, 0, K_DROP);
                 }
             } else {  // quick launch
@@ -8809,7 +8833,6 @@ static void RefreshPanelData(bool opening) {
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
         case K_WEATHER: if (opening) WxTick(); break;
         case K_AI: if (opening) AiTick(true); break;
-        case K_DROP: if (opening) fsdrop::Scan(); break;
         case K_CLOCK:
             if (opening) { CalReset(); CharShuffle(); }
             CalRefresh();
@@ -8944,19 +8967,17 @@ static void DropTick(bool force) {
     }
     fsdrop::Config c;
     { WCHAR ap[MAX_PATH]; if (GetEnvironmentVariableW(L"APPDATA", ap, MAX_PATH)) c.logPath = std::wstring(ap) + L"\\FrameShell\\drop.log"; }
-    c.dir = DropDir(); c.name = g_s.dropName.empty() ? L"FrameShell Drop" : g_s.dropName; c.autoAccept = g_s.dropAuto;
+    c.dir = DropDir(); c.name = g_s.dropName.empty() ? L"FrameShell Drop" : g_s.dropName;
     if (!started) { started = true; ShelfLoad(); fsdrop::Start(c); DropVerb(true); } else fsdrop::Configure(c);
     for (auto& e : fsdrop::TakeEvents()) if (g_s.dropNotify) ToastText(e);
     fsdrop::Snapshot s = fsdrop::Snap();
     if (s.ver == g_drVer && !force) return;
     g_drVer = s.ver;
-    const bool shape = s.pending != g_dr.pending || s.busy != g_dr.busy || s.on != g_dr.on || s.recent.size() != g_dr.recent.size() || s.phones.size() != g_dr.phones.size() || s.sending != g_dr.sending || s.scanning != g_dr.scanning || (s.total != 0) != (g_dr.total != 0);
-    const bool wasPending = g_dr.pending;
+    const bool shape = s.on != g_dr.on || s.recent.size() != g_dr.recent.size() || s.offered != g_dr.offered;
     g_dr = std::move(s);
     if (g_panelKind == K_DROP && shape) {
         DropReopen(g_shelfOpen);
-    } else if (g_dr.pending && !wasPending && g_panelKind != K_DROP)
-        for (auto& hit : g_hits) if (hit.kind == K_DROP) { TogglePanelD(K_DROP, HitAnchor(hit.r), false); break; }
+    }
     Redraw();
 }
 static void LiveTick() {
@@ -9022,8 +9043,6 @@ static void RowClick(Row r) {  // by value: some actions close the panel
 #endif
             return;
         case A_AIREFRESH: AiTick(true); break;
-        case A_DROPYES: fsdrop::Answer(true); return;
-        case A_DROPNO: fsdrop::Answer(false); return;
         case A_DROPFOLDER: {
             SHCreateDirectoryExW(nullptr, DropDir().c_str(), nullptr);
             HidePanel();
@@ -9037,17 +9056,13 @@ static void RowClick(Row r) {  // by value: some actions close the panel
                 ShellExecuteW(nullptr, L"open", L"explorer.exe", a.c_str(), nullptr, SW_SHOWNORMAL);
             }
             return;
-        case A_SHELFSEND: if (r.arg >= 0 && r.arg < (int)g_shelf.size()) fsdrop::SendFiles({g_shelf[r.arg]}, -1); HidePanel(); return;
-        case A_SHELFALL: if (!g_shelf.empty()) fsdrop::SendFiles(g_shelf, -1); HidePanel(); return;
+        case A_SHELFSEND: if (r.arg >= 0 && r.arg < (int)g_shelf.size()) DropOffer({g_shelf[r.arg]}); HidePanel(); return;
+        case A_SHELFALL: if (!g_shelf.empty()) DropOffer(g_shelf); HidePanel(); return;
         case A_SHELFCLEAR: g_shelf.clear(); ShelfSave(); DropReopen(true); return;
         case A_SHELFVIEW: DropReopen(r.arg != 0); return;
-        case A_DROPSCAN: fsdrop::Scan(); return;
-        case A_DROPCLIP: HidePanel(); DropSendClipboard(r.arg); return;
-        case A_DROPPICK: HidePanel(); DropPickFiles(r.arg); return;
-        case A_DROPAUTO:
-            OvrSave(L"dropAuto", std::to_wstring(Wh_GetIntSetting(L"dropAuto") != 0), g_s.dropAuto ? L"0" : L"1");
-            g_s.dropAuto = !g_s.dropAuto;
-            break;
+        case A_DROPQR: HidePanel(); ShowDropQr(); return;
+        case A_DROPCLEAR: fsdrop::ClearOffers(); return;
+        case A_DROPPICK: HidePanel(); DropPickFiles(); return;
         case A_LAUNCHRUN: LaunchRun(false); HidePanel(); return;
         case A_LAUNCHADMIN: LaunchRun(true); HidePanel(); return;
         case A_LAUNCHDIR: LaunchShowDir(); HidePanel(); return;
@@ -9200,7 +9215,7 @@ static void PanelTick() {
     bool inside = inPanel || PtInRect(&g_strips[0].rc, p) || g_drag >= 0;
     if (inside) g_panelAway = 0;
     else if (!g_panelAway) g_panelAway = GetTickCount();
-    else if (GetTickCount() - g_panelAway > 2000 && !(g_panelKind == K_DROP && g_dr.pending)) { HidePanel(); return; }  // a request to accept keeps its flyout up
+    else if (GetTickCount() - g_panelAway > 2000) { HidePanel(); return; }
     if (!inPanel) g_rowHover = -1;
     if (g_drag >= 0) return;  // do not fight the slider being dragged
     // Slow reads (network list, Bluetooth devices) every few ticks, cheap ones each tick
@@ -14295,12 +14310,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind == K_DROP) {  // click: pick files to send to the phone
-                    DropPickFiles(-1);
+                    DropPickFiles();
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
-                } else if (m == WM_MBUTTONUP && hit.kind == K_DROP) {  // middle click on Drop: send the clipboard to the phone
-                    DropSendClipboard(-1);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
                     if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
                     else if (hit.kind == K_WIFI) { ToggleWifi(); Sleep(400); ReadWifi(); }

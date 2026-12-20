@@ -2,13 +2,15 @@
 
 ## New
 
-- **Send from the PC to your phone with FrameShell Drop.** Open the Drop flyout: it lists phones that have Quick Share open and visible to everyone. "Send clipboard" sends the text on your clipboard, "Send files" picks files. The phone asks Accept, and the progress shows in the flyout and on the button.
-- **Click the Drop button to pick files and send them.** Right-click it for the status flyout (incoming requests, received files, nearby phones). Middle-click sends the clipboard.
-- **Finds your phone over Bluetooth and the network.** FrameShell sends a short Bluetooth "someone wants to share" signal while it looks, so a phone with Quick Share visible to everyone answers even when it was quiet, and the scan now hears its replies reliably. Phones are listed before computers.
-- **Your name on the phone.** The welcome guide asks for your name and Quick Share shows it as the name of this PC (also in Settings, Drop).
-- **Fast two-way file transfer.** Files you send from the PC now go as a link: Quick Share carries only the address, and the phone fetches the files in its browser over plain Wi-Fi, much faster than Quick Share. The same page has a button to send files from the phone back to the PC.
-- **A shelf for later.** Drag files onto the Drop button and they wait on a shelf, kept between runs. Open it to send one file, send them all, or clear it.
-- **"Send with FrameShell Drop" in Explorer's right-click menu.** Pick one or several files, right-click, and they go to the phone. The entry appears while the Drop button is on and goes away when it is off.
+- **Send files between the PC and your phone, fast.** Click the Drop button and pick files: a code appears, and scanning it with the phone camera opens a page where the files download over Wi-Fi at full speed. The same page has a button to send files from the phone to the PC; they land in Downloads\FrameShell Drop.
+- **Right-click the Drop button for the status flyout.** It shows the code again, the files received from the phone and a shelf.
+- **Your name on the page.** The welcome guide asks for your name and shows it as the heading of the page the phone opens (also in Settings, Drop).
+- **A shelf for later.** Drag files onto the Drop button and they wait on a shelf, kept between runs. Open it to put them on the page.
+- **"Send with FrameShell Drop" in Explorer's right-click menu.** Pick one or several files, right-click, and the code for the phone appears.
+
+## Changed
+
+- Quick Share, clipboard sending and the Bluetooth wake-up are gone from FrameShell Drop. Nothing is accepted without the code, so there is no Accept or Decline.
 
 # FrameShell v1.30.0
 

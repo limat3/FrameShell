@@ -19,9 +19,8 @@ static const WzOpt kWzGlass[] = {{L"glassEffect", L"off", L"Off", nullptr}, {L"g
 static const WzOpt kWzDropPos[] = {{L"dropPos", L"stack", L"Beside the clock", nullptr}, {L"dropPos", L"start", L"Start", nullptr},
                                   {L"dropPos", L"center", L"Centre", nullptr}, {L"dropPos", L"end", L"End", nullptr}};
 static const WzOpt kWzDrop[] = {
-    {L"showDrop", nullptr, L"Show the FrameShell Drop button", L"Receive files and text from an Android phone with Quick Share. No app needed."},
-    {L"dropAuto", nullptr, L"Accept without asking", L"Otherwise the bar asks Accept or Decline for each transfer."},
-    {L"dropNotify", nullptr, L"Pop up when something arrives", L"A short message when a file is saved or text is copied."}};
+    {L"showDrop", nullptr, L"Show the FrameShell Drop button", L"Move files between this PC and an Android phone. The phone scans a code, no app needed."},
+    {L"dropNotify", nullptr, L"Pop up when something arrives", L"A short message when a file arrives from the phone."}};
 static const WzOpt kWzSwitch[] = {
     {L"autostart", nullptr, L"Start FrameShell with Windows", L"So the bar is there every time you sign in."},
     {L"hideTaskbar", nullptr, L"Hide the Windows taskbar", L"FrameShell's bar takes its place. Turn off to keep both."},
@@ -30,7 +29,7 @@ static const WzOpt kWzSwitch[] = {
     {L"gestOn", nullptr, L"Use touchpad gestures", L"Three and four finger swipes. Needs a Precision Touchpad."},
     {L"checkUpdates", nullptr, L"Check GitHub for updates", L"One quiet check at start. Nothing is installed without asking."}};
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates", L"showDrop", L"dropAuto", L"dropNotify", L"dropPos", L"dropName"};
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates", L"showDrop", L"dropNotify", L"dropPos", L"dropName"};
 struct WzHit { RECT r; int id; const WzOpt* o; };
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_OPT, WZ_THEME };
 static HWND g_wz, g_wzEdit;
@@ -202,7 +201,7 @@ static void WzPaint(HDC dc, RECT rc) {
             break;
         }
         case 4: {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 2; i++) {
                 RECT c = Dr(40, 108 + i * 52, 600, 108 + i * 52 + 46);
                 bool on = WzOn(kWzDrop[i].key);
                 WzCard(dc, c, false, hov(c));
@@ -227,7 +226,7 @@ static void WzPaint(HDC dc, RECT rc) {
                 Txt(dc, kWzDropPos[i].label, c, sel ? kAccentHi : kText, g_fontB, DT_CENTER);
             }
             Txt(dc, L"YOUR NAME ON THE PHONE", Dr(40, 342, 600, 362), kDim, g_fontH);
-            WzPara(dc, L"Phones list this PC under that name in Quick Share. To send to the PC, tap Share in an app, then Quick Share. Files land in Downloads, FrameShell Drop; text goes to the clipboard.", Dr(40, 400, 600, 440), kDim, g_fontS);
+            WzPara(dc, L"This name is the heading of the page the phone opens. To use it: click the Drop button, pick files, then scan the code with the phone camera. The same page sends files back; they land in Downloads, FrameShell Drop.", Dr(40, 400, 600, 440), kDim, g_fontS);
             break;
         }
         case 5: {

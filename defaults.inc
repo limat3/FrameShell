@@ -74,7 +74,6 @@
 {L"showWeather", L"false"},
 {L"showAi", L"false"},
 {L"showDrop", L"false"},
-{L"dropAuto", L"false"},
 {L"dropName", L""},
 {L"dropNotify", L"true"},
 {L"dropPos", L"stack"},

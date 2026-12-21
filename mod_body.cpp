@@ -9610,6 +9610,14 @@ static void MoveSel(int delta) {
     g_sel = v[std::clamp(pos + delta, 0, (int)v.size() - 1)];
 }
 
+// the close button (X) sits on the corner of the selected card, just outside the live thumbnail
+static POINT XCenter(const Tile& t) { return {(LONG)(t.x + t.w + 12), (LONG)(t.y - 12)}; }
+static bool OnClose(POINT p) {
+    if (g_sel < 0 || g_sel >= (int)g_tiles.size() || !g_tiles[g_sel].match) return false;
+    POINT c = XCenter(g_tiles[g_sel]);
+    return (p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y) <= 12 * 12;
+}
+
 static int TileAt(POINT p) {
     for (size_t i = 0; i < g_tiles.size(); i++) {
         const Tile& t = g_tiles[i];
@@ -9698,6 +9706,18 @@ static void PaintOverlay(HWND h) {
         RECT tr{(int)t.x - 6, (int)(t.y + t.h) + 14, (int)(t.x + t.w) + 6, (int)(t.y + t.h) + 38};
         DrawTextW(m, t.title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         if (sel) SelectObject(m, g_ovFont);
+        if (sel && t.op > 0.95f && !t.iconic) {  // the X: close this window
+            POINT c = XCenter(t);
+            POINT mp; GetCursorPos(&mp); ScreenToClient(h, &mp);
+            const bool hot = OnClose(mp);
+            COLORREF bgx = Cr(g_s.bg), txx = Cr(g_s.text);
+            UiBox(m, {c.x - 12, c.y - 12, c.x + 12, c.y + 12}, hot ? RGB(232, 72, 62) : MixC(bgx, txx, .16f), hot ? RGB(232, 72, 62) : MixC(bgx, txx, .3f), 1, 24);
+            HPEN xp = CreatePen(PS_SOLID, 2, hot ? RGB(255, 255, 255) : txx);
+            HGDIOBJ oxp = SelectObject(m, xp);
+            MoveToEx(m, c.x - 4, c.y - 4, nullptr); LineTo(m, c.x + 5, c.y + 5);
+            MoveToEx(m, c.x + 4, c.y - 4, nullptr); LineTo(m, c.x - 5, c.y + 5);
+            SelectObject(m, oxp); DeleteObject(xp);
+        }
     }
     SelectObject(m, oldFont);
     BitBlt(dc, 0, 0, rc.right, rc.bottom, m, 0, 0, SRCCOPY);
@@ -9736,11 +9756,23 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEMOVE: {
             int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
+            if (OnClose({(short)LOWORD(l), (short)HIWORD(l)})) { g_ovDirty = true; return 0; }
             if (i >= 0 && !g_ovClosing && i != g_sel) { g_sel = i; g_ovDirty = true; }
             return 0;
         }
         case WM_LBUTTONUP: {
             if (g_ovClosing) return 0;
+            if (OnClose({(short)LOWORD(l), (short)HIWORD(l)})) {  // the X: close that window and let the others fill the space
+                Tile dead = g_tiles[g_sel];
+                if (dead.thumb) DwmUnregisterThumbnail(dead.thumb);
+                PostMessageW(dead.win, WM_CLOSE, 0, 0);
+                g_tiles.erase(g_tiles.begin() + g_sel);
+                if (g_tiles.empty()) { CloseActivities(nullptr); return 0; }
+                g_sel = std::min(g_sel, (int)g_tiles.size() - 1);
+                LayoutTiles();
+                g_ovDirty = true;
+                return 0;
+            }
             int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
             CloseActivities(i >= 0 ? g_tiles[i].win : nullptr);
             return 0;

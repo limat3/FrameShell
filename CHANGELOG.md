@@ -1,3 +1,9 @@
+# FrameShell v1.31.1
+
+## New
+
+- **A close button in the overview.** Hover a window card and a round X appears on its corner. Click it to close that window, and the other cards slide in to fill the space.
+
 # FrameShell v1.31.0
 
 ## Changed

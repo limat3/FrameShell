@@ -1,3 +1,6 @@
+{1, L"v1.31.1"},
+{2, L"New"},
+{3, L"A close button in the overview. Hover a window card and a round X appears on its corner. Click it to close that window, and the other cards slide in to fill the space."},
 {1, L"v1.31.0"},
 {2, L"Changed"},
 {3, L"FrameShell Drop is removed. The Drop button, file sharing with a phone, the shelf and the \"Send with FrameShell Drop\" entry in Explorer's right-click menu are gone, and so is the Drop page of the welcome guide and its settings. FrameShell is a bar and a frame again."},

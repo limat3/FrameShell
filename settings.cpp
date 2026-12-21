@@ -138,6 +138,7 @@ static Field g_fields[] = {
     {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 12},
     {L"swAltTab", L"Use this switcher for Alt+Tab", T_CHK, nullptr, 0, 12},
     {L"swStyle", L"Switcher style (touchpad gestures)", T_CMB, OPTS(kSwStyle), 12},
+    {L"swAltOverview", L"Alt+Tab opens the overview (instead of the switcher below)", T_CHK, nullptr, 0, 12},
     {L"swAltSame", L"Alt+Tab uses the same style as the gestures", T_CHK, nullptr, 0, 12},
     {L"swAltStyle", L"Alt+Tab switcher style", T_CMB, OPTS(kSwStyle), 12},
     {L"swSpeed", L"Switcher animation speed", T_CMB, OPTS(kSwSpeed), 12},
@@ -386,7 +387,7 @@ static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"ge
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
 static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
-static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
+static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltOverview", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
 static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",

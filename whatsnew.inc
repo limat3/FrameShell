@@ -1,3 +1,6 @@
+{1, L"v1.31.2"},
+{2, L"New"},
+{3, L"Alt+Tab opens the overview. Press Alt+Tab and the overview opens on the window you were on before. Keep Tab (or Shift+Tab) pressed to move along, or use the arrow keys or the mouse, and the cards glide as the highlight moves. Letting go of Alt switches to the highlighted window and Esc goes back. Turn on \"Use this switcher for Alt+Tab\" in Settings, and \"Alt+Tab opens the overview\" chooses it over the other switcher styles."},
 {1, L"v1.31.1"},
 {2, L"New"},
 {3, L"A close button in the overview. Hover a window card and a round X appears on its corner. Click it to close that window, and the other cards slide in to fill the space."},

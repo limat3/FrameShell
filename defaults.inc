@@ -109,6 +109,7 @@
 {L"g4Up", L"none"},
 {L"g4Down", L"none"},
 {L"swStyle", L"carousel"},
+{L"swAltOverview", L"true"},
 {L"swAltSame", L"true"},
 {L"swAltStyle", L"flip3d"},
 {L"swSpeed", L"normal"},

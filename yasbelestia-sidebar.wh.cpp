@@ -375,6 +375,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - flip3d: Flip 3D
   - fan: Fan
   - filmstrip: Filmstrip
+- swAltOverview: true
+  $name: Alt+Tab opens the overview (Tab, Shift+Tab, arrow keys or the mouse move the highlight, letting go of Alt picks the window)
 - swAltSame: true
   $name: Alt+Tab uses the same style as the touchpad gestures
 - swAltStyle: flip3d
@@ -774,7 +776,7 @@ struct Settings {
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
     int swStyle = 0, swAltStyle = 4, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
-    bool swThumbs = true, swAltTab = false, swAltSame = true;
+    bool swThumbs = true, swAltTab = false, swAltSame = true, swAltOverview = true;
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
@@ -1119,6 +1121,7 @@ static void LoadSettings() {
         g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
         g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
         g_s.swAltTab = Wh_GetIntSetting(L"swAltTab") != 0;
+        g_s.swAltOverview = Wh_GetIntSetting(L"swAltOverview") != 0;
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         g_s.trailMs = std::clamp((int)Wh_GetIntSetting(L"trailMs"), 50, 3000);
         g_s.trailW = std::clamp((int)Wh_GetIntSetting(L"trailWidth"), 1, 40);
@@ -9734,6 +9737,9 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             // Alt+Tab or a click elsewhere closes it, but not while it is still taking focus
             if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_ovOpened > 400) CloseActivities(nullptr);
             return 0;
+        case WM_SYSKEYDOWN:  // Alt held (Alt+Tab): the arrows and Enter still move and pick
+            if (w != VK_LEFT && w != VK_RIGHT && w != VK_UP && w != VK_DOWN && w != VK_RETURN) break;
+            [[fallthrough]];
         case WM_KEYDOWN:
             if (g_ovClosing) return 0;
             switch (w) {
@@ -13272,11 +13278,20 @@ static void HooksRefresh() {
 static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
     if (m == WM_AT_STEP) {
+        if (g_s.swAltOverview) {  // Alt+Tab drives the overview: the first Tab opens it on the window before this one, the next ones move on
+            if (!g_ov) OpenActivities();
+            if (g_ov && !g_ovClosing) { MoveSel((int)w); g_ovDirty = true; }
+            return 0;
+        }
         SwStep((int)w, true);
         if (g_sw) SetTimer(g_sw, 2, 8000, nullptr);  // Alt is held: the release picks; this only rescues a lost key-up
         return 0;
     }
     if (m == WM_AT_PICK) {
+        if (g_s.swAltOverview) {  // Alt let go picks the highlighted card, Esc goes back
+            if (g_ov && !g_ovClosing) CloseActivities(!w && g_sel >= 0 && g_sel < (int)g_tiles.size() ? g_tiles[g_sel].win : nullptr);
+            return 0;
+        }
         if (g_sw && w) g_swTarget = 0;  // Esc: back to the window you were on
         SwCommit();
         return 0;

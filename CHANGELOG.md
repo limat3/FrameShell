@@ -1,3 +1,13 @@
+# FrameShell v1.31.3
+
+## New
+
+- **Recent browser tabs in Alt+Tab.** After the windows, the overview shows the last four tabs you used in Edge or Chrome (not the one already showing) as cards with the tab title. Pick one to switch to that browser window and open the tab. Typing in the overview filters tabs too.
+
+## Changed
+
+- Alt+Tab now cycles: after the last card, Tab goes back to the first one.
+
 # FrameShell v1.31.2
 
 ## New

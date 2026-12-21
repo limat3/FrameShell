@@ -8980,6 +8980,7 @@ struct Tile {
     float srcW = 16, srcH = 10;
     bool match = true;
     bool iconic = false;                                  // minimized when the overview opened: not on the desktop to go back to
+    bool isTab = false;                                   // a browser tab card: no thumbnail, picking it selects the tab
 };
 
 static std::vector<Tile> g_tiles;
@@ -9517,6 +9518,124 @@ static void OverlayTick() {
     }
 }
 
+// ---------------------------------------------------------------- the browser tabs in Alt+Tab
+// A worker thread watches the tab strip of each open Edge/Chrome window over UI Automation, and keeps the tabs you switched to most recently.
+// The overview adds the last four as cards after the windows; picking one switches to that window and selects the tab.
+// shortcut: tabs are matched by title, so a tab whose page title changes drops out of the list until you visit it again.
+struct RecTab { HWND win; std::wstring title; };
+static std::vector<RecTab> g_recTabs;                      // most recent first
+static std::map<HWND, std::vector<std::wstring>> g_tabNames;  // every tab of each browser window, as last seen
+static std::map<HWND, std::wstring> g_tabSel;              // the selected tab of each browser window
+static CRITICAL_SECTION g_recCs;
+static bool g_recOn;
+
+// The tab titles of a browser window and which one is selected; with pick set, selects the tab of that title instead
+static bool UiaTabs(IUIAutomation* ua, HWND h, std::vector<std::wstring>& names, int& sel, PCWSTR pick) {
+    IUIAutomationElement* root = nullptr;
+    IUIAutomationCondition* cond = nullptr;
+    IUIAutomationElementArray* arr = nullptr;
+    VARIANT v{};
+    v.vt = VT_I4;
+    v.lVal = UIA_TabItemControlTypeId;
+    int cnt = 0;
+    sel = -1;
+    names.clear();
+    if (SUCCEEDED(ua->ElementFromHandle(h, &root)) && root && SUCCEEDED(ua->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &cond)) &&
+        SUCCEEDED(root->FindAll(TreeScope_Descendants, cond, &arr)) && arr) {
+        arr->get_Length(&cnt);
+        for (int i = 0; i < cnt; i++) {
+            IUIAutomationElement* e = nullptr;
+            if (FAILED(arr->GetElement(i, &e)) || !e) { names.push_back(L""); continue; }
+            BSTR nm = nullptr;
+            e->get_CurrentName(&nm);
+            names.push_back(nm ? nm : L"");
+            SysFreeString(nm);
+            IUIAutomationSelectionItemPattern* p = nullptr;
+            if (SUCCEEDED(e->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&p))) && p) {
+                BOOL s = FALSE;
+                if (SUCCEEDED(p->get_CurrentIsSelected(&s)) && s) sel = i;
+                if (pick && names.back() == pick) { p->Select(); pick = nullptr; }
+                p->Release();
+            }
+            e->Release();
+        }
+    }
+    if (arr) arr->Release();
+    if (cond) cond->Release();
+    if (root) root->Release();
+    return cnt > 0;
+}
+static BOOL CALLBACK RecEnum(HWND h, LPARAM l) {
+    WCHAR cls[64];
+    GetClassNameW(h, cls, 64);
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) || wcscmp(cls, L"Chrome_WidgetWin_1")) return TRUE;
+    const std::wstring e = Lower(ExeOf(h));
+    if (e.find(L"msedge") != std::wstring::npos || e.find(L"chrome") != std::wstring::npos || e.find(L"brave") != std::wstring::npos ||
+        e.find(L"vivaldi") != std::wstring::npos)
+        ((std::vector<HWND>*)l)->push_back(h);
+    return TRUE;
+}
+static DWORD WINAPI RecProc(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IUIAutomation* ua = nullptr;
+    CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua));
+    for (;;) {
+        Sleep(1500);
+        if (!ua || !g_s.swAltTab || !g_s.swAltOverview) continue;
+        std::vector<HWND> bw;
+        EnumWindows(RecEnum, (LPARAM)&bw);
+        for (HWND h : bw) {
+            std::vector<std::wstring> names;
+            int sel;
+            if (!UiaTabs(ua, h, names, sel, nullptr) || sel < 0) continue;
+            EnterCriticalSection(&g_recCs);
+            g_tabNames[h] = names;
+            std::wstring& cur = g_tabSel[h];
+            if (cur != names[sel]) {
+                cur = names[sel];
+                g_recTabs.erase(std::remove_if(g_recTabs.begin(), g_recTabs.end(), [&](const RecTab& r) { return r.win == h && r.title == cur; }), g_recTabs.end());
+                g_recTabs.insert(g_recTabs.begin(), {h, cur});
+                if (g_recTabs.size() > 40) g_recTabs.resize(40);
+            }
+            LeaveCriticalSection(&g_recCs);
+        }
+    }
+}
+static void RecStart() {
+    if (g_recOn || !g_s.swAltTab || !g_s.swAltOverview) return;
+    g_recOn = true;
+    InitializeCriticalSection(&g_recCs);
+    CloseHandle(CreateThread(nullptr, 0, RecProc, nullptr, 0, nullptr));
+}
+// the last `max` tabs you used that are not the one showing in their window
+static std::vector<RecTab> RecSnapshot(size_t max) {
+    std::vector<RecTab> out;
+    if (!g_recOn) return out;
+    EnterCriticalSection(&g_recCs);
+    for (auto& r : g_recTabs) {
+        if (out.size() >= max) break;
+        if (!IsWindow(r.win) || g_tabSel[r.win] == r.title) continue;
+        auto& nm = g_tabNames[r.win];
+        if (std::find(nm.begin(), nm.end(), r.title) == nm.end()) continue;
+        out.push_back(r);
+    }
+    LeaveCriticalSection(&g_recCs);
+    return out;
+}
+static DWORD WINAPI SelTabProc(LPVOID p) {
+    std::unique_ptr<std::pair<HWND, std::wstring>> a((std::pair<HWND, std::wstring>*)p);
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IUIAutomation* ua = nullptr;
+    CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua));
+    if (ua) {
+        std::vector<std::wstring> names;
+        int sel;
+        UiaTabs(ua, a->first, names, sel, a->second.c_str());
+        ua->Release();
+    }
+    return 0;
+}
+
 static void OpenActivities() {
     Sound(SND_OPEN);
     if (g_ov) { CloseActivities(nullptr); return; }
@@ -9571,10 +9690,22 @@ static void OpenActivities() {
         if (w == fg) g_sel = (int)g_tiles.size();
         g_tiles.push_back(t);
     }
+    if (g_s.swAltOverview) for (auto& rt : RecSnapshot(4)) {  // the recent browser tabs, after the windows
+        Tile t;
+        t.win = rt.win; t.isTab = true; t.title = rt.title; t.exe = Lower(ExeOf(rt.win));
+        RECT r = VisibleRect(rt.win);
+        OffsetRect(&r, -g_mon.left, -g_mon.top);
+        t.from = r;
+        t.w = (float)(r.right - r.left) * 0.85f; t.h = (float)(r.bottom - r.top) * 0.85f;
+        t.x = r.left + t.w * 0.075f; t.y = r.top + t.h * 0.075f;
+        t.op = 0; t.srcW = 16; t.srcH = 10;
+        g_tiles.push_back(t);
+    }
     // DWM stacks thumbnails in registration order, so register from the bottom window up: the first frame then matches
     // the real desktop (registering top-first put the lowest window in front for one frame, a flash before the glide)
     for (size_t i = g_tiles.size(); i-- > 0;) {
         Tile& t = g_tiles[i];
+        if (t.isTab) continue;
         if (SUCCEEDED(DwmRegisterThumbnail(g_ov, t.win, &t.thumb))) {
             SIZE sz{};
             if (SUCCEEDED(DwmQueryThumbnailSourceSize(t.thumb, &sz)) && sz.cx > 0 && sz.cy > 0) {
@@ -9605,18 +9736,19 @@ static void Refilter() {
     LayoutTiles();
 }
 
-static void MoveSel(int delta) {
+static void MoveSel(int delta, bool wrap = false) {
     std::vector<int> v = VisibleTiles();
     if (v.empty()) return;
     int pos = (int)(std::find(v.begin(), v.end(), g_sel) - v.begin());
     if (pos >= (int)v.size()) pos = 0;
-    g_sel = v[std::clamp(pos + delta, 0, (int)v.size() - 1)];
+    g_sel = v[wrap ? ((pos + delta) % (int)v.size() + (int)v.size()) % (int)v.size() : std::clamp(pos + delta, 0, (int)v.size() - 1)];
 }
 
 // the close button (X) sits on the corner of the selected card, just outside the live thumbnail
+static void PickTile(int i);
 static POINT XCenter(const Tile& t) { return {(LONG)(t.x + t.w + 12), (LONG)(t.y - 12)}; }
 static bool OnClose(POINT p) {
-    if (g_sel < 0 || g_sel >= (int)g_tiles.size() || !g_tiles[g_sel].match) return false;
+    if (g_sel < 0 || g_sel >= (int)g_tiles.size() || !g_tiles[g_sel].match || g_tiles[g_sel].isTab) return false;
     POINT c = XCenter(g_tiles[g_sel]);
     return (p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y) <= 12 * 12;
 }
@@ -9705,11 +9837,28 @@ static void PaintOverlay(HWND h) {
         UiPlate(m, {(int)t.x - 6, (int)t.y - 6, (int)(t.x + t.w) + 6, (int)(t.y + t.h) + 6}, sel, std::min(t.op, 1.f));
         if (sel) SelectObject(m, g_ovBold);
         COLORREF bgc = Cr(g_s.bg), txc = Cr(g_s.text);
+        if (t.isTab && t.op > 0.5f) {  // a browser tab card: its title inside, in place of a thumbnail
+            RECT ir{(int)t.x + 16, (int)t.y + 14, (int)(t.x + t.w) - 16, (int)(t.y + t.h) - 14};
+            SetTextColor(m, MixC(bgc, txc, .6f));
+            SelectObject(m, g_ovFont);
+            RECT lb = ir;
+            DrawTextW(m, L"BROWSER TAB", -1, &lb, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX);
+            ir.top += 28;
+            SelectObject(m, g_ovBold);
+            SetTextColor(m, txc);
+            RECT cr = ir;
+            DrawTextW(m, t.title.c_str(), -1, &cr, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT);
+            int ph = std::min<int>(cr.bottom - cr.top, ir.bottom - ir.top);
+            RECT dr{ir.left, ir.top + (ir.bottom - ir.top - ph) / 2, ir.right, ir.top + (ir.bottom - ir.top - ph) / 2 + ph};
+            DrawTextW(m, t.title.c_str(), -1, &dr, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS);
+            SelectObject(m, sel ? g_ovBold : g_ovFont);
+            SetTextColor(m, sel ? txc : MixC(bgc, txc, .82f));
+        }
         SetTextColor(m, sel ? txc : MixC(bgc, txc, .82f));
         RECT tr{(int)t.x - 6, (int)(t.y + t.h) + 14, (int)(t.x + t.w) + 6, (int)(t.y + t.h) + 38};
         DrawTextW(m, t.title.c_str(), -1, &tr, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         if (sel) SelectObject(m, g_ovFont);
-        if (sel && t.op > 0.95f && !t.iconic) {  // the X: close this window
+        if (sel && t.op > 0.95f && !t.iconic && !t.isTab) {  // the X: close this window
             POINT c = XCenter(t);
             POINT mp; GetCursorPos(&mp); ScreenToClient(h, &mp);
             const bool hot = OnClose(mp);
@@ -9725,6 +9874,15 @@ static void PaintOverlay(HWND h) {
     SelectObject(m, oldFont);
     BitBlt(dc, 0, 0, rc.right, rc.bottom, m, 0, 0, SRCCOPY);
     EndPaint(h, &ps);
+}
+
+// choose a card: a browser tab card also selects its tab once the window is in front
+static void PickTile(int i) {
+    if (g_ovClosing) return;
+    HWND w = i >= 0 && i < (int)g_tiles.size() ? g_tiles[i].win : nullptr;
+    if (w && g_tiles[i].isTab)
+        CloseHandle(CreateThread(nullptr, 0, SelTabProc, new std::pair<HWND, std::wstring>(w, g_tiles[i].title), 0, nullptr));
+    CloseActivities(w);
 }
 
 static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
@@ -9744,7 +9902,7 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             if (g_ovClosing) return 0;
             switch (w) {
                 case VK_ESCAPE: CloseActivities(nullptr); break;
-                case VK_RETURN: if (g_sel >= 0) CloseActivities(g_tiles[g_sel].win); break;
+                case VK_RETURN: if (g_sel >= 0) PickTile(g_sel); break;
                 case VK_LEFT: MoveSel(-1); break;
                 case VK_RIGHT: MoveSel(1); break;
                 case VK_UP: MoveSel(-g_cols); break;
@@ -9780,7 +9938,7 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 return 0;
             }
             int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
-            CloseActivities(i >= 0 ? g_tiles[i].win : nullptr);
+            PickTile(i);
             return 0;
         }
     }
@@ -11824,6 +11982,7 @@ static void Reload() {
     CopilotApply(g_s.copilotCtrl);
     QtHub();
     AltTabApply(g_s.swAltTab);
+    RecStart();
 }
 
 static int HitTest(POINT p) {
@@ -13280,7 +13439,7 @@ static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_AT_STEP) {
         if (g_s.swAltOverview) {  // Alt+Tab drives the overview: the first Tab opens it on the window before this one, the next ones move on
             if (!g_ov) OpenActivities();
-            if (g_ov && !g_ovClosing) { MoveSel((int)w); g_ovDirty = true; }
+            if (g_ov && !g_ovClosing) { MoveSel((int)w, true); g_ovDirty = true; }
             return 0;
         }
         SwStep((int)w, true);
@@ -13289,7 +13448,7 @@ static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_AT_PICK) {
         if (g_s.swAltOverview) {  // Alt let go picks the highlighted card, Esc goes back
-            if (g_ov && !g_ovClosing) CloseActivities(!w && g_sel >= 0 && g_sel < (int)g_tiles.size() ? g_tiles[g_sel].win : nullptr);
+            if (g_ov && !g_ovClosing) { if (w) CloseActivities(nullptr); else PickTile(g_sel); }
             return 0;
         }
         if (g_sw && w) g_swTarget = 0;  // Esc: back to the window you were on
@@ -14505,6 +14664,7 @@ static DWORD WINAPI UiThread(void*) {
     CopilotApply(g_s.copilotCtrl);
     QtHub();
     AltTabApply(g_s.swAltTab);
+    RecStart();
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }

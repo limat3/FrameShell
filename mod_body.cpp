@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -756,7 +756,11 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 */
 // ==/WindhawkModSettings==
 
+#include <winsock2.h>
 #include <windows.h>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
+#include <netlistmgr.h>
 #include <setupapi.h>
 #include <wlanapi.h>
 #include <bluetoothapis.h>
@@ -3389,7 +3393,9 @@ static Job g_job[ACT_N];
 
 // The checks that can take 10-100 ms (Wi-Fi, sound, downloads, copies, busy programs) run on one worker thread, so they never hold up a frame.
 struct ScanJob { bool wifi = false, audio = false, dl = false, busy = false, copy = false; std::wstring apps; ULONGLONG t = 0; };
-struct ScanOut { ScanJob did; WifiState wifi; AudioState audio; bool dlOn = false, dlPaused = false, cpOn = false, cpWin = false, busyOn = false; float copyPct = -1; std::wstring dlPath; };
+struct WifiUse { ULONGLONG id = 0, in = 0, out = 0; };  // bytes moved since the Wi-Fi connected; id 0: not on Wi-Fi
+static WifiUse g_wifiUse;
+struct ScanOut { ScanJob did; WifiState wifi; WifiUse use; AudioState audio; bool dlOn = false, dlPaused = false, cpOn = false, cpWin = false, busyOn = false; float copyPct = -1; std::wstring dlPath; };
 static ScanOut g_sc;  // the worker's own
 
 static void DownloadScan() {
@@ -3653,13 +3659,54 @@ static HANDLE g_scanEv;
 static volatile LONG g_scanBusy;
 static ScanJob g_scanJob;  // written by the UI thread only while the worker is idle
 static const UINT WM_SCAN = WM_APP + 49;
+// Windows counts a card's bytes from the start of the PC. What the counter said when this connection was first seen is kept in state.ini, so
+// the total goes on after a restart of the bar. now.id is the time the connection was made: a new one starts at zero.
+// shortcut: a connection made while the bar was not running counts from the bar's start.
+static WifiUse WifiSession(const WifiUse& now) {
+    static WifiUse base;
+    if (!now.id) return now;
+    if (!base.id) {
+        WCHAR b[96];
+        Wh_GetStringValue(L"wifiSess", b, ARRAYSIZE(b));
+        swscanf_s(b, L"%llu %llu %llu", &base.id, &base.in, &base.out);
+    }
+    const bool fresh = base.id != now.id, reset = now.in < base.in || now.out < base.out;  // reset: the card was switched off and on
+    if (fresh || reset) {
+        base = fresh ? now : WifiUse{now.id, 0, 0};
+        Wh_SetStringValue(L"wifiSess", (std::to_wstring(base.id) + L" " + std::to_wstring(base.in) + L" " + std::to_wstring(base.out)).c_str());
+    }
+    return {now.id, now.in - base.in, now.out - base.out};
+}
+static WifiUse WifiCounter() {  // on the scan thread: 10 ms the first time
+    static INetworkListManager* nm;
+    WifiUse o;
+    IEnumNetworkConnections* en = nullptr;
+    if (!nm && FAILED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&nm)))) return o;
+    if (FAILED(nm->GetNetworkConnections(&en)) || !en) { Rel(nm); nm = nullptr; return o; }  // its service restarted: asked anew next time
+    INetworkConnection* nc = nullptr;
+    for (ULONG n = 0; !o.id && en->Next(1, &nc, &n) == S_OK && nc;) {
+        GUID g;
+        INetwork* net = nullptr;
+        MIB_IF_ROW2 row{};
+        DWORD d1, d2;
+        ULARGE_INTEGER at{};
+        if (SUCCEEDED(nc->GetAdapterId(&g)) && !ConvertInterfaceGuidToLuid(&g, &row.InterfaceLuid) && !GetIfEntry2(&row) && row.Type == IF_TYPE_IEEE80211 &&
+            SUCCEEDED(nc->GetNetwork(&net)) && SUCCEEDED(net->GetTimeCreatedAndConnected(&d1, &d2, &at.LowPart, &at.HighPart)))
+            o = {at.QuadPart, row.InOctets, row.OutOctets};
+        Rel(net);
+        Rel(nc);
+        nc = nullptr;
+    }
+    Rel(en);
+    return o;
+}
 static DWORD WINAPI ScanThread(LPVOID) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     HANDLE wlan = nullptr;
     for (;;) {
         WaitForSingleObject(g_scanEv, INFINITE);
         g_sc.did = g_scanJob;
-        if (g_sc.did.wifi) g_sc.wifi = WifiQuery(wlan);
+        if (g_sc.did.wifi) { g_sc.wifi = WifiQuery(wlan); if (g_s.showNet) g_sc.use = WifiSession(WifiCounter()); }
         if (g_sc.did.audio) g_sc.audio = AudioQuery();
         if (g_sc.did.dl) DownloadScan();
         if (g_sc.did.busy) BusyScan();
@@ -3693,6 +3740,7 @@ static void ScanKick(int tick) {  // from the 500 ms refresh
 static void ScanTake(const ScanOut& o) {
     if (o.did.audio && o.did.t > g_audAt) AudioTake(o.audio);
     if (o.did.wifi && o.did.t > g_wifiAt) WifiTake(o.wifi);
+    if (o.did.wifi) g_wifiUse = o.use;
     if (o.did.dl) { g_dlOn = o.dlOn; g_dlPaused = o.dlPaused; if (o.dlOn || o.dlPaused) g_dlPath = o.dlPath; }
     if (o.did.busy) g_busyOn = o.busyOn;
     if (o.did.copy) { g_cpOn = o.cpOn; g_cpWin = o.cpWin; g_copyPct = o.copyPct; }
@@ -8741,6 +8789,10 @@ static std::vector<Row> BuildRows() {
                 add(R_TITLE, L"Network", std::wstring(L"\x2193 ") + d);
                 swprintf_s(b, L"\x2193 %s     \x2191 %s", d, u);
                 add(R_GRAPH, b).arg = 2;
+                if (g_wifiUse.id) {
+                    add(R_ITEM, L"Wi-Fi session download").sub = gb(g_wifiUse.in);
+                    add(R_ITEM, L"Wi-Fi session upload").sub = gb(g_wifiUse.out);
+                }
                 if (!g_panelDetail) { link(L"Network settings\x2026", L"ms-settings:network"); break; }
                 std::wstring nm(g_netName.begin(), g_netName.end());
                 if (nm.size() > 36) nm = nm.substr(0, 35) + L"\x2026";

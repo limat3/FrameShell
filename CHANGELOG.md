@@ -2,6 +2,7 @@
 
 ## New
 
+- **How much this Wi-Fi connection has used.** Click the network speed button: the flyout shows what was downloaded and uploaded since you connected. It starts at zero with every new connection and goes on when the bar restarts.
 - **Caffeine keeps the PC running with the lid closed.** While it is on, closing the lid only turns the screen off; every program goes on working. When caffeine ends, the lid does again what it did before.
 - **Activity bubbles instead of the glow.** The glow behind the quick-settings buttons is gone. Each job now has its own round bubble beside the buttons: charging, a download, a file copy and a busy program, all at the same time if need be. A bubble has the percent in it, or a sign when the job reports none. A check mark means finished, a red one failed. Two looks in settings → Icons and bubbles: *Filling bubble*, which fills up like water, and *Ring bubble*.
 - **Live buttons as on a Mac: CPU, memory, disk, temperature and power**, next to network speed and weather (settings → *Live buttons*). Each is an icon with its number beside it, or below it on a bar at the side. The icon is drawn in the icon style you use. Click one for the last minute as a graph, or for every drive; right-click to hide it. Temperature and power need a PC that reports them to Windows; no administrator rights are needed.

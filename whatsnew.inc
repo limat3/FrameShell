@@ -1,3 +1,7 @@
+{1, L"v2.1.8"},
+{2, L"Changed"},
+{3, L"A new battery icon in the macOS style: a thin outline with a solid bar inside. A lightning bolt cuts through it while it charges. The bar is green while charging, yellow in battery saver and red at 20 % or less. It lies flat on a top or bottom bar and stands upright on a bar at the side."},
+{3, L"The battery has no round background any more. The percent is in its panel: click the battery. The other battery styles are still in settings → Buttons → Battery icon style."},
 {1, L"v2.1.7"},
 {2, L"New"},
 {3, L"Themes: one click changes the whole look (settings → Themes, the first page). Eight ready-made ones: macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel and Neon. A theme sets the bar's side and shape, the frame, the icons, the colours, the glass, where the clock and buttons sit, and the style of the desktop widget. Your pinned apps, your choice of buttons and your wallpaper stay as they are."},

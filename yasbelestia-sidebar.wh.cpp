@@ -447,7 +447,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - batteryStyle: ios
   $name: Battery icon style
   $options:
-  - ios: Rounded body with the percent inside (iOS)
+  - ios: macOS (outline, bar inside, lightning bolt while charging)
   - outline: Outline with the percent beside it
   - ring: Ring gauge
   - vertical: Vertical cell
@@ -1628,7 +1628,7 @@ struct WhBatWait { ULONG tag, timeout, powerState, low, high; };
 struct WhBatStatus { ULONG powerState, capacity, voltage; LONG rate; };
 
 struct Bat {
-    bool present = false, charging = false, ac = false, detail = false;
+    bool present = false, charging = false, ac = false, saver = false, detail = false;
     int pct = 0, mins = -1;
     double rateW = 0, fullWh = 0, designWh = 0;
     ULONG cycles = 0;
@@ -1673,6 +1673,7 @@ static void ReadBattery(bool detail) {
     if (sps.ACLineStatus == 1 && wasAc == 0) CharCheer();
     wasAc = sps.ACLineStatus == 1;
     g_bat.ac = sps.ACLineStatus == 1;
+    g_bat.saver = sps.SystemStatusFlag == 1;
     g_bat.charging = (sps.BatteryFlag & 8) != 0 && g_bat.pct < 100;  // strict: a charge limit or a full battery on AC is not charging
     g_bat.mins = sps.BatteryLifeTime == (DWORD)-1 ? -1 : (int)(sps.BatteryLifeTime / 60);
     if (!detail) return;
@@ -4719,7 +4720,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         return;
     }
     switch (k) {
-        case K_BAT: {  // iOS look: a rounded body filled to the charge, the percentage inside
+        case K_BAT: {  // macOS look: an outline with a bar inside; upright on a vertical bar
             IDWriteTextFormat* tf = NumFmt();
             if (g_s.batStyle) {  // the other models: 1 outline with the percent beside, 2 ring, 3 vertical cell, 4 pill, 5 dots, 6 percent only
                 const float f = std::clamp(pct, 0, 100) / 100.f;
@@ -4802,20 +4803,49 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
                 Rel(dk);
                 break;
             }
-            D2D1_RECT_F body = D2D1::RectF(cx - 14, cy - 7, cx + 11, cy + 7);
-            auto rr = D2D1::RoundedRect(body, 4.2f, 4.2f);
-            br->SetOpacity(0.35f);
-            rt->FillRoundedRectangle(rr, br);
+            const bool lightInk = LinLum(g_s.text) > .18f;  // the same colours, darker on a light bar
+            const bool low = !g_bat.ac && pct <= 20;
+            ID2D1SolidColorBrush* st = nullptr;
+            rt->CreateSolidColorBrush(charging ? D2D1::ColorF(lightInk ? 0x30D158 : 0x1B8A36) : low ? D2D1::ColorF(lightInk ? 0xFF453A : 0xC8231A) : g_bat.saver ? D2D1::ColorF(lightInk ? 0xFFD60A : 0x9A6B00)
+                                      : ((ID2D1SolidColorBrush*)br)->GetColor(), &st);
+            // drawn lying down around (0, 0); a vertical bar turns it so the tip points up, the bolt always stands
+            D2D1_MATRIX_3X2_F old;
+            rt->GetTransform(&old);
+            const auto mid = D2D1::Matrix3x2F::Translation(cx, cy) * old;
+            ID2D1PathGeometry *bolt = nullptr, *wide = nullptr, *mask = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            auto turn = g_s.barHz ? D2D1::Matrix3x2F::Identity() : D2D1::Matrix3x2F::Rotation(-90);
+            const D2D1_POINT_2F bc = g_s.barHz ? D2D1::Point2F(-1.2f, 0) : D2D1::Point2F(0, 1.2f);
+            const float bs = g_s.barHz ? 1.f : .78f;  // smaller when upright: the charge must stay visible beside it
+            if (charging && SUCCEEDED(g_d2d->CreatePathGeometry(&bolt)) && SUCCEEDED(bolt->Open(&sk))) {
+                sk->BeginFigure(D2D1::Point2F(bc.x + 2.4f * bs, bc.y - 9.6f * bs), D2D1_FIGURE_BEGIN_FILLED);
+                for (auto q : {D2D1::Point2F(-4.8f, 1.6f), D2D1::Point2F(-.6f, 1.6f), D2D1::Point2F(-2.4f, 9.6f), D2D1::Point2F(4.8f, -1.6f), D2D1::Point2F(.6f, -1.6f)}) sk->AddLine(D2D1::Point2F(bc.x + q.x * bs, bc.y + q.y * bs));
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                Rel(sk);
+                // everything but the bolt and a gap around it
+                ID2D1RectangleGeometry* all = nullptr;
+                if (SUCCEEDED(g_d2d->CreatePathGeometry(&wide)) && SUCCEEDED(wide->Open(&sk))) { bolt->Widen(3.f * bs, ss, nullptr, .1f, sk); sk->Close(); Rel(sk); }
+                if (SUCCEEDED(g_d2d->CreateRectangleGeometry(D2D1::RectF(-20, -20, 20, 20), &all)) && SUCCEEDED(g_d2d->CreatePathGeometry(&mask)) && SUCCEEDED(mask->Open(&sk))) {
+                    all->CombineWithGeometry(wide, D2D1_COMBINE_MODE_EXCLUDE, nullptr, .1f, sk);
+                    sk->Close();
+                    Rel(sk);
+                }
+                Rel(all);
+            }
+            rt->SetTransform(mid);
+            if (mask) rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), mask), nullptr);
+            rt->SetTransform(turn * mid);
+            br->SetOpacity(0.75f);
+            rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-13.3f, -6.3f, 10.9f, 6.3f), 4, 4), br, 1.4f);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(12.8f, -2.4f, 14.7f, 2.4f), 1, 1), br);
             br->SetOpacity(1);
-            if (pct > 0)
-                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(body.left, body.top, body.left + std::max(8.5f, 25.f * std::min(pct, 100) / 100), body.bottom), 4.2f, 4.2f), br);
-            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 12.5f, cy - 2.5f, cx + 14.5f, cy + 2.5f), 1, 1), br);
-            ID2D1SolidColorBrush* dark = nullptr;
-            rt->CreateSolidColorBrush(InkOn(br), &dark);
-            WCHAR t[8];
-            swprintf_s(t, L"%d", pct);
-            if (tf && dark) rt->DrawText(t, (UINT32)wcslen(t), tf, body, dark);
-            Rel(dark);
+            if (st && pct > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-11.2f, -4.2f, -11.2f + std::max(2.4f, 20 * std::min(pct, 100) / 100.f), 4.2f), 2.2f, 2.2f), st);
+            rt->SetTransform(mid);
+            if (mask) rt->PopLayer();
+            if (bolt) rt->FillGeometry(bolt, br);
+            rt->SetTransform(old);
+            Rel(mask); Rel(wide); Rel(bolt); Rel(st);
             break;
         }
         case K_POMO: {  // a ring that empties as the phase runs, the minutes left inside
@@ -6231,11 +6261,11 @@ static void DrawStrip(Strip& st) {
                     Tint(rt, cap, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, rad);  // clearly visible, like the clock pill
                 }
                 if (filled) Tint(rt, dr, onAcc ? g_s.text : g_s.accent, onAcc ? 0.24f : 0.95f, rad);  // on an accent island: the soft pill the active app has
-                else if (!toggle && !media3) Tint(rt, dr, g_s.text, 0.08f, rad);
+                else if (!toggle && !media3 && b.k != K_BAT) Tint(rt, dr, g_s.text, 0.08f, rad);  // the battery stands free
                 if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
-            ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
+            ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging && !(g_s.macIcons && !g_s.batStyle) ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
             bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;

@@ -49,7 +49,8 @@ static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Al
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
                              {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
-    {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"}};
+    {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"},
+    {L"tunnel", L"Time tunnel"}, {L"orbit", L"Orbit"}, {L"wheel", L"Vertical wheel"}, {L"stairs", L"Staircase"}, {L"spotlight", L"Spotlight stage"}, {L"sidestage", L"Side stage"}, {L"cinema", L"Cinema"}, {L"duo", L"Then and now"}, {L"grid", L"Grid"}, {L"mosaic", L"Mosaic"}, {L"list", L"Title list"}, {L"dock", L"Magnifying dock"}};
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}, {L"instant", L"Instant (hardly any animation)"}};
 static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};

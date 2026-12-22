@@ -377,6 +377,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - flip3d: Flip 3D
   - fan: Fan
   - filmstrip: Filmstrip
+  - tunnel: Time tunnel
+  - orbit: Orbit
+  - wheel: Vertical wheel
+  - stairs: Staircase
+  - spotlight: Spotlight stage
+  - sidestage: Side stage
+  - cinema: Cinema
+  - duo: Then and now
+  - grid: Grid
+  - mosaic: Mosaic
+  - list: Title list
+  - dock: Magnifying dock
 - swAltOverview: true
   $name: Alt+Tab opens the overview (Tab, Shift+Tab, arrow keys or the mouse move the highlight, letting go of Alt picks the window)
 - swAltSame: true
@@ -391,6 +403,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - flip3d: Flip 3D
   - fan: Fan
   - filmstrip: Filmstrip
+  - tunnel: Time tunnel
+  - orbit: Orbit
+  - wheel: Vertical wheel
+  - stairs: Staircase
+  - spotlight: Spotlight stage
+  - sidestage: Side stage
+  - cinema: Cinema
+  - duo: Then and now
+  - grid: Grid
+  - mosaic: Mosaic
+  - list: Title list
+  - dock: Magnifying dock
 - swSpeed: normal
   $name: Window switcher animation speed
   $options:
@@ -1116,7 +1140,11 @@ static void LoadSettings() {
     }
     {
         std::wstring st = StrSetting(L"swStyle"), sp = StrSetting(L"swSpeed"), sw = StrSetting(L"swWins");
-        auto styleOf = [](const std::wstring& s) { return s == L"coverflow" ? 1 : s == L"strip" ? 2 : s == L"deck" ? 3 : s == L"flip3d" ? 4 : s == L"fan" ? 5 : s == L"filmstrip" ? 6 : 0; };
+        auto styleOf = [](const std::wstring& s) {
+            static const PCWSTR kN[] = {L"carousel", L"coverflow", L"strip", L"deck", L"flip3d", L"fan", L"filmstrip", L"tunnel", L"orbit", L"wheel", L"stairs", L"spotlight", L"sidestage", L"cinema", L"duo", L"grid", L"mosaic", L"list", L"dock"};  // in the order of SwPlace
+            for (int i = 0; i < (int)ARRAYSIZE(kN); i++) if (s == kN[i]) return i;
+            return 0;
+        };
         g_s.swStyle = styleOf(st);
         g_s.swAltStyle = styleOf(StrSetting(L"swAltStyle"));
         g_s.swAltSame = Wh_GetIntSetting(L"swAltSame") != 0;
@@ -13022,7 +13050,186 @@ static float SwOff(int i, float pos) {
     float d = i - pos;
     return n > 2 ? d - n * floorf(d / n + .5f) : d;
 }
+enum { SW_STRIP = 2, SW_TUNNEL = 7, SW_ORBIT, SW_WHEEL, SW_STAIRS, SW_SPOTLIGHT, SW_SIDE, SW_CINEMA, SW_DUO, SW_GRID, SW_MOSAIC, SW_LIST, SW_DOCK };
+static bool SwIcons() { return g_swStyleNow == SW_STRIP || g_swStyleNow == SW_DOCK; }  // app icons only, no previews
+// the card's place in the ring counted from lo, and how visible it is: it fades out halfway between two resting places, where it jumps to the other end
+static float SwSpan(int i, float pos, int n, float lo, float& fade) {
+    float d = i - pos;
+    d -= n * floorf((d - lo) / n);
+    fade = std::clamp(std::min(d - lo, lo + n - d) * 2, 0.f, 1.f);
+    return d;
+}
+static float SwMid(int n) { return -(float)((n - 1) / 2) - .5f; }  // lo for a style with cards on both sides
+static float SwDepth(int i, float pos) {  // the lower, the nearer the front
+    float fade;
+    switch (g_swStyleNow) {
+        case SW_TUNNEL: case SW_STAIRS: case SW_SIDE: return SwSpan(i, pos, (int)g_swc.size(), -.5f, fade);
+        case SW_CINEMA: case SW_DUO: case SW_GRID: case SW_MOSAIC: case SW_LIST: return (float)i;  // nothing overlaps: a fixed order never has to be rebuilt
+    }
+    return fabsf(SwOff(i, pos));
+}
+// Grid and Mosaic: where each card rests, worked out once when the switcher opens
+static std::vector<SwGeo> g_swSlots;
+static void SwLayout() {
+    const int n = (int)g_swc.size();
+    const float W = (float)g_swW, H = (float)g_swH, AW = W * .86f, AH = H * .76f, gap = 44, cy = H * .47f;
+    auto asp = [](int i) { return std::clamp(g_swc[i].srcW / std::max(g_swc[i].srcH, 1.f), .4f, 3.f); };
+    g_swSlots.assign(n, SwGeo());
+    float best = 0;
+    for (int k = 1; k <= n; k++) {  // k: columns of the grid, rows of the mosaic
+        std::vector<SwGeo> s(n);
+        float score = 0;
+        if (g_swStyleNow == SW_GRID) {
+            const int rows = (n + k - 1) / k;
+            const float cw = (AW - (k - 1) * gap) / k, ch = std::min((AH - (rows - 1) * gap) / rows, H * .5f);
+            if (cw < 20 || ch < 20) continue;
+            for (int i = 0; i < n; i++) {
+                const int row = i / k, inRow = std::min(k, n - row * k);  // a short last row is centred
+                const float w = std::min(cw, ch * asp(i)), h = w / asp(i);
+                s[i] = {W / 2 + (i % k - (inRow - 1) / 2.f) * (cw + gap) - w / 2, cy + (row - (rows - 1) / 2.f) * (ch + gap) - h / 2, w, h, 1};
+                score += w * h;
+            }
+        } else {
+            float total = 0, sum = 0, y = 0, sc = 1;
+            for (int i = 0; i < n; i++) total += asp(i);
+            std::vector<int> row(n);
+            for (int i = 0; i < n; i++) { row[i] = std::min(k - 1, (int)((sum + asp(i) / 2) / total * k)); sum += asp(i); }
+            std::vector<float> hs;
+            for (int i = 0; i < n;) {
+                int j = i;
+                float a = 0;
+                while (j < n && row[j] == row[i]) a += asp(j++);
+                hs.push_back(std::min((AW - (j - i - 1) * gap) / a, H * .5f));
+                i = j;
+            }
+            for (float h : hs) y += h;
+            const float room = AH - (hs.size() - 1) * gap;
+            if (room < 20) continue;
+            if (y > room) { sc = room / y; y = room; }
+            float top = cy - (y + (hs.size() - 1) * gap) / 2;
+            for (int i = 0, q = 0; i < n; q++) {
+                int j = i;
+                float wide = 0;
+                const float h = hs[q] * sc;
+                while (j < n && row[j] == row[i]) wide += asp(j++) * h;
+                float x = W / 2 - (wide + (j - i - 1) * gap) / 2;
+                for (; i < j; i++) { s[i] = {x, top, asp(i) * h, h, 1}; x += s[i].w + gap; score += s[i].w * h; }
+                top += h + gap;
+            }
+        }
+        if (score > best) { best = score; g_swSlots = s; }
+    }
+}
+// Title list: one row for each window; the list slides when there are more than fit
+static RECT SwRow(int i, float pos) {
+    const int n = (int)g_swc.size(), fit = std::max(3, (int)(g_swH * .74f / 56));
+    const float P = pos - n * floorf(pos / n), top = n <= fit ? 0 : std::clamp(P - (fit - 1) / 2.f, 0.f, (float)(n - fit));
+    const float y = g_swH * .47f - std::min(n, fit) * 28 + (i - top) * 56;
+    return {(int)(g_swW * .07f), (int)y, (int)(g_swW * .39f), (int)y + 52};
+}
+// Magnifying dock: the icon's middle and size; the row makes room for the big ones
+static float SwDockAt(int i, float pos, float& size) {
+    const int n = (int)g_swc.size();
+    const float base = std::min(68.f, g_swW * .8f / (n + 2.f) - 14);
+    float x = 0, all = 0;
+    for (int j = 0; j < n; j++) {
+        const float d = SwOff(j, pos), s = base * (1 + .9f * expf(-d * d / 1.6f));
+        if (j == i) { x = all + s / 2; size = s; }
+        all += s + 14;
+    }
+    return g_swW / 2.f + x - (all - 14) / 2;
+}
+static SwGeo SwPlaceNew(int i, float pos, float os) {
+    const SwCard& c = g_swc[i];
+    const int n = (int)g_swc.size();
+    const float W = (float)g_swW, H = (float)g_swH, asp = c.srcW / std::max(c.srcH, 1.f);
+    float w = 0, h = 0, cx = W / 2, cy = H * .47f, op = 1, fade = 1;
+    auto fit = [&](float bw, float bh) { w = std::min(bw, bh * asp); h = w / asp; };
+    auto slide = [&](float bw, float bh, float x, float y, float e) {  // from where it is now towards a second place
+        const float w0 = w, h0 = h;
+        fit(bw, bh);
+        w = w0 + (w - w0) * e; h = h0 + (h - h0) * e; cx += (x - cx) * e; cy += (y - cy) * e;
+    };
+    auto ease = [](float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); };
+    switch (g_swStyleNow) {
+        case SW_TUNNEL: {  // straight behind each other; the front one flies past you
+            const float f = SwSpan(i, pos, n, -.5f, fade), sc = f >= 0 ? 1 / (1 + .28f * f) : 1 - f * .7f;
+            fit(W * .5f * sc, H * .52f * sc);
+            cy = H * (f >= 0 ? .55f - (1 - sc) * .62f : .55f - f * .2f);
+            op = fade * std::clamp(5.5f - f, 0.f, 1.f);
+            break;
+        }
+        case SW_ORBIT: {  // a ring seen from slightly above
+            const float a = 6.2831853f * (i - pos) / n, z = (cosf(a) + 1) / 2, sc = .34f + .66f * z * sqrtf(z);
+            fit(W * .42f * sc, H * .52f * sc);
+            cx += sinf(a) * W * .33f; cy = H * (.22f + .3f * z);
+            op = .45f + .55f * z;
+            break;
+        }
+        case SW_WHEEL: {  // a drum turning towards you: the cards get flatter as they roll away
+            const float a = SwSpan(i, pos, n, SwMid(n), fade) * .7f, z = cosf(std::clamp(a, -1.5f, 1.5f));
+            fit(W * .42f * (.7f + .3f * z), H * .42f * (.7f + .3f * z));
+            cy += sinf(std::clamp(a, -1.5f, 1.5f)) * H * .4f; h *= z;
+            op = fade * std::clamp(z * 1.6f, 0.f, 1.f);
+            break;
+        }
+        case SW_STAIRS: {  // steps down to the right; the front one leaves to the upper left
+            const float f = SwSpan(i, pos, n, -.5f, fade), sc = 1 - .05f * std::max(f, 0.f);
+            fit(W * .4f * sc, H * .42f * sc);
+            cx = W * (.3f + f * (f >= 0 ? .1f : .3f)); cy = H * (.3f + f * (f >= 0 ? .1f : .2f));
+            op = fade * std::clamp(5.f - f, 0.f, 1.f);
+            break;
+        }
+        case SW_SPOTLIGHT: {  // the picked one on the stage, the rest in a row below
+            const float d = SwSpan(i, pos, n, SwMid(n), fade), e = ease(fabsf(d));
+            fit(W * .66f, H * .58f); cy = H * .36f;
+            slide(W * .11f, H * .12f, W / 2 + (d - (d < 0 ? -.5f : .5f) * std::min(fabsf(d), 1.f)) * W * .125f, H * .815f, e);
+            op = fade * std::clamp(4.5f - fabsf(d), 0.f, 1.f);
+            break;
+        }
+        case SW_SIDE: {  // the picked one on the stage, the rest in a column on the left
+            const float f = SwSpan(i, pos, n, -.5f, fade), e = ease(f), rows = std::min(n - 1.f, 5.f);
+            const float out = std::min(f, 0.f);
+            fit(W * .64f * (1 + out * .4f), H * .7f * (1 + out * .4f)); cx = W * .57f;
+            slide(W * .13f, H * .13f, W * .12f, H * (.47f + (std::max(f, 1.f) - 1 - (rows - 1) / 2) * .16f), e);
+            op = fade * std::clamp(6.f - f, 0.f, 1.f);
+            break;
+        }
+        case SW_CINEMA: {  // nearly the whole screen, one at a time
+            const float d = SwSpan(i, pos, n, SwMid(n), fade);
+            const float sc = 1 - .1f * ease(fabsf(d));
+            fit(W * .86f * sc, H * .8f * sc);
+            cx += d * W * .9f;
+            op = fade;
+            break;
+        }
+        case SW_DUO: {  // the window you are on stays on the left; the others pass on the right
+            fit(W * .45f, H * .66f);
+            if (i == 0) { cx = W * .26f; break; }
+            const float P = pos - n * floorf(pos / n);
+            const float d = n == 2 ? 0 : SwSpan(i - 1, std::max(P - 1, 0.f), n - 1, SwMid(n - 1), fade);
+            cx = W * .74f; cy += d * H * .75f;
+            op = fade * std::clamp(1.4f - fabsf(d) * 1.4f, 0.f, 1.f);
+            break;
+        }
+        case SW_LIST: {  // the preview beside the list
+            const float d = SwSpan(i, pos, n, SwMid(n), fade);
+            fit(W * .5f, H * .68f);
+            cx = W * .68f; cy += d * H * .05f;
+            op = fade * std::clamp(1 - fabsf(d) * 1.3f, 0.f, 1.f);
+            break;
+        }
+        default: {  // Grid and Mosaic: everything stays in place, the picked one swells by a few pixels
+            const SwGeo& s = g_swSlots[i];
+            const float grow = 1 + 20 * (1 - ease(fabsf(SwOff(i, pos)))) / std::max({s.w, s.h, 1.f});
+            w = s.w * grow; h = s.h * grow; cx = s.x + s.w / 2; cy = s.y + s.h / 2;
+        }
+    }
+    w *= os; h *= os; cx = W / 2 + (cx - W / 2) * os; cy = H * .47f + (cy - H * .47f) * os;
+    return {cx - w / 2, cy - h / 2, w, h, op};
+}
 static SwGeo SwPlace(int i, float pos, float os) {
+    if (g_swStyleNow >= SW_TUNNEL) return SwPlaceNew(i, pos, os);
     const SwCard& c = g_swc[i];
     float W = (float)g_swW, H = (float)g_swH, d = SwOff(i, pos), ad = fabsf(d), sg = d < 0 ? -1.f : 1.f, m = std::min(ad, 1.f);
     float SW = W * .30f, SH = H * .42f, asp = c.srcW / std::max(c.srcH, 1.f);
@@ -13086,10 +13293,10 @@ static void SwPushThumb(int i, const SwGeo& g) {
 // DWM stacks thumbnails in registration order: keep the cards nearest the middle on top by re-registering from the
 // first place the order changed
 static void SwRestack(float pos) {
-    if (g_swStyleNow == 2 || !g_s.swThumbs) return;
+    if (SwIcons() || !g_s.swThumbs) return;
     std::vector<int> want(g_swc.size());
     for (size_t i = 0; i < want.size(); i++) want[i] = (int)i;
-    std::stable_sort(want.begin(), want.end(), [&](int a, int b) { return fabsf(SwOff(a, pos)) > fabsf(SwOff(b, pos)); });
+    std::stable_sort(want.begin(), want.end(), [&](int a, int b) { return SwDepth(a, pos) > SwDepth(b, pos); });
     size_t k = 0;
     while (k < want.size() && k < g_swZ.size() && want[k] == g_swZ[k]) k++;
     if (k == want.size() && g_swZ.size() == want.size()) return;
@@ -13148,12 +13355,25 @@ static void SwPaint(HWND h) {
     int sel = SwIdx(g_swPos);
     std::vector<int> order(n);
     for (int i = 0; i < n; i++) order[i] = i;
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fabsf(SwOff(a, g_swPos)) > fabsf(SwOff(b, g_swPos)); });
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return SwDepth(a, g_swPos) > SwDepth(b, g_swPos); });
     auto drawIcon = [&](HICON ic, float cx, float cy, int sz) {
         if (sz < 8) return;
         DrawIconEx(m, (int)(cx - sz / 2), (int)(cy - sz / 2), ic ? ic : LoadIconW(nullptr, IDI_APPLICATION), sz, sz, 0, nullptr, DI_NORMAL);
     };
-    if (g_swStyleNow == 2) {  // icon strip
+    if (g_swStyleNow == SW_DOCK) {
+        const float cy = H * .5f;
+        float a, b;
+        const float x0 = SwDockAt(0, g_swPos, a) - a / 2 - 28, x1 = SwDockAt(n - 1, g_swPos, b) + b / 2 + 28;
+        UiBox(m, {(int)x0, (int)(cy - 4 * os), (int)x1, (int)(cy + 84 * os)}, MixC(Cr(g_s.bg), Cr(g_s.text), .08f), MixC(Cr(g_s.bg), Cr(g_s.text), .16f), 1, 40);
+        for (int i = 0; i < n; i++) {
+            float z;
+            const float x = SwDockAt(i, g_swPos, z);
+            drawIcon(g_swc[i].icon, x, cy + 70 * os - z * os / 2, (int)(z * os));  // they stand on the same line and grow upwards, out of the dock
+        }
+        SelectObject(m, g_swBold);
+        const int pw = std::min((int)(W * .5f), 120 + 11 * (int)g_swc[sel].title.size());
+        UiPill(m, {W / 2 - pw / 2, (int)cy + 112, W / 2 + pw / 2, (int)cy + 152}, g_swc[sel].title, true);
+    } else if (g_swStyleNow == SW_STRIP) {  // icon strip
         float cy = H * .5f, panelW = std::min(W * .7f, 190.f * n + 80.f);
         UiBox(m, {(int)(W / 2 - panelW / 2 * os), (int)(cy - 100 * os), (int)(W / 2 + panelW / 2 * os), (int)(cy + 112 * os)},
               MixC(Cr(g_s.bg), Cr(g_s.text), .08f), MixC(Cr(g_s.bg), Cr(g_s.text), .16f), 1, 44);
@@ -13168,10 +13388,37 @@ static void SwPaint(HWND h) {
         SelectObject(m, g_swBold);
         UiPill(m, {(int)(W / 2 - panelW / 2 + 40), (int)(cy + 62 * os), (int)(W / 2 + panelW / 2 - 40), (int)(cy + 100 * os)}, g_swc[sel].title, true);
     } else {
+        const bool slots = g_swStyleNow == SW_GRID || g_swStyleNow == SW_MOSAIC;
+        if ((slots || g_swStyleNow == SW_LIST) && g_swPick < 0) {  // the highlight glides from one card or row to the next
+            const float lo = floorf(g_swPos), t = g_swPos - lo;
+            const int p = SwIdx(lo), q = SwIdx(lo + 1);
+            RECT a, b;
+            if (slots) {
+                auto box = [&](int i) { const SwGeo g = SwPlace(i, g_swPos, os); return RECT{(int)g.x - 9, (int)g.y - 9, (int)(g.x + g.w) + 9, (int)(g.y + g.h) + 9}; };
+                a = box(p); b = box(q);
+            } else {
+                a = SwRow(p, g_swPos); b = SwRow(q, g_swPos);
+                const RECT f = SwRow(0, 0), z = SwRow(std::min(n, std::max(3, (int)(H * .74f / 56))) - 1, 0);
+                UiBox(m, {f.left - 14, f.top - 14, z.right + 14, z.bottom + 14}, MixC(Cr(g_s.bg), Cr(g_s.text), .06f), MixC(Cr(g_s.bg), Cr(g_s.text), .16f), 1, 28);
+                IntersectClipRect(m, f.left - 13, f.top - 4, z.right + 13, z.bottom + 4);
+            }
+            auto mix = [&](LONG x, LONG y) { return (LONG)lroundf(x + (y - x) * t); };
+            UiPlate(m, {mix(a.left, b.left), mix(a.top, b.top), mix(a.right, b.right), mix(a.bottom, b.bottom)}, true, 1.f);
+            if (!slots) {
+                for (int i = 0; i < n; i++) {
+                    RECT r = SwRow(i, g_swPos);
+                    drawIcon(g_swc[i].icon, r.left + 32.f, (r.top + r.bottom) / 2.f, 32);
+                    SetTextColor(m, i == sel ? Cr(g_s.text) : MixC(Cr(g_s.bg), Cr(g_s.text), .8f));
+                    r.left += 62; r.right -= 16;
+                    DrawTextW(m, g_swc[i].title.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+                }
+                SelectClipRgn(m, nullptr);
+            }
+        }
         for (int i : order) {
             SwGeo g = SwFly(i, g_swPos, os);
             if (g.op < .03f || g.w < 4) continue;
-            bool isSel = i == sel && g_swPick < 0;
+            bool isSel = i == sel && g_swPick < 0 && !slots;
             RECT pr{(int)g.x - 6, (int)g.y - 6, (int)(g.x + g.w) + 6, (int)(g.y + g.h) + 6};
             if (!g_s.swThumbs) {  // no live preview: a card with the app icon and name
                 UiPlate(m, {(int)g.x, (int)g.y, (int)(g.x + g.w), (int)(g.y + g.h)}, isSel, g.op);
@@ -13181,14 +13428,14 @@ static void SwPaint(HWND h) {
                     RECT tr{(int)g.x + 12, (int)(g.y + g.h * .72f), (int)(g.x + g.w) - 12, (int)(g.y + g.h) - 8};
                     DrawTextW(m, g_swc[i].title.c_str(), -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS | DT_WORDBREAK);
                 }
-            } else if (g_swPick < 0) {  // the thumbnail itself comes from DWM; this is the plate around it
+            } else if (g_swPick < 0 && !(slots && i == sel)) {  // the thumbnail itself comes from DWM; this is the plate around it
                 UiPlate(m, pr, isSel, g.op);
             }
         }
-        if (g_s.swThumbs && g_swPick < 0) {  // the name of the card in the middle, under it
+        if ((g_s.swThumbs || g_swStyleNow >= SW_TUNNEL) && g_swPick < 0 && g_swStyleNow != SW_LIST) {  // the name of the card in the middle, under it
             SwGeo g = SwPlace(sel, g_swPos, os);
             SelectObject(m, g_swBold);
-            int pw = std::min((int)(W * .5f), 120 + 11 * (int)g_swc[sel].title.size()), py = (int)(g.y + g.h) + 24;
+            int pw = std::min((int)(W * .5f), 120 + 11 * (int)g_swc[sel].title.size()), py = g_swStyleNow < SW_TUNNEL ? (int)(g.y + g.h) + 24 : g_swStyleNow == SW_SPOTLIGHT ? (int)(H * .7f) - 20 : (int)(H * .93f) - 20;  // clear of the previews, which Windows draws over this
             UiPill(m, {W / 2 - pw / 2, py, W / 2 + pw / 2, py + 40}, g_swc[sel].title, true);
         }
     }
@@ -13215,7 +13462,7 @@ static void SwTick() {
         for (int i = 0; i < steps; i++) { v += (-kk * (x - target) - c * v) * h; x += v * h; }
     };
     spring(g_swPos, g_swVel, g_swTarget, g_swScrub ? .9f : .72f, k);
-    bool morphing = g_swClosing && g_swPick >= 0 && g_swStyleNow != 2 && g_s.swThumbs;
+    bool morphing = g_swClosing && g_swPick >= 0 && !SwIcons() && g_s.swThumbs;
     spring(g_swOpen, g_swOpenV, g_swClosing && !morphing ? 0.f : 1.f, .85f, k * 1.2f);
     if (morphing) {  // critically damped: the window must not overshoot its real size
         g_swMorph = std::clamp((us - g_swCloseUs) / 1000.f / (g_s.swSpeed == 3 ? 110.f : 280.f), 0.f, 1.f);  // a fixed 280 ms ease-out, like macOS
@@ -13224,7 +13471,7 @@ static void SwTick() {
     } else g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * (g_s.swSpeed == 3 ? 30 : 9)));
     float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
     SwRestack(g_swPos);
-    if (g_swStyleNow != 2 && g_s.swThumbs)
+    if (!SwIcons() && g_s.swThumbs)
         for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwFly(i, g_swPos, os));
     int a = (int)std::clamp(g_swOpen * 254.f, 1.f, 254.f);
     if (morphing) a = std::min(a, std::max(1, (int)(254 * std::clamp((1 - g_swMorph) / .1f, 0.f, 1.f))));  // the desktop comes up as the card lands, not all at once after it
@@ -13250,9 +13497,11 @@ static void SwCancel() {
 static int SwCardAt(float x, float y) {  // the card under a point, the front one first; -1 for none
     std::vector<int> o(g_swc.size());
     for (size_t i = 0; i < o.size(); i++) o[i] = (int)i;
-    std::stable_sort(o.begin(), o.end(), [](int a, int b) { return fabsf(SwOff(a, g_swPos)) < fabsf(SwOff(b, g_swPos)); });
+    std::stable_sort(o.begin(), o.end(), [](int a, int b) { return SwDepth(a, g_swPos) < SwDepth(b, g_swPos); });
     for (int i : o) {
-        if (g_swStyleNow == 2) { if (fabsf(x - (g_swW / 2.f + SwOff(i, g_swPos) * 128)) < 64 && fabsf(y - g_swH / 2.f) < 90) return i; continue; }
+        if (g_swStyleNow == SW_DOCK) { float z; if (fabsf(x - SwDockAt(i, g_swPos, z)) < z / 2 + 7 && fabsf(y - g_swH / 2.f) < 110) return i; continue; }
+        if (g_swStyleNow == SW_LIST) { const RECT q = SwRow(i, g_swPos); if (PtInRect(&q, {(LONG)x, (LONG)y})) return i; }
+        if (g_swStyleNow == SW_STRIP) { if (fabsf(x - (g_swW / 2.f + SwOff(i, g_swPos) * 128)) < 64 && fabsf(y - g_swH / 2.f) < 90) return i; continue; }
         const SwGeo g = SwPlace(i, g_swPos, 1);
         if (g.op > .1f && x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h) return i;
     }
@@ -13346,6 +13595,7 @@ static bool SwOpen() {
     g_swLastUs = 0;
     RegisterHotKey(g_sw, 1, MOD_NOREPEAT, VK_ESCAPE);
     SwRestack(0);
+    if (g_swStyleNow == SW_GRID || g_swStyleNow == SW_MOSAIC) SwLayout();  // after the restack: that is when the previews tell their real size
     timeBeginPeriod(1);
     ShowWindow(g_sw, SW_SHOWNOACTIVATE);
     SetWindowPos(g_sw, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);

@@ -1,3 +1,12 @@
+# FrameShell v1.31.11
+
+## New
+
+- Twelve new window switcher styles, for the three-finger swipe and for Alt+Tab. Pick one in Settings, on the Window switcher page.
+- Moving cards: Time tunnel, Orbit, Vertical wheel and Staircase.
+- One big preview: Spotlight stage, Side stage, Cinema and Then and now.
+- Everything at a glance: Grid, Mosaic, Title list and Magnifying dock.
+
 # FrameShell v1.31.10
 
 ## New

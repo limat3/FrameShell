@@ -187,7 +187,7 @@ Settings → **Search and files → Downloads**. Turn on *Organise downloads* an
 
 ### Window switcher and Alt+Tab
 A full-screen overlay of your open windows with live previews. A three-finger swipe **follows your fingers** and lifting picks the card in the middle; the picked card then **morphs into its real window** while the rest fade away.
-- **Seven styles:** Card carousel, Coverflow, Icon strip, Stacked deck, **Flip 3D**, **Fan** and **Filmstrip**.
+- **Nineteen styles:** Card carousel, Coverflow, Icon strip, Stacked deck, Flip 3D, Fan, Filmstrip, Time tunnel, Orbit, Vertical wheel, Staircase, Spotlight stage, Side stage, Cinema, Then and now, Grid, Mosaic, Title list and Magnifying dock.
 - **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the **same style as the gestures** or **its own**: turn off *Alt+Tab uses the same style as the gestures* to choose a separate style (that row is greyed out while the two are the same). It works only while FrameShell runs, and not over elevated (admin) windows.
 - Choose the animation speed, live previews or icons only, and which windows count (every window, one per app, or this virtual desktop only).
 

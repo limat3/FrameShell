@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -21,7 +21,7 @@ and bottom borders with rounded inner corners. All sizes are pixels and live in 
   icon a minimized one. Left click launches / focuses / restores / minimizes, middle click opens a new instance.
 - **Scroll wheel over the app icons**: each notch focuses the next or previous window (apps in sidebar order, an app's windows together), like the "Cycle taskbar buttons with mouse wheel" mod. The highlight pill glides to the new app and icons slide when apps open or close. Skip-minimized, wrap-around and reverse are in the settings.
 - **Mic, volume, brightness, caffeine, Wi-Fi, Bluetooth, battery, clock**: click opens a flyout beside the sidebar (sliders, switches, network and device lists, caffeine timers). Scroll over mic, volume or brightness changes the level; right click opens the Settings page.
-- **Caffeine**: the flyout keeps the PC and display awake, for 30 min, 1 h, 2 h or until turned off.
+- **Caffeine**: the flyout keeps the PC and display awake, also with the lid closed (then only the screen goes off), for 30 min, 1 h, 2 h or until turned off.
 - **Clock**: HH over MM, with the day and date under it (each can be turned off, and the date format chosen, in the settings). Click for the full date and seconds.
 - **Active app**: its name runs vertically in the free middle of the sidebar with a neon glow whose colour slowly drifts.
 - **Battery** (only with a battery): percentage under the icon. Click for power draw, health, cycle count and time left.
@@ -791,6 +791,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <tlhelp32.h>
 #include <pdh.h>
 #include <pdhmsg.h>
+#include <powrprof.h>
 #include <psapi.h>
 #include <winioctl.h>
 #include <winspool.h>
@@ -1602,7 +1603,43 @@ static void AudioAct(int i, int wheel) {
 // A power request is process-wide and does not depend on which thread asked, unlike SetThreadExecutionState
 static HANDLE g_powerReq;
 
+// Closing the lid puts the PC to sleep and stops every program, whatever power requests there are. While caffeine is on the lid does nothing
+// but turn the screen off. The setting before that is kept in state.ini: back when caffeine ends, or on the next start after a crash.
+static const GUID kSubButtons = {0x4f971e89, 0xeebd, 0x4455, {0xa8, 0xde, 0x9e, 0x59, 0x04, 0x0e, 0x73, 0x47}}, kLidAction = {0x5ca83367, 0x6e45, 0x459f, {0xa2, 0x7b, 0x47, 0x6b, 0x1d, 0x01, 0xc9, 0x36}};
+static void LidStay(bool on) {  // shortcut: a power plan picked while caffeine is on keeps its own lid setting until caffeine is turned on again
+    WCHAR old[96];
+    Wh_GetStringValue(L"lidBak", old, ARRAYSIZE(old));
+    if (on == (old[0] != 0)) return;
+    GUID *cur = nullptr, g{};
+    if (PowerGetActiveScheme(nullptr, &cur) != ERROR_SUCCESS) return;
+    const GUID act = *cur;
+    LocalFree(cur);
+    DWORD ac = 0, dc = 0;
+    if (on) {
+        g = act;
+        if (PowerReadACValueIndex(nullptr, &g, &kSubButtons, &kLidAction, &ac) || PowerReadDCValueIndex(nullptr, &g, &kSubButtons, &kLidAction, &dc)) return;  // no lid
+        WCHAR id[40];
+        StringFromGUID2(g, id, ARRAYSIZE(id));
+        swprintf_s(old, L"%s %lu %lu", id, ac, dc);
+        if (!Wh_SetStringValue(L"lidBak", old)) return;
+        PowerWriteACValueIndex(nullptr, &g, &kSubButtons, &kLidAction, 0);
+        PowerWriteDCValueIndex(nullptr, &g, &kSubButtons, &kLidAction, 0);
+    } else {
+        if (wcslen(old) > 38 && swscanf_s(old + 38, L"%lu %lu", &ac, &dc) == 2) {
+            old[38] = 0;
+            if (SUCCEEDED(IIDFromString(old, &g))) {
+                DWORD v = 0;  // changed by hand since: that stays
+                if (!PowerReadACValueIndex(nullptr, &g, &kSubButtons, &kLidAction, &v) && !v) PowerWriteACValueIndex(nullptr, &g, &kSubButtons, &kLidAction, ac);
+                if (!PowerReadDCValueIndex(nullptr, &g, &kSubButtons, &kLidAction, &v) && !v) PowerWriteDCValueIndex(nullptr, &g, &kSubButtons, &kLidAction, dc);
+            }
+        }
+        Wh_SetStringValue(L"lidBak", L"");
+    }
+    if (IsEqualGUID(g, act)) PowerSetActiveScheme(nullptr, &g);  // takes effect now
+}
+
 static void ApplyCaffeine() {
+    LidStay(g_caffeine);
     if (!g_powerReq) {
         REASON_CONTEXT rc{};
         rc.Version = POWER_REQUEST_CONTEXT_VERSION;
@@ -2600,12 +2637,10 @@ static std::wstring Lower(std::wstring s) {
     return s;
 }
 
-// GetWindowText waits for the other program to answer; a busy or hung one would hang the bar (and leave a full-screen overlay frozen on top). This gives up after 80 ms.
+// The name Windows keeps for a window, without asking its program: a busy one would hold the bar up, and went missing from the overview.
 static int WinText(HWND w, WCHAR* b, int n) {
-    DWORD_PTR r = 0;
     b[0] = 0;
-    if (!SendMessageTimeoutW(w, WM_GETTEXT, n, (LPARAM)b, SMTO_ABORTIFHUNG, 80, &r)) { b[0] = 0; return 0; }
-    return (int)r;
+    return InternalGetWindowText(w, b, n);
 }
 static bool IsTaskbarWindow(HWND h) {
     if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return false;
@@ -3045,15 +3080,17 @@ static bool AppsFrom(const std::vector<std::pair<std::wstring, HWND>>& running, 
     return changed;
 }
 
-static void Focus(HWND h) {
+static HWND volatile g_focusWant;  // the window FocusSoon was asked for last
+static void Focus(HWND h, bool soon = false) {
     // An elevated window (Task Manager, an admin tool) ignores ShowWindow from this process; SwitchToThisWindow is what Alt+Tab uses and is not blocked
     if (IsIconic(h)) { ShowWindow(h, SW_RESTORE); if (IsIconic(h)) SwitchToThisWindow(h, TRUE); }
+    if (soon && g_focusWant != h) return;  // that program took its time and another window was picked since
     // We just received the wheel or click, so a plain call is normally allowed. A tapped Alt key opens Office's ribbon
     // key tips (Excel, Word) and swallows the switch, so it is only the last resort.
     if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
     HWND fg = GetForegroundWindow();
-    DWORD ft = fg ? GetWindowThreadProcessId(fg, nullptr) : 0, me = GetCurrentThreadId();
-    bool att = ft && ft != me && AttachThreadInput(me, ft, TRUE);
+    DWORD fp = 0, ft = fg ? GetWindowThreadProcessId(fg, &fp) : 0, me = GetCurrentThreadId();
+    bool att = ft && ft != me && fp != GetCurrentProcessId() && AttachThreadInput(me, ft, TRUE);  // never to our own bar: it would wait along
     BringWindowToTop(h);
     SetForegroundWindow(h);
     if (att) AttachThreadInput(me, ft, FALSE);
@@ -3062,6 +3099,12 @@ static void Focus(HWND h) {
     keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
     SetForegroundWindow(h);
     if (GetForegroundWindow() != h) SwitchToThisWindow(h, TRUE);
+}
+// The same on a thread of its own. Restoring and raising a window waits for its program, and taking the front waits for the one that has it:
+// on the bar's thread a busy program froze the bar, with the overview or the switcher still covering the screen.
+static void FocusSoon(HWND h) {
+    g_focusWant = h;
+    if (HANDLE t = CreateThread(nullptr, 0, [](LPVOID p) CALLBACK -> DWORD { Focus((HWND)p, true); return 0; }, h, 0, nullptr)) CloseHandle(t);
 }
 
 static void SendChord(std::initializer_list<WORD> keys);
@@ -8799,7 +8842,7 @@ static std::vector<Row> BuildRows() {
             else if (g_cafEnd) swprintf_s(b, L"%llu min left", (g_cafEnd - GetTickCount64()) / 60000 + 1);
             else wcscpy_s(b, L"On");
             add(R_TITLE, L"Caffeine", b);
-            Row& t = add(R_TOGGLE, L"Keep this PC awake");
+            Row& t = add(R_TOGGLE, g_bat.present ? L"Stay awake, lid closed too" : L"Keep this PC awake");
             t.on = g_caffeine; t.act = A_CAFTOG;
             add(R_LABEL, L"Stay awake for");
             const std::pair<PCWSTR, int> durs[] = {{L"30 minutes", 30}, {L"1 hour", 60}, {L"2 hours", 120}, {L"Until turned off", 0}};
@@ -10278,7 +10321,7 @@ static void FinishOverlay() {
     g_ovClosing = false;
     if (g_ovFont) { DeleteObject(g_ovFont); g_ovFont = nullptr; }
     if (g_ovBold) { DeleteObject(g_ovBold); g_ovBold = nullptr; }
-    if (focus && IsWindow(focus)) Focus(focus);
+    if (focus && IsWindow(focus) && GetForegroundWindow() != focus) FocusSoon(focus);
 }
 
 // What the eye sees of a window. GetWindowRect also counts the invisible resize border (about 9 px a side at 125%), but a DWM
@@ -10315,6 +10358,7 @@ static void CloseActivities(HWND focus) {
     if (!g_ov || g_ovClosing) return;
     g_ovClosing = true;
     g_ovFocus = focus;
+    if (!focus) g_focusWant = nullptr;
     g_ovClosedAt = GetTickCount64();
     {
         LARGE_INTEGER qc, qf;
@@ -10328,7 +10372,7 @@ static void CloseActivities(HWND focus) {
     if (focus && IsWindow(focus)) {
         ANIMATIONINFO ai{sizeof(ai)};
         if (IsIconic(focus) && SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) && ai.iMinAnimate) { OvMinAnim(false); g_ovNoMinAnim = true; }
-        Focus(focus);
+        FocusSoon(focus);
     }
     for (auto& t : g_tiles) {
         bool me = !focus || t.win == focus;
@@ -10656,7 +10700,7 @@ static void OpenActivities() {
     GetCursorPos(&g_ovMouse);
     ScreenToClient(g_ov, &g_ovMouse);
     ShowWindow(g_ov, SW_SHOW);
-    Focus(g_ov);
+    FocusSoon(g_ov);
     SetTimer(g_ov, 1, 10, nullptr);
     // The overview covers the whole screen, bar and frame included: lift them back above it
     for (auto& s : g_strips)
@@ -10825,7 +10869,13 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: PaintOverlay(h); return 0;
-        case WM_TIMER: if (w == 1 && !g_ovPump) OverlayTick(); return 0;  // the timer only wakes it while nothing moves
+        case WM_TIMER: {  // wakes it while nothing moves, and steps in when a frame got lost: it must never stay on the screen
+            LARGE_INTEGER c, q;
+            QueryPerformanceCounter(&c);
+            QueryPerformanceFrequency(&q);
+            if (w == 1 && (!g_ovPump || c.QuadPart * 1000000.0 / q.QuadPart - g_ovLast > 100000)) OverlayTick();
+            return 0;
+        }
         case WM_ACTIVATE:
             // Alt+Tab or a click elsewhere closes it, but not while it is still taking focus
             if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_ovOpened > 400) CloseActivities(nullptr);
@@ -14792,8 +14842,6 @@ static bool SwOpen() {
 }
 
 // Pick the card in the middle (the first one is the window you are already on: nothing to do) and let the overlay fade out
-// Restoring and focusing the picked window waits for that program; run here, a busy one froze the bar with the switcher still on screen.
-static DWORD WINAPI SwFocusThread(LPVOID p) { Focus((HWND)p); return 0; }
 static void SwCommit() {
     if (!g_sw || g_swClosing) return;
     KillTimer(g_sw, 2);
@@ -14811,7 +14859,7 @@ static void SwCommit() {
         if (i != 0) {
             ANIMATIONINFO ai{sizeof(ai)};  // the card's glide is the animation: restore without the system's zoom
             if (icon && !g_ovNoMinAnim && SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) && ai.iMinAnimate) { OvMinAnim(false); g_ovNoMinAnim = true; }
-            if (HANDLE th = CreateThread(nullptr, 0, SwFocusThread, w, 0, nullptr)) CloseHandle(th); else Focus(w);
+            FocusSoon(w);
         }
     }
     g_swClosing = true;
@@ -15423,7 +15471,7 @@ static void CycleWin(int dir) {
     std::vector<HWND> w = SwWindows();
     if (w.size() < 2) return;
     HWND to = dir > 0 ? w[1] : w.back();
-    if (HANDLE th = CreateThread(nullptr, 0, SwFocusThread, to, 0, nullptr)) CloseHandle(th); else Focus(to);
+    FocusSoon(to);
 }
 static void WsPanel(int c) {  // beside its button on the bar, or in the corner it was called from
     if (g_panelKind == K_WORK) { HidePanel(); return; }
@@ -16774,6 +16822,7 @@ static DWORD WINAPI UiThread(void*) {
     QtHub();
     AltTabApply(g_s.swAltTab);
     RecStart();
+    LidStay(false);  // left over from a crash
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }

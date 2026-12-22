@@ -263,7 +263,7 @@ CPU and memory · Pin / Unpin to sidebar · New window · Run as administrator �
 | Brightness | flyout with slider | — | display settings |
 | Wi-Fi / Bluetooth | flyout with lists | toggle on / off | Windows settings page |
 | Battery | power draw, health, cycles, time left | — | battery settings |
-| Caffeine | keep awake for 30 min / 1 h / 2 h / until off | — | — |
+| Caffeine | keep awake for 30 min / 1 h / 2 h / until off, also with the lid closed (only the screen goes off) | — | — |
 | Do Not Disturb, Pomodoro, Media | their flyouts | toggle / play-pause | — |
 | Clock | calendar and events | — | — |
 

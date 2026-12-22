@@ -186,6 +186,7 @@ static Field g_fields[] = {
     {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
+    {L"squeezeBar", L"Bar at the side: quick settings in one button", T_CHK, nullptr, 0, 1},
     {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 17},
     {L"searchButton", L"Search button before the apps", T_CMB, OPTS(kSearchBtn), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
@@ -404,7 +405,7 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"squeezeBar", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};

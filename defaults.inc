@@ -49,6 +49,7 @@
 {L"clockPos", L"end"},
 {L"appsPos", L"start"},
 {L"qsPos", L"end"},
+{L"squeezeBar", L"true"},
 {L"meetingPos", L"stack"},
 {L"barStyle", L"solid"},
 {L"hyprCpu", L"true"},

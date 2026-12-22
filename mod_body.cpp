@@ -186,6 +186,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - start: Start of the bar (left / top)
   - center: Centre of the bar
   - end: End of the bar (right / bottom)
+- squeezeBar: true
+  $name: Bar at the side - fold the quick-settings buttons into one, so the apps get more room
 - meetingPos: stack
   $name: Where the Meetings button sits on the bar
   $options:
@@ -830,7 +832,7 @@ struct Settings {
     int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameSlideMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
-    bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
+    bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconSet = 0;  // a row of kIcons, or kWinGlyphs
     bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
@@ -1024,7 +1026,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1226,6 +1228,7 @@ static void LoadSettings() {
     }
     g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
+    g_s.squeeze = Wh_GetIntSetting(L"squeezeBar") != 0;
     {
         std::wstring as = StrSetting(L"activeBarStyle");
         g_s.actStyle = as == L"off" ? 0 : as == L"ring" ? 2 : 1;  // the glow styles of older versions become the filling bubble
@@ -5966,6 +5969,11 @@ static void PowerMenu(HWND owner) {
 
 static std::wstring g_gapKey;  // the app whose name gap is open
 
+static bool InOrder(Kind k) { return std::find(g_btnOrder.begin(), g_btnOrder.end(), k) != g_btnOrder.end(); }  // a name left out of the order hides the button
+static bool QsFolds(Kind k) {  // the buttons a squeezed side bar keeps in its flyout
+    return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_WEATHER || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
+           k == K_VOL || k == K_BRI || k == K_BT || k == K_WIFI || k == K_BAT || (k == K_POMO && g_phase == PH_IDLE);
+}
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
     const bool mini = st.mon != nullptr;  // another screen: only the dots, its apps and the clock
@@ -6246,6 +6254,20 @@ static void DrawStrip(Strip& st) {
             {K_BAT, 0, g_bat.charging ? L"\xE83E" : L"\xE83F", g_glyphFmt, true, false,
              g_bat.present && g_s.showBat && !hy, batLabel, g_bat.charging ? (ID2D1Brush*)green : lowBat ? (ID2D1Brush*)warn : (ID2D1Brush*)ac},
         };
+        // A squeezed side bar: Wi-Fi, volume and battery share one pill, the switches move into the flyout it opens. The live numbers, the
+        // tray arrow, the Meetings button and a running timer stay on the bar.
+        const Btn* pill[3];
+        int pillN = 0;
+        float pillLen = 0;
+        const bool batNum = batMac || !g_s.macIcons;  // the other battery styles show their own number
+        const float pSlot = std::min(btn, 26.f), pBat = std::min(btn, 30.f) + (batNum ? 13.f : 0.f);
+        if (g_s.squeeze && !hz && !mini) {
+            for (Kind k : {K_WIFI, K_VOL, K_BAT}) for (auto& b : btns) if (b.k == k && b.show && InOrder(k)) pill[pillN++] = &b;
+            if (!pillN) for (auto& b : btns) if (b.k == K_VOL) pill[pillN++] = &b;  // the way into the flyout is always there
+            for (auto& b : btns) if (QsFolds(b.k)) b.show = false;
+            pillLen = 10;
+            for (int i = 0; i < pillN; i++) pillLen += pill[i]->k == K_BAT ? pBat : pSlot;
+        }
         int ai = -1;  // the active app: its name opens a gap after its icon
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
         if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
@@ -6282,7 +6304,7 @@ static void DrawStrip(Strip& st) {
         }
         float bubLen = 0;  // the activity bubbles come first in the quick-settings block; the room opens and closes with them
         if (!mini && g_s.actStyle) for (const Job& j : g_job) bubLen += j.a * (btn + gap);
-        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen;
+        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen + (pillN ? pillLen + gap : 0.f);
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
             qLen += btnLen(b) + gap;
@@ -6481,6 +6503,35 @@ static void DrawStrip(Strip& st) {
             Rel(pb);
         }
         const float yStack = y;
+        if (pillN) {
+            y -= pillLen + gap;
+            const D2D1_RECT_F rf = Rc(y, 4, y + pillLen, B - 4);
+            at(y, y + pillLen);
+            const bool hot = g_hover == AddHit(rf, K_QS, 0) || g_panelKind == K_QS;
+            const float rad = std::min((B - 8) / 2, 14.f);
+            Tint(rt, rf, discs && !onAcc ? g_s.accent : g_s.text, discs && !onAcc ? 0.24f : 0.1f, rad);  // the clock's tint
+            if (hot) Tint(rt, rf, g_s.text, 0.12f, rad);
+            float m = y + 5;
+            for (int i = 0; i < pillN; i++) {
+                const Btn& b = *pill[i];
+                const bool bat = b.k == K_BAT;
+                const float s = bat ? std::min(btn, 30.f) : pSlot;
+                const D2D1_RECT_F ir = Rc(m, cx - s / 2, m + s, cx + s / 2);
+                ID2D1Brush* col = bat && b.onBrush != ac && !batMac ? b.onBrush : tx;
+                if (!b.on && b.k == K_WIFI) tx->SetOpacity(0.4f);
+                if (g_s.macIcons) {
+                    D2D1_MATRIX_3X2_F old;
+                    rt->GetTransform(&old);
+                    const float z = s / 30.f;
+                    rt->SetTransform(D2D1::Matrix3x2F::Scale(z, z, D2D1::Point2F(cx, m + s / 2)) * old);
+                    MacIcon(rt, b.k, ir, col, b.k == K_VOL && g_mute[0], g_bat.pct, g_bat.charging);
+                    rt->SetTransform(old);
+                } else Text(rt, b.fmt, b.glyph, ir, col);
+                tx->SetOpacity(1);
+                if (bat && batNum) Text(rt, g_smallFmt, b.label, D2D1::RectF(0, m + s - 2, B, m + s + 13), tx);
+                m += bat ? pBat : pSlot;
+            }
+        }
         for (int pass = 0; pass < 3; pass++) {  // pass 1 draws the Meetings button, pass 2 the phone and Drop buttons, when they sit apart from the stack
         if (pass == 1) { if (!meetAlone) continue; y = bM.at + btn + gap; }
         if (pass == 2) break;
@@ -7101,10 +7152,10 @@ static void TrayMenu(HWND owner, std::wstring exe) {  // by value: the list it c
 // A panel is a list of rows (title, slider, switch, item, label) rebuilt from live state on every draw.
 static void SendWinKey(WORD vk);
 
-enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
+enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR, R_TILES };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -7118,6 +7169,9 @@ struct Row {
 struct Net { std::wstring ssid, profile; int quality; bool secured, connected, known; };
 struct BtDev { std::wstring name; bool connected; };
 
+struct QsTile { Kind k; std::wstring text; bool on, more; };  // more: an arrow opens the button's own flyout
+static std::vector<QsTile> g_qs;  // two to a row
+static int g_qsHot = -1;          // the tile under the pointer, twice its number, plus one on its arrow
 static std::vector<Row> g_rows;
 static bool g_panelDetail;  // the open flyout is the right-click details version
 static std::vector<Net> g_nets;
@@ -8604,8 +8658,53 @@ static std::vector<Row> BuildRows() {
             r.on = g_aud[flow][i].def; r.act = A_AUDDEV; r.arg = flow * 100 + (int)i;
         }
     };
+    auto mediaCard = [&] {
+        EnterCriticalSection(&g_mCs);
+        std::wstring t = g_mTitle, a = g_mArtist;
+        bool playing = g_mPlaying;
+        LeaveCriticalSection(&g_mCs);
+        auto cut = [](std::wstring s) { return s.size() > 34 ? s.substr(0, 33) + L"\x2026" : s; };
+        Row& card = add(R_MEDIA, cut(t.empty() ? L"Unknown title" : t), cut(a));
+        card.on = playing;
+        card.act = A_MEDPLAY;
+    };
     WCHAR b[96];
     switch (g_panelKind) {
+        case K_QS: {
+            add(R_TITLE, L"Quick settings");
+            g_qs.clear();
+            auto tile = [&](bool show, Kind k, std::wstring t, bool on, bool more = true) { if (show && InOrder(k)) g_qs.push_back({k, std::move(t), on, more}); };
+            tile(g_wifiHas && g_s.showWifi, K_WIFI, g_wifiOn && !g_wifiSsid.empty() ? g_wifiSsid : L"Wi-Fi", g_wifiRadio);
+            tile(g_btSeen && g_s.showBt, K_BT, L"Bluetooth", g_btOn);
+            tile(g_s.showDnd, K_DND, L"Do Not Disturb", g_dnd, false);
+            tile(g_s.showCaf, K_CAF, L"Caffeine", g_caffeine);
+            tile(g_s.showMic, K_MIC, L"Microphone", g_vol[1] >= 0 && !g_mute[1]);
+            tile(g_s.showPomo, K_POMO, L"Timer", g_phase != PH_IDLE && g_pRun);
+            tile(g_s.showGame, K_GAME, L"Gaming mode", g_game, false);
+            tile(g_s.showWall, K_WALL, L"Wallpapers", false, false);
+            if (g_s.showWeather) {
+                const Wx w = WxGet();
+                swprintf_s(b, w.ok ? L"%d\xB0 outside" : L"Weather", (int)lroundf(WxTemp(w.t)));
+                tile(true, K_WEATHER, b, false);
+            }
+            tile(g_s.showLaunch, K_LAUNCH, L"Quick launch", false);
+            for (size_t i = 0; i < g_qs.size(); i += 2) add(R_TILES, L"").arg = (int)i;
+            if (g_s.showVol) { Row& s = add(R_SLIDER, L""); s.glyph = g_mute[0] ? L"\xE74F" : L"\xE767"; s.val = std::max(g_vol[0], 0.f); s.act = A_VOL; }
+            if (g_briOk && g_s.showBri) { Row& s = add(R_SLIDER, L""); s.glyph = L"\xE706"; s.val = std::max(g_bri, 0) / 100.f; s.act = A_BRI; }
+            if (g_mHas && g_s.showMedia) mediaCard();
+            if (g_s.showVol) {
+                std::wstring dev = L"None";
+                for (auto& a : g_aud[0]) if (a.def) dev = a.name.size() > 18 ? a.name.substr(0, 17) + L"\x2026" : a.name;
+                Row& r = add(R_ITEM, L"Sound output", dev);
+                r.act = A_PANEL; r.arg = K_VOL;
+            }
+            if (g_bat.present && g_s.showBat) {
+                swprintf_s(b, L"%d%%  %s", g_bat.pct, g_bat.charging ? L"charging" : g_bat.ac ? L"plugged in" : L"on battery");
+                Row& r = add(R_ITEM, L"Battery", b);
+                r.act = A_PANEL; r.arg = K_BAT;
+            }
+            break;
+        }
         case K_VOL: {
             swprintf_s(b, L"%d%%", (int)(std::max(g_vol[0], 0.f) * 100 + .5f));
             add(R_TITLE, L"Sound", g_vol[0] < 0 ? L"No output device" : b);
@@ -8704,15 +8803,8 @@ static std::vector<Row> BuildRows() {
             break;
         }
         case K_MEDIA: {
-            EnterCriticalSection(&g_mCs);
-            std::wstring t = g_mTitle, a = g_mArtist;
-            bool playing = g_mPlaying;
-            LeaveCriticalSection(&g_mCs);
-            auto cut = [](std::wstring s) { return s.size() > 34 ? s.substr(0, 33) + L"\x2026" : s; };
-            add(R_TITLE, L"Now playing", playing ? L"Playing" : L"Paused");
-            Row& card = add(R_MEDIA, cut(t.empty() ? L"Unknown title" : t), cut(a));
-            card.on = playing;
-            card.act = A_MEDPLAY;
+            add(R_TITLE, L"Now playing", g_mPlaying ? L"Playing" : L"Paused");
+            mediaCard();
             break;
         }
         case K_CPU: case K_DISK: case K_TEMP: case K_WATT: case K_NET: case K_WEATHER: case K_LAUNCH: case K_AI: {
@@ -9272,6 +9364,7 @@ static float RowHeight(RowType t) {
         case R_CLOCK: return ClockH();
         case R_GRAPH: return 82;
         case R_BAR: return 66;
+        case R_TILES: return 48;
         default: return 26;
     }
 }
@@ -9339,6 +9432,26 @@ static void DrawPanel() {
                 Text(rt, g_panelSmallFmt, cap.c_str(), line, dim);
                 break;
             }
+            case R_TILES:
+                for (int n = r.arg; n < r.arg + 2 && n < (int)g_qs.size(); n++) {
+                    const QsTile& q = g_qs[n];
+                    const float x = n % 2 ? W / 2 + 3 : 10, x1 = x + W / 2 - 13;
+                    const D2D1_ROUNDED_RECT box = D2D1::RoundedRect(D2D1::RectF(x, r.y + 3, x1, r.y + r.h - 3), 21, 21);
+                    rt->FillRoundedRectangle(box, q.on ? ac : track);
+                    if (g_qsHot / 2 == n && g_qsHot >= 0) rt->FillRoundedRectangle(box, hov);
+                    ID2D1SolidColorBrush* col = q.on ? bg : tx;
+                    MacIcon(rt, q.k, D2D1::RectF(x + 6, r.y + 6, x + 38, r.y + r.h - 6), col, q.k == K_MIC && g_mute[1], 0, false);
+                    const D2D1_RECT_F tr = D2D1::RectF(x + 38, r.y, x1 - (q.more ? 22 : 6), r.y + r.h);
+                    rt->PushAxisAlignedClip(tr, D2D1_ANTIALIAS_MODE_ALIASED);
+                    Text(rt, g_panelSmallFmt, q.text.c_str(), tr, col);
+                    rt->PopAxisAlignedClip();
+                    if (q.more) {
+                        const float ax = x1 - 15, ay = r.y + r.h / 2, aw = g_qsHot == n * 2 + 1 ? 2.4f : 1.5f;
+                        rt->DrawLine(D2D1::Point2F(ax - 2, ay - 4), D2D1::Point2F(ax + 2, ay), col, aw);
+                        rt->DrawLine(D2D1::Point2F(ax + 2, ay), D2D1::Point2F(ax - 2, ay + 4), col, aw);
+                    }
+                }
+                break;
             case R_SLIDER: {
                 float cy = r.y + r.h / 2, tl = kTrackL, tr = W - kTrackPad;
                 if (g_s.macIcons && (r.act == A_VOL || r.act == A_MIC || r.act == A_BRI))
@@ -9509,6 +9622,7 @@ static void RefreshPanelData(bool opening) {
         case K_APP: SampleApp(opening); break;
         case K_BAT: ReadBattery(true); if (opening) CharShuffle(); break;
         case K_BRI: g_bri = Brightness(0); break;
+        case K_QS: if (opening) { g_qsHot = -1; if (g_briOk && g_s.showBri) g_bri = Brightness(0); ReadAudioDevs(0); } break;
         case K_VOL: ReadAudioDevs(0); break;
         case K_MIC: ReadAudioDevs(1); break;
         case K_WIFI:
@@ -9669,6 +9783,7 @@ static void SliderTo(const Row& r, float x) {
 }
 
 static void MeetDialog(int tab, PCWSTR stamp);
+static void SubPanel(int kind);
 static void RowClick(Row r) {  // by value: some actions close the panel
     switch (r.act) {
         case A_VOLMUTE: AudioAct(0, 0); ReadAudio(); break;
@@ -9798,6 +9913,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
         case A_POMOSKIP: PomoSkip(); break;
         case A_POMORESET: PomoEnter(PH_IDLE); break;
         case A_DNDTOG: SetDnd(!g_dnd); break;
+        case A_PANEL: SubPanel(r.arg); return;
         case A_URL:
             ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             HidePanel();
@@ -9826,6 +9942,36 @@ static int MediaBtnAt(float x, float yIn) {
     return 9;
 }
 
+static int QsAt(const Row& r, float x) {  // the tile at x, as g_qsHot counts; -1 for none
+    const int n = r.arg + (x >= kPanelW / 2);
+    if (x < 10 || x > kPanelW - 10 || n >= (int)g_qs.size()) return -1;
+    return n * 2 + (g_qs[n].more && x > (n % 2 ? kPanelW - 10 : kPanelW / 2 - 3) - 32);
+}
+static void WpkToggle();
+static void SubPanel(int kind) {  // a flyout opened from the quick settings: under the pointer, which would close it from outside
+    POINT p;
+    GetCursorPos(&p);
+    TogglePanelD(kind, p.y, false);
+}
+static void QsClick(int hot) {
+    const QsTile q = g_qs[hot / 2];
+    if (hot % 2 || q.k == K_WEATHER) { SubPanel(q.k); return; }
+    switch (q.k) {
+        case K_WIFI: ToggleWifi(); break;
+        case K_BT: ToggleBluetooth(); break;
+        case K_DND: SetDnd(!g_dnd); break;
+        case K_CAF: SetCaffeine(!g_caffeine, 0); break;
+        case K_MIC: AudioAct(1, 0); ReadAudio(); break;
+        case K_POMO: PomoToggle(); break;
+        case K_GAME: GameToggle(); break;
+        case K_WALL: HidePanel(); WpkToggle(); break;
+        case K_LAUNCH: HidePanel(); LaunchRun(false); break;
+        default: break;
+    }
+    Redraw();
+    DrawPanel();
+}
+
 // Mouse input of the flyout window; x, y in its client area
 static void PanelMouse(HWND h, UINT m, float x, float y) {
     int i = PanelRowAt(y);
@@ -9839,6 +9985,8 @@ static void PanelMouse(HWND h, UINT m, float x, float y) {
         } else if (g_rows[i].type == R_CAL) {
             CalClick(x, y - g_rows[i].y, kPanelW);
             DrawPanel();
+        } else if (g_rows[i].type == R_TILES) {
+            if (const int t = QsAt(g_rows[i], x); t >= 0) QsClick(t);
         } else if (g_rows[i].type == R_SLIDER) {
             g_drag = i;
             SetCapture(h);
@@ -9848,6 +9996,7 @@ static void PanelMouse(HWND h, UINT m, float x, float y) {
         }
     } else if (m == WM_MOUSEMOVE) {
         if (g_drag >= 0) { SliderTo(g_rows[g_drag], x); return; }
+        if (const int t = i >= 0 && g_rows[i].type == R_TILES ? QsAt(g_rows[i], x) : -1; t != g_qsHot) { g_qsHot = t; DrawPanel(); }
         int hv = i >= 0 && g_rows[i].act != A_NONE ? i : -1;
         int mb = i >= 0 && g_rows[i].type == R_MEDIA ? MediaBtnAt(x, y - g_rows[i].y) : 9;
         if (mb == 9 && i >= 0 && g_rows[i].type == R_MEDIA) hv = -1;
@@ -9871,7 +10020,7 @@ static void PanelTick() {
     if (inside || g_panelKeep) g_panelAway = 0;
     else if (!g_panelAway) g_panelAway = GetTickCount();
     else if (GetTickCount() - g_panelAway > 2000) { HidePanel(); return; }
-    if (!inPanel) g_rowHover = -1;
+    if (!inPanel) g_rowHover = g_qsHot = -1;
     if (g_drag >= 0) return;  // do not fight the slider being dragged
     // Slow reads (network list, Bluetooth devices) every few ticks, cheap ones each tick
     if (g_panelKind == K_WIFI || g_panelKind == K_BT) { if (g_tick % 4 == 0) RefreshPanelData(false); }
@@ -16344,7 +16493,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     // Every other button opens its flyout beside the sidebar
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
-                    if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
+                    if (hit.kind == K_VOL || hit.kind == K_MIC || hit.kind == K_QS) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
                     else if (hit.kind == K_WIFI) ToggleWifi();
                     else if (hit.kind == K_BT) ToggleBluetooth();
                     else if (hit.kind == K_MEDIA) MediaCmd(2);
@@ -16421,8 +16570,12 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEWHEEL:
             if (st && st->edge == 4) {  // a panel with a slider (volume, mic, brightness): the wheel moves it, 5% a notch, anywhere over the panel
+                POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+                ScreenToClient(h, &p);
+                const int at = PanelRowAt((float)p.y);
+                const bool on = at >= 0 && g_rows[at].type == R_SLIDER;  // two sliders: the one under the pointer, else the first
                 for (auto& r : g_rows)
-                    if (r.type == R_SLIDER) {
+                    if (r.type == R_SLIDER && (!on || &r == &g_rows[at])) {
                         float f = std::clamp(r.val + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? 0.05f : -0.05f), 0.f, 1.f);
                         SliderTo(r, kTrackL + f * (kPanelW - kTrackPad - kTrackL));
                         return 0;
@@ -16443,7 +16596,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (id >= 0 && g_hits[id].kind == K_WORK) {
                     DeskGo(g_deskCur - dir);
                     Redraw();
-                } else if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC || g_hits[id].kind == K_VBAR)) {
+                } else if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC || g_hits[id].kind == K_VBAR || g_hits[id].kind == K_QS)) {
                     AudioAct(g_hits[id].kind == K_MIC, dir);
                     ReadAudio();
                     ShowTip(g_hits[id].r, (int)(std::max(g_vol[g_hits[id].kind == K_MIC], 0.f) * 100 + .5f));

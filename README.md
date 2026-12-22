@@ -133,7 +133,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Place it where you like**: settings → Bar → *Apps position* puts the apps at the start, centre or end of the bar (like the clock).
 
 ### Quick settings
-Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, Pomodoro timer, media controls (previous / play / next), clock with calendar, and a tray-apps list.
+Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, Pomodoro timer, media controls (previous / play / next), clock with calendar, and a tray-apps list. On a bar at the left or right, one pill (Wi-Fi, volume, battery) opens them all, so the apps get about twice the room; a setting brings the single buttons back.
 - Every button opens a **flyout panel** (sliders, switches, network and device lists).
 - **Sound device picker**: output and input lists with a tick on the current device, like macOS.
 - **Mouse wheel and drag** both work on every slider.

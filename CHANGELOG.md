@@ -2,6 +2,7 @@
 
 ## New
 
+- **One button for the quick settings on a bar at the side.** Wi-Fi, volume and battery share one pill, as in GNOME. A click opens every switch, the volume and the brightness; the arrow on a switch opens its details. The apps get about twice the room. The live numbers, the tray arrow and a running timer stay on the bar. Scroll over the pill for the volume, middle-click it to mute. To get the single buttons back: settings → *Bar at the side: quick settings in one button*.
 - **How much this Wi-Fi connection has used.** Click the network speed button: the flyout shows what was downloaded and uploaded since you connected. It starts at zero with every new connection and goes on when the bar restarts.
 - **Caffeine keeps the PC running with the lid closed.** While it is on, closing the lid only turns the screen off; every program goes on working. When caffeine ends, the lid does again what it did before.
 - **Activity bubbles instead of the glow.** The glow behind the quick-settings buttons is gone. Each job now has its own round bubble beside the buttons: charging, a download, a file copy and a busy program, all at the same time if need be. A bubble has the percent in it, or a sign when the job reports none. A check mark means finished, a red one failed. Two looks in settings → Icons and bubbles: *Filling bubble*, which fills up like water, and *Ring bubble*.

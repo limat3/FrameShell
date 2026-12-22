@@ -1,3 +1,28 @@
+# FrameShell v2.0.0
+
+Everything since v1.31.0, in short. The entries below have the details.
+
+## New
+
+- **A new look for Settings**, in the style of Ubuntu: a grey sidebar with plain icons, white cards, orange switches and one header bar. The welcome guide matches, with a new banner, and the app has a new icon.
+- **The three-finger window switcher is back.** The cards follow your fingers, and lifting picks the middle one. Esc, a click beside the cards or a swipe down leaves without changing window.
+- **Twelve new window switcher styles**, for the three-finger swipe and for Alt+Tab, and a new speed with hardly any animation.
+- **Alt+Tab can open the overview**, with your last four Edge or Chrome tabs after the windows, and an X on each card to close that window.
+- **Folders in Explorer can follow the wallpaper colour.** Off until you turn it on; Windows asks for admin.
+- **A "Windows default" gesture choice** leaves a swipe to Windows.
+
+## Changed
+
+- **Smoother everywhere on the bar.** Everything that moves now follows the screen refresh, and slow checks run in the background.
+- Quit and Uninstall are in the menu (three lines) at the top of the Settings sidebar.
+- Volume gestures show the Windows volume slider.
+
+## Fixed
+
+- The window switcher could stay stuck on screen until a restart.
+- The little traveller jerked and left trails behind.
+- With islands in the accent colour, some icons and the dot under the active app were invisible.
+
 # FrameShell v1.31.13
 
 ## Changed

@@ -1,3 +1,25 @@
+# FrameShell v2.1.0
+
+Everything since v2.0.0, in short. The entries below have the details.
+
+## New
+
+- **A Hyprland look for the bar**: workspace dots on the left, the clock in the middle, and a volume bar, ring gauges and a power button on the right. Each gauge (CPU, memory, battery, disk) has its own switch.
+- **Eight new icon styles**: macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You and Pixel art.
+- **Workspaces**: save the windows you have open as a set and bring them all back with one click.
+- **Workspace dots in every look**, one for each Windows desktop.
+- **Dark mode for the Settings window**: pure black with electric purple.
+- **Battery percentage and a volume button on the desktop widget.**
+
+## Changed
+
+- The Line, Filled and Duotone icon styles, the icon weight and the icon colour setting are gone. If you used one of those styles, you now have the macOS icons.
+
+## Fixed
+
+- On the Hyprland look, icons and text can be read on light and dark wallpapers.
+- The big clock widget's folder icon was hard to see on a light wallpaper.
+
 # FrameShell v2.0.6
 
 ## New

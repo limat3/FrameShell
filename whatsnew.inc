@@ -1,3 +1,7 @@
+{1, L"v2.1.5"},
+{2, L"Changed"},
+{3, L"The wallpaper picker opens right away, with its pictures already there. Small thumbnails around your current wallpaper are loaded before you click, and it fades in twice as fast."},
+{3, L"The bar has Windows make thumbnails for your whole wallpaper folder in the background, so scrolling to a new part of it does not have to wait for them."},
 {1, L"v2.1.4"},
 {2, L"Changed"},
 {3, L"Explorer folders no longer take the wallpaper's colour. The feature and its switch are gone. If it was on, the bar puts the normal folder icons back by itself: Windows asks for admin once, and Explorer restarts when no folder is open."},

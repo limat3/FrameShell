@@ -1,3 +1,10 @@
+# FrameShell v2.1.5
+
+## Changed
+
+- **The wallpaper picker opens right away, with its pictures already there.** Small thumbnails around your current wallpaper are loaded before you click, and it fades in twice as fast.
+- The bar has Windows make thumbnails for your whole wallpaper folder in the background, so scrolling to a new part of it does not have to wait for them.
+
 # FrameShell v2.1.4
 
 ## Changed

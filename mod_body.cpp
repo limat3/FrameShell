@@ -12188,6 +12188,7 @@ static void WallTick() {  // from the 500 ms refresh
 // Clicking a picture sets it (with the engine's transition when the engine is on); the wheel, arrows and Home/End browse,
 // Esc or a click outside closes. Drawn by the graphics card, one frame per screen refresh; the small pictures come from
 // Windows' own thumbnail store on threads of their own, nearest to the middle first, so scrolling never waits for a file.
+// All of it is made ready beforehand (WpkWarm) and kept between uses, so a click only has to show it.
 struct WpkItem {
     std::wstring path;
     ID2D1Bitmap* thumb = nullptr;
@@ -12225,6 +12226,8 @@ struct WpkLoad {  // shared with the loading threads, which may outlive the pick
     std::vector<char> st;  // 0 to do, 1 being loaded or done, 2 unreadable
     std::vector<std::pair<int, std::vector<DWORD>>> out;
     int mid = 0, w = 0, h = 0;
+    int ahead = 0;     // how far the walk through the whole folder has come
+    bool lead = true;  // that walk is for one thread
     bool stop = false;
 };
 static std::shared_ptr<WpkLoad> g_wpkLoad;
@@ -12245,22 +12248,32 @@ static DWORD WINAPI WpkLoadThread(LPVOID p) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IWICImagingFactory* wic = nullptr;
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+    bool lead;
+    { std::lock_guard<std::mutex> l(L.mx); lead = std::exchange(L.lead, false); }
     while (wic) {
         int i = -1;
+        bool walk = false;  // only have Windows make its thumbnail, for later
         {
             std::unique_lock<std::mutex> l(L.mx);
             L.cv.wait(l, [&] {
                 for (int d = 0; !L.stop && d <= kWpkNear; d++)
                     for (int k : {L.mid + d, L.mid - d}) if (k >= 0 && k < (int)L.st.size() && !L.st[k]) { i = k; return true; }
+                if (!L.stop && lead && L.ahead < (int)L.st.size()) { i = L.ahead++; walk = true; return true; }
                 return L.stop;
             });
             if (L.stop) break;
-            L.st[i] = 1;
+            if (!walk) L.st[i] = 1;
         }
         IShellItemImageFactory* f = nullptr;
         HBITMAP hb = nullptr;
         IWICBitmap *from = nullptr, *pic = nullptr;
         if (SUCCEEDED(SHCreateItemFromParsingName(L.path[i].c_str(), nullptr, IID_PPV_ARGS(&f)))) f->GetImage({768, 768}, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &hb);
+        if (walk) {
+            Rel(f);
+            if (hb) DeleteObject(hb);
+            Sleep(20);  // in no hurry
+            continue;
+        }
         if (hb) wic->CreateBitmapFromHBITMAP(hb, nullptr, WICBitmapIgnoreAlpha, &from);
         pic = WallDecode(wic, L.path[i], L.w, L.h, from);  // from the thumbnail, or the file itself when Windows has none
         std::vector<DWORD> px((size_t)L.w * L.h);
@@ -12278,13 +12291,7 @@ static DWORD WINAPI WpkLoadThread(LPVOID p) {
 static void WpkClose() {
     if (g_wpk && !g_wpkClosing) { g_wpkClosing = true; g_wpkLastUs = 0; }
 }
-static void WpkDrop() {
-    WpkGpu& g = g_wpkG;
-    Rel(g.font); Rel(g.bold); Rel(g.back); Rel(g.br); Rel(g.rt); Rel(g.sc); Rel(g.fx); Rel(g.vis); Rel(g.tgt); Rel(g.dc); Rel(g.ctx); Rel(g.d3d);
-    if (g.wnd) DestroyWindow(g.wnd);
-    g = WpkGpu();
-}
-static void WpkFinish(bool drop = false) {
+static void WpkForget() {  // the pictures and the threads that load them
     if (g_wpkLoad) {
         { std::lock_guard<std::mutex> l(g_wpkLoad->mx); g_wpkLoad->stop = true; }
         g_wpkLoad->cv.notify_all();
@@ -12292,9 +12299,16 @@ static void WpkFinish(bool drop = false) {
     }
     for (auto& it : g_wpkItems) Rel(it.thumb);
     g_wpkItems.clear();
+}
+static void WpkDrop() {
+    WpkForget();
     WpkGpu& g = g_wpkG;
-    Rel(g.back);
-    g.backKey.clear();
+    Rel(g.font); Rel(g.bold); Rel(g.back); Rel(g.br); Rel(g.rt); Rel(g.sc); Rel(g.fx); Rel(g.vis); Rel(g.tgt); Rel(g.dc); Rel(g.ctx); Rel(g.d3d);
+    if (g.wnd) DestroyWindow(g.wnd);
+    g = WpkGpu();
+}
+static void WpkFinish(bool drop = false) {
+    WpkGpu& g = g_wpkG;
     g_wpkPump = false;
     g_wpk = nullptr;
     if (drop) WpkDrop();
@@ -12443,23 +12457,10 @@ static void WpkPoint() {  // what is under the pointer; also while the strip mov
     g_wpkBrowseHot = mine && WpkIn(WpkBrowse(), p);
 }
 
-static void WpkTick() {  // one frame, from the frame pump
+// Takes in what is ready: the blurred wallpaper and up to max pictures. True when there was something new.
+static bool WpkTake(int max) {
     WpkGpu& g = g_wpkG;
-    LARGE_INTEGER qc, qf;
-    QueryPerformanceCounter(&qc);
-    QueryPerformanceFrequency(&qf);
-    ULONGLONG us = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
-    if (!g_wpkLastUs) g_wpkLastUs = us;
-    float dt = std::min((us - g_wpkLastUs) / 1e6f, .05f);
-    g_wpkLastUs = us;
-    int steps = std::max(1, (int)ceilf(dt / .004f));
-    float hs = dt / steps, k = 220.f, c = 2 * sqrtf(k) * .9f;
-    for (int i = 0; i < steps; i++) { g_wpkVel += (-k * (g_wpkPos - g_wpkTarget) - c * g_wpkVel) * hs; g_wpkPos += g_wpkVel * hs; }
-    const float was = g_wpkOpen;
-    g_wpkOpen += ((g_wpkClosing ? 0.f : 1.f) - g_wpkOpen) * (1 - expf(-dt * 10));
-    if (!g_wpkClosing && g_wpkOpen > .997f) g_wpkOpen = 1;
-    if (g_wpkClosing && g_wpkOpen < .03f) { WpkFinish(); return; }
-    // the blurred wallpaper, as soon as it is there
+    bool got = false;
     if (g_bgBlur && g.backKey != g_bgKey) {
         std::wstring path;
         BITMAP m{};
@@ -12467,32 +12468,51 @@ static void WpkTick() {  // one frame, from the frame pump
             GdiFlush();
             Rel(g.back);
             g.rt->CreateBitmap(D2D1::SizeU(m.bmWidth, m.bmHeight), m.bmBits, m.bmWidthBytes, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), &g.back);
-            g.backIn = g_wpkOpen < .1f ? 1.f : 0.f;  // there from the start, or melting in
+            g.backIn = !g_wpk || g_wpkOpen < .1f ? 1.f : 0.f;  // there from the start, or melting in
+            got = true;
         }
         g.backKey = g_bgKey;
     }
-    g.backIn = std::min(1.f, g.backIn + dt * 4);
-    // pictures that have arrived, a few a frame, and a word to the loading threads about where we are
     const int mid = (int)lroundf(g_wpkPos);
-    const float W = (float)g_wpkW;
-    {
-        WpkLoad& L = *g_wpkLoad;
-        std::lock_guard<std::mutex> l(L.mx);
-        for (int i = 0; i < 3 && !L.out.empty(); i++) {
-            auto [at, px] = std::move(L.out.back());
-            L.out.pop_back();
-            WpkItem& it = g_wpkItems[at];
-            const D2D1_RECT_F r = WpkRect(at);
-            it.in = r.right < 0 || r.left > W ? 1.f : 0.f;  // no fading for what is off the screen
-            g.rt->CreateBitmap(D2D1::SizeU(L.w, L.h), px.data(), L.w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), &it.thumb);
-        }
-        if (L.mid != mid) {
-            L.mid = mid;
-            for (int i = 0; i < (int)g_wpkItems.size(); i++)  // far behind: Windows still has it
-                if (g_wpkItems[i].thumb && abs(i - mid) > kWpkNear * 2) { Rel(g_wpkItems[i].thumb); L.st[i] = 0; }
-            L.cv.notify_all();
-        }
+    WpkLoad& L = *g_wpkLoad;
+    std::lock_guard<std::mutex> l(L.mx);
+    for (int i = 0; i < max && !L.out.empty(); i++) {
+        auto [at, px] = std::move(L.out.back());
+        L.out.pop_back();
+        WpkItem& it = g_wpkItems[at];
+        const D2D1_RECT_F r = WpkRect(at);
+        it.in = !g_wpk || r.right < 0 || r.left > g_wpkW ? 1.f : 0.f;  // no fading for what is off the screen
+        g.rt->CreateBitmap(D2D1::SizeU(L.w, L.h), px.data(), L.w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), &it.thumb);
+        got = true;
     }
+    if (L.mid != mid) {
+        L.mid = mid;
+        for (int i = 0; i < (int)g_wpkItems.size(); i++)  // far behind: Windows still has it
+            if (g_wpkItems[i].thumb && abs(i - mid) > kWpkNear * 2) { Rel(g_wpkItems[i].thumb); L.st[i] = 0; }
+        L.cv.notify_all();
+        got = true;
+    }
+    return got;
+}
+
+static void WpkTick() {  // one frame, from the frame pump
+    WpkGpu& g = g_wpkG;
+    LARGE_INTEGER qc, qf;
+    QueryPerformanceCounter(&qc);
+    QueryPerformanceFrequency(&qf);
+    ULONGLONG us = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
+    if (!g_wpkLastUs) g_wpkLastUs = us - 16000;  // the first frame already shows something
+    float dt = std::min((us - g_wpkLastUs) / 1e6f, .05f);
+    g_wpkLastUs = us;
+    int steps = std::max(1, (int)ceilf(dt / .004f));
+    float hs = dt / steps, k = 220.f, c = 2 * sqrtf(k) * .9f;
+    for (int i = 0; i < steps; i++) { g_wpkVel += (-k * (g_wpkPos - g_wpkTarget) - c * g_wpkVel) * hs; g_wpkPos += g_wpkVel * hs; }
+    const float was = g_wpkOpen;
+    g_wpkOpen += ((g_wpkClosing ? 0.f : 1.f) - g_wpkOpen) * (1 - expf(-dt * 18));
+    if (!g_wpkClosing && g_wpkOpen > .997f) g_wpkOpen = 1;
+    if (g_wpkClosing && g_wpkOpen < .03f) { WpkFinish(); return; }
+    WpkTake(3);
+    g.backIn = std::min(1.f, g.backIn + dt * 4);
     WpkPoint();
     for (int i = 0; i < (int)g_wpkItems.size(); i++) {
         WpkItem& it = g_wpkItems[i];
@@ -12540,8 +12560,7 @@ static LRESULT CALLBACK WpkProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
-static void WpkOpen() {
-    if (g_wpk) return;
+static bool WpkReady() {  // the window, the list of pictures and the threads loading them, for the folder, screen and wallpaper of now
     std::wstring dir = g_s.wallFolder;
     bool sub = false;
     if (dir.empty() || GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES) {  // no folder set: the pictures that come with Windows
@@ -12550,28 +12569,8 @@ static void WpkOpen() {
         dir = std::wstring(wd) + L"\\Web\\Wallpaper";
         sub = true;
     }
-    g_wpkItems.clear();
-    g_wpkLoad = std::make_shared<WpkLoad>();
-    g_wpkLoad->path = ScanPics(dir, sub);
-    for (auto& p : g_wpkLoad->path) g_wpkItems.push_back({p});
     g_wpkW = g_mon.right - g_mon.left;
     g_wpkH = g_mon.bottom - g_mon.top;
-    std::wstring cur = g_s.wallOn && !g_wPath.empty() ? g_wPath : WallpaperPath();
-    g_wpkCur = -1;
-    for (int i = 0; i < (int)g_wpkItems.size(); i++) if (!_wcsicmp(g_wpkItems[i].path.c_str(), cur.c_str())) g_wpkCur = i;
-    g_wpkPos = g_wpkTarget = (float)std::max(0, g_wpkCur);
-    g_wpkVel = g_wpkOpen = 0;
-    g_wpkHover = -1;
-    g_wpkClosing = g_wpkBrowseHot = false;
-    g_wpkLastUs = 0;
-    g_wpkLoad->st.assign(g_wpkItems.size(), 0);
-    g_wpkLoad->mid = (int)g_wpkPos;
-    g_wpkLoad->w = WpkTw();
-    g_wpkLoad->h = WpkTh();
-    for (int i = 0; i < 3; i++) {
-        auto* own = new std::shared_ptr<WpkLoad>(g_wpkLoad);
-        if (HANDLE t = CreateThread(nullptr, 0, WpkLoadThread, own, 0, nullptr)) CloseHandle(t); else delete own;
-    }
     WpkGpu& g = g_wpkG;
     if (g.wnd && (g.w != g_wpkW || g.h != g_wpkH || g.face != g_font || FAILED(g.d3d->GetDeviceRemovedReason()))) WpkDrop();
     if (!g.wnd) {
@@ -12580,9 +12579,49 @@ static void WpkOpen() {
         g.w = g_wpkW;
         g.h = g_wpkH;
         g.face = g_font;
-        if (!g.wnd || !WpkGpuMake()) { WpkFinish(true); return; }
+        if (!g.wnd || !WpkGpuMake()) { WpkDrop(); return false; }
     }
-    g_wpk = g.wnd;
+    auto pics = ScanPics(dir, sub);
+    const bool fresh = !g_wpkLoad || g_wpkLoad->path != pics;
+    if (fresh) {
+        WpkForget();
+        for (auto& p : pics) g_wpkItems.push_back({p});
+        g_wpkLoad = std::make_shared<WpkLoad>();
+        g_wpkLoad->st.assign(pics.size(), 0);
+        g_wpkLoad->path = std::move(pics);
+        g_wpkLoad->w = WpkTw();
+        g_wpkLoad->h = WpkTh();
+    }
+    std::wstring cur = g_s.wallOn && !g_wPath.empty() ? g_wPath : WallpaperPath();
+    g_wpkCur = -1;
+    for (int i = 0; i < (int)g_wpkItems.size(); i++) if (!_wcsicmp(g_wpkItems[i].path.c_str(), cur.c_str())) g_wpkCur = i;
+    g_wpkPos = g_wpkTarget = (float)std::max(0, g_wpkCur);
+    if (fresh) {
+        g_wpkLoad->mid = (int)g_wpkPos;
+        for (int i = 0; i < 3; i++) {
+            auto* own = new std::shared_ptr<WpkLoad>(g_wpkLoad);
+            if (HANDLE t = CreateThread(nullptr, 0, WpkLoadThread, own, 0, nullptr)) CloseHandle(t); else delete own;
+        }
+    }
+    return true;
+}
+static void WpkWarm() {  // from the 500 ms refresh, while nothing moves: everything ready before the button is clicked
+    static int n;
+    static bool failed;
+    if (!g_s.showWall) { if (g_wpkG.wnd) WpkDrop(); return; }
+    if (failed || g_game) return;
+    if (n++ % 10 == 0 && !WpkReady()) { failed = true; return; }  // a click still tries again
+    if (g_wpkLoad && WpkTake(8) && !WpkDraw()) WpkDrop();  // drawn once unseen: the first frame of all is the slow one
+}
+
+static void WpkOpen() {
+    if (g_wpk || !WpkReady()) return;
+    g_wpkVel = g_wpkOpen = 0;
+    g_wpkHover = -1;
+    for (auto& it : g_wpkItems) it.hot = 0;
+    g_wpkClosing = g_wpkBrowseHot = false;
+    g_wpkLastUs = 0;
+    g_wpk = g_wpkG.wnd;
     SetWindowPos(g_wpk, nullptr, g_mon.left, g_mon.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     ShowWindow(g_wpk, SW_SHOW);
     SetWindowPos(g_wpk, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
@@ -12591,8 +12630,7 @@ static void WpkOpen() {
     SetForegroundWindow(g_wpk);
     SetFocus(g_wpk);
     RedrawAll();
-    g_wpkPump = true;
-    FrameKick();
+    WpkTick();
 }
 
 static void WpkToggle() {
@@ -15789,6 +15827,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 WallTick();
                 FolderTick();
                 if (!g_ov && !g_sw) BgPrepare();  // both draw these pictures
+                if (!g_wpk && !g_ov && !g_sw && !Moving()) WpkWarm();
                 if (!FramesOn()) Redraw();  // also ticks the clock
                 PanelTick();
             } else if (w == ID_ACT) {

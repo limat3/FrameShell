@@ -1,3 +1,11 @@
+# FrameShell v2.0.1
+
+## New
+
+- **Workspaces: save the windows you have open as a set and bring them all back with one click.** Opening one puts each window back in its place and size, starts the programs that are closed and minimises everything else. Nothing is ever closed.
+- Open the list from the new button on the bar, with Win+Ctrl+W, or from a touchpad swipe or a screen corner (pick Workspaces in Settings).
+- Save open windows asks for a name and shows the list, so you can leave windows out. Right-click a workspace to update or delete it.
+
 # FrameShell v2.0.0
 
 Everything since v1.31.0, in short. The entries below have the details.

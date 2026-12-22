@@ -21,7 +21,7 @@ static const Opt kCorner[] = {
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
     {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
-    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}};
+    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}, {L"workspaces", L"Workspaces"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
@@ -43,7 +43,7 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
     {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
     {L"ocr", L"Screenshot and read its text"}, \
-    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}
+    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}, {L"workspaces", L"Workspaces (saved sets of windows)"}
 
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
@@ -210,6 +210,8 @@ static Field g_fields[] = {
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 13},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 2},
     {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 2},
+    {L"showWorkspaces", L"Workspaces button (saved sets of windows)", T_CHK, nullptr, 0, 2},
+    {L"workspaceHotkey", L"Win+Ctrl+W opens Workspaces", T_CHK, nullptr, 0, 2},
     {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
     {L"gameAuto", L"Start by itself in a full-screen game", T_CHK, nullptr, 0, 2},
     {L"gamePower", L"Best-performance power mode", T_CHK, nullptr, 0, 2},
@@ -372,7 +374,7 @@ static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accent
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};

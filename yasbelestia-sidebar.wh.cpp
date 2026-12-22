@@ -303,6 +303,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Notify once per 5-hour block when the AI usage passes 90 percent
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
+- showWorkspaces: true
+  $name: Show the workspaces button (saved sets of windows)
+- workspaceHotkey: true
+  $name: Win+Ctrl+W opens the workspaces panel
 - showGaming: false
   $name: Show the gaming mode button (freezes the apps in the list below so the game gets the PC)
 - gameApps: "chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,Spotify.exe,WhatsApp.exe,Telegram.exe,Slack.exe,Teams.exe,ms-teams.exe,OneDrive.exe,Dropbox.exe,EXCEL.EXE,WINWORD.EXE,POWERPNT.EXE,Notion.exe"
@@ -645,6 +649,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
+  - workspaces: Workspaces (saved sets of windows)
 - hotCornerTopRight: spotlight
   $name: Top-right hot corner
   $options:
@@ -665,6 +670,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
+  - workspaces: Workspaces (saved sets of windows)
 - hotCornerBottomLeft: pinnedapps
   $name: Bottom-left hot corner
   $options:
@@ -685,6 +691,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
+  - workspaces: Workspaces (saved sets of windows)
 - hotCornerBottomRight: taskview
   $name: Bottom-right hot corner
   $options:
@@ -705,6 +712,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - meetings: Meeting and notes window (Meetings tab)
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
+  - workspaces: Workspaces (saved sets of windows)
 - overviewBackground: wallpaper
   $name: Activities overview backdrop
   $options:
@@ -794,7 +802,7 @@ struct Settings {
     bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
     float iconW = 1.7f;               // stroke width of the line icons
-    bool showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
+    bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
@@ -984,14 +992,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_WORK, L"workspaces"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1081,6 +1089,8 @@ static void LoadSettings() {
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
+    g_s.showWork = flag(L"showWorkspaces");
+    g_s.workKey = flag(L"workspaceHotkey");
     g_s.gameAuto = flag(L"gameAuto");
     g_s.gamePower = flag(L"gamePower");
     g_s.gameDnd = flag(L"gameDnd");
@@ -1385,6 +1395,7 @@ static bool g_pinBoth;  // the pinned apps flyout also lists the pinned files an
 static int g_panelKind = -1;   // K_BAT, K_CLOCK or -1
 static POINT g_menuOrigin;     // where an app's right-click menu was opened
 static DWORD g_menuAway;       // since when the pointer has been away from that menu (it closes after 100 ms)
+static bool g_panelKeep;       // opened by a key or a swipe: it waits for the pointer before the away timer counts
 static DWORD g_panelAway;      // since when the pointer has been away from the sidebar and the flyout
 static int g_tick;
 static float g_barT = 1, g_barTarget = 1;  // auto-hide: 1 shown, 0 hidden
@@ -4872,6 +4883,12 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.f, cy - 1.5f), 1.f, 1.f), br, w, ss);
             break;
         }
+        case K_WORK: {  // two windows, one behind the other
+            auto a = D2D1::RoundedRect(D2D1::RectF(cx - 9.f, cy - 3.f, cx + 4.f, cy + 7.5f), 2.5f, 2.5f);
+            shape([&] { rt->FillRoundedRectangle(a, br); }, [&] { rt->DrawRoundedRectangle(a, br, w, ss); });
+            line(-4.5f, -7.f, 7.f, -7.f); line(7.f, -7.f, 9.f, -5.f); line(9.f, -5.f, 9.f, 3.f);
+            break;
+        }
         case K_LAUNCH:  // four tiles
             for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
                 auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
@@ -4935,6 +4952,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
             case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
             case K_GAME: c = D2D1::ColorF(0.45f, 0.90f, 0.45f); break;
+            case K_WORK: c = D2D1::ColorF(0.60f, 0.70f, 1.f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -5925,6 +5943,7 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
+            {K_WORK, 0, L"", g_glyphFmt, false, false, g_s.showWork, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
@@ -6134,7 +6153,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME || b.k == K_WORK;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -6625,7 +6644,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -7840,6 +7859,269 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     for (HGDIOBJ o : {(HGDIOBJ)g_mdFont, (HGDIOBJ)g_mdFontB, (HGDIOBJ)g_mdFontS, (HGDIOBJ)g_mdFontI, (HGDIOBJ)g_mdBg, (HGDIOBJ)g_mdField}) DeleteObject(o);
 }
 
+static BOOL CALLBACK EnumAllProc(HWND, LPARAM);
+static void HidePanel();
+static void DrawPanel();
+static void WsSaveBox();
+// ---------------------------------------------------------------- Workspaces
+// A workspace is a named set of windows: the program of each, where it was and whether it was maximised or minimised. Opening one moves
+// the windows that are there, starts what is missing, and minimises the rest (nothing is ever closed).
+// Kept in %APPDATA%\FrameShell\workspaces.txt (UTF-8): "W <tab> name", then a "A" line for each window, top window first.
+// shortcut: windows of the current virtual desktop only, and what an app had open inside (folders, pages) is not remembered.
+struct WsWin { std::wstring exe, args, title; int show = 0; RECT r{}; };  // show: 0 normal, 1 maximised, 2 minimised
+struct Workspace { std::wstring name; std::vector<WsWin> wins; };
+static std::vector<Workspace> g_ws;
+static std::atomic<int> g_wsGen;  // a newer pick stops the worker of the one before it
+static const WCHAR kWsStore[] = L"shell:AppsFolder\\";
+
+static std::wstring WsPath() {
+    WCHAR p[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
+    std::wstring d = std::wstring(p) + L"\\FrameShell";
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d + L"\\workspaces.txt";
+}
+static std::vector<Workspace> WsParse(const std::wstring& t) {  // a line that makes no sense is skipped
+    std::vector<Workspace> out;
+    for (size_t p = 0; p < t.size();) {
+        size_t e = std::min(t.find(L'\n', p), t.size());
+        std::vector<std::wstring> f(1);
+        for (size_t i = p; i < e; i++) if (t[i] == L'\t') f.emplace_back(); else if (t[i] != L'\r') f.back() += t[i];
+        p = e + 1;
+        if (f[0] == L"W" && f.size() >= 2 && !f[1].empty()) out.push_back({f[1], {}});
+        else if (f[0] == L"A" && f.size() >= 9 && !out.empty() && !f[6].empty()) {
+            WsWin w;
+            w.show = std::clamp(_wtoi(f[1].c_str()), 0, 2);
+            w.r = {_wtoi(f[2].c_str()), _wtoi(f[3].c_str()), _wtoi(f[4].c_str()), _wtoi(f[5].c_str())};
+            w.exe = f[6]; w.args = f[7]; w.title = f[8];
+            out.back().wins.push_back(w);
+        }
+    }
+    return out;
+}
+static std::wstring WsText(const std::vector<Workspace>& all) {
+    std::wstring t;
+    auto clean = [](std::wstring s) { for (auto& c : s) if (c < 32) c = L' '; return s; };
+    for (auto& ws : all) {
+        t += L"W\t" + clean(ws.name) + L"\n";
+        for (auto& w : ws.wins)
+            t += L"A\t" + std::to_wstring(w.show) + L"\t" + std::to_wstring(w.r.left) + L"\t" + std::to_wstring(w.r.top) + L"\t" + std::to_wstring(w.r.right) + L"\t" +
+                 std::to_wstring(w.r.bottom) + L"\t" + clean(w.exe) + L"\t" + clean(w.args) + L"\t" + clean(w.title) + L"\n";
+    }
+    return t;
+}
+static void WsLoad() {
+    g_ws.clear();
+    HANDLE h = CreateFileW(WsPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = GetFileSize(h, nullptr), got = 0;
+    std::string b(n < (4u << 20) ? n : 0, 0);
+    if (!b.empty()) ReadFile(h, b.data(), (DWORD)b.size(), &got, nullptr);
+    CloseHandle(h);
+    g_ws = WsParse(Utf8((const UCHAR*)b.data(), got));
+}
+static bool WsStore() {  // written beside the old file and swapped in, so a crash half way cannot lose the list
+    std::wstring t = WsText(g_ws), path = WsPath(), tmp = path + L".new";
+    std::string b(WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), b.data(), (int)b.size(), nullptr, nullptr);
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD w = 0;
+    const bool ok = WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr) && w == b.size();
+    CloseHandle(h);
+    return ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+static std::wstring WsArgs(const std::wstring& rl) {  // the profile, or the installed web app, out of a browser window's relaunch command
+    std::wstring out;
+    for (PCWSTR k : {L"--profile-directory=", L"--app-id="}) {
+        size_t p = rl.find(k);
+        if (p == std::wstring::npos) continue;
+        const bool q = p && rl[p - 1] == L'"';  // "--key=a b", or --key="a b"
+        bool in = q;
+        size_t e = p;
+        for (; e < rl.size() && (in || rl[e] != L' '); e++) if (rl[e] == L'"') { if (q) break; in = !in; }
+        out += (out.empty() ? L"" : L" ") + (q ? L"\"" + rl.substr(p, e - p) + L"\"" : rl.substr(p, e - p));
+    }
+    return out;
+}
+// Which program a window belongs to, in a form that can be started again. False for a window that cannot be (no path, or our own).
+static bool WsIdentify(HWND h, WsWin& w) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid == GetCurrentProcessId()) return false;
+    w.exe = ExeOf(h);
+    w.args.clear();
+    if (w.exe.empty()) return false;
+    if (Lower(w.exe).ends_with(L"\\applicationframehost.exe")) {  // a Store app in Windows' shared frame: its app id is on the window
+        static const PROPERTYKEY kId = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        std::wstring id;
+        IPropertyStore* ps = nullptr;
+        if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(&ps)))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            if (SUCCEEDED(ps->GetValue(kId, &v)) && v.vt == VT_LPWSTR) id = v.pwszVal;
+            PropVariantClear(&v);
+            ps->Release();
+        }
+        if (id.empty()) return false;
+        w.exe = kWsStore + id;
+    } else if (BrowserOf(w.exe)) {  // the profile, or the installed web app, a browser window belongs to
+        w.args = WsArgs(RelaunchOf(h));
+    }
+    return true;
+}
+static std::vector<WsWin> WsCapture() {
+    std::vector<HWND> all;
+    std::vector<WsWin> out;
+    EnumWindows(EnumAllProc, (LPARAM)&all);
+    for (HWND h : all) {
+        WsWin w;
+        if (!WsIdentify(h, w)) continue;
+        WCHAR t[200] = L"";
+        WinText(h, t, ARRAYSIZE(t));
+        w.title = t;
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        GetWindowPlacement(h, &wp);
+        w.show = IsIconic(h) ? 2 : IsZoomed(h) ? 1 : 0;
+        if (w.show) w.r = wp.rcNormalPosition; else GetWindowRect(h, &w.r);  // a snapped window's real place is only in its rectangle
+        out.push_back(w);
+    }
+    return out;
+}
+static bool WsSame(const WsWin& a, const WsWin& b) {  // a: saved, b: open now
+    if (a.args != b.args && !(a.args.empty() && b.args.find(L"--app-id=") == std::wstring::npos)) return false;  // saved without a profile: any plain window of the browser
+    return a.exe.starts_with(kWsStore) || b.exe.starts_with(kWsStore) ? !_wcsicmp(a.exe.c_str(), b.exe.c_str()) : SameExe(a.exe, b.exe, 1);
+}
+// Every call is posted to the window's own thread, so a program that hangs cannot hold the others up
+static void WsPlace(HWND h, const WsWin& w) {
+    if (IsHungAppWindow(h)) return;
+    if (w.show == 2) { if (!IsIconic(h)) ShowWindowAsync(h, SW_SHOWMINNOACTIVE); return; }
+    RECT r = w.r;
+    if (r.right - r.left < 40 || r.bottom - r.top < 20) return;
+    if (!MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) {  // saved on a screen that is not there now: centred on the main one
+        RECT wa{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        const LONG W = std::min(r.right - r.left, wa.right - wa.left), H = std::min(r.bottom - r.top, wa.bottom - wa.top);
+        r.left = wa.left + (wa.right - wa.left - W) / 2; r.top = wa.top + (wa.bottom - wa.top - H) / 2;
+        r.right = r.left + W; r.bottom = r.top + H;
+    }
+    const bool mn = IsIconic(h), mx = !mn && IsZoomed(h);
+    if (w.show == 1) {
+        if (mx && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST)) return;
+        WINDOWPLACEMENT wp{sizeof(wp), WPF_ASYNCWINDOWPLACEMENT, SW_SHOWMAXIMIZED, {}, {-1, -1}, r};
+        SetWindowPlacement(h, &wp);
+        return;
+    }
+    RECT now{};
+    GetWindowRect(h, &now);
+    if (!mn && !mx && EqualRect(&now, &r)) return;
+    if (mn || mx) {
+        WINDOWPLACEMENT wp{sizeof(wp), WPF_ASYNCWINDOWPLACEMENT, SW_SHOWNOACTIVATE, {}, {-1, -1}, r};
+        SetWindowPlacement(h, &wp);
+    }
+    SetWindowPos(h, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+static bool WsStart(const WsWin& w) {
+    if (!w.exe.starts_with(kWsStore) && Lower(w.exe).find(L"\\windowsapps\\") == std::wstring::npos &&
+        GetFileAttributesW(w.exe.c_str()) == INVALID_FILE_ATTRIBUTES) return false;  // uninstalled: Windows would show an error box
+    std::wstring a = w.args;
+    if (BrowserOf(w.exe) && a.find(L"--app-id=") == std::wstring::npos) a += L" --new-window";
+    ShellRun(L"open", w.exe, a.empty() ? nullptr : a.c_str());
+    return true;
+}
+struct WsJob { Workspace ws; int gen; };
+static DWORD WINAPI WsThread(LPVOID p) {
+    std::unique_ptr<WsJob> j((WsJob*)p);
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    auto& W = j->ws.wins;
+    const size_t n = W.size();
+    struct Slot { HWND h = nullptr; ULONGLONG at = 0; bool skip = false; };
+    std::vector<Slot> s(n);
+    auto list = [] {
+        std::vector<HWND> v;
+        EnumWindows(EnumAllProc, (LPARAM)&v);
+        return v;
+    };
+    auto taken = [&](HWND h) { for (auto& x : s) if (x.h == h) return true; return false; };
+    const std::vector<HWND> before = list();
+    std::vector<std::pair<HWND, WsWin>> have;
+    for (HWND h : before) {
+        WsWin w;
+        if (!WsIdentify(h, w)) continue;
+        WCHAR t[200] = L"";
+        WinText(h, t, ARRAYSIZE(t));
+        w.title = t;
+        have.push_back({h, w});
+    }
+    for (int pass = 0; pass < 2; pass++)  // the window with the same title first, then any window of the same program
+        for (size_t i = 0; i < n; i++)
+            for (auto& [h, w] : have)
+                if (!s[i].h && !taken(h) && WsSame(W[i], w) && (pass || W[i].title == w.title)) s[i] = {h, GetTickCount64()};
+    for (size_t i = 0; i < n; i++) if (s[i].h) WsPlace(s[i].h, W[i]);
+    for (auto& [h, w] : have) if (!taken(h) && !IsIconic(h) && !IsHungAppWindow(h)) ShowWindowAsync(h, SW_SHOWMINNOACTIVE);
+    for (size_t i = n; i-- > 0;)  // the saved stacking, bottom window first
+        if (s[i].h && W[i].show != 2) SetWindowPos(s[i].h, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    for (size_t i = 0; i < n; i++) if (s[i].h && W[i].show != 2) { if (!IsHungAppWindow(s[i].h)) Focus(s[i].h); break; }
+    std::wstring gone;
+    for (size_t i = 0; i < n && g_wsGen == j->gen; i++) if (!s[i].h && !WsStart(W[i])) { s[i].skip = true; gone += (gone.empty() ? L"" : L", ") + std::wstring(PathFindFileNameW(W[i].exe.c_str())); }
+    if (!gone.empty()) ToastText(L"Workspace " + j->ws.name + L": could not find " + gone);
+    // New windows are put in place as they appear, and once more a moment later: many programs restore their own last place first
+    for (const ULONGLONG end = GetTickCount64() + 25000; GetTickCount64() < end && g_wsGen == j->gen; Sleep(80)) {
+        bool busy = false;
+        std::vector<HWND> now;
+        for (size_t i = 0; i < n; i++) {
+            if (s[i].h && s[i].at && !IsWindow(s[i].h)) s[i] = {};  // that was only a splash screen
+            if (s[i].skip) continue;
+            if (!s[i].h) {
+                busy = true;
+                if (now.empty()) now = list();
+                for (HWND h : now) {
+                    WsWin w;
+                    if (taken(h) || std::find(before.begin(), before.end(), h) != before.end() || !WsIdentify(h, w) || !WsSame(W[i], w)) continue;
+                    s[i] = {h, GetTickCount64()};
+                    WsPlace(h, W[i]);
+                    break;
+                }
+            } else if (s[i].at) {
+                busy = true;
+                if (GetTickCount64() - s[i].at > 700) { WsPlace(s[i].h, W[i]); s[i].at = 0; }
+            }
+        }
+        if (!busy) break;
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    return 0;
+}
+static void WsOpen(const Workspace& ws) {
+    auto* j = new WsJob{ws, ++g_wsGen};
+    if (HANDLE t = CreateThread(nullptr, 0, WsThread, j, 0, nullptr)) CloseHandle(t); else delete j;
+}
+static int WsFind(const std::wstring& name) {
+    for (size_t i = 0; i < g_ws.size(); i++) if (!_wcsicmp(g_ws[i].name.c_str(), name.c_str())) return (int)i;
+    return -1;
+}
+static void WsMenu(HWND owner, std::wstring name) {  // right-click on a workspace; by value: the list may be read again while the menu is open
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, 1, L"Open");
+    AppendMenuW(m, MF_STRING, 2, L"Update with the windows open now");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 3, L"Delete");
+    POINT p;
+    GetCursorPos(&p);
+    SetForegroundWindow(owner);
+    int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, owner, nullptr);
+    DestroyMenu(m);
+    WsLoad();
+    const int i = WsFind(name);
+    if (!c || i < 0) return;
+    if (c == 1) { HidePanel(); WsOpen(g_ws[i]); return; }
+    if (c == 2) { auto now = WsCapture(); if (now.empty()) return; g_ws[i].wins = now; }
+    else g_ws.erase(g_ws.begin() + i);
+    WsStore();
+    DrawPanel();
+}
+
 static std::vector<Row> BuildRows() {
     std::vector<Row> R;
     auto add = [&](RowType t, std::wstring text, std::wstring sub = L"") -> Row& {
@@ -8208,6 +8490,20 @@ static std::vector<Row> BuildRows() {
 #ifdef STANDALONE
             add(R_ITEM, L"Bar settings\x2026").act = A_BARSET;
 #endif
+            break;
+        }
+        case K_WORK: {
+            swprintf_s(b, L"%d", (int)g_ws.size());
+            add(R_TITLE, L"Workspaces", b);
+            if (g_ws.empty()) add(R_LABEL, L"Save the windows you have open as a set");
+            for (size_t i = 0; i < g_ws.size() && i < 14; i++) {
+                const size_t n = g_ws[i].wins.size();
+                Row& r = add(R_ITEM, g_ws[i].name, std::to_wstring(n) + (n == 1 ? L" window" : L" windows"));
+                r.act = A_WSOPEN; r.arg = (int)i;
+                if (n) r.exe = g_ws[i].wins[0].exe;
+            }
+            add(R_ITEM, L"Save open windows\x2026").act = A_WSSAVE;
+            if (!g_ws.empty()) add(R_LABEL, L"Right-click one to update or delete it");
             break;
         }
         case K_PINAPPS: {
@@ -8696,6 +8992,7 @@ static void DrawPanel() {
 static void HidePanel() {
     if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_PANELCLICK);
     g_panelKind = -1;
+    g_panelKeep = false;
     g_drag = -1;
     g_rowHover = -1;
     if (!g_panel.hwnd) return;
@@ -8722,6 +9019,7 @@ static void RefreshPanelData(bool opening) {
             break;
         case K_BT: ReadBluetooth(); ReadBtDevices(); break;
         case K_TRAY: ReadTray(); ReadDrives(); break;
+        case K_WORK: if (opening) WsLoad(); break;
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
         case K_WEATHER: if (opening) WxTick(); break;
         case K_AI: if (opening) AiTick(true); break;
@@ -8897,6 +9195,14 @@ static void RowClick(Row r) {  // by value: some actions close the panel
         case A_WXREFRESH: WxTick(true); break;
         case A_MEETJOIN: ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); HidePanel(); return;
         case A_MEETEDIT: HidePanel(); MeetDialog(1, nullptr); return;
+        case A_WSOPEN: {
+            if (r.arg >= (int)g_ws.size()) break;
+            const Workspace ws = g_ws[r.arg];
+            HidePanel();
+            WsOpen(ws);
+            return;
+        }
+        case A_WSSAVE: HidePanel(); WsSaveBox(); return;
         case A_MEETSET:
             HidePanel();
 #ifdef STANDALONE
@@ -9054,7 +9360,8 @@ static void PanelTick() {
     GetCursorPos(&p);
     bool inPanel = PtInRect(&g_panel.rc, p) != 0;
     bool inside = inPanel || PtInRect(&g_strips[0].rc, p) || g_drag >= 0;
-    if (inside) g_panelAway = 0;
+    if (inside) g_panelKeep = false;
+    if (inside || g_panelKeep) g_panelAway = 0;
     else if (!g_panelAway) g_panelAway = GetTickCount();
     else if (GetTickCount() - g_panelAway > 2000) { HidePanel(); return; }
     if (!inPanel) g_rowHover = -1;
@@ -13668,7 +13975,7 @@ static void SwStep(int dir, bool alt = false) {
 // ---------------------------------------------------------------- quick tools: notes, clipboard history, screenshot text, ask AI
 // Small windows opened by touchpad gestures. The clipboard history lives in memory only (never written to disk) and skips what
 // password managers mark as private. shortcut: text only, no images; the AI answer is one non-streamed reply of up to 1024 tokens.
-enum { QT_NOTES = 1, QT_CLIP, QT_ANSWER };
+enum { QT_NOTES = 1, QT_CLIP, QT_ANSWER, QT_SAVE };  // QT_SAVE: name a workspace
 static const WCHAR kQtClass[] = L"FsQuickTool";
 static const UINT WM_QT_OCR = WM_APP + 42, WM_QT_KEY = WM_APP + 43;
 static HWND g_qtWnd, g_qtEdit, g_qtList, g_qtHub, g_qtPrev;
@@ -13678,6 +13985,7 @@ static HFONT g_qtFont, g_qtFontB, g_qtFontS;
 static HBRUSH g_qtBg, g_qtField;
 static WNDPROC g_qtEditProc;
 static std::vector<std::wstring> g_clips;  // newest first
+static std::vector<WsWin> g_wsNew;         // the windows the workspace being saved will hold
 static std::vector<int> g_clipShown;       // the entries of g_clips the search lets through
 static ULONGLONG g_ocrWait, g_clipSelf;
 static DWORD WINAPI QtOcrThread(LPVOID);
@@ -13811,14 +14119,44 @@ static void QtClipPick() {
     if (prev && IsWindow(prev)) { Focus(prev); Sleep(120); SendChord({VK_CONTROL, 'V'}); }
 }
 
+static bool QtField() { return g_qtKind == QT_CLIP || g_qtKind == QT_SAVE; }  // a one-line field over a list
+static RECT QtSaveBtn(HWND h) { RECT rc; GetClientRect(h, &rc); return {rc.right - 104, 40, rc.right - 12, 76}; }
+static std::wstring QtName() {
+    WCHAR b[64] = L"";
+    GetWindowTextW(g_qtEdit, b, 64);
+    std::wstring s = b;
+    while (!s.empty() && iswspace(s.back())) s.pop_back();
+    while (!s.empty() && iswspace(s[0])) s.erase(0, 1);
+    return s;
+}
+static void QtSaveFill() {
+    const int top = (int)SendMessageW(g_qtList, LB_GETTOPINDEX, 0, 0);
+    SendMessageW(g_qtList, LB_RESETCONTENT, 0, 0);
+    for (auto& w : g_wsNew) {
+        std::wstring n = w.title.substr(0, 120);
+        for (auto& c : n) if (c < 32) c = L' ';
+        SendMessageW(g_qtList, LB_ADDSTRING, 0, (LPARAM)(n + (w.show == 2 ? L"  (minimised)" : L"")).c_str());
+    }
+    SendMessageW(g_qtList, LB_SETTOPINDEX, top, 0);
+}
+static void QtSaveDone() {
+    const std::wstring name = QtName();
+    if (name.empty() || g_wsNew.empty()) { MessageBeep(MB_OK); return; }
+    WsLoad();
+    const int i = WsFind(name);
+    if (i >= 0) g_ws[i] = {name, g_wsNew}; else g_ws.push_back({name, g_wsNew});
+    if (!WsStore()) { MessageBoxW(g_qtWnd, L"The workspace could not be saved.", L"FrameShell", MB_OK | MB_ICONWARNING); return; }
+    QtClose();
+}
+
 static void QtLayout() {
     if (!g_qtWnd) return;
     RECT rc;
     GetClientRect(g_qtWnd, &rc);
     int w = rc.right, h = rc.bottom;
     SetWindowRgn(g_qtWnd, CreateRoundRectRgn(0, 0, w + 1, h + 1, 40, 40), TRUE);  // the flyouts' 20 px corners
-    if (g_qtKind == QT_CLIP) {
-        MoveWindow(g_qtEdit, 28, 47, w - 56, 22, TRUE);
+    if (QtField()) {
+        MoveWindow(g_qtEdit, 28, 47, w - (g_qtKind == QT_SAVE ? 152 : 56), 22, TRUE);
         MoveWindow(g_qtList, 10, 82, w - 20, h - 94, TRUE);
     } else MoveWindow(g_qtEdit, 22, 54, w - 44, h - 74, TRUE);
 }
@@ -13827,9 +14165,10 @@ static LRESULT CALLBACK QtEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_KEYDOWN) {
         if (w == VK_ESCAPE) { PostMessageW(g_qtWnd, WM_CLOSE, 0, 0); return 0; }
         if (w == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+        if (g_qtKind == QT_SAVE && w == VK_RETURN) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
         if (g_qtKind == QT_CLIP && (w == VK_UP || w == VK_DOWN || w == VK_RETURN)) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
     }
-    if (m == WM_CHAR && g_qtKind == QT_CLIP && w == VK_RETURN) return 0;
+    if (m == WM_CHAR && QtField() && w == VK_RETURN) return 0;
     return CallWindowProcW(g_qtEditProc, h, m, w, l);
 }
 
@@ -13846,10 +14185,23 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             HPEN edge = CreatePen(PS_SOLID, 1, QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .16f));
             HGDIOBJ op = SelectObject(dc, edge), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
             RoundRect(dc, 0, 0, rc.right, rc.bottom, 40, 40);
-            if (g_qtKind == QT_CLIP) {  // the search field, a lighter rounded track like the flyout sliders
+            if (QtField()) {  // the text field, a lighter rounded track like the flyout sliders
                 SelectObject(dc, GetStockObject(NULL_PEN));
                 SelectObject(dc, g_qtField);
-                RoundRect(dc, 12, 40, rc.right - 12, 76, 18, 18);
+                RoundRect(dc, 12, 40, rc.right - (g_qtKind == QT_SAVE ? 112 : 12), 76, 18, 18);
+            }
+            if (g_qtKind == QT_SAVE) {
+                RECT b = QtSaveBtn(h);
+                HBRUSH ab = CreateSolidBrush(QtRgb(g_s.accent));
+                SelectObject(dc, ab);
+                RoundRect(dc, b.left, b.top, b.right, b.bottom, 18, 18);
+                SelectObject(dc, GetStockObject(NULL_BRUSH));
+                DeleteObject(ab);
+                SetBkMode(dc, TRANSPARENT);
+                SelectObject(dc, g_qtFontB);
+                SetTextColor(dc, g_s.accent.r * .299f + g_s.accent.g * .587f + g_s.accent.b * .114f > .55f ? RGB(20, 20, 24) : RGB(255, 255, 255));
+                WsLoad();
+                DrawTextW(dc, WsFind(QtName()) >= 0 ? L"Replace" : L"Save", -1, &b, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
             }
             SelectObject(dc, op);
             SelectObject(dc, ob);
@@ -13857,12 +14209,12 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetBkMode(dc, TRANSPARENT);
             SelectObject(dc, g_qtFontB);
             SetTextColor(dc, QtRgb(g_s.text));
-            RECT t{20, 12, rc.right - 110, 38};
+            RECT t{20, 12, rc.right - (g_qtKind == QT_SAVE ? 220 : 110), 38};
             DrawTextW(dc, g_qtTitle.c_str(), -1, &t, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
             SelectObject(dc, g_qtFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
             RECT e{0, 14, rc.right - 20, 38};
-            DrawTextW(dc, L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
+            DrawTextW(dc, g_qtKind == QT_SAVE ? L"Click \x2715 to leave a window out" : L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
             EndPaint(h, &ps);
             return 0;
         }
@@ -13888,6 +14240,11 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetTextColor(d->hDC, QtRgb(g_s.text));
             r.left += 12;
             r.right -= 8;
+            if (g_qtKind == QT_SAVE) {
+                RECT x{r.right - 24, r.top, r.right, r.bottom};
+                DrawTextW(d->hDC, L"\x2715", -1, &x, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+                r.right -= 32;
+            }
             DrawTextW(d->hDC, buf, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
             return TRUE;
         }
@@ -13898,7 +14255,7 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         }
         case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
-            bool field = (HWND)l == g_qtEdit && g_qtKind == QT_CLIP;
+            bool field = (HWND)l == g_qtEdit && QtField();
             SetTextColor((HDC)w, QtRgb(g_s.text));
             SetBkColor((HDC)w, field ? QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f) : QtRgb(g_s.bg));
             return (LRESULT)(field ? g_qtField : g_qtBg);
@@ -13907,6 +14264,18 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if ((HWND)l == g_qtEdit && HIWORD(w) == EN_CHANGE) {
                 if (g_qtKind == QT_NOTES) SetTimer(h, 1, 800, nullptr);
                 else if (g_qtKind == QT_CLIP) QtClipFill();
+                else if (g_qtKind == QT_SAVE) { RECT b = QtSaveBtn(h); InvalidateRect(h, &b, FALSE); }
+            } else if ((HWND)l == g_qtList && g_qtKind == QT_SAVE) {
+                if (HIWORD(w) != LBN_SELCHANGE) return 0;
+                const int i = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
+                POINT p;
+                RECT rc;
+                GetCursorPos(&p);
+                ScreenToClient(g_qtList, &p);
+                GetClientRect(g_qtList, &rc);
+                SendMessageW(g_qtList, LB_SETCURSEL, (WPARAM)-1, 0);  // so the next click on the same row counts again
+                if (i >= 0 && i < (int)g_wsNew.size() && p.x > rc.right - 42) { g_wsNew.erase(g_wsNew.begin() + i); QtSaveFill(); }
+                SetFocus(g_qtEdit);
             } else if ((HWND)l == g_qtList && HIWORD(w) == LBN_DBLCLK) QtClipPick();
             return 0;
         case WM_TIMER:
@@ -13914,12 +14283,18 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             QtSaveNotes();
             return 0;
         case WM_QT_KEY:
-            if (w == VK_RETURN) QtClipPick();
+            if (g_qtKind == QT_SAVE) QtSaveDone();
+            else if (w == VK_RETURN) QtClipPick();
             else if (g_qtList) {
                 int n = (int)SendMessageW(g_qtList, LB_GETCOUNT, 0, 0), s = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
                 if (n > 0) SendMessageW(g_qtList, LB_SETCURSEL, std::clamp(s + (w == VK_DOWN ? 1 : -1), 0, n - 1), 0);
             }
             return 0;
+        case WM_LBUTTONUP: {
+            RECT b = QtSaveBtn(h);
+            if (g_qtKind == QT_SAVE && PtInRect(&b, {(short)LOWORD(l), (short)HIWORD(l)})) QtSaveDone();
+            return 0;
+        }
         case WM_ACTIVATE:
             if (LOWORD(w) == WA_INACTIVE && g_qtKind == QT_CLIP) PostMessageW(h, WM_CLOSE, 0, 0);
             return 0;
@@ -13951,7 +14326,8 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
     g_qtField = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f));
     if (g_qtBg) DeleteObject(g_qtBg);
     g_qtBg = CreateSolidBrush(QtRgb(g_s.bg));
-    int w = kind == QT_CLIP ? 520 : 580, h = kind == QT_CLIP ? 440 : 420;
+    const bool list = kind == QT_CLIP || kind == QT_SAVE;
+    int w = list ? 520 : 580, h = list ? 440 : 420;
     int x = (g_mon.left + g_mon.right - w) / 2, y = (g_mon.top + g_mon.bottom - h) / 2 - 40;
     g_qtKind = kind;
     g_qtTitle = title;
@@ -13961,22 +14337,32 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_qtWnd, 20, &dark, sizeof(dark));
     DwmSetWindowAttribute(g_qtWnd, 33, &round, sizeof(round));
-    DWORD es = WS_CHILD | WS_VISIBLE | (kind == QT_CLIP ? ES_AUTOHSCROLL : WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) | (kind == QT_ANSWER ? ES_READONLY : 0);
+    DWORD es = WS_CHILD | WS_VISIBLE | (list ? ES_AUTOHSCROLL : WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) | (kind == QT_ANSWER ? ES_READONLY : 0);
     g_qtEdit = CreateWindowExW(0, L"EDIT", L"", es, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(g_qtEdit, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
     g_qtEditProc = (WNDPROC)SetWindowLongPtrW(g_qtEdit, GWLP_WNDPROC, (LONG_PTR)QtEditProc);
-    if (kind == QT_CLIP) {
+    if (list) {
         g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(g_qtList, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
-        QtClipFill();
+        if (kind == QT_CLIP) QtClipFill();
+        else { SendMessageW(g_qtEdit, EM_SETLIMITTEXT, 28, 0); QtSaveFill(); }
     } else SetWindowTextW(g_qtEdit, kind == QT_NOTES ? QtReadNotes().c_str() : body.c_str());
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
         for (HWND c : {g_qtEdit, g_qtList}) if (c) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     QtLayout();
+    if (kind == QT_SAVE) { SetWindowTextW(g_qtEdit, body.c_str()); SendMessageW(g_qtEdit, EM_SETSEL, 0, -1); }  // once the field has its width, or it stays scrolled
     ShowWindow(g_qtWnd, SW_SHOW);
     Focus(g_qtWnd);
     SetFocus(g_qtEdit);
     if (kind == QT_NOTES) SendMessageW(g_qtEdit, EM_SETSEL, -1, -1);
+}
+
+static void WsSaveBox() {
+    g_wsNew = WsCapture();
+    WsLoad();
+    int n = 1;
+    while (WsFind(L"Workspace " + std::to_wstring(n)) >= 0) n++;
+    QtOpen(QT_SAVE, L"Save workspace", L"Workspace " + std::to_wstring(n));
 }
 
 // ---- the clipboard watcher (also how a screenshot is noticed for the text reader)
@@ -14160,6 +14546,15 @@ static void CycleWin(int dir) {
     HWND to = dir > 0 ? w[1] : w.back();
     if (HANDLE th = CreateThread(nullptr, 0, SwFocusThread, to, 0, nullptr)) CloseHandle(th); else Focus(to);
 }
+static void WsPanel(int c) {  // beside its button on the bar, or in the corner it was called from
+    if (g_panelKind == K_WORK) { HidePanel(); return; }
+    const Hit* b = nullptr;
+    for (auto& x : g_hits) if (x.kind == K_WORK) b = &x;
+    if (c >= 0) CornerPanel(K_WORK, c);
+    else if (b) TogglePanel(K_WORK, HitAnchor(b->r));
+    else CornerPanel(K_WORK, (g_s.barRight ? 1 : 0) + (g_s.barSide == 3 ? 2 : 0));
+    g_panelKeep = true;
+}
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
     else if (a == L"activities") OpenActivities();
@@ -14176,6 +14571,7 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
     else if (a == L"gaming") GameToggle();
+    else if (a == L"workspaces") WsPanel(c);
     else if (a == L"switcher") SwStep(1);
     else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
@@ -15012,6 +15408,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             } else if (st && st->edge == 4 && g_panelKind == K_TRAY) {  // a tray row: its menu
                 int i = PanelRowAt((float)(short)HIWORD(l));
                 if (i >= 0 && g_rows[i].act == A_TRAYOPEN && g_rows[i].arg < (int)g_tray.size()) TrayMenu(g_strips[0].hwnd, g_tray[g_rows[i].arg].exe);
+            } else if (st && st->edge == 4 && g_panelKind == K_WORK) {
+                int i = PanelRowAt((float)(short)HIWORD(l));
+                if (i >= 0 && g_rows[i].act == A_WSOPEN) WsMenu(g_strips[0].hwnd, g_rows[i].text);
             }
             return 0;
         case WM_MOUSEWHEEL:
@@ -15254,6 +15653,8 @@ static void BuildStrips() {
     DrawStrip(g_strips[0]);
     if (g_s.spotHotkey && !RegisterHotKey(nullptr, 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE))
         Wh_Log(L"Alt+Space is taken by another program");
+    if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
+        Wh_Log(L"Win+Ctrl+W is taken by another program");
     GestHandOff(false);
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
@@ -15269,6 +15670,7 @@ static void DestroyStrips() {
     g_ovFocus = nullptr;
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
+    UnregisterHotKey(nullptr, 2);
     GestRegister(nullptr);
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
@@ -15351,7 +15753,7 @@ static DWORD WINAPI UiThread(void*) {
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
         if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
-        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }

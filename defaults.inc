@@ -84,6 +84,8 @@
 {L"aiCrit", L"95"},
 {L"aiNotify", L"true"},
 {L"showWallpaper", L"false"},
+{L"showWorkspaces", L"true"},
+{L"workspaceHotkey", L"true"},
 {L"showGaming", L"false"},
 {L"gameApps", L"chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,Spotify.exe,WhatsApp.exe,Telegram.exe,Slack.exe,Teams.exe,ms-teams.exe,OneDrive.exe,Dropbox.exe,EXCEL.EXE,WINWORD.EXE,POWERPNT.EXE,Notion.exe"},
 {L"gameAuto", L"false"},

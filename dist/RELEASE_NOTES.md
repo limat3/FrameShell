@@ -1,3 +1,9 @@
+# FrameShell v1.31.4
+
+## Fixed
+
+- **The little traveller moves cleanly again.** It no longer leaves smoke or trails behind or jerks along: the bar is redrawn fully for each frame, as before the earlier speed-up, and memory is no longer handed back once a minute while the traveller is on, which caused a hitch.
+
 # FrameShell v1.31.3
 
 ## New

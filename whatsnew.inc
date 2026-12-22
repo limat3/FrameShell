@@ -1,3 +1,6 @@
+{1, L"v1.31.4"},
+{2, L"Fixed"},
+{3, L"The little traveller moves cleanly again. It no longer leaves smoke or trails behind or jerks along: the bar is redrawn fully for each frame, as before the earlier speed-up, and memory is no longer handed back once a minute while the traveller is on, which caused a hitch."},
 {1, L"v1.31.3"},
 {2, L"New"},
 {3, L"Recent browser tabs in Alt+Tab. After the windows, the overview shows the last four tabs you used in Edge or Chrome (not the one already showing) as cards with the tab title. Pick one to switch to that browser window and open the tab. Typing in the overview filters tabs too."},

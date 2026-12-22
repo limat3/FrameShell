@@ -222,6 +222,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Visualizer:** reacts to system audio. Show it in the widget, faintly behind the app icons on the bar, and as a line along the frame that glows with the bass. Rounded bars, mirrored bars, waveform, filled wave or dots, with a sensitivity setting.
 
 ### Look
+- **Dark mode for Settings** (settings → Theme and colours → *Dark mode for this window*): pure black with electric purple.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details. App icons are hidden unless you turn on *show the app icons too*.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.

@@ -1,3 +1,9 @@
+# FrameShell v2.0.3
+
+## New
+
+- **Dark mode for the Settings window**: pure black for OLED screens, with electric purple switches and buttons. Turn it on at the top of Theme and colours. It changes at once, and the welcome guide follows it.
+
 # FrameShell v2.0.2
 
 ## New

@@ -1,3 +1,6 @@
+{1, L"v2.0.3"},
+{2, L"New"},
+{3, L"Dark mode for the Settings window: pure black for OLED screens, with electric purple switches and buttons. Turn it on at the top of Theme and colours. It changes at once, and the welcome guide follows it."},
 {1, L"v2.0.2"},
 {2, L"New"},
 {3, L"A Hyprland look for the bar (Settings, Bar and frame, Look of the bar). Workspace dots on the left, the clock in the middle, and on the right a volume bar, plain icons, ring gauges for processor, memory, battery and disk, and a power button. Point at a gauge to read it. App icons are hidden in this look; a switch brings them back."},

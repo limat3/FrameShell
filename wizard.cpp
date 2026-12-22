@@ -197,7 +197,7 @@ static void WzPaint(HDC dc, RECT rc) {
                 RRX(dc, tr, 10, on ? kAccent : kOff);
                 int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
                 RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
-                RRX(dc, kn, 8, on ? RGB(255, 255, 255) : kPanel);
+                RRX(dc, kn, 8, RGB(255, 255, 255));
             }
             break;
         }
@@ -236,7 +236,7 @@ static void WzPaint(HDC dc, RECT rc) {
         hit(b, WZ_BACK);
     }
     RECT n = Dr(504, 444, 600, 480);
-    RRX(dc, n, 8, hov(n) ? kLink : kAction);
+    RRX(dc, n, 8, hov(n) ? kActHi : kAction);
     Txt(dc, g_wzStep == 0 ? L"Start" : g_wzStep == kWzSteps - 1 ? L"Finish" : L"Next", n, RGB(255, 255, 255), g_fontB, DT_CENTER);
     hit(n, WZ_NEXT);
 }
@@ -344,8 +344,8 @@ static int RunWizard(HINSTANCE inst) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     GetWindowRect(g_wz, &wr);
     SetWindowPos(g_wz, HWND_TOP, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2, 0, 0, SWP_NOSIZE);
-    BOOL dark = FALSE;
-    DwmSetWindowAttribute(g_wz, 20, &dark, sizeof(dark));
+    SetLook(ShimGet(L"settingsDark") == L"true");  // the same look as the Settings window
+    DarkFrame(g_wz);
     COLORREF cap = kBg;
     DwmSetWindowAttribute(g_wz, 35, &cap, sizeof(cap));
     ShowWindow(g_wz, SW_SHOW);

@@ -281,6 +281,7 @@ static Field g_fields[] = {
     {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 5},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"copilotRightCtrl", L"Copilot key acts as Right Ctrl", T_CHK, nullptr, 0, 9},
+    {L"settingsDark", L"Dark mode for this window (black and purple)", T_CHK, nullptr, 0, 0},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"lowResource", L"Low resource mode: no traveller, cursor trail, sound bars or charging glow", T_CHK, nullptr, 0, 9},
@@ -293,7 +294,8 @@ static const int kPageCount = 19, kPinsPage = 6, kHidePage = 14, kMeetingsPage =
 
 // ---- design tokens, after Ubuntu's Settings (the Yaru theme): neutral greys, white cards, and orange only for what is on, focused or waiting to be saved.
 //   radius  8 (page list) / 9 (control) / 12 (card)   type  13 small, 14 body, 16 title
-static const COLORREF kBg = RGB(250, 250, 250),     // window
+// These are the light ones; SetLook swaps in the dark set.
+static COLORREF kBg = RGB(250, 250, 250),     // window
                       kNav = RGB(235, 235, 235),    // sidebar
                       kPanel = RGB(255, 255, 255),  // card
                       kCardHi = RGB(246, 246, 246), // row under the pointer
@@ -305,7 +307,25 @@ static const COLORREF kBg = RGB(250, 250, 250),     // window
                       kText = RGB(46, 46, 46), kDim = RGB(94, 94, 94),
                       kAccent = RGB(233, 84, 32),   // Ubuntu orange, for shapes
                       kAction = RGB(199, 66, 15),   // the same a step darker, under white text: 5:1 contrast
+                      kActHi = RGB(174, 57, 12),    // that button under the pointer
                       kLink = RGB(174, 57, 12);
+static void SetLook(bool dark) {  // dark: pure black for OLED screens, with electric purple in place of the orange
+    static const COLORREF day[] = {kBg, kNav, kPanel, kCardHi, kField, kFind, kButton, kHover, kSel, kLine, kOff, kOffHi, kText, kDim, kAccent, kAction, kActHi, kLink};
+    static const COLORREF night[] = {RGB(0, 0, 0), RGB(0, 0, 0), RGB(10, 10, 12), RGB(20, 17, 26), RGB(24, 23, 30), RGB(28, 27, 34), RGB(32, 31, 39), RGB(22, 20, 29), RGB(48, 28, 74),
+                                     RGB(38, 36, 46), RGB(66, 64, 76), RGB(96, 92, 112), RGB(240, 238, 245), RGB(166, 162, 178), RGB(191, 0, 255), RGB(163, 0, 224), RGB(186, 0, 250), RGB(211, 122, 255)};
+    COLORREF* const to[] = {&kBg, &kNav, &kPanel, &kCardHi, &kField, &kFind, &kButton, &kHover, &kSel, &kLine, &kOff, &kOffHi, &kText, &kDim, &kAccent, &kAction, &kActHi, &kLink};
+    for (size_t i = 0; i < ARRAYSIZE(to); i++) *to[i] = (dark ? night : day)[i];
+    // the menus and scroll bars Windows draws: these two have no name, only a number (Windows 10 1903 and later)
+    static HMODULE ux = LoadLibraryW(L"uxtheme.dll");
+    if (auto mode = ux ? (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135)) : nullptr) mode(dark ? 2 : 0);
+    if (auto flush = ux ? (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136)) : nullptr) flush();
+}
+static void DarkFrame(HWND h) {  // the window's own edge
+    const BOOL dark = kBg == 0;
+    const COLORREF edge = dark ? kLine : 0xFFFFFFFF;  // the system's
+    DwmSetWindowAttribute(h, 20, &dark, sizeof(dark));
+    DwmSetWindowAttribute(h, 34, &edge, sizeof(edge));
+}
 static const int kSideW = 240, kHeadH = 48, kL = 264, kR = 964, kWinW = 988, kWinH = 768;  // sidebar, header bar, the column of cards, the window
 enum { ID_PINS = 300, ID_HIDE = 301, ID_FIND = 302, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
@@ -371,7 +391,7 @@ static std::wstring Unquote(std::wstring v) {
 
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
-static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"folderColors", L"#FONT", L"fontName"};
+static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"folderColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
@@ -669,7 +689,7 @@ static void Paint(HDC dc, int W, int H) {
     swprintf_s(cnt, found == 1 ? L"1 setting matches" : L"%d settings match", found);
     Txt(dc, g_find.empty() ? kPages[g_page] : L"Search results", Dr(kL + 100, 0, kR - 210, kHeadH), kText, g_fontT, DT_CENTER);
     // orange as soon as there is something to save
-    RRX(dc, BtnSave(), 9, g_dirty ? (g_hoverBtn == 1 ? kLink : kAction) : (g_hoverBtn == 1 ? kSel : kButton));
+    RRX(dc, BtnSave(), 9, g_dirty ? (g_hoverBtn == 1 ? kActHi : kAction) : (g_hoverBtn == 1 ? kSel : kButton));
     Txt(dc, L"Save and apply", BtnSave(), g_dirty ? RGB(255, 255, 255) : kText, g_fontB, DT_CENTER);
     RRX(dc, BtnMin(), 20, g_hoverBtn == 8 ? kSel : kButton);
     RRX(dc, BtnClose(), 20, g_hoverBtn == 2 ? kSel : kButton);
@@ -936,6 +956,13 @@ static void TellSidebar(UINT msg) {
     else ShellExecuteW(nullptr, L"open", (ShimDir() + L"frameshell.exe").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+static void ApplyLook() {
+    for (auto& f : g_fields) if (!wcscmp(f.key, L"settingsDark")) SetLook(f.val == L"true");
+    DarkFrame(g_setWin);
+    for (HWND e : {g_pinsEdit, g_hideEdit}) SetWindowTheme(e, kBg == 0 ? L"DarkMode_Explorer" : L"Explorer", nullptr);  // their scroll bars
+    RedrawWindow(g_setWin, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
 static void FillSettings() {
     for (auto& f : g_fields) {
         if (f.type == T_BTN) continue;
@@ -958,6 +985,7 @@ static void FillSettings() {
     for (size_t p = 0; (p = hid.find(L'|', p)) != std::wstring::npos; p += 2) hid.replace(p, 1, L"\r\n");
     SetWindowTextW(g_hideEdit, hid.empty() ? L"" : (hid + L"\r\n").c_str());
     BuildFontOpts();
+    ApplyLook();
     g_dirty = false;
 }
 
@@ -1122,6 +1150,7 @@ static void OpenDrop(int fi, int row) {
                              GetModuleHandle(nullptr), nullptr);
     const int round = 2;
     DwmSetWindowAttribute(g_drop, 33, &round, sizeof(round));
+    DarkFrame(g_drop);
     ShowWindow(g_drop, SW_SHOW);
     SetFocus(g_drop);
 }
@@ -1245,8 +1274,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             const COLORREF c = (HWND)l == g_findEdit ? kPanel : kField;
             SetTextColor((HDC)w, kText);
             SetBkColor((HDC)w, c);
-            static HBRUSH fb = CreateSolidBrush(kPanel), eb = CreateSolidBrush(kField);
-            return (LRESULT)((HWND)l == g_findEdit ? fb : eb);
+            SetDCBrushColor((HDC)w, c);
+            return (LRESULT)GetStockObject(DC_BRUSH);
         }
         case WM_COMMAND:
             if (HIWORD(w) == EN_SETFOCUS || HIWORD(w) == EN_KILLFOCUS) {  // the card around an edit shows the focus ring
@@ -1333,6 +1362,11 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 Field& f = g_fields[it.f];
                 if (f.type == T_CHK) {
                     f.val = f.val == L"true" ? L"false" : L"true";
+                    if (!wcscmp(f.key, L"settingsDark")) {  // seen and kept at once: the bar has nothing to reload for it
+                        WritePrivateProfileStringW(L"settings", f.key, f.val.c_str(), ShimIni().c_str());
+                        ApplyLook();
+                        return 0;
+                    }
                     g_dirty = true;
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
                 }
@@ -1471,9 +1505,7 @@ static void ShowSettings(HINSTANCE inst) {
     for (auto& f : g_fields) f.edit = (f.type == T_TXT || f.type == T_CLR) ? mkEdit(ES_AUTOHSCROLL, id++) : nullptr;
     g_findEdit = mkEdit(ES_AUTOHSCROLL, ID_FIND);
     g_pinsEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_PINS);
-    SetWindowTheme(g_pinsEdit, L"Explorer", nullptr);  // dark scrollbar for the pinned-apps box
     g_hideEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_HIDE);
-    SetWindowTheme(g_hideEdit, L"Explorer", nullptr);
     FillSettings();
     LayoutNav();
     BuildItems();

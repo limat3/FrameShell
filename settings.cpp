@@ -882,10 +882,11 @@ static void BuildFontOpts() {
         Field* ff = nullptr;
         for (auto& f : g_fields) if (wcscmp(f.key, key) == 0) ff = &f;
         if (!ff) continue;
+        if (n == 0 && (ff->val.empty() || ff->val == L"SF Pro Display, Inter, Segoe UI")) ff->val = L"match";  // the old default
         keep[n] = g_fontNames;
-        if (!ff->val.empty() && std::find(keep[n].begin(), keep[n].end(), ff->val) == keep[n].end()) keep[n].insert(keep[n].begin(), ff->val);
+        if (!ff->val.empty() && ff->val != L"match" && std::find(keep[n].begin(), keep[n].end(), ff->val) == keep[n].end()) keep[n].insert(keep[n].begin(), ff->val);
         opts[n].clear();
-        if (n == 1) opts[n].push_back({L"", L"Same as the bar"});
+        opts[n].push_back(n ? Opt{L"", L"Same as the bar"} : Opt{L"match", L"Match the icons"});
         for (auto& s : keep[n]) opts[n].push_back({s.c_str(), s.c_str()});
         ff->opts = opts[n].data();
         ff->nopts = (int)opts[n].size();

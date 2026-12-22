@@ -1,0 +1,9 @@
+// the fonts that go with the icon styles, for frameshell.exe only
+10 RCDATA "fonts/Inter.ttf"
+11 RCDATA "fonts/JetBrainsMono.ttf"
+12 RCDATA "fonts/FiraCode.ttf"
+13 RCDATA "fonts/Cantarell-Regular.ttf"
+14 RCDATA "fonts/Cantarell-Bold.ttf"
+15 RCDATA "fonts/Nunito.ttf"
+16 RCDATA "fonts/Geist.ttf"
+17 RCDATA "fonts/Roboto.ttf"

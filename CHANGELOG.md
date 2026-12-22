@@ -1,5 +1,10 @@
 # FrameShell v2.1.8
 
+## New
+
+- **The font follows the icon style** (settings → Colours and font → *Font* → Match the icons): Inter with macOS, JetBrains Mono with Hyprland and Pixel art, Fira Code with Arch Linux, Cantarell with GNOME, Nunito with Phosphor, Geist with Lucide, Roboto with Material You and Segoe UI with Windows. The fonts come with FrameShell; nothing is installed on your PC. A font you picked yourself stays.
+- A new font shows at once; before, the bar had to be restarted.
+
 ## Changed
 
 - **A new battery icon in the macOS style**: a thin outline with a solid bar inside. A lightning bolt cuts through it while it charges. The bar is green while charging, yellow in battery saver and red at 20 % or less. It lies flat on a top or bottom bar and stands upright on a bar at the side.

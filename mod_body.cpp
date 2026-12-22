@@ -56,8 +56,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - bottom: Bottom
 - barWidth: 56
   $name: Sidebar width (px)
-- fontName: "SF Pro Display, Inter, Segoe UI"
-  $name: Font (the first installed one in this comma separated list is used)
+- fontName: "match"
+  $name: Font (match = the one that goes with the icon style; else the first installed one in this comma separated list)
 - showMedia: true
   $name: Show the now-playing button (click for controls, middle click play/pause)
 - showPomodoro: true
@@ -785,7 +785,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <dxgi1_2.h>
 #include <condition_variable>
 #include <memory>
-#include <dwrite.h>
+#include <dwrite_3.h>
 #include <wincodec.h>
 #include <tlhelp32.h>
 #include <pdh.h>
@@ -3763,18 +3763,62 @@ static void Tint(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F c, float al
     Rel(b);
 }
 
-// ---- font: the first family of the "fontName" list that is installed (DirectWrite would silently substitute otherwise)
+// ---- font: "match" takes the one that goes with the icon style, anything else is the first family of the "fontName" list that is
+// installed (DirectWrite would silently substitute otherwise)
 static WCHAR g_font[64] = L"Segoe UI";
+static IDWriteFontCollection* g_fontCol;  // holds g_font when it is one of our own; null: the installed fonts
+struct IconFont { PCWSTR installed, own; int res, files; };
+static const IconFont kIconFonts[] = {  // in the order of the icon styles
+    {L"SF Pro Text, SF Pro Display", L"Inter", 10, 1}, {L"", L"JetBrains Mono", 11, 1}, {L"", L"Fira Code", 12, 1}, {L"", L"Cantarell", 13, 2}, {L"", L"Nunito", 15, 1},
+    {L"", L"Geist", 16, 1}, {L"", L"Roboto", 17, 1}, {L"", L"JetBrains Mono", 11, 1}, {L"Segoe UI Variable Text, Segoe UI", L"", 0, 0}};
+
+static bool OwnFont(const IconFont& f) {  // out of the exe, for this program only; nothing is installed
+    static IDWriteFontCollection* made[ARRAYSIZE(kIconFonts)];  // kept: going back to a style costs nothing
+    IDWriteFontCollection*& col = made[&f - kIconFonts];
+    if (!col) {
+        IDWriteFactory5* dw = nullptr;
+        IDWriteInMemoryFontFileLoader* ld = nullptr;
+        IDWriteFontSetBuilder1* sb = nullptr;
+        IDWriteFontSet* set = nullptr;
+        IDWriteFontCollection1* c1 = nullptr;
+        bool ok = f.files && SUCCEEDED(g_dw->QueryInterface(IID_PPV_ARGS(&dw))) && SUCCEEDED(dw->CreateInMemoryFontFileLoader(&ld)) && SUCCEEDED(dw->RegisterFontFileLoader(ld)) &&
+                  SUCCEEDED(dw->CreateFontSetBuilder(&sb));
+        for (int i = 0; i < f.files && ok; i++) {
+            HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(f.res + i), RT_RCDATA);
+            const DWORD n = r ? SizeofResource(nullptr, r) : 0;
+            void* p = r ? LockResource(LoadResource(nullptr, r)) : nullptr;
+            IDWriteFontFile* ff = nullptr;
+            ok = p && SUCCEEDED(ld->CreateInMemoryFontFileReference(dw, p, n, nullptr, &ff)) && SUCCEEDED(sb->AddFontFile(ff));
+            Rel(ff);
+            DWORD cnt = 0;
+            if (ok) AddFontMemResourceEx(p, n, nullptr, &cnt);  // the overview and the switcher draw with GDI
+        }
+        UINT32 idx;
+        BOOL has = FALSE;
+        if (ok && SUCCEEDED(sb->CreateFontSet(&set)) && SUCCEEDED(dw->CreateFontCollectionFromFontSet(set, &c1)) && SUCCEEDED(c1->FindFamilyName(f.own, &idx, &has)) && has) { col = c1; c1 = nullptr; }
+        // the loader stays registered: the collection reads from it
+        Rel(c1); Rel(set); Rel(sb); Rel(ld); Rel(dw);
+    }
+    if (!col) return false;
+    wcscpy_s(g_font, f.own);
+    g_fontCol = col;
+    return true;
+}
 static void PickFont() {
+    std::wstring list = StrSetting(L"fontName"), name;
+    const bool match = list == L"match" || list == L"SF Pro Display, Inter, Segoe UI";  // the second was the default before
+    const IconFont& mf = kIconFonts[std::clamp(g_s.iconSet, 0, (int)ARRAYSIZE(kIconFonts) - 1)];
+    if (match) list = mf.installed;
+    g_fontCol = nullptr;
+    wcscpy_s(g_font, L"Segoe UI");
     IDWriteFontCollection* fc = nullptr;
     g_dw->GetSystemFontCollection(&fc, FALSE);
-    std::wstring list = StrSetting(L"fontName"), name;
+    BOOL ok = FALSE;
     for (size_t i = 0; i <= list.size() && fc; i++) {
         if (i < list.size() && list[i] != L',') { name += list[i]; continue; }
         size_t a = name.find_first_not_of(L' '), b = name.find_last_not_of(L' ');
         name = a == std::wstring::npos ? L"" : name.substr(a, b - a + 1);
         UINT32 idx;
-        BOOL ok = FALSE;
         if (!name.empty() && name.size() < 64 && SUCCEEDED(fc->FindFamilyName(name.c_str(), &idx, &ok)) && ok) {
             wcscpy_s(g_font, name.c_str());
             break;
@@ -3782,6 +3826,7 @@ static void PickFont() {
         name.clear();
     }
     Rel(fc);
+    if (match && !ok) OwnFont(mf);
 }
 
 
@@ -4618,9 +4663,10 @@ static D2D1_COLOR_F LiveTint(Kind k) {
 }
 static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_NET || k == K_WEATHER || k == K_AI; }
 // small bold digits for inside icons
+static IDWriteTextFormat *g_numFmt, *g_ckFmt[3], *g_dayFmt;  // made when first drawn
 static IDWriteTextFormat* NumFmt() {
-    static IDWriteTextFormat* tf;
-    if (!tf && SUCCEEDED(g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+    IDWriteTextFormat*& tf = g_numFmt;
+    if (!tf && SUCCEEDED(g_dw->CreateTextFormat(g_font, g_fontCol, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
                                                 DWRITE_FONT_STRETCH_NORMAL, 10, L"", &tf))) {
         tf->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         tf->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -8830,10 +8876,10 @@ static void CkStep(int pick, int col, int d) {
 
 static void ClockDraw(ID2D1RenderTarget* rt, float y0, float W, ID2D1Brush* tx, ID2D1Brush* dim, ID2D1Brush* ac,
                       ID2D1Brush* track, ID2D1Brush* hov) {
-    static IDWriteTextFormat *fTab, *fMid, *fBig;
+    IDWriteTextFormat *&fTab = g_ckFmt[0], *&fMid = g_ckFmt[1], *&fBig = g_ckFmt[2];
     if (!fTab) {
         auto mk = [](float size, DWRITE_FONT_WEIGHT wt, IDWriteTextFormat** out) {
-            g_dw->CreateTextFormat(g_font, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", out);
+            g_dw->CreateTextFormat(g_font, g_fontCol, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", out);
             (*out)->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             (*out)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         };
@@ -9107,8 +9153,8 @@ static void DrawPanel() {
                     else if (d == g_calSel) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13, 13), track);
                     WCHAR n[4];
                     swprintf_s(n, L"%d", d);
-                    static IDWriteTextFormat* dayFmt;
-                    if (!dayFmt && SUCCEEDED(g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14, L"", &dayFmt))) {
+                    IDWriteTextFormat*& dayFmt = g_dayFmt;
+                    if (!dayFmt && SUCCEEDED(g_dw->CreateTextFormat(g_font, g_fontCol, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14, L"", &dayFmt))) {
                         dayFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
                         dayFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                     }
@@ -11486,7 +11532,7 @@ static void WgBtn(ID2D1RenderTarget* rt, int i, float cx, float cy, const WCHAR*
     const float il = WgLum(c1);
     rt->CreateSolidColorBrush(fabsf(il - WgLum(g_s.bg)) > 0.25f ? Alpha(g_s.bg, 0.72f) : il < 0.5f ? D2D1::ColorF(1.f, 1.f, 1.f, 0.72f) : D2D1::ColorF(0.05f, 0.05f, 0.08f, 0.72f), &bk);
     g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 18, L"", &f);
-    if (label) g_dw->CreateTextFormat(WgFontName(), nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 11, L"", &ft);
+    if (label) g_dw->CreateTextFormat(WgFontName(), g_wgFont[0] ? nullptr : g_fontCol, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 11, L"", &ft);
     if (b && bk && f && ink) {
         D2D1_ROUNDED_RECT rr{D2D1::RectF(cx - hw, cy - 17, cx + hw, cy + 17), 17, 17};
         rt->FillRoundedRectangle(rr, bk);
@@ -11557,7 +11603,7 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     rt->CreateSolidColorBrush(Alpha(ink, 0.72f), &ib);
     auto fmt = [&](const WCHAR* face, float size, DWRITE_FONT_WEIGHT wt) {
         IDWriteTextFormat* f = nullptr;
-        g_dw->CreateTextFormat(face, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
+        g_dw->CreateTextFormat(face, face == g_font ? g_fontCol : nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
         if (f) {
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
             f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -11812,7 +11858,7 @@ static void WidgetDraw(bool force) {
     rt->CreateSolidColorBrush(outline, &ol);
     auto fmt = [&](float size, DWRITE_FONT_WEIGHT wt) {
         IDWriteTextFormat* f = nullptr;
-        g_dw->CreateTextFormat(WgFontName(), nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
+        g_dw->CreateTextFormat(WgFontName(), g_wgFont[0] ? nullptr : g_fontCol, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f);
         if (f) { f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); }
         return f;
     };
@@ -12693,7 +12739,7 @@ static bool WpkGpuMake() {
     if (!ok) return false;
     g.rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);  // the picker fades, which coloured edges do not survive
     for (auto [f, sz, wt] : {std::tuple{&g.font, 20.f, DWRITE_FONT_WEIGHT_NORMAL}, std::tuple{&g.bold, 34.f, DWRITE_FONT_WEIGHT_SEMI_BOLD}}) {
-        if (FAILED(g_dw->CreateTextFormat(g_font, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, sz, L"", f))) return false;
+        if (FAILED(g_dw->CreateTextFormat(g_font, g_fontCol, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, sz, L"", f))) return false;
         (*f)->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         (*f)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         (*f)->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -16396,21 +16442,31 @@ static void BuildStrip(Strip& st, int i, PCWSTR cls) {
     if (i) DrawStrip(st);
 }
 
+static void DropFonts() {
+    for (auto** f : {&g_glyphFmt, &g_clockFmt, &g_symFmt, &g_smallFmt, &g_panelFmt, &g_panelTitleFmt, &g_panelRightFmt, &g_panelSmallFmt, &g_nameFmt, &g_spotFmt, &g_spotSubFmt, &g_numFmt, &g_ckFmt[0], &g_ckFmt[1],
+                     &g_ckFmt[2], &g_dayFmt}) { Rel(*f); *f = nullptr; }
+}
 static void BuildStrips() {
     g_more.clear();
     Layout();
+    const std::wstring was = g_font;
+    const auto* wasCol = g_fontCol;
+    PickFont();
+    if (g_glyphFmt && (was != g_font || wasCol != g_fontCol)) {  // another font: every text style again, and the app's name measured anew
+        DropFonts();
+        g_nameCur.clear();
+    }
     if (!g_glyphFmt) {
-        PickFont();
         g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                                DWRITE_FONT_STRETCH_NORMAL, 18, L"", &g_glyphFmt);
         g_glyphFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         g_glyphFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        g_dw->CreateTextFormat(g_font, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
+        g_dw->CreateTextFormat(g_font, g_fontCol, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                                DWRITE_FONT_STRETCH_NORMAL, 15, L"", &g_clockFmt);
         g_clockFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         g_clockFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         auto make = [](PCWSTR font, DWRITE_FONT_WEIGHT wt, float size, bool center, IDWriteTextFormat** out) {
-            g_dw->CreateTextFormat(font, nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"",
+            g_dw->CreateTextFormat(font, font == g_font ? g_fontCol : nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"",
                                    out);
             (*out)->SetTextAlignment(center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
             (*out)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -16589,8 +16645,7 @@ static DWORD WINAPI UiThread(void*) {
     MorphDrop();
     DestroyStrips();
     GestHandOff(true);
-    Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);
-    Rel(g_panelRightFmt); Rel(g_panelSmallFmt); Rel(g_spotFmt); Rel(g_nameFmt);
+    DropFonts();
     Rel(g_wbem);
     FreeBackgrounds();
     Rel(g_dw); Rel(g_wic); Rel(g_d2d);

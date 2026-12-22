@@ -1,6 +1,6 @@
 {L"barSide", L"left"},
 {L"barWidth", L"56"},
-{L"fontName", L"SF Pro Display, Inter, Segoe UI"},
+{L"fontName", L"match"},
 {L"showMedia", L"true"},
 {L"showPomodoro", L"true"},
 {L"pomodoroWork", L"25"},

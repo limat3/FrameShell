@@ -3,7 +3,8 @@
 ## Changed
 
 - **A new battery icon in the macOS style**: a thin outline with a solid bar inside. A lightning bolt cuts through it while it charges. The bar is green while charging, yellow in battery saver and red at 20 % or less. It lies flat on a top or bottom bar and stands upright on a bar at the side.
-- The battery has no round background any more. The percent is in its panel: click the battery. The other battery styles are still in settings → Buttons → *Battery icon style*.
+- The percent stands left of the battery, or below it on a bar at the side. The battery has no round background any more. The other battery styles are still in settings → Buttons → *Battery icon style*.
+- The brightness button has the same accent round as Wi-Fi, Bluetooth and volume.
 
 # FrameShell v2.1.7
 

@@ -5969,7 +5969,10 @@ static void DrawStrip(Strip& st) {
         ID2D1SolidColorBrush* green = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(0xa6e3a1), &green);
         WCHAR batLabel[8] = L"";
-        if (g_bat.present) swprintf_s(batLabel, L"%d", g_bat.pct);
+        const bool batMac = g_s.macIcons && !g_s.batStyle;  // the macOS battery: the percent left of it, below it on a vertical bar
+        if (g_bat.present) swprintf_s(batLabel, batMac && (hz || B >= 34) ? L"%d%%" : L"%d", g_bat.pct);
+        const float batText = !batMac ? 0 : hz ? TextWidth(g_smallFmt, batLabel) + 5 : 13;
+        auto btnLen = [&](auto& b) { return b.k == K_BAT && batMac ? btn + batText : b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn; };
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
         WCHAR lblCpu[16] = L"", lblNet[16] = L"", lblWx[16] = L"", lblAi[16] = L"";  // the live numbers under the icons (style "icon with number")
         const bool liveNum = g_s.liveStyle == 0;
@@ -6040,7 +6043,7 @@ static void DrawStrip(Strip& st) {
         float qLen = (float)g_trayPins.size() * (btn + gap);
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-            qLen += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
+            qLen += btnLen(b) + gap;
         }
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
@@ -6169,7 +6172,7 @@ static void DrawStrip(Strip& st) {
             float tot = 0;
             for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
                 if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-                tot += (b.label && (!g_s.macIcons || IsLiveKind(b.k)) ? 46.f : btn) + gap;
+                tot += btnLen(b) + gap;
             }
             float half = clockAfterQ ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
             float end = clockAfterQ ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
@@ -6240,8 +6243,9 @@ static void DrawStrip(Strip& st) {
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
             if (pass == 0 ? !b.show : b.k != K_MEET) continue;
-            if (g_s.macIcons && !IsLiveKind(b.k)) b.label = nullptr;  // the percentage is inside the battery icon
-            float bh = b.label ? 46.f : btn;
+            const float bh = btnLen(b);
+            const bool batPc = b.k == K_BAT && batMac;
+            if (g_s.macIcons && !IsLiveKind(b.k) && !batPc) b.label = nullptr;  // the other battery styles show their own number
             y -= bh + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
@@ -6249,7 +6253,7 @@ static void DrawStrip(Strip& st) {
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
-                          b.k == K_POMO || b.k == K_MEDIA;
+                          b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI;  // brightness is always on
             bool filled = discs && toggle && b.on;
             if (discs) {
                 float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
@@ -6279,7 +6283,10 @@ static void DrawStrip(Strip& st) {
                 Rel(lt);
                 rt->SetTransform(old);
             };
-            if (b.label) {
+            if (batPc) {
+                icon(hz ? Rc(y + batText, cx - btn / 2, y + bh, cx + btn / 2) : Rc(y, cx - btn / 2, y + btn, cx + btn / 2));
+                Text(rt, g_smallFmt, b.label, hz ? Rc(y, 0, y + batText, B) : Rc(y + btn - 2, 0, y + bh, B), col);
+            } else if (b.label) {
                 if (mac) icon(Rc(y, cx - btn / 2, y + 30, cx + btn / 2));
                 else Text(rt, b.fmt, b.glyph, Rc(y, cx - btn / 2, y + 30, cx + btn / 2), col);
                 Text(rt, g_smallFmt, b.label, Rc(y + 28, cx - btn / 2, y + bh, cx + btn / 2), col);

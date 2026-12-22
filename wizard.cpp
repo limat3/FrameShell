@@ -83,6 +83,8 @@ static void WzPara(HDC dc, PCWSTR t, RECT r, COLORREF c, HFONT f) {
     DrawTextW(dc, t, -1, &r, DT_LEFT | DT_TOP | DT_WORDBREAK);
 }
 
+static Gdiplus::Bitmap* g_wzBanner;  // banner.jpg, resource 2, across the top of the first step
+
 static void WzPaint(HDC dc, RECT rc) {
     HBRUSH bg = CreateSolidBrush(kBg);
     FillRect(dc, &rc, bg);
@@ -95,22 +97,27 @@ static void WzPaint(HDC dc, RECT rc) {
                                   L"A colour theme and an optional glass effect. Everything can be changed later.",
                                   L"These are the choices people usually look at first.", L"Here is where things live."};
     RECT t = Dr(40, 32, 600, 66), s = Dr(40, 68, 600, 92);
-    if (g_wzStep == 0) { t.top += Sc(76); t.bottom += Sc(76); s.top += Sc(76); s.bottom += Sc(76); }
+    if (g_wzStep == 0) { t.top += Sc(162); t.bottom += Sc(162); s.top += Sc(162); s.bottom += Sc(162); }
     Txt(dc, kTitle[g_wzStep], t, kText, g_fontT);
     Txt(dc, kSub[g_wzStep], s, kDim, g_font);
 
     switch (g_wzStep) {
         case 0: {
-            if (g_logo) DrawIconEx(dc, Sc(40), Sc(30), g_logo, Sc(64), Sc(64), 0, nullptr, DI_NORMAL);
-            WzPara(dc, L"This takes about a minute. We will choose:", Dr(40, 190, 600, 214), kText, g_font);
+            if (g_wzBanner) {
+                Gdiplus::Graphics g(dc);
+                g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+                g.DrawImage(g_wzBanner, 0, 0, rc.right, Sc(180));
+            }
+            WzPara(dc, L"This takes about a minute. We will choose:", Dr(40, 266, 600, 290), kText, g_font);
             static const PCWSTR b[] = {L"Which edge of the screen the bar sits on", L"A colour theme and glass effect", L"A few features to switch on or off"};
             for (int i = 0; i < 3; i++) {
-                RECT d = Dr(44, 228 + i * 32, 52, 236 + i * 32);
+                RECT d = Dr(44, 304 + i * 26, 52, 312 + i * 26);
                 RRX(dc, d, 4, kAccent);
-                RECT l = Dr(64, 220 + i * 32, 600, 244 + i * 32);
+                RECT l = Dr(64, 296 + i * 26, 600, 320 + i * 26);
                 Txt(dc, b[i], l, kText, g_font);
             }
-            WzPara(dc, L"Nothing is final. You can open the settings window any time from the bar or the tray icon, or run this wizard again from the tray menu.", Dr(40, 360, 600, 420), kDim, g_fontS);
+            WzPara(dc, L"Nothing is final. You can open the settings window any time from the bar or the tray icon, or run this wizard again from the tray menu.", Dr(40, 386, 600, 428), kDim, g_fontS);
             break;
         }
         case 1: {
@@ -322,9 +329,14 @@ static int RunWizard(HINSTANCE inst) {
     RegisterClassW(&wc);
     auto mk = [&](int px, int wt) { return CreateFontW(-Sc(px), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); };
     g_font = mk(14, FW_NORMAL); g_fontB = mk(14, FW_SEMIBOLD); g_fontT = mk(22, FW_SEMIBOLD); g_fontS = mk(13, FW_NORMAL);
-    g_logo = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, Sc(64), Sc(64), 0);
     Gdiplus::GdiplusStartupInput gsi;
     Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);
+    if (HRSRC r = FindResourceW(inst, MAKEINTRESOURCEW(2), RT_RCDATA))
+        if (IStream* st = SHCreateMemStream((const BYTE*)LockResource(LoadResource(inst, r)), SizeofResource(inst, r))) {
+            g_wzBanner = Gdiplus::Bitmap::FromStream(st);
+            if (g_wzBanner && g_wzBanner->GetLastStatus() != Gdiplus::Ok) g_wzBanner = nullptr;
+            st->Release();
+        }
     RECT rc{0, 0, Sc(640), Sc(500)};
     AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
     g_wz = CreateWindowExW(0, wc.lpszClassName, L"Set up FrameShell", WS_CAPTION | WS_SYSMENU, 0, 0, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);

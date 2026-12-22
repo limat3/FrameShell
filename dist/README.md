@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v1.31.0** · Developer: **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+> **v1.31.0** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -107,7 +107,7 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `%APPDATA%\FrameShell\sidebar.ini`, so updating keeps them (an older `sidebar.ini` next to the exe is copied there on first start).
 
-To start with Windows, turn on **General → Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, pick **Quit FrameShell** in the menu (the three lines) of the settings window or use the tray menu.
+To start with Windows, turn on **General → Start FrameShell with Windows**. The settings window shows the version and a link to the developer's website at the bottom of its page list. To quit, pick **Quit FrameShell** in the menu (the three lines) of the settings window or use the tray menu.
 
 ---
 
@@ -295,4 +295,4 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 ## Credits
 Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Linux. Built with Claude.
 
-Made by **Tamilselvan** — Instagram [@itamilselvan7](https://www.instagram.com/itamilselvan7/)
+Made by **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**

@@ -1,3 +1,8 @@
+{1, L"v1.31.13"},
+{2, L"Changed"},
+{3, L"A new app icon, in the tray, the settings window and File Explorer."},
+{3, L"The welcome guide opens with the Aurelia Business Solutions banner."},
+{3, L"The developer credit at the bottom of the settings window and in its menu now opens the Aurelia Business Solutions website."},
 {1, L"v1.31.12"},
 {2, L"Changed"},
 {3, L"The settings window is redesigned in the style of Ubuntu: a grey sidebar with plain icons, white cards with taller rows, orange switches, and one header bar with round window buttons."},

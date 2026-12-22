@@ -13,7 +13,7 @@
 #include "version.h"
 
 static const WCHAR kVerW[] = L"v" FS_VERSION;
-static const WCHAR kIgUrl[] = L"https://www.instagram.com/itamilselvan7/";
+static const WCHAR kSiteUrl[] = L"https://limat3.github.io/aurelia-business-systems/";
 
 struct Opt { PCWSTR val, label; };
 static const Opt kCorner[] = {
@@ -530,7 +530,7 @@ static RECT FindBox() { return Dr(12, 52, kSideW - 12, 84); }
 static RECT BtnSave() { return Dr(kR - 200, 8, kR - 66, 40); }
 static RECT BtnMin() { return Dr(kR - 50, 12, kR - 26, 36); }
 static RECT BtnClose() { return Dr(kR - 14, 12, kR + 10, 36); }
-static RECT IgLink() { return Dr(12, 740, kSideW - 12, 760); }
+static RECT SiteLink() { return Dr(12, 740, kSideW - 12, 760); }
 static void Ring(HDC dc, RECT r) {  // two pixels of orange round the box that has the keyboard
     RRX(dc, r, 9, CLR_NONE, 255, kAccent);
     InflateRect(&r, -1, -1);
@@ -658,7 +658,7 @@ static void Paint(HDC dc, int W, int H) {
         t.left = Sc(50);
         Txt(dc, kPages[i], t, kText, g_font);
     }
-    Txt(dc, (std::wstring(kVerW) + L"  by @itamilselvan7").c_str(), IgLink(), g_hoverBtn == 4 ? kLink : kDim, g_fontS, DT_CENTER);
+    Txt(dc, (std::wstring(kVerW) + L"  by Aurelia").c_str(), SiteLink(), g_hoverBtn == 4 ? kLink : kDim, g_fontS, DT_CENTER);
     // the header bar: page name, Save and apply, the window buttons
     int found = 0;
     for (auto& it : g_items) if (it.f >= 0) found++;
@@ -1277,7 +1277,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnMin(), x, y)) btn = 8;
             else if (In(BtnMenu(), x, y)) btn = 9;
-            else if (In(IgLink(), x, y)) btn = 4;
+            else if (In(SiteLink(), x, y)) btn = 4;
             else if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) btn = 5;
             else if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) btn = 6;
             if (g_dragField >= 0) {
@@ -1309,7 +1309,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 AppendMenuW(pm, MF_STRING, 1, L"Quit FrameShell");
                 AppendMenuW(pm, MF_STRING, 2, L"Uninstall FrameShell...");
                 AppendMenuW(pm, MF_SEPARATOR, 0, nullptr);
-                AppendMenuW(pm, MF_STRING, 3, L"@itamilselvan7 on Instagram");
+                AppendMenuW(pm, MF_STRING, 3, L"Aurelia Business Solutions website");
                 const int id = TrackPopupMenu(pm, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, h, nullptr);
                 DestroyMenu(pm);
                 if (id == 1) {  // quit the bar itself, then this window
@@ -1317,10 +1317,10 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (t) PostMessageW(t, WM_APP + 26, 0, 0);
                     CloseWin(h);
                 } else if (id == 2) Uninstall(h);
-                else if (id == 3) ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL);
+                else if (id == 3) ShellExecuteW(nullptr, L"open", kSiteUrl, nullptr, nullptr, SW_SHOWNORMAL);
                 return 0;
             }
-            if (In(IgLink(), x, y)) { ShellExecuteW(nullptr, L"open", kIgUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
+            if (In(SiteLink(), x, y)) { ShellExecuteW(nullptr, L"open", kSiteUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
@@ -1367,7 +1367,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             POINT cp;
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
-            bool hand = In(IgLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y);
+            bool hand = In(SiteLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y);
             hand = hand || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;

@@ -1,3 +1,11 @@
+# FrameShell v1.31.13
+
+## Changed
+
+- A new app icon, in the tray, the settings window and File Explorer.
+- The welcome guide opens with the Aurelia Business Solutions banner.
+- The developer credit at the bottom of the settings window and in its menu now opens the Aurelia Business Solutions website.
+
 # FrameShell v1.31.12
 
 ## Changed

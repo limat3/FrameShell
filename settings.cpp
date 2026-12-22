@@ -30,7 +30,7 @@ static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L
 static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm", L"03/12"}, {L"mm_dd", L"12/03"}};
 static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"}, {L"arch", L"Arch Linux"}, {L"gnome", L"GNOME"}, {L"phosphor", L"Phosphor (rounded)"},
     {L"lucide", L"Lucide (thin lines)"}, {L"material", L"Material You"}, {L"pixel", L"Pixel art"}, {L"glyph", L"Windows"}};
-static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
+static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
@@ -107,7 +107,11 @@ static Field g_fields[] = {
     {L"cornerRadius", L"Inner corner radius", T_NUM, nullptr, 0, 0, 0, 80},
     {L"iconSize", L"Icon size", T_NUM, nullptr, 0, 0, 12, 100},
     {L"iconStyle", L"Icon style", T_CMB, OPTS(kIconStyle), 2},
-    {L"showCpu", L"CPU and memory button (solid bar and islands)", T_CHK, nullptr, 0, 11},
+    {L"showCpu", L"CPU button (solid bar and islands)", T_CHK, nullptr, 0, 11},
+    {L"showRam", L"Memory button (solid bar and islands)", T_CHK, nullptr, 0, 11},
+    {L"showDisk", L"Disk button (solid bar and islands)", T_CHK, nullptr, 0, 11},
+    {L"showTemp", L"Temperature button", T_CHK, nullptr, 0, 11},
+    {L"showWatt", L"Power button (watts used now)", T_CHK, nullptr, 0, 11},
     {L"hyprCpu", L"CPU gauge", T_CHK, nullptr, 0, 11},
     {L"hyprRam", L"Memory (RAM) gauge", T_CHK, nullptr, 0, 11},
     {L"hyprBattery", L"Battery gauge", T_CHK, nullptr, 0, 11},
@@ -420,7 +424,7 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showRam", L"showDisk", L"showTemp", L"showWatt", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
@@ -1104,13 +1108,13 @@ static void SaveSettings() {
 static const WCHAR kLookBase[] =
     L"barSide=top;barStyle=solid;islandAccent=true;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=particles;"
     L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
-    L"appsPos=start;qsPos=end;clockPos=end;widgetStyle=bigclock;widgetColors=wallpaper";
+    L"appsPos=start;qsPos=end;clockPos=end;widgetStyle=bigclock;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {
     {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;nameGlow=false;activeBarStyle=pulse;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20;widgetStyle=card"},
-    {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;nameGlow=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
-    {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
-    {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
+    {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;nameGlow=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
+    {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
+    {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;accentButtons=false;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
     {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;nameGlow=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
     {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
     {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;barWidth=46;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;activeBarStyle=progress;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center;widgetStyle=card"},
@@ -1344,6 +1348,15 @@ static void PaintCards(HDC dc) {
 }
 
 // ---- the dropdown list
+static void PickOpt(Field& f, int i) {
+    f.val = f.opts[i].val;
+    g_dirty = true;
+    if (wcscmp(f.key, L"iconStyle")) return;
+    // an icon style brings its own font, and the accent rounds only where they belong to it; both can be changed again before saving
+    g_fields[FieldIdx(L"fontName")].val = L"match";
+    g_fields[FieldIdx(L"widgetFont")].val = L"";
+    g_fields[FieldIdx(L"accentButtons")].val = f.val == L"phosphor" || f.val == L"material" || f.val == L"glyph" ? L"true" : L"false";
+}
 static int g_dropTop;  // first visible entry of a long list
 static int kDropMax = 12;  // rows shown; shrinks when the screen is short
 static LRESULT CALLBACK DropProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -1378,7 +1391,7 @@ static LRESULT CALLBACK DropProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONUP: {
             int k = ((short)HIWORD(l) - Sc(4)) / Sc(30), i = k >= 0 && k < kDropMax ? g_dropTop + k : -1;
-            if (i >= 0 && i < f.nopts) { f.val = f.opts[i].val; g_dirty = true; }
+            if (i >= 0 && i < f.nopts) PickOpt(f, i);
             DestroyWindow(h);
             InvalidateRect(g_setWin, nullptr, FALSE);
             return 0;

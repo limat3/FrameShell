@@ -2,6 +2,8 @@
 
 ## New
 
+- **Live buttons as on a Mac: CPU, memory, disk, temperature and power**, next to network speed and weather (settings → *Live buttons*). Each is an icon with its number beside it, or below it on a bar at the side. The icon is drawn in the icon style you use. Click one for the last minute as a graph, or for every drive; right-click to hide it. Temperature and power need a PC that reports them to Windows; no administrator rights are needed.
+- **Theme, icons and font go together.** A theme now sets the matching font too. Choosing an icon style in the settings brings its font, and switches the accent rounds behind the buttons on or off as that style wants. You can change both again before you save.
 - **The font follows the icon style** (settings → Colours and font → *Font* → Match the icons): Inter with macOS, JetBrains Mono with Hyprland and Pixel art, Fira Code with Arch Linux, Cantarell with GNOME, Nunito with Phosphor, Geist with Lucide, Roboto with Material You and Segoe UI with Windows. The fonts come with FrameShell; nothing is installed on your PC. A font you picked yourself stays.
 - A new font shows at once; before, the bar had to be restarted.
 
@@ -10,6 +12,14 @@
 - **A new battery icon in the macOS style**: a thin outline with a solid bar inside. A lightning bolt cuts through it while it charges. The bar is green while charging, yellow in battery saver and red at 20 % or less. It lies flat on a top or bottom bar and stands upright on a bar at the side.
 - The percent stands left of the battery, or below it on a bar at the side. The battery has no round background any more. The other battery styles are still in settings → Buttons → *Battery icon style*.
 - The brightness button has the same accent round as Wi-Fi, Bluetooth and volume.
+- The CPU and memory button is now two buttons. If you used it, turn on *Memory button* too.
+- The macOS, Ubuntu, Hyprland, Arch and Minimal themes have no accent rounds; AMOLED, Pastel and Neon keep them.
+
+## Fixed
+
+- The weather button broke "24°" into two lines. Every live number now gets the room it needs and stays on one line.
+- The network speed was several times too high on PCs where Windows lists one network card more than once, and the flyout showed no IP address there.
+- Reading the network speed held the bar up for about 30 ms every second. It now happens in the background.
 
 # FrameShell v2.1.7
 

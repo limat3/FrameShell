@@ -536,7 +536,7 @@ static const NavEnt kNavList[] = {
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
     {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}, {18, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 20, kNavHead = 22;
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 74, kNavItem = 20, kNavHead = 27;
 static int g_navY[32];  // top of each entry of the page list
 static void LayoutNav() {
     int y = kNavTop;
@@ -630,7 +630,7 @@ static void Paint(HDC dc, int W, int H) {
         if (NavY(k) < 0) continue;
         RECT r = NavRect(k);
         if (kNavList[k].page < 0) {
-            Txt(dc, Sentence(kNavList[k].head).c_str(), Dr(20, NavY(k) + 8, 196, NavY(k) + 26), kDim, g_fontH);
+            Txt(dc, Sentence(kNavList[k].head).c_str(), Dr(20, NavY(k) + 7, 196, NavY(k) + 25), kDim, g_fontH);
             continue;
         }
         int i = kNavList[k].page;

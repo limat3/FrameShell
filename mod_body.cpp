@@ -1301,7 +1301,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_ANIM = 5, ID_PANELCLICK = 6, ID_BARSLIDE = 7, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -1390,19 +1390,24 @@ static IAudioEndpointVolume* Endpoint(EDataFlow flow) {
     return vol;  // null when there is no device
 }
 
-static void ReadAudio() {
+struct AudioState { float vol[2] = {-1, -1}; bool mute[2] = {}; };
+static AudioState AudioQuery() {  // any thread
+    AudioState s;
     for (int i = 0; i < 2; i++) {
         IAudioEndpointVolume* v = Endpoint(i ? eCapture : eRender);
-        g_vol[i] = -1;
         if (v) {
             float l = 0; BOOL m = FALSE;
             v->GetMasterVolumeLevelScalar(&l);
             v->GetMute(&m);
-            g_vol[i] = l; g_mute[i] = m;
+            s.vol[i] = l; s.mute[i] = m;
             v->Release();
         }
     }
+    return s;
 }
+static ULONGLONG g_audAt;  // (and g_wifiAt) last changed or read by the UI thread: a background answer that began before this is out of date
+static void AudioTake(const AudioState& s) { for (int i = 0; i < 2; i++) { g_vol[i] = s.vol[i]; g_mute[i] = s.mute[i]; } }
+static void ReadAudio() { AudioTake(AudioQuery()); g_audAt = GetTickCount64(); }
 
 // Sound devices for the panels: every active output (flow 0) and input (flow 1), the default one marked.
 struct AudioDev { std::wstring id, name; bool def; };
@@ -1593,9 +1598,12 @@ static bool g_wifiHas, g_wifiOn, g_wifiRadio, g_btSeen, g_btOn;
 static GUID g_wlanGuid;  // the Wi-Fi adapter in use
 static std::wstring g_wifiSsid;  // the network it is connected to
 static bool g_wlanGuidOk;
+static ULONGLONG g_wifiAt;
 
 // Switches the software radio of every Wi-Fi adapter on or off (off when any is on)
+static void ReadWifi();
 static void ToggleWifi() {
+    ReadWifi();  // a fresh handle and the real state
     if (!g_wlan) return;
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
     if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
@@ -1614,21 +1622,25 @@ static void ToggleWifi() {
         }
     }
     WlanFreeMemory(list);
+    // shown at once; the background check confirms it when the radio has had time to follow
+    g_wifiRadio = turnOn;
+    if (!turnOn) { g_wifiOn = false; g_wifiSsid.clear(); }
+    g_wifiAt = GetTickCount64() + 700;
 }
 
 // A PC can list several Wi-Fi interfaces (a second card, the Wi-Fi Direct virtual adapter). The one that is connected wins, else the first
 // with its radio on, else the first; the radio counts as on when any of them is.
 static bool WifiIfUp();  // defined with the other adapter-table code
 
-static void ReadWifiApi() {
+struct WifiState { bool has = false, on = false, radio = false, guidOk = false; GUID guid{}; std::wstring ssid; };
+static WifiState WifiQuery(HANDLE& wlan) {  // any thread, each with a handle of its own
     // A fresh handle each time: after the radio is switched off and on (or the WLAN service restarts) an old one can keep answering with errors
-    if (g_wlan) { WlanCloseHandle(g_wlan, nullptr); g_wlan = nullptr; }
+    if (wlan) { WlanCloseHandle(wlan, nullptr); wlan = nullptr; }
+    WifiState st;
     DWORD ver;
-    if (WlanOpenHandle(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; }
-    g_wifiHas = g_wifiOn = g_wlanGuidOk = g_wifiRadio = false;
-    g_wifiSsid.clear();
+    if (WlanOpenHandle(2, nullptr, &ver, &wlan) != ERROR_SUCCESS) { wlan = nullptr; return st; }
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
-    if (WlanEnumInterfaces(g_wlan, nullptr, &list) != ERROR_SUCCESS) return;
+    if (WlanEnumInterfaces(wlan, nullptr, &list) != ERROR_SUCCESS) return st;
     int best = -1;
     for (DWORD i = 0; i < list->dwNumberOfItems; i++) {
         GUID g = list->InterfaceInfo[i].InterfaceGuid;
@@ -1636,7 +1648,7 @@ static void ReadWifiApi() {
         bool conn = false, radioOn = true;
         std::wstring ssid;
         WLAN_CONNECTION_ATTRIBUTES* attr = nullptr;
-        if (WlanQueryInterface(g_wlan, &g, wlan_intf_opcode_current_connection, nullptr, &sz, (void**)&attr, nullptr) == ERROR_SUCCESS) {
+        if (WlanQueryInterface(wlan, &g, wlan_intf_opcode_current_connection, nullptr, &sz, (void**)&attr, nullptr) == ERROR_SUCCESS) {
             conn = attr->isState == wlan_interface_state_connected;
             if (conn) {
                 const DOT11_SSID& d = attr->wlanAssociationAttributes.dot11Ssid;
@@ -1647,27 +1659,28 @@ static void ReadWifiApi() {
             WlanFreeMemory(attr);
         }
         WLAN_RADIO_STATE* rs = nullptr;
-        if (WlanQueryInterface(g_wlan, &g, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) == ERROR_SUCCESS) {
+        if (WlanQueryInterface(wlan, &g, wlan_intf_opcode_radio_state, nullptr, &sz, (void**)&rs, nullptr) == ERROR_SUCCESS) {
             radioOn = rs->dwNumberOfPhys && rs->PhyRadioState[0].dot11SoftwareRadioState == dot11_radio_state_on &&
                       rs->PhyRadioState[0].dot11HardwareRadioState == dot11_radio_state_on;
             WlanFreeMemory(rs);
         }
-        g_wifiRadio |= radioOn || conn;
-        if (conn && !g_wifiOn) { g_wifiOn = true; g_wifiSsid = ssid; best = (int)i; }
+        st.radio |= radioOn || conn;
+        if (conn && !st.on) { st.on = true; st.ssid = ssid; best = (int)i; }
         else if (best < 0 && radioOn) best = (int)i;
     }
     if (list->dwNumberOfItems) {
-        g_wifiHas = g_wlanGuidOk = true;
-        g_wlanGuid = list->InterfaceInfo[best < 0 ? 0 : best].InterfaceGuid;
+        st.has = st.guidOk = true;
+        st.guid = list->InterfaceInfo[best < 0 ? 0 : best].InterfaceGuid;
     }
     WlanFreeMemory(list);
-}
-
-static void ReadWifi() {
-    ReadWifiApi();
     // If the WLAN API says nothing useful, an operational Wi-Fi adapter in the network table still means connected
-    if (!g_wifiOn && WifiIfUp()) g_wifiHas = g_wifiOn = g_wifiRadio = true;
+    if (!st.on && WifiIfUp()) st.has = st.on = st.radio = true;
+    return st;
 }
+static void WifiTake(const WifiState& s) {
+    g_wifiHas = s.has; g_wifiOn = s.on; g_wifiRadio = s.radio; g_wlanGuidOk = s.guidOk; g_wlanGuid = s.guid; g_wifiSsid = s.ssid;
+}
+static void ReadWifi() { WifiTake(WifiQuery(g_wlan)); g_wifiAt = GetTickCount64(); }
 
 static void ReadBluetooth() {
     BLUETOOTH_FIND_RADIO_PARAMS p{sizeof(p)};
@@ -2553,6 +2566,7 @@ static std::wstring AppDisplayName(const std::wstring& exe, HWND w) {
         name = PathFindFileNameW(exe.c_str());
         if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) name.resize(name.size() - 4);
     }
+    if (name == Lower(name)) name[0] = (WCHAR)towupper(name[0]);  // "claude" -> "Claude"
     return g_nameCache[exe] = name;
 }
 
@@ -3229,6 +3243,11 @@ static D2D1_COLOR_F g_actCol = {0.65f, 0.89f, 0.63f, 1};
 
 static bool ActAnimated() { return !g_bat.present || g_bat.ac; }  // on battery: a static glow, no particles, no timer
 
+// The checks that can take 10-100 ms (Wi-Fi, sound, downloads, copies, busy programs) run on one worker thread, so they never hold up a frame.
+struct ScanJob { bool wifi = false, audio = false, dl = false, busy = false, copy = false; std::wstring apps; ULONGLONG t = 0; };
+struct ScanOut { ScanJob did; WifiState wifi; AudioState audio; bool dlOn = false, dlPaused = false, cpOn = false, cpWin = false, busyOn = false; float copyPct = -1; std::wstring dlPath; };
+static ScanOut g_sc;  // the worker's own
+
 static void DownloadScan() {
     static WCHAR dir[MAX_PATH];
     if (!dir[0]) {
@@ -3257,9 +3276,9 @@ static void DownloadScan() {
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
-    g_dlOn = best < 50000000ULL;
-    g_dlPaused = !g_dlOn && best < 600000000ULL;
-    if (g_dlOn || g_dlPaused) g_dlPath = bestPath;
+    g_sc.dlOn = best < 50000000ULL;
+    g_sc.dlPaused = !g_sc.dlOn && best < 600000000ULL;
+    if (g_sc.dlOn || g_sc.dlPaused) g_sc.dlPath = bestPath;
 }
 
 // A partial download that vanished was either finished (renamed to the name without the extension) or canceled.
@@ -3322,23 +3341,23 @@ static BOOL CALLBACK CopyWinProc(HWND w, LPARAM out) {
 }
 
 static void CopyScan() {
-    g_cpWin = false;
-    g_copyPct = -1;
+    g_sc.cpWin = false;
+    g_sc.copyPct = -1;
     HWND w = nullptr;
     EnumWindows(CopyWinProc, (LPARAM)&w);
     if (!w) { g_cpHwnd = nullptr; return; }
-    g_cpWin = true;
+    g_sc.cpWin = true;
     WCHAR t[128];
     if (WinText(w, t, ARRAYSIZE(t)))
         for (WCHAR* p = wcschr(t, L'%'); p; p = nullptr) {
             WCHAR* s = p;
             while (s > t && iswdigit(s[-1])) s--;
-            if (s < p) g_copyPct = std::clamp(_wtoi(s) / 100.f, 0.f, 1.f);
+            if (s < p) g_sc.copyPct = std::clamp(_wtoi(s) / 100.f, 0.f, 1.f);
         }
-    if (g_copyPct < 0) {  // title has no number: ask the progress bar
+    if (g_sc.copyPct < 0) {  // title has no number: ask the progress bar
         if (w != g_cpHwnd) { g_cpHwnd = w; g_cpUiaBits = 0x80000000; }
         float f = *(volatile float*)&g_cpUiaBits;
-        if (f >= 0) g_copyPct = f;
+        if (f >= 0) g_sc.copyPct = f;
         if (InterlockedCompareExchange(&g_cpUiaBusy, 1, 0) == 0) {
             HANDLE h = CreateThread(nullptr, 0, CopyUiaThread, nullptr, 0, nullptr);
             if (h) CloseHandle(h); else InterlockedExchange(&g_cpUiaBusy, 0);
@@ -3442,7 +3461,7 @@ static void DiskSample() {
     streak = v.doubleValue > 40e6 ? streak + 1 : 0;  // two hot seconds in a row start it, three quiet ones end it
     if (streak >= 2) hold = 3;
     else if (hold) hold--;
-    g_cpOn = hold > 0;
+    g_sc.cpOn = hold > 0;
 }
 
 static void BusyScan() {
@@ -3450,10 +3469,10 @@ static void BusyScan() {
     static ULONGLONG at;
     static int hold;
     std::vector<std::wstring> names;
-    for (size_t i = 0, j; i < g_s.actApps.size(); i = j + 1) {
-        j = g_s.actApps.find_first_of(L",;|\n ", i);
-        if (j == std::wstring::npos) j = g_s.actApps.size();
-        if (j > i) names.push_back(g_s.actApps.substr(i, j - i));
+    for (size_t i = 0, j; i < g_sc.did.apps.size(); i = j + 1) {
+        j = g_sc.did.apps.find_first_of(L",;|\n ", i);
+        if (j == std::wstring::npos) j = g_sc.did.apps.size();
+        if (j > i) names.push_back(g_sc.did.apps.substr(i, j - i));
     }
     ULONGLONG nowT = GetTickCount64(), elapsed = (nowT - at) * 10000;
     std::map<DWORD, ULONGLONG> cur;
@@ -3483,7 +3502,56 @@ static void BusyScan() {
     if (first || !elapsed) return;
     if ((double)used / (double)elapsed > 0.30) hold = 2;  // over 30% of one core; stays on for one more scan
     else if (hold) hold--;
-    g_busyOn = hold > 0;
+    g_sc.busyOn = hold > 0;
+}
+
+static HANDLE g_scanEv;
+static volatile LONG g_scanBusy;
+static ScanJob g_scanJob;  // written by the UI thread only while the worker is idle
+static const UINT WM_SCAN = WM_APP + 49;
+static DWORD WINAPI ScanThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    HANDLE wlan = nullptr;
+    for (;;) {
+        WaitForSingleObject(g_scanEv, INFINITE);
+        g_sc.did = g_scanJob;
+        if (g_sc.did.wifi) g_sc.wifi = WifiQuery(wlan);
+        if (g_sc.did.audio) g_sc.audio = AudioQuery();
+        if (g_sc.did.dl) DownloadScan();
+        if (g_sc.did.busy) BusyScan();
+        if (g_sc.did.copy) { CopyScan(); DiskSample(); }
+        ScanOut* o = new ScanOut(g_sc);
+        const HWND bar = g_strips[0].hwnd;
+        if (!bar || !PostMessageW(bar, WM_SCAN, 0, (LPARAM)o)) delete o;
+        InterlockedExchange(&g_scanBusy, 0);
+    }
+}
+static void ScanKick(int tick) {  // from the 500 ms refresh
+    static ScanJob want;  // kept while the worker is busy, so a slow round delays a check but never drops it
+    want.audio = true;
+    want.wifi |= tick % 4 == 0;
+    if (g_s.actStyle) {
+        want.dl |= tick % 4 == 0 && g_s.actDownload;
+        want.busy |= tick % 4 == 0 && g_s.actBusy;
+        want.copy |= tick % 2 == 0 && g_s.actCopy;
+    }
+    if (!g_scanEv) {
+        g_scanEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (HANDLE t = CreateThread(nullptr, 0, ScanThread, nullptr, 0, nullptr)) CloseHandle(t);
+    }
+    if (InterlockedCompareExchange(&g_scanBusy, 1, 0) != 0) return;
+    want.t = GetTickCount64();
+    want.apps = g_s.actApps;
+    g_scanJob = want;
+    want = ScanJob();
+    SetEvent(g_scanEv);
+}
+static void ScanTake(const ScanOut& o) {
+    if (o.did.audio && o.did.t > g_audAt) AudioTake(o.audio);
+    if (o.did.wifi && o.did.t > g_wifiAt) WifiTake(o.wifi);
+    if (o.did.dl) { g_dlOn = o.dlOn; g_dlPaused = o.dlPaused; if (o.dlOn || o.dlPaused) g_dlPath = o.dlPath; }
+    if (o.did.busy) g_busyOn = o.busyOn;
+    if (o.did.copy) { g_cpOn = o.cpOn; g_cpWin = o.cpWin; g_copyPct = o.copyPct; }
 }
 
 // The glow lives in the rectangle (m0..m1 along the bar, c0..c1 across) behind the quick-settings icons.
@@ -4863,11 +4931,22 @@ static Anim g_pillY, g_pillOp;             // the highlight pill under the activ
 static Anim g_nameLen;                     // the room the name takes beside the active icon
 static std::wstring g_nameCur, g_namePrev;
 static float g_nameW, g_namePrevW;
-static ULONGLONG g_nameT0;
+static double g_nameT0;
 static bool g_nameSliding;
 static RECT g_listRect;                    // where the wheel cycles apps
-static bool g_animOn;                      // the animation timer is running
-static ULONGLONG g_animLast;
+// milliseconds from the precise clock: GetTickCount64 moves in 15.6 ms jumps, about one whole frame
+static double NowMs() {
+    static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / (double)q.QuadPart; }();
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart * f;
+}
+static volatile bool g_animOn, g_slideRun, g_trailRun, g_charOn;  // what needs a frame each refresh: springs, the auto-hide slide, the cursor trail, the traveller
+static double g_animLast, g_slideLast;
+static HANDLE g_frameEv;
+static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
+static bool CharSeen() { return g_charOn && g_shown && (g_barT > 0 || g_slideRun); }  // not while auto-hide has the bar off the screen
+static bool FramesOn() { return g_shown && (g_animOn || (CharSeen() && !g_charNap)); }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
     IDWriteTextLayout* l = nullptr;
@@ -5038,16 +5117,19 @@ static void VisStop() {
     g_visBass = 0;
 }
 
-// The traveller moves once per screen refresh: a thread waits for each refresh (DwmFlush) and asks the bar to redraw.
-// It was a 40 ms timer, 25 steps a second at uneven intervals, so the figure visibly stuttered.
+// Everything that moves on the bar steps once per screen refresh: a thread waits for each refresh (DwmFlush) and asks the bar for a frame.
+// Timers gave uneven steps (15 to 31 ms), which showed as stutter. With nothing moving the thread sleeps.
 static volatile LONG g_charGen, g_charPending;
-static DWORD WINAPI CharPump(void* p) {
+static DWORD WINAPI FramePump(void* p) {
     const LONG gen = (LONG)(INT_PTR)p;
     while (g_charGen == gen) {
-        if (!g_shown) Sleep(250);  // bar hidden (a full-screen app, the lock screen): nothing to animate
-        else if (g_charNap) Sleep(200);  // asleep: only the floating z's move
-        else if (FAILED(DwmFlush())) Sleep(16);
-        if (!InterlockedExchange(&g_charPending, 1)) PostMessageW(g_strips[0].hwnd, WM_APP + 43, 0, 0);  // one at a time: never queue frames
+        if (!g_animOn && !g_slideRun && !g_trailRun) {
+            if (!CharSeen()) { WaitForSingleObject(g_frameEv, 250); if (!g_animOn && !g_slideRun && !g_trailRun) continue; }
+            else if (g_charNap) WaitForSingleObject(g_frameEv, 200);  // asleep: only the floating z's move
+        }
+        if ((!g_charNap || g_animOn || g_slideRun || g_trailRun) && FAILED(DwmFlush())) Sleep(16);
+        const HWND bar = g_strips[0].hwnd;
+        if (bar && !InterlockedExchange(&g_charPending, 1) && !PostMessageW(bar, WM_APP + 43, 0, 0)) g_charPending = 0;  // one at a time: never queue frames
     }
     return 0;
 }
@@ -5055,9 +5137,11 @@ static DWORD WINAPI CharPump(void* p) {
 static void VisTick();
 static void VisApply() {
     const LONG gen = InterlockedIncrement(&g_charGen);  // stops the running pump
-    if (g_strips[0].hwnd && g_s.barChar) {
+    g_charOn = g_s.barChar != 0;
+    if (!g_frameEv) g_frameEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (g_strips[0].hwnd) {
         g_charPending = 0;
-        if (HANDLE th = CreateThread(nullptr, 0, CharPump, (void*)(INT_PTR)gen, 0, nullptr)) CloseHandle(th);
+        if (HANDLE th = CreateThread(nullptr, 0, FramePump, (void*)(INT_PTR)gen, 0, nullptr)) CloseHandle(th);
     }
     if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_VIS);
     if (!VisWanted()) { if (g_visRun) VisStop(); return; }
@@ -5632,7 +5716,7 @@ static void DrawStrip(Strip& st) {
     rt->CreateSolidColorBrush(g_s.bg, &bg);
     if (bg) bg->SetOpacity(g_s.barOpacity / 100.f);
     rt->CreateSolidColorBrush(g_s.text, &tx);
-    rt->CreateSolidColorBrush(g_s.accent, &ac);
+    rt->CreateSolidColorBrush(onAcc ? g_s.text : g_s.accent, &ac);  // the accent on an island of the same accent would be invisible
 
     const float B = (float)g_s.barWidth, F = (float)g_s.frameWidth, R = (float)g_s.cornerRadius;
     const int side = st.side;  // the screen edge this window sits on: 0 left, 1 top, 2 right, 3 bottom
@@ -5752,7 +5836,7 @@ static void DrawStrip(Strip& st) {
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
             float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
-            if (g_s.accentButtons) Tint(rt, rf, g_s.accent, 0.24f, crad);  // same tint as the music capsule
+            if (g_s.accentButtons) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, crad);  // same tint as the music capsule
             if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, crad);
             WCHAR day[32] = L"", date[32] = L"";
             if (g_s.showDay) {  // THU
@@ -5837,7 +5921,7 @@ static void DrawStrip(Strip& st) {
             g_namePrevW = g_nameW;
             g_nameCur = g_fgName;
             g_nameW = std::min(TextWidth(g_nameFmt, g_nameCur), 160.f);
-            g_nameT0 = GetTickCount64();
+            g_nameT0 = NowMs();
         }
         float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
         // gi = the app whose name gap is open. When no app is active any more (the overview, the desktop), the gap stays
@@ -6011,14 +6095,14 @@ static void DrawStrip(Strip& st) {
                 bool media3 = b.k == K_MEDPREV || b.k == K_MEDIA || b.k == K_MEDNEXT;
                 if (b.k == K_MEDNEXT) {  // previous, play and next share one capsule (this is the first of the three built)
                     D2D1_RECT_F cap = Rc(y - 2 * (btn + gap), cx - ds / 2, y + btn, cx + ds / 2);
-                    Tint(rt, cap, g_s.accent, 0.24f, rad);  // clearly visible, like the clock pill
+                    Tint(rt, cap, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, rad);  // clearly visible, like the clock pill
                 }
-                if (filled) Tint(rt, dr, g_s.accent, 0.95f, rad);
+                if (filled) Tint(rt, dr, onAcc ? g_s.text : g_s.accent, onAcc ? 0.24f : 0.95f, rad);  // on an accent island: the soft pill the active app has
                 else if (!toggle && !media3) Tint(rt, dr, g_s.text, 0.08f, rad);
                 if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
-            } else if (b.k == K_CAF && b.on) Tint(rt, rf, g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
+            } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
-            ID2D1Brush* col = filled ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
+            ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
             bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
@@ -6159,7 +6243,7 @@ static void DrawStrip(Strip& st) {
         if (gi >= 0 && extra > 6 && g_nameFmt) {
             float ns = nameY + item + 2;
             AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, gi);  // the title is a target too: right-click opens the app menu
-            float p = g_s.nameSlideMs > 0 ? std::clamp((GetTickCount64() - g_nameT0) / (float)g_s.nameSlideMs, 0.f, 1.f) : 1.f;
+            float p = g_s.nameSlideMs > 0 ? std::clamp((float)(NowMs() - g_nameT0) / g_s.nameSlideMs, 0.f, 1.f) : 1.f;
             g_nameSliding = p < 1;
             float e = 1 - (1 - p) * (1 - p);
             float phase = (GetTickCount64() % 7000) / 7000.f;
@@ -6222,8 +6306,8 @@ static void Redraw() {
     // Targets moved: run the frame timer until every spring has settled
     if (!g_animOn && AnimsUnsettled()) {
         g_animOn = true;
-        g_animLast = GetTickCount64();
-        SetTimer(g_strips[0].hwnd, ID_ANIM, 8, nullptr);
+        g_animLast = NowMs();
+        FrameKick();
     }
 }
 
@@ -6232,11 +6316,9 @@ static void ActUpdate(int tick) {
     ULONGLONG now = GetTickCount64();
     if (!g_s.actStyle) g_dlOn = g_dlPaused = g_cpOn = g_cpWin = g_busyOn = false;
     else {
-        if (tick % 4 == 0) {
-            if (g_s.actDownload) DownloadScan(); else g_dlOn = g_dlPaused = false;
-            if (g_s.actBusy) BusyScan(); else g_busyOn = false;
-        }
-        if (g_s.actCopy) { if (tick % 2 == 0) { CopyScan(); DiskSample(); } } else { g_cpOn = g_cpWin = false; g_copyPct = -1; }
+        if (!g_s.actDownload) g_dlOn = g_dlPaused = false;
+        if (!g_s.actBusy) g_busyOn = false;
+        if (!g_s.actCopy) { g_cpOn = g_cpWin = false; g_copyPct = -1; }
         if (g_busyOn && tick % 4 == 2) TermScan();
     }
     float noPct = -1;
@@ -6302,7 +6384,7 @@ static void ActStep() {
     if (fabsf(target - g_actA) < 0.01f) g_actA = target;
     bool filling = g_fillTarget >= 0 && fabsf(g_fillTarget - g_fill) > 0.004f;
     if (g_fillTarget >= 0) g_fill += (g_fillTarget - g_fill) * std::min(1.f, dt * (g_as == AS_CANCEL ? 5.f : 8.f));  // the fill glides to the real value
-    if (g_shown) DrawStrip(g_strips[0]);
+    if (g_shown && !FramesOn()) DrawStrip(g_strips[0]);
     if (g_actA == target && !filling && (target == 0 || !ActAnimated())) {
         KillTimer(g_strips[0].hwnd, ID_ACT);
         g_actTimer = false;
@@ -6545,6 +6627,7 @@ static void SetCaffeine(bool on, int minutes) {
 }
 
 static void AudioSetLevel(int i, float v) {
+    g_audAt = GetTickCount64();
     if (IAudioEndpointVolume* e = Endpoint(i ? eCapture : eRender)) {
         e->SetMasterVolumeLevelScalar(std::clamp(v, 0.f, 1.f), nullptr);
         e->Release();
@@ -8600,8 +8683,10 @@ static void RefreshPanelData(bool opening) {
         case K_VOL: ReadAudioDevs(0); break;
         case K_MIC: ReadAudioDevs(1); break;
         case K_WIFI:
-            if (opening && g_wlan && g_wlanGuidOk) WlanScan(g_wlan, &g_wlanGuid, nullptr, nullptr, nullptr);
-            ReadWifi();
+            if (opening) {  // after that the background check keeps it fresh
+                ReadWifi();
+                if (g_wlan && g_wlanGuidOk) WlanScan(g_wlan, &g_wlanGuid, nullptr, nullptr, nullptr);
+            }
             ReadNetworks();
             break;
         case K_BT: ReadBluetooth(); ReadBtDevices(); break;
@@ -8799,7 +8884,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             return;
         case A_CAFTOG: SetCaffeine(!g_caffeine, 0); break;
         case A_CAFDUR: SetCaffeine(true, r.arg); break;
-        case A_WIFITOG: ToggleWifi(); Sleep(400); RefreshPanelData(false); break;
+        case A_WIFITOG: ToggleWifi(); break;
         case A_NET:
             if (r.arg < (int)g_nets.size()) {
                 const Net& n = g_nets[r.arg];
@@ -9514,9 +9599,32 @@ static std::map<HWND, std::wstring> g_tabSel;              // the selected tab o
 static CRITICAL_SECTION g_recCs;
 static bool g_recOn;
 
+// The tab strip of a browser window. Walks down past the toolbars and never into a page: a search of the whole window also reads every web page,
+// which makes the browser keep its accessibility tree for all of them and slows it down.
+static IUIAutomationElement* TabStrip(IUIAutomationTreeWalker* wk, IUIAutomationElement* e, int depth) {
+    IUIAutomationElement* c = nullptr;
+    wk->GetFirstChildElement(e, &c);
+    while (c) {
+        CONTROLTYPEID ct = 0;
+        BSTR cls = nullptr;
+        c->get_CurrentClassName(&cls);
+        const bool page = cls && wcsstr(cls, L"RenderWidgetHost");
+        SysFreeString(cls);
+        if (!page) c->get_CurrentControlType(&ct);
+        if (ct == UIA_TabControlTypeId) return c;
+        if (!page && ct != UIA_DocumentControlTypeId && depth < 14)
+            if (IUIAutomationElement* t = TabStrip(wk, c, depth + 1)) { c->Release(); return t; }
+        IUIAutomationElement* n = nullptr;
+        wk->GetNextSiblingElement(c, &n);
+        c->Release();
+        c = n;
+    }
+    return nullptr;
+}
 // The tab titles of a browser window and which one is selected; with pick set, selects the tab of that title instead
 static bool UiaTabs(IUIAutomation* ua, HWND h, std::vector<std::wstring>& names, int& sel, PCWSTR pick) {
-    IUIAutomationElement* root = nullptr;
+    IUIAutomationElement *root = nullptr, *strip = nullptr;
+    IUIAutomationTreeWalker* wk = nullptr;
     IUIAutomationCondition* cond = nullptr;
     IUIAutomationElementArray* arr = nullptr;
     VARIANT v{};
@@ -9525,8 +9633,8 @@ static bool UiaTabs(IUIAutomation* ua, HWND h, std::vector<std::wstring>& names,
     int cnt = 0;
     sel = -1;
     names.clear();
-    if (SUCCEEDED(ua->ElementFromHandle(h, &root)) && root && SUCCEEDED(ua->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &cond)) &&
-        SUCCEEDED(root->FindAll(TreeScope_Descendants, cond, &arr)) && arr) {
+    if (SUCCEEDED(ua->ElementFromHandle(h, &root)) && root && SUCCEEDED(ua->get_ControlViewWalker(&wk)) && (strip = TabStrip(wk, root, 0)) &&
+        SUCCEEDED(ua->CreatePropertyCondition(UIA_ControlTypePropertyId, v, &cond)) && SUCCEEDED(strip->FindAll(TreeScope_Descendants, cond, &arr)) && arr) {
         arr->get_Length(&cnt);
         for (int i = 0; i < cnt; i++) {
             IUIAutomationElement* e = nullptr;
@@ -9547,6 +9655,8 @@ static bool UiaTabs(IUIAutomation* ua, HWND h, std::vector<std::wstring>& names,
     }
     if (arr) arr->Release();
     if (cond) cond->Release();
+    if (strip) strip->Release();
+    if (wk) wk->Release();
     if (root) root->Release();
     return cnt > 0;
 }
@@ -9564,12 +9674,22 @@ static DWORD WINAPI RecProc(LPVOID) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IUIAutomation* ua = nullptr;
     CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua));
+    std::map<HWND, std::pair<std::wstring, ULONGLONG>> seen;  // window -> its title at the last read, and when
     for (;;) {
-        Sleep(1500);
+        Sleep(700);
         if (!ua || !g_s.swAltTab || !g_s.swAltOverview) continue;
         std::vector<HWND> bw;
         EnumWindows(RecEnum, (LPARAM)&bw);
+        std::erase_if(seen, [&](auto& e) { return std::find(bw.begin(), bw.end(), e.first) == bw.end(); });
         for (HWND h : bw) {
+            // a tab change always changes the window title, so a window is read then, and the one in use every 10 s for tabs closed behind it
+            WCHAR ti[512];
+            if (!WinText(h, ti, ARRAYSIZE(ti))) continue;
+            auto& [title, at] = seen[h];
+            const ULONGLONG now = GetTickCount64();
+            if (title == ti && (h != GetForegroundWindow() || now - at < 10000)) continue;
+            title = ti;
+            at = now;
             std::vector<std::wstring> names;
             int sel;
             if (!UiaTabs(ua, h, names, sel, nullptr) || sel < 0) continue;
@@ -9621,6 +9741,7 @@ static DWORD WINAPI SelTabProc(LPVOID p) {
     return 0;
 }
 
+static POINT g_ovMouse;  // where the pointer last was, in the overview
 static void OpenActivities() {
     Sound(SND_OPEN);
     if (g_ov) { CloseActivities(nullptr); return; }
@@ -9704,6 +9825,8 @@ static void OpenActivities() {
     g_ovLast = 0;  // set from the performance counter on the first tick
     g_ovOpened = GetTickCount64();
     for (auto& t : g_tiles) PushThumb(t);  // in place before the overlay appears, so it never shows an empty backdrop
+    GetCursorPos(&g_ovMouse);
+    ScreenToClient(g_ov, &g_ovMouse);
     ShowWindow(g_ov, SW_SHOW);
     Focus(g_ov);
     SetTimer(g_ov, 1, 10, nullptr);
@@ -9904,7 +10027,11 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             g_ovDirty = true;
             return 0;
         case WM_MOUSEMOVE: {
-            int i = TileAt({(short)LOWORD(l), (short)HIWORD(l)});
+            // Windows also sends this when a window appears under a resting pointer: that must not take the selection from Alt+Tab
+            const POINT mp{(short)LOWORD(l), (short)HIWORD(l)};
+            if (mp.x == g_ovMouse.x && mp.y == g_ovMouse.y) return 0;
+            g_ovMouse = mp;
+            int i = TileAt(mp);
             if (OnClose({(short)LOWORD(l), (short)HIWORD(l)})) { g_ovDirty = true; return 0; }
             if (i >= 0 && !g_ovClosing && i != g_sel) { g_sel = i; g_ovDirty = true; }
             return 0;
@@ -9912,12 +10039,14 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         case WM_LBUTTONUP: {
             if (g_ovClosing) return 0;
             if (OnClose({(short)LOWORD(l), (short)HIWORD(l)})) {  // the X: close that window and let the others fill the space
-                Tile dead = g_tiles[g_sel];
-                if (dead.thumb) DwmUnregisterThumbnail(dead.thumb);
-                PostMessageW(dead.win, WM_CLOSE, 0, 0);
-                g_tiles.erase(g_tiles.begin() + g_sel);
+                const HWND dead = g_tiles[g_sel].win;
+                PostMessageW(dead, WM_CLOSE, 0, 0);
+                for (auto& t : g_tiles) if (t.win == dead && t.thumb) DwmUnregisterThumbnail(t.thumb);
+                std::erase_if(g_tiles, [&](const Tile& t) { return t.win == dead; });  // its browser tab cards go with it
                 if (g_tiles.empty()) { CloseActivities(nullptr); return 0; }
-                g_sel = std::min(g_sel, (int)g_tiles.size() - 1);
+                const std::vector<int> v = VisibleTiles();
+                const auto nx = std::lower_bound(v.begin(), v.end(), g_sel);
+                g_sel = v.empty() ? -1 : nx == v.end() ? v.back() : *nx;
                 LayoutTiles();
                 g_ovDirty = true;
                 return 0;
@@ -10635,7 +10764,10 @@ static void FolderTick() {
         now = w + L"|" + std::to_wstring(a.ftLastWriteTime.dwLowDateTime);
     } else if (!FolderApplied()) { done = L"-"; seen.clear(); return; }  // off: turning it on again asks again
     if (now != seen) { seen = now; if (done != L"-") return; }  // let a new wallpaper settle for one round
-    if (now == done || InterlockedExchange(&g_folBusy, 1)) return;
+    if (now == done) return;
+    // a new colour restarts Explorer, which closes its windows: wait until no folder is open and no copy is running
+    if (g_s.folderColors && FolderApplied() && (FindWindowW(L"CabinetWClass", nullptr) || FindWindowW(L"OperationStatusWindow", nullptr))) return;
+    if (InterlockedExchange(&g_folBusy, 1)) return;
     done = now;
     FolderJob* j = new FolderJob{g_s.folderColors, g_s.folderColors ? WallpaperPath() : L""};
     if (HANDLE t = CreateThread(nullptr, 0, FolderThread, j, 0, nullptr)) CloseHandle(t);
@@ -11218,7 +11350,7 @@ static void VisTick() {  // the bar's and the frame's own repaint while sound pl
     static bool wasLive;
     if (!live && !wasLive) return;
     wasLive = live;
-    if (g_s.visB && g_shown) Redraw();
+    if (g_s.visB && g_shown && !FramesOn()) Redraw();
     if (g_s.visF && g_shown) for (int i = 1; i < 4; i++) if (g_strips[i].hwnd) DrawStrip(g_strips[i]);
 }
 
@@ -11256,29 +11388,50 @@ static void AutoColorsApply() {  // after a settings load: the first palette, or
     RedrawAll();
 }
 
-static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {  // the picture cover-fitted to W x H
-    if (!g_wic || !g_wRt) return nullptr;
+static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path, UINT W, UINT H) {  // the picture cover-fitted to W x H; any thread
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
     IWICBitmapScaler* sc = nullptr;
     IWICBitmapClipper* cl = nullptr;
     IWICFormatConverter* cv = nullptr;
-    ID2D1Bitmap* bmp = nullptr;
+    IWICBitmap* bmp = nullptr;
     UINT w = 0, h = 0;
-    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+    if (SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
         SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&w, &h)) && w && h) {
         double s = std::max((double)W / w, (double)H / h);
         UINT sw = std::max<UINT>(W, (UINT)(w * s + 0.5)), sh = std::max<UINT>(H, (UINT)(h * s + 0.5));
-        if (SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
-            SUCCEEDED(g_wic->CreateBitmapClipper(&cl))) {
+        if (SUCCEEDED(wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(wic->CreateBitmapClipper(&cl))) {
             WICRect r{(INT)((sw - W) / 2), (INT)((sh - H) / 2), (INT)W, (INT)H};
-            if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+            if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(wic->CreateFormatConverter(&cv)) &&
                 SUCCEEDED(cv->Initialize(cl, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
-                g_wRt->CreateBitmapFromWicBitmap(cv, &bmp);
+                wic->CreateBitmapFromSource(cv, WICBitmapCacheOnLoad, &bmp);
         }
     }
     Rel(cv); Rel(cl); Rel(sc); Rel(fr); Rel(dec);
     return bmp;
+}
+
+static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {
+    if (!g_wic || !g_wRt) return nullptr;
+    ID2D1Bitmap* bmp = nullptr;
+    IWICBitmap* px = WallDecode(g_wic, path, W, H);
+    if (px) g_wRt->CreateBitmapFromWicBitmap(px, &bmp);
+    Rel(px);
+    return bmp;
+}
+// The next picture is decoded on a thread of its own: 50-100 ms that would freeze everything moving on the bar
+struct WallJob { std::wstring path; UINT w, h; IWICBitmap* px = nullptr; };
+static WallJob g_wJob;
+static volatile LONG g_wJobSt;  // 0 idle, 1 decoding, 2 ready
+static DWORD WINAPI WallDecodeThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory* wic = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) g_wJob.px = WallDecode(wic, g_wJob.path, g_wJob.w, g_wJob.h);
+    Rel(wic);
+    CoUninitialize();
+    InterlockedExchange(&g_wJobSt, 2);
+    return 0;
 }
 
 static void WallDraw() {
@@ -11543,10 +11696,19 @@ static void WallTick() {  // from the 500 ms refresh
     if (g_wHwnd && !IsWindow(g_wHwnd)) WallApply();
     if (!g_wHwnd || g_wBusy || g_wFiles.size() < 2) return;
     if (!g_wPre) {  // decode the next picture while nothing is moving, so a change starts at once
-        g_wPreIdx = WallPick();
-        D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
-        g_wPre = WallLoad(g_wFiles[g_wPreIdx], px.width, px.height);
-        if (!g_wPre) { g_wFiles.erase(g_wFiles.begin() + g_wPreIdx); if (g_wPreIdx < g_wIdx) g_wIdx--; return; }
+        if (g_wJobSt == 0) {
+            g_wJob = {g_wFiles[WallPick()], (UINT)g_wW, (UINT)g_wH};
+            g_wJobSt = 1;
+            if (HANDLE t = CreateThread(nullptr, 0, WallDecodeThread, nullptr, 0, nullptr)) CloseHandle(t); else g_wJobSt = 0;
+        } else if (g_wJobSt == 2) {
+            const auto it = std::find(g_wFiles.begin(), g_wFiles.end(), g_wJob.path);  // the folder may have changed meanwhile
+            const int i = it == g_wFiles.end() ? -1 : (int)(it - g_wFiles.begin());
+            if (i >= 0 && !g_wJob.px) { g_wFiles.erase(it); if (i < g_wIdx) g_wIdx--; }  // unreadable: drop it
+            else if (i >= 0 && i != g_wIdx && g_wRt && g_wJob.w == (UINT)g_wW && g_wJob.h == (UINT)g_wH) { g_wRt->CreateBitmapFromWicBitmap(g_wJob.px, &g_wPre); g_wPreIdx = i; }
+            Rel(g_wJob.px);
+            g_wJobSt = 0;
+        }
+        if (!g_wPre) return;
     }
     if (g_s.wallMin > 0 && GetTickCount64() - g_wLast >= (ULONGLONG)g_s.wallMin * 60000) WallNext();
 }
@@ -12387,7 +12549,6 @@ struct TrailPt { POINT p; ULONGLONG t; };
 static std::vector<TrailPt> g_trailPts;
 static ID2D1StrokeStyle* g_tFlat;
 static ID2D1PathGeometry* g_tArrow;  // the pointer shape of the ghost style, tip at 0,0
-static UINT g_trailIv;  // 8 ms while the pointer moves, 40 ms while it rests (125 wake-ups a second kept the CPU from idling)
 static HDC g_tDc;
 static HBITMAP g_tBmp;
 static HGDIOBJ g_tOld;
@@ -12400,15 +12561,19 @@ static void TrailSurfaceFree() {
     g_tCapW = g_tCapH = 0;
 }
 static void TrailTick() {
-    ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = (ULONGLONG)NowMs();
     POINT c;
     bool moved = GetCursorPos(&c) && (g_trailPts.empty() || c.x != g_trailPts.back().p.x || c.y != g_trailPts.back().p.y);
     if (moved) g_trailPts.push_back({c, now});
     size_t drop = 0;
     while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
     g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
-    UINT iv = moved || g_trailPts.size() >= 2 ? 8 : 40;
-    if (iv != g_trailIv) { g_trailIv = iv; SetTimer(g_trail, 1, iv, nullptr); }
+    // moving: one step per screen refresh from the frame pump; at rest a timer only watches for the pointer to start
+    const bool run = moved || g_trailPts.size() >= 2;
+    if (run != g_trailRun) {
+        g_trailRun = run;
+        if (run) { KillTimer(g_trail, 1); FrameKick(); } else SetTimer(g_trail, 1, 15, nullptr);
+    }
     if (g_trailPts.size() < 2) { if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE); return; }
     const float gs = g_s.trailW / 6.f;  // ghost size: 1 at the default thickness
     int pad = g_s.trailStyle == 1 ? (int)(22 * gs) + 2 : g_s.trailStyle == 2 ? g_s.trailW * 2 + 4 : g_s.trailStyle == 3 || g_s.trailStyle == 4 || g_s.trailStyle == 7 || g_s.trailStyle == 10 || g_s.trailStyle >= 11 ? (int)(44 * gs) + 8 : g_s.trailStyle == 6 || g_s.trailStyle == 8 ? g_s.trailW * 2 + 6 : g_s.trailStyle == 9 ? g_s.trailW * 2 + 14 : g_s.trailW + 2;
@@ -12750,9 +12915,10 @@ static void TrailApply() {
     if (g_s.trail) {
         if (!g_trail) g_trail = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhTrail", L"", WS_POPUP,
                                                 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-        if (g_trail) { g_trailIv = 8; SetTimer(g_trail, 1, 8, nullptr); }
+        if (g_trail) { g_trailRun = false; SetTimer(g_trail, 1, 15, nullptr); }
     } else if (g_trail) {
         KillTimer(g_trail, 1);
+        g_trailRun = false;
         ShowWindow(g_trail, SW_HIDE);
         g_trailPts.clear();
         TrailSurfaceFree();  // a few MB that only the trail uses
@@ -13588,6 +13754,7 @@ static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
     if (m == WM_AT_STEP) {
         if (g_s.swAltOverview) {  // Alt+Tab drives the overview: the first Tab opens it on the window before this one, the next ones move on
+            if (g_ov && g_ovClosing) FinishOverlay();  // pressed again while the last pick still glides: start over at once
             if (!g_ov) OpenActivities();
             if (g_ov && !g_ovClosing) { MoveSel((int)w, true); g_ovDirty = true; }
             return 0;
@@ -13781,11 +13948,13 @@ static void PlaceBar() {
 }
 
 static void BarSlideStep() {
-    float d = g_barTarget - g_barT;
-    g_barT = fabsf(d) < 0.06f ? g_barTarget : g_barT + (d > 0 ? 0.14f : -0.14f) * (0.4f + fabsf(d));
+    const double now = NowMs();
+    const float d = g_barTarget - g_barT, step = .14f * (.4f + fabsf(d)) * (float)std::clamp((now - g_slideLast) / 15.6, 0.0, 3.0);  // the same speed at any refresh rate
+    g_slideLast = now;
+    g_barT = fabsf(d) <= step ? g_barTarget : g_barT + (d > 0 ? step : -step);
     g_barT = std::clamp(g_barT, 0.f, 1.f);
     PlaceBar();
-    if (g_barT == g_barTarget && g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_BARSLIDE);
+    if (g_barT == g_barTarget) g_slideRun = false;
 }
 
 // exact: the window is exactly the monitor, the way Chromium and Electron make an HTML5 full-screen video (Windows does not always report those as "busy")
@@ -14008,7 +14177,8 @@ static void BarAutoHide() {
     float target = want || (g_barAway && GetTickCount64() - g_barAway < 600) ? 1.f : 0.f;
     if (target != g_barTarget) {
         g_barTarget = target;
-        SetTimer(g_strips[0].hwnd, ID_BARSLIDE, 15, nullptr);
+        if (!g_slideRun) { g_slideLast = NowMs(); g_slideRun = true; }
+        FrameKick();
     }
 }
 
@@ -14417,7 +14587,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     TogglePanelD(hit.kind, HitAnchor(hit.r), false);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
                     if (hit.kind == K_VOL || hit.kind == K_MIC) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
-                    else if (hit.kind == K_WIFI) { ToggleWifi(); Sleep(400); ReadWifi(); }
+                    else if (hit.kind == K_WIFI) ToggleWifi();
                     else if (hit.kind == K_BT) ToggleBluetooth();
                     else if (hit.kind == K_MEDIA) MediaCmd(2);
                     else if (hit.kind == K_POMO) PomoToggle();
@@ -14567,17 +14737,30 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
         case WM_APP + 48: SnipExpand(w); return 0;  // a snippet key was typed
-        case WM_APP + 43:  // the traveller: one frame per screen refresh
+        case WM_APP + 43:  // the traveller: one frame per screen refresh for everything that moves
             g_charPending = 0;
-            if (side && g_shown && !g_animOn) {
+            if (!side) return 0;
+            if (g_slideRun) BarSlideStep();
+            if (g_animOn) {
+                const double now = NowMs();
+                const float dt = (float)std::clamp((now - g_animLast) / 1000.0, 0.0, 0.05);
+                g_animLast = now;
+                if (!StepAnims(dt)) g_animOn = false;
+                Redraw();
+            } else if (CharSeen()) Redraw();  // the whole bar: redrawing only a box round the figure left smoke and trails behind
+            if (g_charOn) {
                 LASTINPUTINFO li{sizeof(li)};
                 g_charNap = g_s.barCharReact && !g_charHop && GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
-                Redraw();  // the whole bar: redrawing only a box round the figure left smoke and trails behind
             }
+            if (g_trailRun) TrailTick();
             return 0;
+        case WM_SCAN: {  // the worker's answers
+            std::unique_ptr<ScanOut> o((ScanOut*)l);
+            if (side) ScanTake(*o);
+            return 0;
+        }
         case WM_TIMER:
             if (!side) return 0;
-            if (w == ID_BARSLIDE) { BarSlideStep(); return 0; }
             if (w == ID_PANELCLICK) {
                 POINT p;
                 GetCursorPos(&p);
@@ -14603,17 +14786,17 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
                 RefreshApps();
-                ReadAudio();
+                ScanKick(g_tick);
                 ReadBattery(false);
                 LiveTick();
-                if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
+                if (g_tick++ % 4 == 0) ReadBluetooth();
                 if (g_tick % 2 == 0) ReadDnd();
                 if (g_tick % 120 == 60) HooksRefresh();
                 PomoTick();
                 ActUpdate(g_tick);
                 WallTick();
                 FolderTick();
-                Redraw();  // also ticks the clock
+                if (!FramesOn()) Redraw();  // also ticks the clock
                 PanelTick();
             } else if (w == ID_ACT) {
                 ActStep();
@@ -14624,14 +14807,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             } else if (w == ID_VIS) {
                 VisTick();
             } else if (w == ID_GLOW) {
-                if (g_s.nameGlow && g_shown && !g_fgName.empty() && !g_animOn) Redraw();  // animates the name's colour drift (only the glow uses it)
-            } else if (w == ID_ANIM) {
-                ULONGLONG now = GetTickCount64();
-                float dt = std::min((now - g_animLast) / 1000.f, 0.05f);
-                g_animLast = now;
-                bool moving = StepAnims(dt);
-                if (g_shown) DrawStrip(g_strips[0]);
-                if (!moving) { KillTimer(h, ID_ANIM); g_animOn = false; }
+                if (g_s.nameGlow && g_shown && !g_fgName.empty() && !FramesOn()) Redraw();  // animates the name's colour drift (only the glow uses it)
             }
             return 0;
     }
@@ -14738,7 +14914,6 @@ static void DestroyStrips() {
         KillTimer(s.hwnd, ID_HOT);
         KillTimer(s.hwnd, ID_GLOW);
         KillTimer(s.hwnd, ID_VIS);
-        KillTimer(s.hwnd, ID_ANIM);
         g_animOn = false;
         KillTimer(s.hwnd, ID_ACT);
         g_actTimer = false;

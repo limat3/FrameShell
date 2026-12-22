@@ -1,3 +1,23 @@
+# FrameShell v1.31.9
+
+## Changed
+
+- Smoother everywhere on the bar: hover, sliding icons, the app name, the auto-hide slide, the cursor trail and the little traveller now all move once per screen refresh, on one precise clock. Before, a timer moved them at uneven steps.
+- Wi-Fi, sound, download, copy and busy-app checks run in the background, so they no longer hold up a frame every two seconds.
+- The next wallpaper is prepared in the background instead of freezing the bar for a moment.
+- The traveller rests while auto-hide has the bar off the screen, which uses much less power.
+- Alt+Tab reads only the tab strip of Edge and Chrome, not the web pages, and only when a tab changes. This is lighter on the browser.
+- The page list in Settings has more room between its groups.
+
+## Fixed
+
+- With islands in the accent colour, the brightness icon, the dot under the active app and the discs of buttons that are on were invisible.
+- A new folder colour restarted Explorer while folders were open and closed them. It now waits until no folder window or file copy is open.
+- Pressing Alt+Tab again right after a switch was ignored.
+- A resting mouse pointer could take over the selection when Alt+Tab opened.
+- Closing a browser window with the X in the overview left its tab cards behind.
+- App names written in small letters now start with a capital in the bar.
+
 # FrameShell v1.31.8
 
 ## New

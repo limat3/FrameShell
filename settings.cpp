@@ -254,6 +254,7 @@ static Field g_fields[] = {
     {L"wallpaperMs", L"Transition time (ms)", T_NUM, nullptr, 0, 8, 100, 5000},
     {L"wallpaperShuffle", L"Shuffle the pictures", T_CHK, nullptr, 0, 8},
     {L"autoColors", L"Colours follow the wallpaper", T_CHK, nullptr, 0, 8},
+    {L"folderColors", L"Folders in Explorer follow the wallpaper (asks for admin; restarts Explorer)", T_CHK, nullptr, 0, 8},
     {L"vividText", L"Bright or dark text to suit the background", T_CHK, nullptr, 0, 8},
     {L"glassEffect", L"Glass effect", T_CMB, OPTS(kGlass), 10},
     {L"glassBlur", L"Blur amount", T_NUM, nullptr, 0, 10, 0, 100},
@@ -362,7 +363,7 @@ static std::wstring Unquote(std::wstring v) {
 
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
-static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
+static const PCWSTR kR0[] = {L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"folderColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
@@ -381,7 +382,7 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"showDrop", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};

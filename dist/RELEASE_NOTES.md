@@ -1,3 +1,9 @@
+# FrameShell v1.31.7
+
+## New
+
+- **Folders in Explorer can follow the wallpaper.** Turn on "Folders in Explorer follow the wallpaper" in Settings, under Colours. Windows asks for admin once, Explorer restarts, and folders take the colour of your wallpaper. When the wallpaper colour changes clearly, Explorer restarts again (open Explorer windows close). Turn it off (one more admin prompt) to get the yellow folders back. Folders with their own icon, such as Documents and Downloads, keep it.
+
 # FrameShell v1.31.5
 
 ## Changed

@@ -32,6 +32,7 @@
 {L"wallpaperMinutes", L"10"},
 {L"wallpaperTransition", L"grow"},
 {L"vividText", L"true"},
+{L"folderColors", L"false"},
 {L"autoColors", L"false"},
 {L"wallpaperMs", L"900"},
 {L"wallpaperShuffle", L"true"},

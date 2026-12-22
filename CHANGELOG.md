@@ -1,3 +1,15 @@
+# FrameShell v2.1.3
+
+## Changed
+
+- **The wallpaper picker scrolls smoothly.** The graphics card draws it once per screen refresh, and the small pictures load in the background, nearest first. It used to open every full-size picture while you scrolled, and stood still each time.
+- Pictures in the picker grow gently under the pointer, and fade in once loaded.
+
+## Fixed
+
+- Slow touchpad scrolling in the wallpaper picker no longer gets lost, and sideways swipes work too.
+- The picture under the pointer is the one highlighted, also while the strip moves.
+
 # FrameShell v2.1.2
 
 ## Fixed

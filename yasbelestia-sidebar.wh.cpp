@@ -556,6 +556,21 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - tokyonight: Tokyo Night
   - rosepine: Rose Pine
   - light: Light
+- otherScreens: true
+  $name: A smaller bar and the frame on your other screens too
+- otherStyle: same
+  $name: Look of the bar on the other screens
+  $options:
+  - same: Same as the main screen
+  - solid: One solid bar
+  - islands: Floating islands
+  - hyprland: Hyprland (dots, clock in the middle)
+- otherDots: true
+  $name: Other screens: show the workspace dots
+- otherApps: true
+  $name: Other screens: show the apps open there
+- otherClock: true
+  $name: Other screens: show the clock
 - frameWidth: 10
   $name: Top, right and bottom border thickness (px)
 - cornerRadius: 18
@@ -797,11 +812,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <optional>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
 // ---------------------------------------------------------------- settings
 struct Settings {
+    bool otherScreens = true, otherDots = true, otherApps = true, otherClock = true;
+    int otherStyle = 0;  // 0 same as the main bar, 1 solid, 2 islands, 3 Hyprland
     int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameSlideMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
@@ -1249,6 +1267,11 @@ static void LoadSettings() {
     g_s.showWifi = Wh_GetIntSetting(L"showWifi") != 0;
     g_s.showBat = Wh_GetIntSetting(L"showBattery") != 0;
     g_s.barWidth = std::clamp((int)Wh_GetIntSetting(L"barWidth"), 20, 200);
+    g_s.otherScreens = Wh_GetIntSetting(L"otherScreens") != 0;
+    g_s.otherDots = Wh_GetIntSetting(L"otherDots") != 0;
+    g_s.otherApps = Wh_GetIntSetting(L"otherApps") != 0;
+    g_s.otherClock = Wh_GetIntSetting(L"otherClock") != 0;
+    { std::wstring o = StrSetting(L"otherStyle"); g_s.otherStyle = o == L"solid" ? 1 : o == L"islands" ? 2 : o == L"hyprland" ? 3 : 0; }
     g_s.frameWidth = std::clamp((int)Wh_GetIntSetting(L"frameWidth"), 0, 100);
     g_s.cornerRadius = std::clamp((int)Wh_GetIntSetting(L"cornerRadius"), 0, 80);
     g_s.iconSize = std::clamp((int)Wh_GetIntSetting(L"iconSize"), 12, g_s.barWidth - 8);
@@ -1371,6 +1394,7 @@ struct Strip {
     HDC mdc = nullptr;
     HBITMAP dib = nullptr, old = nullptr;
     ID2D1DCRenderTarget* rt = nullptr;
+    const RECT* mon = nullptr;  // the screen it is on; null: the main one
 };
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op);  // null when the glass effect is off
@@ -2930,15 +2954,13 @@ static BOOL CALLBACK EnumProc(HWND h, LPARAM lp) {
     return TRUE;
 }
 
-// Rebuilds g_apps. Returns true when anything visible changed.
-static bool RefreshApps() {
-    std::vector<std::pair<std::wstring, HWND>> running;
-    EnumWindows(EnumProc, (LPARAM)&running);
+// Rebuilds g_apps from these windows, with or without the pinned apps. Returns true when anything visible changed.
+static bool AppsFrom(const std::vector<std::pair<std::wstring, HWND>>& running, bool pins) {
     // Just after a wheel switch Windows has not moved the foreground yet: trust the window we asked for
     HWND fg = g_wheelTarget && GetTickCount64() < g_wheelUntil ? g_wheelTarget : GetForegroundWindow();
 
     std::vector<App> apps;
-    for (auto& p : g_s.pinned) {
+    if (pins) for (auto& p : g_s.pinned) {
         App a; a.key = Lower(p); a.pinned = true;
         SplitPin(p, a.exe, a.profDir);
         apps.push_back(a);
@@ -5698,8 +5720,17 @@ static void PowerMenu(HWND owner) {
     else if (c) ShellExecuteW(nullptr, L"open", L"shutdown.exe", c == 2 ? L"/l" : c == 3 ? L"/r /t 0" : L"/s /t 0", nullptr, SW_HIDE);  // not forced: a program with unsaved work can still stop it
 }
 
+static std::wstring g_gapKey;  // the app whose name gap is open
+
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
+    const bool mini = st.mon != nullptr;  // another screen: only the dots, its apps and the clock
+    struct Own { bool isl = g_s.islands, hy = g_s.hypr, work = g_s.showWork, clock = g_s.showClock; ~Own() { g_s.islands = isl; g_s.hypr = hy; g_s.showWork = work; g_s.showClock = clock; } } own;
+    if (mini) {  // drawn with its own choices
+        if (g_s.otherStyle) { g_s.islands = g_s.otherStyle == 2; g_s.hypr = g_s.otherStyle == 3; }
+        g_s.showWork = g_s.otherDots;
+        g_s.showClock = g_s.otherClock;
+    }
     // islands filled with the accent: the bar's text and icons draw in dark or white, whichever reads on it
     const bool onAcc = g_s.islands && g_s.islandAccent && st.edge == 0;
     const bool ink = g_s.hypr && st.edge == 0;  // Hyprland: every item takes its colours from the picture behind it
@@ -5786,7 +5817,7 @@ static void DrawStrip(Strip& st) {
     }
     if (bar) {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
-        const bool hy = g_s.hypr, noApps = hy && !g_s.hyprApps;
+        const bool hy = g_s.hypr, noApps = mini ? !g_s.otherApps : hy && !g_s.hyprApps;
         const int hovKind = g_hover >= 0 && g_hover < (int)g_hits.size() ? (int)g_hits[g_hover].kind : -1;
         const bool discs = g_s.accentButtons && !hy;  // Hyprland: bare icons
         g_hits.clear();
@@ -5952,21 +5983,21 @@ static void DrawStrip(Strip& st) {
         float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
         // gi = the app whose name gap is open. When no app is active any more (the overview, the desktop), the gap stays
         // with the last active app while it closes: dropping it at once snapped the island narrower under icons still sliding.
-        static std::wstring gapKey;
-        if (ai >= 0) gapKey = g_apps[ai].key;
+        if (ai >= 0) g_gapKey = g_apps[ai].key;
         int gi = ai;
         if (gi < 0 && extra > 0.5f)
-            for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == gapKey) { gi = (int)i; break; }
+            for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == g_gapKey) { gi = (int)i; break; }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
         const float ds = 18;  // one dot
         const int dotN = g_s.showWork ? std::min(g_deskN, 12) : 0;
         const float pLen = dotN ? dotN * ds + ds : 0.f;  // the dots and the +
+        const bool gauges = hy && !mini;
         struct Ring { Kind k; bool show; int pct; UINT col; PCWSTR name; } rings[] = {
-            {K_CPU, hy && g_s.hyprCpu, (int)(g_cpu + .5f), 0xcba6f7, L"CPU"}, {K_RAM, hy && g_s.hyprRam, (int)(g_ram + .5f), 0xfab387, L"Memory"},
-            {K_BAT, hy && g_bat.present && g_s.hyprBat, g_bat.pct, lowBat ? 0xf38ba8u : 0xa6e3a1u, g_bat.charging ? L"Charging" : L"Battery"}, {K_DISK, hy && g_s.hyprDisk, hy ? DiskPct() : 0, 0x89dceb, L"Disk"}};
-        const float ringW = std::min(btn, B - 4) + 2, vLen = hy && hz && g_vol[0] >= 0 ? 92.f : 0.f;
-        float ringL[4] = {}, hLen = hy ? ringW : 0.f;  // the power button, then each gauge with its label (open while the pointer is on it)
+            {K_CPU, gauges && g_s.hyprCpu, (int)(g_cpu + .5f), 0xcba6f7, L"CPU"}, {K_RAM, gauges && g_s.hyprRam, (int)(g_ram + .5f), 0xfab387, L"Memory"},
+            {K_BAT, gauges && g_bat.present && g_s.hyprBat, g_bat.pct, lowBat ? 0xf38ba8u : 0xa6e3a1u, g_bat.charging ? L"Charging" : L"Battery"}, {K_DISK, gauges && g_s.hyprDisk, gauges ? DiskPct() : 0, 0x89dceb, L"Disk"}};
+        const float ringW = std::min(btn, B - 4) + 2, vLen = gauges && hz && g_vol[0] >= 0 ? 92.f : 0.f;
+        float ringL[4] = {}, hLen = gauges ? ringW : 0.f;  // the power button, then each gauge with its label (open while the pointer is on it)
         for (int i = 0; i < 4; i++) {
             if (!rings[i].show) continue;
             WCHAR t[32];
@@ -5982,11 +6013,11 @@ static void DrawStrip(Strip& st) {
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
-        const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
+        const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 || mini ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
         aLen += sLen;
         if (aLen > 0) aLen -= gap;
         if (noApps) aLen = 0;
-        const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
+        const bool meetAlone = g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
         struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0}, bV{vLen, 0}, bH{hLen, 0};
         const int rA = hy ? 0 : g_s.appsPos, rQ = hy ? 2 : g_s.qsPos, rC = hy ? 1 : g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
         const int rP = 0;  // the dots come first on the bar
@@ -6089,7 +6120,7 @@ static void DrawStrip(Strip& st) {
                 rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
             }
         }
-        if (g_s.barChar) DrawBarChar(rt, g_s.barChar, hz, cx, ox, startM, M - endM, B);  // behind the icons and the clock
+        if (g_s.barChar && !mini) DrawBarChar(rt, g_s.barChar, hz, cx, ox, startM, M - endM, B);  // behind the icons and the clock
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
@@ -6144,7 +6175,7 @@ static void DrawStrip(Strip& st) {
             const float f = std::clamp(g_vol[0], 0.f, 1.f);
             if (f > 0.01f) Tint(rt, D2D1::RectF(v.left, v.top, v.left + std::max(5.f, (v.right - v.left) * f), v.bottom), g_mute[0] ? g_s.text : gCol(0xfab387), g_mute[0] ? 0.3f : 1.f, 2.5f);
         }
-        if (hy) {
+        if (gauges) {
             float m = bH.at;
             for (int i = 0; i < 4; i++) {
                 if (!rings[i].show) continue;
@@ -6405,15 +6436,101 @@ static void DrawStrip(Strip& st) {
     UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
 }
 
-static void Redraw() {
-    if (!g_shown || !g_strips[0].hwnd) return;
-    DrawStrip(g_strips[0]);  // only the sidebar changes at runtime
-    // Targets moved: run the frame timer until every spring has settled
-    if (!g_animOn && AnimsUnsettled()) {
-        g_animOn = true;
-        g_animLast = NowMs();
-        FrameKick();
+// ---------------------------------------------------------------- the other screens
+// Each has the frame and a smaller bar: the desktop dots, the windows open on that screen, and the clock. One DrawStrip draws every
+// bar; what belongs to a single bar (its apps, icons, springs, targets) is swapped in while it is that bar's turn.
+struct BarState {
+    std::vector<Hit> hits;
+    int hover = -1;
+    std::vector<App> apps;
+    std::vector<std::wstring> order, trayPins, files;  // the last two stay empty: no tray apps or pinned files there
+    std::vector<Kind> btnOrder;                        // empty too: no quick-settings buttons
+    std::map<std::wstring, ID2D1Bitmap*> bmp;
+    std::map<std::wstring, Anim> ay, ayGap;
+    Anim pillY, pillOp, deskA, ringA[4], nameLen;
+    std::wstring nameCur, namePrev, gapKey;
+    float nameW = 0, namePrevW = 0;
+    double nameT0 = 0;
+    bool nameSliding = false;
+    RECT listRect{};
+};
+struct Screen2 {
+    HMONITOR mon;
+    RECT rc;
+    Strip s[4];
+    BarState b;
+    bool shown = true, cover = false;  // cover: a full-screen window is in front there
+};
+static std::vector<std::unique_ptr<Screen2>> g_more;
+static int g_away;  // another bar's state is swapped in: the main bar's messages wait
+struct OnScreen {
+    BarState& b;
+    OnScreen(BarState& x) : b(x) { g_away++; Swap(); }
+    ~OnScreen() { Swap(); g_away--; }
+    void Swap() {
+        std::swap(b.hits, g_hits); std::swap(b.hover, g_hover); std::swap(b.apps, g_apps); std::swap(b.order, g_order);
+        std::swap(b.trayPins, g_trayPins); std::swap(b.files, g_files); std::swap(b.btnOrder, g_btnOrder); std::swap(b.bmp, g_bmp);
+        std::swap(b.ay, g_ay); std::swap(b.ayGap, g_ayGap); std::swap(b.pillY, g_pillY); std::swap(b.pillOp, g_pillOp);
+        std::swap(b.deskA, g_deskA); std::swap(b.ringA, g_ringA); std::swap(b.nameLen, g_nameLen);
+        std::swap(b.nameCur, g_nameCur); std::swap(b.namePrev, g_namePrev); std::swap(b.gapKey, g_gapKey);
+        std::swap(b.nameW, g_nameW); std::swap(b.namePrevW, g_namePrevW); std::swap(b.nameT0, g_nameT0);
+        std::swap(b.nameSliding, g_nameSliding); std::swap(b.listRect, g_listRect);
     }
+};
+static int ScreenOf(HWND h) {  // -1 the main screen
+    const HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+    for (size_t i = 0; i < g_more.size(); i++) if (g_more[i]->mon == m) return (int)i;
+    return -1;
+}
+
+static void AnimsKick() {  // targets moved: run the frame timer until every spring has settled
+    if (g_animOn || !AnimsUnsettled()) return;
+    g_animOn = true;
+    g_animLast = NowMs();
+    FrameKick();
+}
+static void RedrawMore() {
+    if (g_away) return;
+    for (auto& m : g_more) {
+        if (!m->shown || !m->s[0].hwnd) continue;
+        OnScreen on(m->b);
+        DrawStrip(m->s[0]);
+        AnimsKick();
+    }
+}
+static void Redraw(bool more = true) {
+    if (g_shown && g_strips[0].hwnd) {
+        DrawStrip(g_strips[0]);  // only the sidebar changes at runtime
+        AnimsKick();
+    }
+    if (more) RedrawMore();
+}
+static void FramesDraw() {  // the thin frame windows, on every screen
+    for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
+    for (auto& m : g_more) for (int i = 1; i < 4; i++) if (m->shown && m->s[i].hwnd) DrawStrip(m->s[i]);
+}
+
+// The icons of every bar. With one screen that is all windows; with more, each bar has those of its own screen (pinned apps stay on the main one).
+static bool RefreshApps() {
+    std::vector<std::pair<std::wstring, HWND>> all;
+    EnumWindows(EnumProc, (LPARAM)&all);
+    if (g_more.empty()) return AppsFrom(all, true);
+    std::vector<std::vector<std::pair<std::wstring, HWND>>> on(g_more.size() + 1);
+    for (auto& w : all) on[ScreenOf(w.second) + 1].push_back(w);
+    bool ch = AppsFrom(on[0], true);
+    for (size_t i = 0; i < g_more.size(); i++) {
+        Screen2& m = *g_more[i];
+        m.cover = false;
+        for (auto& w : on[i + 1]) {  // the front one decides
+            if (IsIconic(w.second)) continue;
+            RECT r;
+            m.cover = GetWindowRect(w.second, &r) && EqualRect(&r, &m.rc);
+            break;
+        }
+        OnScreen o(m.b);
+        ch |= AppsFrom(on[i + 1], false);
+    }
+    return ch;
 }
 
 // Called from the refresh tick: pick the strongest activity, and run the 30 fps timer only while a glow is visible.
@@ -6659,6 +6776,8 @@ static void EjectDrive(WCHAR l) {
 static void OpenTrayApp(const std::wstring& exe) {
     std::wstring fn = FileNameLower(exe);
     for (auto& a : g_apps)
+        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
+    for (auto& m : g_more) for (auto& a : m->b.apps)
         if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
     ShellRun(L"open", exe, nullptr);  // no window: let the app show itself
 }
@@ -9811,11 +9930,18 @@ static void GlassFadeEnd() {
     for (auto& [rt, e] : g_glassEnt) { Rel(e.br2); Rel(e.bmp2); }  // the leaving picture's bitmaps; the new ones stay
 }
 
-static bool GlassBitmap(ID2D1RenderTarget* rt, const std::vector<DWORD>& src, int x, int y, int w, int h, ID2D1Bitmap*& bmp, ID2D1BitmapBrush*& br) {
+// Other screens show the main one's glass picture, fitted to their own shape; for the main screen itself this changes nothing
+struct GlassFit { float k = 1, ox = 0, oy = 0; };
+static GlassFit GlassFitOf(const Strip& st) {
+    if (!st.mon) return {};
+    const float w = (st.mon->right - st.mon->left) / 2.f, h = (st.mon->bottom - st.mon->top) / 2.f, k = std::min(g_glassW / w, g_glassH / h);
+    return {k, (g_glassW - w * k) / 2, (g_glassH - h * k) / 2};
+}
+static bool GlassBitmap(ID2D1RenderTarget* rt, const std::vector<DWORD>& src, GlassFit f, int x, int y, int w, int h, ID2D1Bitmap*& bmp, ID2D1BitmapBrush*& br) {
     std::vector<DWORD> c((size_t)w * h);
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++)
-            c[(size_t)j * w + i] = src[(size_t)std::clamp(y + j, 0, g_glassH - 1) * g_glassW + std::clamp(x + i, 0, g_glassW - 1)];
+            c[(size_t)j * w + i] = src[(size_t)std::clamp((int)((y + j) * f.k + f.oy), 0, g_glassH - 1) * g_glassW + std::clamp((int)((x + i) * f.k + f.ox), 0, g_glassW - 1)];
     rt->CreateBitmap(D2D1::SizeU(w, h), c.data(), w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &bmp);
     if (!bmp) return false;
     rt->CreateBitmapBrush(bmp, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &br);
@@ -9826,15 +9952,16 @@ static bool GlassBitmap(ID2D1RenderTarget* rt, const std::vector<DWORD>& src, in
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op) {
     if (!g_s.glassFx || !GlassSync()) return nullptr;
-    const int x = (st.rc.left - g_mon.left) / 2, y = (st.rc.top - g_mon.top) / 2;
+    const RECT& mon = st.mon ? *st.mon : g_mon;
+    const int x = (st.rc.left - mon.left) / 2, y = (st.rc.top - mon.top) / 2;
     const int w = (st.rc.right - st.rc.left) / 2 + 2, h = (st.rc.bottom - st.rc.top) / 2 + 2;
     auto it = g_glassEnt.find(rt);
     if (it == g_glassEnt.end() || it->second.seq != g_glassSeq || it->second.x != x || it->second.y != y) {
         GlassDrop(rt);
         GlassEnt e{};
         e.seq = g_glassSeq; e.x = x; e.y = y;
-        if (!GlassBitmap(rt, g_glassPx, x, y, w, h, e.bmp, e.br)) return nullptr;
-        if (g_glassFade && !g_glassPrev.empty()) GlassBitmap(rt, g_glassPrev, x, y, w, h, e.bmp2, e.br2);
+        if (!GlassBitmap(rt, g_glassPx, GlassFitOf(st), x, y, w, h, e.bmp, e.br)) return nullptr;
+        if (g_glassFade && !g_glassPrev.empty()) GlassBitmap(rt, g_glassPrev, GlassFitOf(st), x, y, w, h, e.bmp2, e.br2);
         it = g_glassEnt.emplace(rt, e).first;
     }
     it->second.br->SetOpacity(g_glassFade && it->second.br2 ? op * g_glassMix : op);  // the new picture fades in over the old one
@@ -9850,9 +9977,13 @@ static ID2D1Brush* GlassPrev(ID2D1RenderTarget* rt) {
 
 // The average colour of the glass behind a stretch of the bar, for the leaving and the present picture; returns how far the change has come
 static float GlassUnder(const Strip& st, bool hz, float m0, float m1, D2D1_COLOR_F out[2]) {
-    const int l = st.rc.left - g_mon.left, t = st.rc.top - g_mon.top, r = st.rc.right - g_mon.left, b = st.rc.bottom - g_mon.top;
-    const int x0 = std::clamp((hz ? l + (int)m0 : l) / 2, 0, g_glassW - 1), x1 = std::clamp((hz ? l + (int)m1 : r) / 2, x0 + 1, g_glassW);
-    const int y0 = std::clamp((hz ? t : t + (int)m0) / 2, 0, g_glassH - 1), y1 = std::clamp((hz ? b : t + (int)m1) / 2, y0 + 1, g_glassH);
+    const RECT& mon = st.mon ? *st.mon : g_mon;
+    const GlassFit f = GlassFitOf(st);
+    const int l = st.rc.left - mon.left, t = st.rc.top - mon.top, r = st.rc.right - mon.left, b = st.rc.bottom - mon.top;
+    auto gx = [&](int v) { return (int)(v / 2 * f.k + f.ox); };
+    auto gy = [&](int v) { return (int)(v / 2 * f.k + f.oy); };
+    const int x0 = std::clamp(gx(hz ? l + (int)m0 : l), 0, g_glassW - 1), x1 = std::clamp(gx(hz ? l + (int)m1 : r), x0 + 1, g_glassW);
+    const int y0 = std::clamp(gy(hz ? t : t + (int)m0), 0, g_glassH - 1), y1 = std::clamp(gy(hz ? b : t + (int)m1), y0 + 1, g_glassH);
     auto avg = [&](const std::vector<DWORD>& px) {
         unsigned long long c[3] = {}, n = 0;
         for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2, n++) {
@@ -10942,7 +11073,7 @@ static void RegisterBar(Strip& st, UINT edge, int thick) {
     ab.uCallbackMessage = WM_USER + 1;
     SHAppBarMessage(ABM_NEW, &ab);
     ab.uEdge = edge;
-    ab.rc = g_mon;
+    ab.rc = st.mon ? *st.mon : g_mon;
     auto fit = [&] {
         switch (edge) {
             case ABE_LEFT: ab.rc.right = ab.rc.left + thick; break;
@@ -10961,27 +11092,48 @@ static void UnregisterBar(Strip& st) {
     SHAppBarMessage(ABM_REMOVE, &ab);
 }
 
-static void Layout() {
-    MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
-    g_mon = mi.rcMonitor;
+static void LayoutStrips(Strip* st, const RECT& m) {
     int B = g_s.barWidth, F = std::max(1, g_s.frameWidth), R = g_s.cornerRadius;
     int th[4] = {F, F, F, F};
     th[g_s.barSide] = B;
     // The left and right windows reach R pixels past their edge to carry the rounded corners; the top and bottom are plain
     auto rect = [&](int s) -> RECT {
         switch (s) {
-            case 0: return {g_mon.left, g_mon.top, g_mon.left + th[0] + R, g_mon.bottom};
-            case 1: return {g_mon.left, g_mon.top, g_mon.right, g_mon.top + th[1]};
-            case 2: return {g_mon.right - th[2] - R, g_mon.top, g_mon.right, g_mon.bottom};
-            default: return {g_mon.left, g_mon.bottom - th[3], g_mon.right, g_mon.bottom};
+            case 0: return {m.left, m.top, m.left + th[0] + R, m.bottom};
+            case 1: return {m.left, m.top, m.right, m.top + th[1]};
+            case 2: return {m.right - th[2] - R, m.top, m.right, m.bottom};
+            default: return {m.left, m.bottom - th[3], m.right, m.bottom};
         }
     };
     int order[4] = {g_s.barSide}, n = 1;  // strip 0 is always the bar
     for (int s = 0; s < 4; s++) if (s != g_s.barSide) order[n++] = s;
     for (int i = 0; i < 4; i++) {
-        g_strips[i].side = order[i];
-        g_strips[i].rc = rect(order[i]);
+        st[i].side = order[i];
+        st[i].rc = rect(order[i]);
+    }
+}
+static std::vector<std::pair<HMONITOR, RECT>> OtherScreens() {
+    std::vector<std::pair<HMONITOR, RECT>> v;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR h, HDC, LPRECT, LPARAM p) CALLBACK -> BOOL {
+        MONITORINFO mi{sizeof(mi)};
+        if (GetMonitorInfoW(h, &mi) && !(mi.dwFlags & MONITORINFOF_PRIMARY)) ((std::vector<std::pair<HMONITOR, RECT>>*)p)->push_back({h, mi.rcMonitor});
+        return TRUE;
+    }, (LPARAM)&v);
+    return v;
+}
+static void Layout() {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    g_mon = mi.rcMonitor;
+    LayoutStrips(g_strips, g_mon);
+    if (!g_s.otherScreens) return;
+    for (auto& [h, rc] : OtherScreens()) {
+        g_more.push_back(std::make_unique<Screen2>());
+        Screen2& m = *g_more.back();
+        m.mon = h;
+        m.rc = rc;
+        LayoutStrips(m.s, m.rc);
+        for (auto& st : m.s) st.mon = &m.rc;
     }
 }
 
@@ -10991,6 +11143,16 @@ static void ShowAll(bool show) {
     if (!show) HidePanel();
     for (auto& s : g_strips) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
     if (show) Redraw();
+}
+static void ShowMore(int full) {  // full: the other screen Windows reports a full-screen program on, or -1
+    for (int i = 0; i < (int)g_more.size(); i++) {
+        Screen2& m = *g_more[i];
+        const bool show = !m.cover && i != full;
+        if (show == m.shown) continue;
+        m.shown = show;
+        for (auto& s : m.s) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
+        if (show) RedrawMore();
+    }
 }
 
 static void BuildStrips();
@@ -11017,6 +11179,31 @@ static ULONGLONG g_wT0, g_wLast;
 static std::wstring g_wScanned;
 static POINT g_wOrigin;  // where a "grow" starts, in window pixels
 static const UINT_PTR kWallTimer = 1;
+// The other screens play the same change in a window of their own, with the picture cut to their size. One graphics device serves all.
+struct WallScr {
+    HWND hwnd = nullptr;
+    RECT rc{};
+    int w = 0, h = 0;
+    IDCompositionTarget* tgt = nullptr;
+    IDCompositionVisual* root = nullptr;
+    IDCompositionSurface *cur = nullptr, *next = nullptr, *pre = nullptr;
+    POINT org{};
+};
+static std::vector<WallScr> g_wMore;
+struct WallOn {  // while it lives, the wallpaper functions work on that screen
+    WallScr& s;
+    WallOn(WallScr& x) : s(x) { Swap(); }
+    ~WallOn() { Swap(); }
+    void Swap() {
+        std::swap(s.hwnd, g_wHwnd); std::swap(s.w, g_wW); std::swap(s.h, g_wH); std::swap(s.tgt, g_wTgt); std::swap(s.root, g_wRoot);
+        std::swap(s.cur, g_wCur); std::swap(s.next, g_wNext); std::swap(s.pre, g_wPre); std::swap(s.org, g_wOrigin);
+    }
+};
+static std::vector<SIZE> WallSizes() {
+    std::vector<SIZE> v;
+    for (auto& s : g_wMore) v.push_back({s.w, s.h});
+    return v;
+}
 
 // ---- colours from the wallpaper: a 48x27 thumbnail gives a dark background in its hue, its most vivid colour as the accent, and a soft white text
 static D2D1_COLOR_F HsvColor(float h, float s, float v) {
@@ -11741,12 +11928,12 @@ static void VisTick() {  // the bar's and the frame's own repaint while sound pl
     if (!live && !wasLive) return;
     wasLive = live;
     if (g_s.visB && g_shown && !FramesOn()) Redraw();
-    if (g_s.visF && g_shown) for (int i = 1; i < 4; i++) if (g_strips[i].hwnd) DrawStrip(g_strips[i]);
+    if (g_s.visF) FramesDraw();
 }
 
 static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone only does the bar)
     Redraw();
-    for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
+    FramesDraw();
 }
 
 // The colours and the glass picture follow the wallpaper transition on the same eased clock, so bar, frame and wallpaper change together.
@@ -11763,7 +11950,7 @@ static void TransitionStep() {
         g_s.bg = mix(0); g_s.accent = mix(1); g_s.text = mix(2);
     }
     if (g_glassFade) g_glassMix = e;
-    for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
+    FramesDraw();
 }
 
 static void AutoColorsApply() {  // after a settings load: the first palette, or switching the feature off
@@ -11801,6 +11988,7 @@ static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path,
 
 // ---- the graphics card side
 static void WallDcDrop() {
+    for (auto& s : g_wMore) { Rel(s.cur); Rel(s.next); Rel(s.pre); Rel(s.root); Rel(s.tgt); }
     Rel(g_wCur); Rel(g_wNext); Rel(g_wPre); Rel(g_wRoot); Rel(g_wTgt); Rel(g_wDc); Rel(g_wCtx); Rel(g_wD3d);
 }
 static bool GpuMake(ID3D11Device** d3d, ID3D11DeviceContext** ctx, IDXGIDevice** dx, IDCompositionDevice** dc) {  // the graphics card, or Windows' software stand-in
@@ -11808,10 +11996,13 @@ static bool GpuMake(ID3D11Device** d3d, ID3D11DeviceContext** ctx, IDXGIDevice**
         if (SUCCEEDED(D3D11CreateDevice(nullptr, t, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, d3d, nullptr, ctx))) break;
     return *d3d && SUCCEEDED((*d3d)->QueryInterface(IID_PPV_ARGS(dx))) && SUCCEEDED(DCompositionCreateDevice(*dx, IID_PPV_ARGS(dc)));
 }
+static bool WallTarget() {
+    return SUCCEEDED(g_wDc->CreateTargetForHwnd(g_wHwnd, TRUE, &g_wTgt)) && SUCCEEDED(g_wDc->CreateVisual(&g_wRoot)) && SUCCEEDED(g_wTgt->SetRoot(g_wRoot));
+}
 static bool WallDcMake() {
     IDXGIDevice* dx = nullptr;
-    const bool ok = GpuMake(&g_wD3d, &g_wCtx, &dx, &g_wDc) && SUCCEEDED(g_wDc->CreateTargetForHwnd(g_wHwnd, TRUE, &g_wTgt)) &&
-                    SUCCEEDED(g_wDc->CreateVisual(&g_wRoot)) && SUCCEEDED(g_wTgt->SetRoot(g_wRoot));
+    bool ok = GpuMake(&g_wD3d, &g_wCtx, &dx, &g_wDc) && WallTarget();
+    for (auto& s : g_wMore) if (ok) { WallOn on(s); ok = WallTarget(); }
     Rel(dx);
     if (!ok) WallDcDrop();
     return ok;
@@ -11891,6 +12082,8 @@ static bool WallScene(bool move) {
 struct WallJob {
     std::wstring path;
     int w = 0, h = 0;
+    std::vector<SIZE> more;  // the other screens, and the picture cut for each
+    std::vector<IWICBitmap*> pics;
     GlassLook look;
     HWND tell = nullptr;
     IWICBitmap* px = nullptr;
@@ -11903,11 +12096,34 @@ static bool g_wHave;              // g_wReady holds one
 static std::wstring g_wWant;      // a change asked for: a path, or * for whichever is ready
 static volatile LONG g_wJobSt;    // 0 idle, 1 working, 2 done
 static const UINT WM_WALLDONE = WM_APP + 1;
+// The picture cut to w x h, and for the other screens into out. Each size is read by a thread of its own, so more screens hardly take longer
+static IWICBitmap* WallCuts(IWICImagingFactory* wic, const std::wstring& path, int w, int h, const std::vector<SIZE>& more, std::vector<IWICBitmap*>& out) {
+    out.assign(more.size(), nullptr);
+    auto twin = [&](size_t i) {  // an earlier screen of the same size
+        for (size_t k = 0; k < i; k++) if (more[k].cx == more[i].cx && more[k].cy == more[i].cy) return (int)k;
+        return -1;
+    };
+    auto main = [&](size_t i) { return more[i].cx == w && more[i].cy == h; };
+    std::vector<std::thread> t;
+    for (size_t i = 0; i < more.size(); i++)
+        if (!main(i) && twin(i) < 0) t.emplace_back([&, i] {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            IWICImagingFactory* f = nullptr;
+            if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))) out[i] = WallDecode(f, path, more[i].cx, more[i].cy);
+            Rel(f);
+            CoUninitialize();
+        });
+    IWICBitmap* px = WallDecode(wic, path, w, h);
+    for (auto& x : t) x.join();
+    for (size_t i = 0; i < more.size(); i++)
+        if (!out[i] && (out[i] = main(i) ? px : twin(i) >= 0 ? out[twin(i)] : nullptr)) out[i]->AddRef();
+    return px;
+}
 static DWORD WINAPI WallJobThread(LPVOID) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IWICImagingFactory* wic = nullptr;
     WallJob& j = g_wJob;
-    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) j.px = WallDecode(wic, j.path, j.w, j.h);
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) j.px = WallCuts(wic, j.path, j.w, j.h, j.more, j.pics);
     if (j.px) {
         j.thumb = ThumbOf(wic, j.path);
         j.palOk = PaletteOf(j.thumb, j.pal);
@@ -11926,6 +12142,7 @@ static void WallKick(const std::wstring& path) {
     g_wJob.path = path;
     g_wJob.w = g_wW;
     g_wJob.h = g_wH;
+    g_wJob.more = WallSizes();
     g_wJob.look = GlassNow();
     g_wJob.tell = g_wHwnd;
     g_wJobSt = 1;
@@ -11974,9 +12191,9 @@ static const UINT_PTR kWallHide = 2;
 static void WallPump();
 static void WallFinish() {
     KillTimer(g_wHwnd, kWallTimer);
-    Rel(g_wCur);
-    g_wCur = g_wNext;
-    g_wNext = nullptr;
+    auto land = [] { Rel(g_wCur); g_wCur = g_wNext; g_wNext = nullptr; };
+    land();
+    for (auto& s : g_wMore) { WallOn on(s); land(); }
     g_wBusy = false;
     g_wLast = GetTickCount64();
     if (g_glassFade) GlassFadeEnd();  // the new glass picture is already in place
@@ -11997,6 +12214,7 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 KillTimer(h, kWallHide);
                 if (g_wBusy) return 0;
                 ShowWindow(h, SW_HIDE);
+                for (auto& s : g_wMore) { ShowWindow(s.hwnd, SW_HIDE); if (s.root) s.root->RemoveAllVisuals(); }
                 if (g_wRoot) { g_wRoot->RemoveAllVisuals(); g_wDc->Commit(); }
                 return 0;
             }
@@ -12011,28 +12229,42 @@ static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static void WallBegin() {  // everything is ready: nothing below waits for a file
     g_wWant.clear();
     g_wHave = false;
-    g_wNext = g_wPre;
-    g_wPre = nullptr;
+    auto take = [] {
+        g_wNext = g_wPre;
+        g_wPre = nullptr;
+        GetCursorPos(&g_wOrigin);
+        ScreenToClient(g_wHwnd, &g_wOrigin);
+        g_wOrigin = {std::clamp(g_wOrigin.x, 0L, (LONG)g_wW), std::clamp(g_wOrigin.y, 0L, (LONG)g_wH)};  // pointer on another screen: from the edge nearest to it
+    };
+    take();
+    for (auto& s : g_wMore) { WallOn on(s); take(); }
     g_wPath = g_thPath = g_wReady.path;
     g_thPx = std::move(g_wReady.thumb);
     g_wIdx = (int)(std::find(g_wFiles.begin(), g_wFiles.end(), g_wPath) - g_wFiles.begin());
     static std::mt19937 rng{std::random_device{}()};
     const std::wstring& t = g_s.wallTrans;
     g_wStyle = t == L"fade" ? 1 : t == L"wipe" ? 2 : t == L"grow" ? 3 : t == L"slide" ? 4 : 1 + (int)(rng() % 4);
-    GetCursorPos(&g_wOrigin);
-    ScreenToClient(g_wHwnd, &g_wOrigin);
     if (g_s.autoCol && g_wReady.palOk) {  // the colours blend over the same time as the picture
         std::copy(g_wReady.pal, g_wReady.pal + 3, g_acTo);
         g_acFrom[0] = g_s.bg; g_acFrom[1] = g_s.accent; g_acFrom[2] = g_s.text;
         g_acHave = g_acAnim = true;
     }
     GlassFadeStart(std::move(g_wReady.glass));
-    if (WallScene(false)) {  // without a usable graphics driver Windows just switches the picture
+    auto lift = [](HWND h) { if (h) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); };
+    auto show = [&] {
+        if (!WallScene(false)) return false;  // without a usable graphics driver Windows just switches the picture
         ShowWindow(g_wHwnd, SW_SHOWNOACTIVATE);
-        SetWindowPos(g_wHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        for (auto& s : g_strips)  // the bar and frame stay above the overlay, so only the wallpaper changes
-            if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        lift(g_wHwnd);
+        return true;
+    };
+    const bool play = show();
+    std::vector<WallScr*> also;
+    for (auto& s : g_wMore) { WallOn on(s); if (play && show()) also.push_back(&s); }
+    if (play) {
+        for (auto& s : g_strips) lift(s.hwnd);  // the bar and frame stay above the overlay, so only the wallpaper changes
+        for (auto& m : g_more) for (auto& s : m->s) lift(s.hwnd);
         WallScene(true);
+        for (auto* s : also) { WallOn on(*s); WallScene(true); }
     }
     g_wT0 = GetTickCount64();
     g_wBusy = true;
@@ -12056,18 +12288,22 @@ static void WallPump() {
             g_wFiles.erase(it);
             if (i < g_wIdx) g_wIdx--;
             if (g_wWant == j.path) g_wWant.clear();
-        } else if (i >= 0 && (i != g_wIdx || g_wWant == j.path) && j.w == g_wW && j.h == g_wH) {
+        } else if (i >= 0 && (i != g_wIdx || g_wWant == j.path) && j.w == g_wW && j.h == g_wH && j.pics.size() == g_wMore.size() &&
+                   std::equal(g_wMore.begin(), g_wMore.end(), j.more.begin(), [](const WallScr& a, const SIZE& b) { return a.w == b.cx && a.h == b.cy; })) {
             Rel(g_wPre);
             g_wPre = WallUpload(j.px);
             if (!g_wPre) {  // the driver was restarted or updated: start again on the new one. This change has no transition, the next one does
                 WallDcDrop();
                 if (WallDcMake()) g_wPre = WallUpload(j.px);
             }
+            for (size_t k = 0; k < g_wMore.size(); k++) { WallOn on(g_wMore[k]); Rel(g_wPre); g_wPre = WallUpload(j.pics[k]); }
             Rel(j.px);
+            for (auto& p : j.pics) Rel(p);
             g_wReady = std::move(j);
             g_wHave = true;
         }
         Rel(j.px);
+        for (auto& p : j.pics) Rel(p);
     }
     if (g_wFiles.size() < 2) { g_wWant.clear(); return; }
     const bool any = g_wWant == L"*";
@@ -12088,13 +12324,18 @@ static void WallNext(int force = -1) {  // plays the transition to the next pict
     WallPump();
 }
 
-static void WallStop() {
+static void WallUnmake() {  // the windows and what is on the graphics card; which picture is shown is kept
     if (g_wHwnd) {
         if (IsWindow(g_wHwnd)) DestroyWindow(g_wHwnd);
         g_wHwnd = nullptr;
     }
     WallDcDrop();
+    for (auto& s : g_wMore) if (IsWindow(s.hwnd)) DestroyWindow(s.hwnd);
+    g_wMore.clear();
     g_wBusy = g_wHave = false;
+}
+static void WallStop() {
+    WallUnmake();
     g_wWant.clear();
     g_wPath.clear();
     g_wScanned.clear();
@@ -12137,14 +12378,29 @@ static bool WallCreate() {
         RegisterClassW(&wc);
         reg = true;
     }
-    int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
-    g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, L"WhSidebarWallpaper", L"", WS_POPUP, g_mon.left, g_mon.top, W, H, nullptr, nullptr,
-                              GetModuleHandle(nullptr), nullptr);
-    if (!g_wHwnd) return false;  // layered + transparent: clicks pass through
-    g_wW = W;
-    g_wH = H;
-    SetLayeredWindowAttributes(g_wHwnd, 0, 255, LWA_ALPHA);
+    auto make = [](const RECT& m) {
+        g_wW = m.right - m.left;
+        g_wH = m.bottom - m.top;
+        g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, L"WhSidebarWallpaper", L"", WS_POPUP, m.left, m.top, g_wW, g_wH,
+                                  nullptr, nullptr, GetModuleHandle(nullptr), nullptr);  // layered + transparent: clicks pass through
+        if (g_wHwnd) SetLayeredWindowAttributes(g_wHwnd, 0, 255, LWA_ALPHA);
+        return g_wHwnd != nullptr;
+    };
+    if (!make(g_mon)) return false;
+    for (auto& m : g_more) {
+        WallScr s;
+        s.rc = m->rc;
+        bool ok;
+        { WallOn on(s); ok = make(m->rc); }
+        if (ok) g_wMore.push_back(s);
+    }
     WallDcMake();
+    return true;
+}
+
+static bool WallFits() {  // the windows still match the screens
+    if (g_wW != g_mon.right - g_mon.left || g_wH != g_mon.bottom - g_mon.top || g_wMore.size() != g_more.size()) return false;
+    for (size_t i = 0; i < g_more.size(); i++) if (!EqualRect(&g_wMore[i].rc, &g_more[i]->rc)) return false;
     return true;
 }
 
@@ -12152,10 +12408,16 @@ static bool WallCreate() {
 static void WallApply() {
     if (g_wHwnd && !IsWindow(g_wHwnd)) WallStop();  // Explorer restarted and took the window with it
     if (!g_s.wallOn || g_s.wallFolder.empty()) { WallStop(); return; }
+    if (g_wHwnd && !WallFits()) {  // a screen came, went or changed its size
+        g_wWant.clear();
+        if (g_wBusy) WallFinish();
+        WallUnmake();
+    }
     if (g_wScanned != g_s.wallFolder) {
         WallScan();
         g_wScanned = g_s.wallFolder;
         Rel(g_wCur); Rel(g_wNext); Rel(g_wPre);
+        for (auto& s : g_wMore) { Rel(s.cur); Rel(s.next); Rel(s.pre); }
         g_wBusy = g_wHave = false;
         g_wWant.clear();
         g_wPath.clear();
@@ -12163,12 +12425,19 @@ static void WallApply() {
     }
     if (g_wFiles.empty()) { Wh_Log(L"Wallpaper folder has no pictures"); return; }
     if (!g_wHwnd && !WallCreate()) { Wh_Log(L"Wallpaper window could not attach to the desktop"); g_wScanned.clear(); return; }
-    if (g_wPath.empty()) {
-        g_wIdx = g_s.wallShuffle ? WallPick() : 0;
-        IWICBitmap* px = g_wic ? WallDecode(g_wic, g_wFiles[g_wIdx], g_wW, g_wH) : nullptr;
+    const bool first = g_wPath.empty();
+    if (first || (!g_wCur && !g_wBusy && g_wDc)) {
+        if (first) {
+            g_wIdx = g_s.wallShuffle ? WallPick() : 0;
+            g_wPath = g_wFiles[g_wIdx];
+        }
+        std::vector<IWICBitmap*> pics;
+        IWICBitmap* px = g_wic ? WallCuts(g_wic, g_wPath, g_wW, g_wH, WallSizes(), pics) : nullptr;
         g_wCur = WallUpload(px);
+        for (size_t i = 0; i < pics.size(); i++) { { WallOn on(g_wMore[i]); g_wCur = WallUpload(pics[i]); } Rel(pics[i]); }
         Rel(px);
-        g_wPath = g_wFiles[g_wIdx];
+    }
+    if (first) {
         g_wLast = GetTickCount64();
         WallSet(g_wPath);
     }
@@ -14913,8 +15182,7 @@ static void HideTaskbars(bool hide) {
 // ---- auto-hide: the bar slides off its edge when the pointer leaves it and returns at the screen edge
 static ULONGLONG g_barAway;
 
-static void PlaceBar() {
-    Strip& st = g_strips[0];
+static void PlaceBar(Strip& st) {
     if (!st.hwnd) return;
     int ext = g_s.barHz ? st.rc.bottom - st.rc.top : st.rc.right - st.rc.left, off = (int)((1 - g_barT) * ext + 0.5f);
     int dx = g_s.barSide == 0 ? -off : g_s.barSide == 2 ? off : 0, dy = g_s.barSide == 1 ? -off : g_s.barSide == 3 ? off : 0;
@@ -14928,7 +15196,8 @@ static void BarSlideStep() {
     g_slideLast = now;
     g_barT = fabsf(d) <= step ? g_barTarget : g_barT + (d > 0 ? step : -step);
     g_barT = std::clamp(g_barT, 0.f, 1.f);
-    PlaceBar();
+    PlaceBar(g_strips[0]);
+    for (auto& m : g_more) PlaceBar(m->s[0]);
     if (g_barT == g_barTarget) g_slideRun = false;
 }
 
@@ -15143,10 +15412,14 @@ static void BarAutoHide() {
     if (!(g_s.autoHide || g_s.smartHide || g_s.hideOnDesktop) || !g_shown || !g_strips[0].hwnd) return;
     POINT p;
     GetCursorPos(&p);
-    bool edge = g_s.barSide == 2 ? p.x >= g_mon.right - 1 : g_s.barSide == 1 ? p.y <= g_mon.top
-              : g_s.barSide == 3 ? p.y >= g_mon.bottom - 1 : p.x <= g_mon.left;
+    auto at = [&](const RECT& m, const Strip& bar, int hover) {  // the pointer is at the bar's edge of this screen, or on the bar
+        return (PtInRect(&m, p) && (g_s.barSide == 2 ? p.x >= m.right - 1 : g_s.barSide == 1 ? p.y <= m.top : g_s.barSide == 3 ? p.y >= m.bottom - 1 : p.x <= m.left)) ||
+               (g_barT > 0.05f && PtInRect(&bar.rc, p)) || hover >= 0;
+    };
+    bool edge = at(g_mon, g_strips[0], g_hover);
+    for (auto& m : g_more) edge |= at(m->rc, m->s[0], m->b.hover);  // the bars come and go together
     bool busy = (g_s.smartHide || g_s.hideOnDesktop) && std::any_of(g_apps.begin(), g_apps.end(), [](const App& a) { return !a.wins.empty() && !a.minimized; });
-    bool want = (g_s.smartHide && !busy) || (g_s.hideOnDesktop && busy) || edge || (g_barT > 0.05f && PtInRect(&g_strips[0].rc, p)) || g_panel.hwnd || g_hover >= 0;
+    bool want = (g_s.smartHide && !busy) || (g_s.hideOnDesktop && busy) || edge || g_panel.hwnd;
     if (want) g_barAway = 0;
     else if (!g_barAway) g_barAway = GetTickCount64();
     float target = want || (g_barAway && GetTickCount64() - g_barAway < 600) ? 1.f : 0.f;
@@ -15402,7 +15675,7 @@ static void PollHotCorner() {
     POINT p;
     GetCursorPos(&p);
     bool l = p.x <= g_mon.left, r = p.x >= g_mon.right - 1, t = p.y <= g_mon.top, b = p.y >= g_mon.bottom - 1;
-    int c = t && l ? 0 : t && r ? 1 : b && l ? 2 : b && r ? 3 : -1;
+    int c = !PtInRect(&g_mon, p) ? -1 : t && l ? 0 : t && r ? 1 : b && l ? 2 : b && r ? 3 : -1;  // not when it is on another screen
     if (g_hotBlock) {  // free again once the pointer is out of every corner and three seconds have passed
         if (c < 0 && GetTickCount64() - g_wakeAt > 3000) g_hotBlock = false;
         else { g_hotActive = c; g_hotSince = 0; return; }
@@ -15529,6 +15802,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
     Strip* st = (Strip*)GetWindowLongPtrW(h, GWLP_USERDATA);
     bool side = st && st->edge == 0;
+    if (g_away && side && (m == WM_TIMER || m >= WM_APP || m == WM_MOUSELEAVE || (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST))) {
+        if (m != WM_TIMER) PostMessageW(h, m, w, l);  // came in while another screen's bar is being drawn: after that
+        return 0;
+    }
     if (st && st->edge == 5 && m != WM_MOUSEACTIVATE) {  // the Spotlight box
         if (m == WM_TIMER || m == WM_ACTIVATE || m == WM_KEYDOWN || m == WM_CHAR || m == WM_LBUTTONDOWN)
             return SpotMessage(h, m, w, l);
@@ -15772,9 +16049,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 const double now = NowMs();
                 const float dt = (float)std::clamp((now - g_animLast) / 1000.0, 0.0, 0.05);
                 g_animLast = now;
-                if (!StepAnims(dt)) g_animOn = false;
+                bool on = StepAnims(dt);
+                for (auto& sc : g_more) { OnScreen o(sc->b); on |= StepAnims(dt); }
+                if (!on) g_animOn = false;
                 Redraw();
-            } else if (blend || CharSeen()) Redraw();  // the whole bar: redrawing only a box round the figure left smoke and trails behind
+            } else if (blend || CharSeen()) Redraw(blend);  // the whole bar: redrawing only a box round the figure left smoke and trails behind
             if (g_charOn) {
                 LASTINPUTINFO li{sizeof(li)};
                 g_charNap = g_s.barCharReact && !g_charHop && GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
@@ -15812,7 +16091,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
                             (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen())) ||
                             FrontCoversScreen(true);
-                ShowAll(!full || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
+                const int fs = full ? ScreenOf(GetForegroundWindow()) : -1;
+                ShowMore(fs);
+                ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
                 RefreshApps();
                 ScanKick(g_tick);
@@ -15829,6 +16110,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (!g_ov && !g_sw) BgPrepare();  // both draw these pictures
                 if (!g_wpk && !g_ov && !g_sw && !Moving()) WpkWarm();
                 if (!FramesOn()) Redraw();  // also ticks the clock
+                else if (!g_animOn) RedrawMore();  // only the traveller is moving, on the main bar
                 PanelTick();
             } else if (w == ID_ACT) {
                 ActStep();
@@ -15846,7 +16128,94 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
+static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the bar and frame of another screen
+    if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
+    if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    Strip* st = (Strip*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    Screen2* sc = nullptr;
+    for (auto& x : g_more) if (st == &x->s[0]) sc = x.get();
+    if (!sc || g_away) return DefWindowProcW(h, m, w, l);
+    auto hover = [&](int id) { if (id != sc->b.hover) { sc->b.hover = id; RedrawMore(); } };
+    auto hitAt = [&](POINT p) {
+        for (size_t i = 0; i < sc->b.hits.size(); i++) if (PtInRect(&sc->b.hits[i].r, p)) return (int)i;
+        return -1;
+    };
+    POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+    switch (m) {
+        case WM_MOUSEMOVE: {
+            hover(hitAt(p));
+            TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
+            TrackMouseEvent(&te);
+            return 0;
+        }
+        case WM_MOUSELEAVE: hover(-1); return 0;
+        case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
+            const int id = hitAt(p);
+            const Hit hit = id >= 0 ? sc->b.hits[id] : Hit{{}, K_CLOCK, 0};
+            const bool app = id >= 0 && hit.kind == K_APP && hit.idx < (int)sc->b.apps.size();
+            const App a = app ? sc->b.apps[hit.idx] : App{};  // a copy: a menu lets the list change meanwhile
+            int act = m == WM_MBUTTONUP ? 2 : 0;
+            if (m == WM_RBUTTONUP) {
+                if (!app) {
+#ifdef STANDALONE
+                    StandaloneSettings();
+#endif
+                    return 0;
+                }
+                HMENU menu = CreatePopupMenu();
+                AppendMenuW(menu, MF_STRING, 1, L"Minimise");
+                AppendMenuW(menu, MF_STRING, 2, L"Close window");
+                GetCursorPos(&p);
+                SetForegroundWindow(h);
+                act = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, nullptr);
+                DestroyMenu(menu);
+                if (!act) return 0;
+            }
+            if (app) {
+                if (act == 2) { for (HWND x : a.wins) PostMessageW(x, WM_CLOSE, 0, 0); }
+                else if (act == 1) { for (HWND x : a.wins) ShowWindowAsync(x, SW_MINIMIZE); }
+                else ClickApp(a, false);
+            } else if (id >= 0 && hit.kind == K_WORK && m == WM_LBUTTONUP) {
+                if (hit.idx >= 0) DeskGo(hit.idx); else SendChord({VK_LWIN, VK_CONTROL, 'D'});
+            }
+            RefreshApps();
+            Redraw();
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            ScreenToClient(h, &p);
+            const int id = hitAt(p);
+            if (id >= 0 && sc->b.hits[id].kind == K_WORK) { DeskGo(g_deskCur - (GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1)); Redraw(); }
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void BuildStrip(Strip& st, int i, PCWSTR cls) {
+    static const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
+    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };  // 0: no frame, nothing reserved
+    st.edge = i;
+    st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+                                  (i == 0 && !st.mon ? WS_EX_ACCEPTFILES : 0),
+                              cls, L"", WS_POPUP, st.rc.left, st.rc.top, st.rc.right - st.rc.left,
+                              st.rc.bottom - st.rc.top, nullptr, nullptr, GetModuleHandle(nullptr), &st);
+    CreateBuffers(st);
+    if (g_s.barBlur && g_s.barOpacity < 100) {  // shortcut: undocumented user32 call; may do nothing on a layered window
+        struct ACCENT { int state, flags, color, anim; } acc{3, 0, 0, 0};  // 3 = blur behind
+        struct WCA { int attr; void* data; ULONG size; } wca{19, &acc, sizeof(acc)};
+        using Fn = BOOL(WINAPI*)(HWND, WCA*);
+        if (auto fn = (Fn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")) fn(st.hwnd, &wca);
+    }
+    if (thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
+    // The appbar calls may move the window onto the reserved rect: restore the real geometry
+    SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left, st.rc.top, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top,
+                 SWP_NOACTIVATE | (StripOn(st) ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    if (i) DrawStrip(st);
+}
+
 static void BuildStrips() {
+    g_more.clear();
     Layout();
     if (!g_glyphFmt) {
         PickFont();
@@ -15885,28 +16254,8 @@ static void BuildStrips() {
         for (auto* f : {g_panelFmt, g_panelRightFmt, g_panelTitleFmt, g_panelSmallFmt, g_spotSubFmt})
             f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
-    const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
-    auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };  // 0: no frame, nothing reserved
-    for (int i = 0; i < 4; i++) {
-        Strip& st = g_strips[i];
-        st.edge = i;
-        st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
-                                      (i == 0 ? WS_EX_ACCEPTFILES : 0),
-                                  L"WhSidebarFrame", L"", WS_POPUP, st.rc.left, st.rc.top, st.rc.right - st.rc.left,
-                                  st.rc.bottom - st.rc.top, nullptr, nullptr, GetModuleHandle(nullptr), &st);
-        CreateBuffers(st);
-        if (g_s.barBlur && g_s.barOpacity < 100) {  // shortcut: undocumented user32 call; may do nothing on a layered window
-            struct ACCENT { int state, flags, color, anim; } acc{3, 0, 0, 0};  // 3 = blur behind
-            struct WCA { int attr; void* data; ULONG size; } wca{19, &acc, sizeof(acc)};
-            using Fn = BOOL(WINAPI*)(HWND, WCA*);
-            if (auto fn = (Fn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")) fn(st.hwnd, &wca);
-        }
-        if (thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
-        // The appbar calls may move the window onto the reserved rect: restore the real geometry
-        SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left, st.rc.top, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top,
-                     SWP_NOACTIVATE | (StripOn(st) ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
-        if (i) DrawStrip(st);
-    }
+    for (int i = 0; i < 4; i++) BuildStrip(g_strips[i], i, L"WhSidebarFrame");
+    for (auto& m : g_more) for (int i = 0; i < 4; i++) BuildStrip(m->s[i], i, L"WhSidebarMore");
     {  // sidebar.log (when the file exists) records what was reserved, to diagnose gaps beside maximised windows
         RECT wa{};
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
@@ -15924,6 +16273,7 @@ static void BuildStrips() {
     if (g_s.hypr) LiveSample();
     DeskRead();
     DrawStrip(g_strips[0]);
+    RedrawMore();
     if (g_s.spotHotkey && !RegisterHotKey(nullptr, 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE))
         Wh_Log(L"Alt+Space is taken by another program");
     if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
@@ -15959,6 +16309,15 @@ static void DestroyStrips() {
         DestroyWindow(s.hwnd);
         s.hwnd = nullptr;
     }
+    for (auto& m : g_more) {
+        OnScreen on(m->b);  // the icons freed are that bar's own
+        for (auto& s : m->s) {
+            UnregisterBar(s);
+            FreeBuffers(s);
+            DestroyWindow(s.hwnd);
+        }
+    }
+    g_more.clear();
 }
 
 static DWORD WINAPI UiThread(void*) {
@@ -15972,6 +16331,9 @@ static DWORD WINAPI UiThread(void*) {
     wc.hInstance = GetModuleHandle(nullptr);
     wc.lpszClassName = L"WhSidebarFrame";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&wc);
+    wc.lpfnWndProc = MoreProc;
+    wc.lpszClassName = L"WhSidebarMore";
     RegisterClassW(&wc);
     WNDCLASSW oc{};
     oc.lpfnWndProc = OverlayProc;
@@ -16052,6 +16414,7 @@ static DWORD WINAPI UiThread(void*) {
     if (g_wlan) { WlanCloseHandle(g_wlan, nullptr); g_wlan = nullptr; }
     if (g_batDev != INVALID_HANDLE_VALUE) { CloseHandle(g_batDev); g_batDev = INVALID_HANDLE_VALUE; }
     UnregisterClassW(L"WhSidebarFrame", GetModuleHandle(nullptr));
+    UnregisterClassW(L"WhSidebarMore", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }

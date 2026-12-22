@@ -1,3 +1,20 @@
+# FrameShell v2.1.6
+
+## New
+
+- **Bar and frame on every screen.** Your other screens get the frame with its round corners and a smaller bar: the workspace dots, the apps open on that screen, and the clock. Click an app to open or minimise it, middle-click to close it. Quick settings stay on the main screen.
+- **Your choice of look for the other screens** (settings → Bar and frame → *Other screens*): the same as the main screen, solid, floating islands or Hyprland, with the dots, apps and clock each on or off, or no bar there at all.
+- **The wallpaper engine plays on every screen at the same time**, with the picture cut to each screen's size.
+- This is new and was tested with a simulated second screen only. If something looks wrong on yours, switch it off in the same place.
+
+## Changed
+
+- With more than one screen, the main bar shows the apps of the main screen only. Pinned apps stay there.
+
+## Fixed
+
+- A full-screen program on another screen no longer hides the main bar.
+
 # FrameShell v2.1.5
 
 ## Changed

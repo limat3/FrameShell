@@ -68,7 +68,7 @@
     <figcaption>The bar along the bottom, the frame round the edge and the music disc widget in the middle.</figcaption>
   </figure>
   <dl class="facts">
-    <div><dt>Version</dt><dd>2.1.5</dd></div>
+    <div><dt>Version</dt><dd>2.1.6</dd></div>
     <div><dt>Built with</dt><dd>C++ and Direct2D, no runtime</dd></div>
     <div><dt>Files</dt><dd>frameshell, settings, fsindex</dd></div>
     <div><dt>Runs on</dt><dd>Windows 11, three CPU types</dd></div>
@@ -316,6 +316,14 @@
   <h2>Whatâ€™s new</h2>
   <p class="sec-lead">The last few releases. The full list is on the <a href="https://github.com/limat3/FrameShell/releases">releases page</a>.</p>
   <div class="news">
+    <article>
+      <h3>2.1.6</h3>
+      <ul>
+        <li>Bar and frame on every screen: the other screens get a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. New, and tested with a simulated second screen only.</li>
+        <li>The wallpaper transition plays on all screens at the same time.</li>
+        <li>Fixed: a full-screen program on another screen no longer hides the main bar.</li>
+      </ul>
+    </article>
     <article>
       <h3>2.1.5</h3>
       <ul>
@@ -839,7 +847,7 @@
 <section id="limits">
   <h2>Limits, honestly</h2>
   <ul class="limits">
-    <li>Primary monitor only. The bar hides while a full-screen app runs.</li>
+    <li>Flyouts, Spotlight, the overview and the switcher open on the main screen only; other screens have the frame and a smaller bar. A bar hides while a full-screen app runs on its screen.</li>
     <li>Windows 11 keeps tray icons inside Explorer, so the tray menu is the barâ€™s own, not the appâ€™s real one.</li>
     <li>Browser downloads show a sweeping bar, not a real percentage.</li>
     <li>Made and tested on Windows on ARM64. The x64 and x86 builds are less tested.</li>

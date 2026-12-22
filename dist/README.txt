@@ -226,6 +226,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Dark mode for Settings** (settings → Theme and colours → *Dark mode for this window*): pure black with electric purple.
 - **Nine icon styles** (settings → Icons and glow → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
+- **Bar and frame on every screen** (settings → Bar and frame → *Other screens*; new, tested with a simulated second screen only): each extra screen gets the frame and a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. The wallpaper transition plays on all screens at once.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.
 - **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
@@ -290,7 +291,7 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 ```
 
 ## Known limits
-- Primary monitor only; the bar hides while a full-screen app runs.
+- Flyouts, Spotlight, the overview and the switcher open on the main screen only; other screens have the frame and a smaller bar. A bar hides while a full-screen app runs on its screen.
 - Windows 11 keeps tray icons inside Explorer, so the tray menu is the bar's own, not the app's real one.
 - Browser downloads show a sweeping bar, not a real percentage.
 - Developed and tested on Windows on ARM64; x64 and x86 builds are less tested.

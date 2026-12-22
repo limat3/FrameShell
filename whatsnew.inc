@@ -1,3 +1,8 @@
+{1, L"v1.31.8"},
+{2, L"New"},
+{3, L"A \"Windows default\" gesture choice. Under Gestures in Settings, give a swipe the \"Windows default (app switcher)\" action to leave it to Windows. Windows has one setting for all swipes of a finger count, so FrameShell then stops acting on the other three-finger (or four-finger) swipes too."},
+{2, L"Changed"},
+{3, L"Volume gestures show the Windows volume slider. Brightness gestures keep the FrameShell pop-up, because Windows does not show its brightness slider when a program changes the brightness."},
 {1, L"v1.31.7"},
 {2, L"New"},
 {3, L"Folders in Explorer can follow the wallpaper. Turn on \"Folders in Explorer follow the wallpaper\" in Settings, under Colours. Windows asks for admin once, Explorer restarts, and folders take the colour of your wallpaper. When the wallpaper colour changes clearly, Explorer restarts again (open Explorer windows close). Turn it off (one more admin prompt) to get the yellow folders back. Folders with their own icon, such as Documents and Downloads, keep it."},

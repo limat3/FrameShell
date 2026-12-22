@@ -1,3 +1,13 @@
+# FrameShell v1.31.8
+
+## New
+
+- **A "Windows default" gesture choice.** Under Gestures in Settings, give a swipe the "Windows default (app switcher)" action to leave it to Windows. Windows has one setting for all swipes of a finger count, so FrameShell then stops acting on the other three-finger (or four-finger) swipes too.
+
+## Changed
+
+- **Volume gestures show the Windows volume slider.** Brightness gestures keep the FrameShell pop-up, because Windows does not show its brightness slider when a program changes the brightness.
+
 # FrameShell v1.31.7
 
 ## New

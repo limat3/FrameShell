@@ -35,7 +35,7 @@ static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whi
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
-    {L"none", L"Nothing"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
+    {L"none", L"Nothing"}, {L"windows", L"Windows default (app switcher; Windows takes all swipes of these fingers)"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"}, \
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
     {L"nextwall", L"Next wallpaper"}, \

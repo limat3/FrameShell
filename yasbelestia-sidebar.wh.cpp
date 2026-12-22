@@ -13690,11 +13690,13 @@ static void FireAction(const std::wstring& a, int c) {
     }
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
-    else if (a == L"volup" || a == L"voldown") {  // ten percent a swipe
-        ReadAudio();
-        if (g_vol[0] >= 0) { float v = std::clamp(g_vol[0] + (a == L"volup" ? .1f : -.1f), 0.f, 1.f); AudioSetLevel(0, v); g_vol[0] = v; Redraw(); }
+    else if (a == L"volup" || a == L"voldown" || a == L"mute") {  // the volume keys, so Windows shows its own slider
+        const BYTE vk = a == L"volup" ? VK_VOLUME_UP : a == L"voldown" ? VK_VOLUME_DOWN : VK_VOLUME_MUTE;
+        for (int i = a == L"mute" ? 1 : 5; i > 0; i--) {  // each press is two percent
+            keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0);
+            keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+        }
     }
-    else if (a == L"mute") { AudioAct(0, 0); ReadAudio(); Redraw(); }
     else if (a == L"briup" || a == L"bridown") {
         int cur = Brightness(0), up = a == L"briup" ? 1 : -1;
         if (cur >= 0) {  // five points a swipe; a panel whose levels are further apart moves one level
@@ -14111,10 +14113,17 @@ static TpInfo* TpGet(HANDLE dev) {
     return &t;
 }
 
+// "windows" leaves a swipe to Windows' own gesture. Windows has one setting for all swipes of a finger count, so it takes all of them.
+static bool GestWindows(int f) {
+    for (int j = 1; j < 5; j++) if (g_s.gestAct[f - 3][j] == L"windows") return true;
+    return false;
+}
+
 static void GestRun(int code) {
     int f = code / 10, k = code % 10;
     if (f < 3 || f > 4 || k < 1 || k > 5) return;
     const std::wstring& a = g_s.gestAct[f - 3][k - 1];
+    if (a == L"windows" || (k > 1 && GestWindows(f))) return;
     if (a == L"switcher") { CycleWin(k == 3 ? -1 : 1); return; }  // saved by an older version: the overlay is gone, the swipe switches directly
     if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
 }
@@ -14174,10 +14183,11 @@ static void GestInput(HRAWINPUT h) {
 }
 
 static bool GestUses(int f, bool tap) {
+    if (!tap && GestWindows(f)) return false;
     for (int j = 0; j < 5; j++) {
         if ((j == 0) != tap) continue;
         const std::wstring& a = g_s.gestAct[f - 3][j];
-        if (!a.empty() && a != L"none") return true;
+        if (!a.empty() && a != L"none" && a != L"windows") return true;
     }
     return false;
 }

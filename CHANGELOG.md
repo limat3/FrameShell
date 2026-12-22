@@ -1,3 +1,9 @@
+# FrameShell v1.31.5
+
+## Changed
+
+- **Smoothness comes before saving resources.** FrameShell no longer hands memory back to Windows once a minute, which could make it hitch the next time it was needed, and the charging glow runs at its earlier, smoother rate.
+
 # FrameShell v1.31.4
 
 ## Fixed

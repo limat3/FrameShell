@@ -6281,7 +6281,7 @@ static void ActUpdate(int tick) {
     g_act = show;
     if (show != ACT_NONE) g_actCol = g_as == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_as == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[show];
     // Charging can last for hours, so it animates at 15 fps; short-lived activities get 30 (each frame repaints the whole strip).
-    UINT iv = show == ACT_CHARGE ? 100 : 33;  // charging can last all day: 10 fps
+    UINT iv = show == ACT_CHARGE ? 66 : 33;
     static UINT cur;
     if ((show != ACT_NONE || g_actA > 0.f) && (!g_actTimer || iv != cur) && g_strips[0].hwnd) {
         if (!g_actTimer) g_actTick = GetTickCount64();
@@ -14431,7 +14431,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (g_tick++ % 4 == 0) { ReadWifi(); ReadBluetooth(); }
                 if (g_tick % 2 == 0) ReadDnd();
                 if (g_tick % 120 == 60) HooksRefresh();
-                if (g_tick % 120 == 0 && !g_s.barChar) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);  // once a minute hand back the pages nothing is using
                 PomoTick();
                 ActUpdate(g_tick);
                 WallTick();

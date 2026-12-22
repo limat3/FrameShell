@@ -1,3 +1,6 @@
+{1, L"v1.31.5"},
+{2, L"Changed"},
+{3, L"Smoothness comes before saving resources. FrameShell no longer hands memory back to Windows once a minute, which could make it hitch the next time it was needed, and the charging glow runs at its earlier, smoother rate."},
 {1, L"v1.31.4"},
 {2, L"Fixed"},
 {3, L"The little traveller moves cleanly again. It no longer leaves smoke or trails behind or jerks along: the bar is redrawn fully for each frame, as before the earlier speed-up, and memory is no longer handed back once a minute while the traveller is on, which caused a hitch."},

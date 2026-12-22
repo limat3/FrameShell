@@ -1,11 +1,17 @@
-// The first-run setup wizard (settings.exe --welcome): five short pages that set the few things most people change first.
+// The first-run setup guide (settings.exe --welcome): five short pages that set the few things most people change first.
 // Every choice is written to sidebar.ini at once and the running bar reloads, so the bar changes behind the window as you pick.
-// Skipping (or closing the window) puts back what was there before. It reuses the look and helpers of settings.cpp.
+// Skipping (or closing the window) puts back what was there before. It reuses the settings helpers and colours of settings.cpp.
+// One small picture of the screen stays on every page. Pages do not swap: the picture, the cards, the selection and the buttons
+// of one page spring to where the next page needs them, so everything can be interrupted at any moment.
+
+#include <d2d1.h>
+#include <dwrite.h>
+#include <map>
 
 struct WzOpt { PCWSTR key, val, label, sub; };
 static const WzOpt kWzSide[] = {{L"barSide", L"left", L"Left", nullptr}, {L"barSide", L"right", L"Right", nullptr},
                                 {L"barSide", L"top", L"Top", nullptr}, {L"barSide", L"bottom", L"Bottom", nullptr}};
-static const WzOpt kWzStyle[] = {{L"barStyle", L"solid", L"One solid bar", nullptr}, {L"barStyle", L"islands", L"Floating islands", nullptr}};
+static const WzOpt kWzStyle[] = {{L"barStyle", L"solid", L"Solid bar", nullptr}, {L"barStyle", L"islands", L"Islands", nullptr}, {L"barStyle", L"hyprland", L"Hyprland", nullptr}};
 struct WzTheme { PCWSTR id, name; UINT bg, accent, text; };
 static const WzTheme kWzThemes[] = {
     {L"catppuccin", L"Catppuccin", 0x11111b, 0x89b4fa, 0xcdd6f4}, {L"nord", L"Nord", 0x2e3440, 0x88c0d0, 0xeceff4},
@@ -17,25 +23,28 @@ static const WzOpt kWzGlass[] = {{L"glassEffect", L"off", L"Off", nullptr}, {L"g
                                  {L"glassEffect", L"mica", L"Mica", nullptr}};
 // "val" is null for a switch: on or off
 static const WzOpt kWzSwitch[] = {
-    {L"autostart", nullptr, L"Start FrameShell with Windows", L"So the bar is there every time you sign in."},
-    {L"hideTaskbar", nullptr, L"Hide the Windows taskbar", L"FrameShell's bar takes its place. Turn off to keep both."},
-    {L"widgetOn", nullptr, L"Show the desktop clock widget", L"A clock, a music disc or a glass card that follows your wallpaper."},
-    {L"spotlightHotkey", nullptr, L"Alt+Space opens Spotlight search", L"Apps, files and quick answers from one box."},
-    {L"gestOn", nullptr, L"Use touchpad gestures", L"Three and four finger swipes. Needs a Precision Touchpad."},
-    {L"checkUpdates", nullptr, L"Check GitHub for updates", L"One quiet check at start. Nothing is installed without asking."}};
+    {L"autostart", nullptr, L"Start with Windows", L"The bar is there every time you sign in."},
+    {L"hideTaskbar", nullptr, L"Hide the Windows taskbar", L"The bar takes its place. Turn off to keep both."},
+    {L"widgetOn", nullptr, L"Clock on the desktop", L"It follows the colours of your wallpaper."},
+    {L"spotlightHotkey", nullptr, L"Alt+Space opens Spotlight", L"Apps, files and quick answers in one box."},
+    {L"gestOn", nullptr, L"Touchpad gestures", L"Three and four finger swipes."},
+    {L"checkUpdates", nullptr, L"Check for updates", L"One quiet check at start. You decide what to install."}};
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates"};
-struct WzHit { RECT r; int id; const WzOpt* o; };
-enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_OPT, WZ_THEME };
-static HWND g_wz;
-static int g_wzStep, g_wzHover = -1;
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"spotlightHotkey", L"gestOn", L"checkUpdates"};
+enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
+struct WzHit { D2D1_RECT_F r; int id, card; };
 static const int kWzSteps = 5;
-static bool g_wzDone;
+static const float kWzW = 880, kWzH = 560;  // the page, before scaling
+static HWND g_wz;
+static int g_wzStep, g_wzHover = -1, g_wzFocus = -1;
+static bool g_wzDone, g_wzBusy, g_wzMoved, g_wzStill;  // moving now; the page has just changed; animations are off in Windows
+static float g_wzDt, g_wzZ = 1;
 static std::vector<WzHit> g_wzHits;
 static std::wstring g_wzOrig[ARRAYSIZE(kWzKeys)];
 static bool g_wzHad[ARRAYSIZE(kWzKeys)], g_wzAutoOrig;
+static struct { int side, style, theme, glass; bool on[6]; UINT col[3]; } g_wzSt;  // what the settings say now; -1: none of the choices
+static WzTheme g_wzMine;  // the colours from before the guide, when they are none of the seven themes
 
-static COLORREF Hx(UINT c) { return RGB((c >> 16) & 255, (c >> 8) & 255, c & 255); }
 static void WzNotify() {
     if (HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr)) PostMessageW(t, WM_APP + 21, 0, 0);
 }
@@ -51,224 +60,475 @@ static bool WzOn(PCWSTR key) {
     if (v.empty() && (!wcscmp(key, L"checkUpdates"))) return true;  // on unless set to false, as the bar and the settings window read it
     return v == L"true" || v == L"1";
 }
-static bool WzIs(const WzOpt& o) {
-    std::wstring v = Unquote(ShimGet(o.key));
-    return v == o.val;
+static void WzRead() {
+    auto pick = [](const WzOpt* o, int n) { const std::wstring v = Unquote(ShimGet(o->key)); for (int i = 0; i < n; i++) if (v == o[i].val) return i; return -1; };
+    g_wzSt.side = pick(kWzSide, 4); g_wzSt.style = pick(kWzStyle, 3); g_wzSt.glass = pick(kWzGlass, 5);
+    const std::wstring th = Unquote(ShimGet(L"theme"));
+    g_wzSt.theme = -1;
+    for (int i = 0; i < 7; i++) if (th == kWzThemes[i].id && !WzOn(L"autoColors")) g_wzSt.theme = i;
+    if (g_wzSt.theme < 0) {
+        static const PCWSTR k[] = {L"backgroundColor", L"accentColor", L"textColor"};
+        for (int i = 0; i < 3; i++) { const COLORREF c = ParseHex(Unquote(ShimGet(k[i]))); g_wzSt.col[i] = GetRValue(c) << 16 | GetGValue(c) << 8 | GetBValue(c); }
+        if (g_wzMine.id) g_wzSt.theme = 7;
+        for (int i = 0; i < 7; i++) if (th == L"custom" && !WzOn(L"autoColors") && g_wzSt.col[0] == kWzThemes[i].bg && g_wzSt.col[1] == kWzThemes[i].accent) g_wzSt.theme = i;  // a new install: the first theme, by its colours
+    } else { const WzTheme& t = kWzThemes[g_wzSt.theme]; g_wzSt.col[0] = t.bg; g_wzSt.col[1] = t.accent; g_wzSt.col[2] = t.text; }
+    for (int i = 0; i < 6; i++) g_wzSt.on[i] = WzOn(kWzSwitch[i].key);
 }
-
+static void WzPut(int i) {  // one setting back to what it was
+    WritePrivateProfileStringW(L"settings", kWzKeys[i], g_wzHad[i] ? g_wzOrig[i].c_str() : nullptr, ShimIni().c_str());
+}
 static void WzRevert() {
-    std::wstring ini = ShimIni();
-    for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++)
-        WritePrivateProfileStringW(L"settings", kWzKeys[i], g_wzHad[i] ? g_wzOrig[i].c_str() : nullptr, ini.c_str());
+    for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) WzPut(i);
     SetAutostart(g_wzAutoOrig);
     WzNotify();
 }
 
-static void WzPick(const WzOpt* o, int id) {
-    if (id == WZ_THEME) { WzSet(L"theme", o->key); WzSet(L"autoColors", L"false"); return; }  // o is really a WzTheme, whose first field is the id
-    if (o->val) { WzSet(o->key, o->val); return; }
-    bool on = !WzOn(o->key);
-    if (!wcscmp(o->key, L"autostart")) SetAutostart(on);
-    else WzSet(o->key, on ? L"true" : L"false");
+// ---- motion: every moving number is a critically damped spring, found by its id; asking for it also steps it
+struct WzSp { float x, v; };
+static std::map<int, WzSp> g_wzSp;
+static float Sp(int id, float to, float w = 13) {
+    auto [it, first] = g_wzSp.try_emplace(id, WzSp{to, 0});
+    WzSp& s = it->second;
+    if (g_wzStill) s = {to, 0};
+    const float y = s.x - to, j = s.v + w * y, e = expf(-w * g_wzDt);
+    s.x = to + (y + j * g_wzDt) * e;
+    s.v = (s.v - w * j * g_wzDt) * e;
+    if (fabsf(s.x - to) < .003f && fabsf(s.v) < .02f) s = {to, 0}; else g_wzBusy = true;
+    return s.x;
+}
+static D2D1_RECT_F SpR(int id, D2D1_RECT_F t, float w = 13) { return {Sp(id, t.left, w), Sp(id + 1, t.top, w), Sp(id + 2, t.right, w), Sp(id + 3, t.bottom, w)}; }
+enum { SP_PAGE = 0, SP_STAGE = 10, SP_BAND = 20, SP_WIN = 30, SP_COL = 40, SP_BAR = 50, SP_NEXT = 60, SP_DOT = 70, SP_RING = 80, SP_KNOB = 100, SP_FOCUS = 110, SP_HOVER = 200, SP_CARD = 300 };
+
+// ---- drawing
+static ID2D1Factory* g_wzD2d;
+static IDWriteFactory* g_wzDw;
+static ID2D1HwndRenderTarget* g_wzHrt;
+static ID2D1RenderTarget* g_wzRt;
+static ID2D1SolidColorBrush* g_wzBr;
+static ID2D1Bitmap* g_wzBmp;
+static Gdiplus::Bitmap* g_wzBanner;  // banner.jpg, resource 2
+static IDWriteTextFormat *g_wzF, *g_wzFB, *g_wzFS, *g_wzFT, *g_wzFC;  // text, bold, small, title, the clock in the picture
+static float g_wzA = 1;  // everything drawn is this visible
+
+static D2D1_RECT_F RF(float x, float y, float w, float h) { return D2D1::RectF(x, y, x + w, y + h); }
+static float Mix(float a, float b, float t) { return a + (b - a) * t; }
+static D2D1_RECT_F MixR(D2D1_RECT_F a, D2D1_RECT_F b, float t) { return {Mix(a.left, b.left, t), Mix(a.top, b.top, t), Mix(a.right, b.right, t), Mix(a.bottom, b.bottom, t)}; }
+static D2D1_COLOR_F MixC(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) { return {Mix(a.r, b.r, t), Mix(a.g, b.g, t), Mix(a.b, b.b, t), 1}; }
+static D2D1_COLOR_F CF(COLORREF c) { return D2D1::ColorF(GetRValue(c) / 255.f, GetGValue(c) / 255.f, GetBValue(c) / 255.f); }
+static ID2D1SolidColorBrush* Ink(D2D1_COLOR_F c, float a) { c.a = std::clamp(a * g_wzA, 0.f, 1.f); g_wzBr->SetColor(c); return g_wzBr; }
+static void Box(D2D1_RECT_F r, float rad, D2D1_COLOR_F c, float a = 1) { if (a * g_wzA > .004f) g_wzRt->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), Ink(c, a)); }
+static void Edge(D2D1_RECT_F r, float rad, D2D1_COLOR_F c, float w = 1, float a = 1) {  // a line just inside r
+    const float h = w / 2;
+    if (a * g_wzA > .004f) g_wzRt->DrawRoundedRectangle(D2D1::RoundedRect({r.left + h, r.top + h, r.right - h, r.bottom - h}, rad, rad), Ink(c, a), w);
+}
+static void Disc(float x, float y, float r, D2D1_COLOR_F c, float a = 1) { if (a * g_wzA > .004f) g_wzRt->FillEllipse(D2D1::Ellipse({x, y}, r, r), Ink(c, a)); }
+static void Say(PCWSTR t, D2D1_RECT_F r, IDWriteTextFormat* f, D2D1_COLOR_F c, float a = 1, int al = 0, bool top = false) {  // al: 0 left, 1 centre
+    if (a * g_wzA <= .004f) return;
+    f->SetTextAlignment(al ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
+    f->SetParagraphAlignment(top ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    g_wzRt->DrawText(t, (UINT32)wcslen(t), f, r, Ink(c, a));
 }
 
-static void WzCard(HDC dc, RECT r, bool sel, bool hov) {
-    if (sel) { RRX(dc, r, 10, kAccent); RECT i = r; InflateRect(&i, -Sc(2), -Sc(2)); RRX(dc, i, 8, kPanel); }
-    else RRX(dc, r, 10, hov ? kCardHi : kPanel, 255, kLine);
+// ---- the cards of each page
+static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 7 : s == 2 ? (g_wzMine.id ? 13 : 12) : s == 3 ? 6 : 4; }
+static D2D1_RECT_F WzCardAt(int s, int k) {
+    switch (s) {
+        case 0: return RF(40 + k * 272.f, 372, 256, 72);
+        case 1: return k < 4 ? RF(40 + k * 97.f, 150, 89, 96) : RF(40 + (k - 4) * 129.f, 304, 122, 84);
+        case 2:
+            if (k >= 7 && k < 12) return RF(40 + (k - 7) * 77.f, 396, 72, 40);  // the seven themes, the glass effects, then your own colours
+            if (k == 12) k = 7;
+            return RF(40 + (k % 4) * 97.f, 150 + (k / 4) * 100.f, 89, 90);
+        case 3: return RF(40, 150 + k * 54.f, 380, 49);
+        default: return RF(40 + (k % 2) * 408.f, 276 + (k / 2) * 98.f, 392, 86);
+    }
 }
-static void WzPara(HDC dc, PCWSTR t, RECT r, COLORREF c, HFONT f) {
-    SelectObject(dc, f);
-    SetTextColor(dc, c);
-    SetBkMode(dc, TRANSPARENT);
-    DrawTextW(dc, t, -1, &r, DT_LEFT | DT_TOP | DT_WORDBREAK);
+// where card k goes on page s: to its own place, or into the nearest card when that page has fewer
+static int WzNear(int s, D2D1_RECT_F r) {
+    int best = 0;
+    float d = 1e9f;
+    for (int i = 0; i < WzCount(s); i++) {
+        const D2D1_RECT_F q = WzCardAt(s, i);
+        const float e = hypotf(q.left + q.right - r.left - r.right, q.top + q.bottom - r.top - r.bottom);
+        if (e < d) { d = e; best = i; }
+    }
+    return best;
+}
+static const WzTheme& WzThemeOf(int k) { return k == 12 ? g_wzMine : kWzThemes[k]; }
+static void WzClick(int k) {
+    const int s = g_wzStep;
+    if (s == 1) { const WzOpt& o = k < 4 ? kWzSide[k] : kWzStyle[k - 4]; WzSet(o.key, o.val); }
+    else if (s == 2 && k >= 7 && k < 12) WzSet(kWzGlass[k - 7].key, kWzGlass[k - 7].val);
+    else if (s == 2 && k == 12) { for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) if (!wcscmp(kWzKeys[i], L"theme") || !wcscmp(kWzKeys[i], L"autoColors")) WzPut(i); WzNotify(); }
+    else if (s == 2) { WzSet(L"theme", kWzThemes[k].id); WzSet(L"autoColors", L"false"); }
+    else if (s == 3) { if (k == 0) SetAutostart(!g_wzSt.on[0]); else WzSet(kWzSwitch[k].key, g_wzSt.on[k] ? L"false" : L"true"); }
+    WzRead();
+}
+// what stands on card k of page s, drawn for a card at r
+static void WzInside(int s, int k, D2D1_RECT_F r) {
+    const D2D1_COLOR_F tx = CF(kText), dim = CF(kDim), off = CF(kOff), acc = CF(kAccent);
+    const float x = r.left, y = r.top, w = r.right - r.left, h = r.bottom - r.top;
+    auto two = [&](PCWSTR a, PCWSTR b, float dy, float right) {
+        Say(a, RF(x + 16, y + dy, w - 16 - right, 20), g_wzFB, tx);
+        Say(b, RF(x + 16, y + dy + 20, w - 16 - right, h - dy - 22), g_wzFS, dim, 1, 0, true);
+    };
+    if (s == 0) {
+        static const PCWSTR a[] = {L"Place", L"Look", L"Features"}, b[] = {L"The edge and the shape of the bar", L"Colours and the glass effect", L"What to switch on or off"};
+        two(a[k], b[k], 15, 10);
+    } else if (s == 1 && k < 4) {
+        const D2D1_RECT_F scr = RF(x + 14, y + 16, w - 28, 40);
+        const float q = 6;
+        Edge(scr, 4, off, 1.5f);
+        Box(k == 0 ? RF(scr.left, scr.top, q, 40) : k == 1 ? RF(scr.right - q, scr.top, q, 40) : k == 2 ? RF(scr.left, scr.top, w - 28, q) : RF(scr.left, scr.bottom - q, w - 28, q), 2, g_wzSt.side == k ? acc : off);
+        Say(kWzSide[k].label, RF(x, y + 63, w, 24), g_wzFB, tx, 1, 1);
+    } else if (s == 1) {
+        const D2D1_COLOR_F c = g_wzSt.style == k - 4 ? acc : off;
+        const float l = x + 14, rr = r.right - 14, m = y + 27;
+        if (k == 4) Box({l, m - 6, rr, m + 6}, 2, c);
+        if (k == 5) { Box({l, m - 6, l + 34, m + 6}, 6, c); Box({rr - 42, m - 6, rr, m + 6}, 6, c); }
+        if (k == 6) {
+            for (int i = 0; i < 3; i++) if (i == 1) Disc(l + 4 + i * 11, m, 3.6f, c); else g_wzRt->DrawEllipse(D2D1::Ellipse({l + 4 + i * 11, m}, 3, 3), Ink(c, 1), 1.4f);
+            Box({(l + rr) / 2 - 9, m - 2, (l + rr) / 2 + 11, m + 2}, 2, c);
+            for (int i = 0; i < 2; i++) g_wzRt->DrawEllipse(D2D1::Ellipse({rr - 4 - i * 12, m}, 3.6f, 3.6f), Ink(c, 1), 2);
+        }
+        Say(kWzStyle[k - 4].label, RF(x, y + 50, w, 24), g_wzFB, tx, 1, 1);
+    } else if (s == 2 && k >= 7 && k < 12) {
+        Say(kWzGlass[k - 7].label, r, g_wzFB, tx, 1, 1);
+    } else if (s == 2) {
+        const WzTheme& t = WzThemeOf(k);
+        const D2D1_RECT_F p = RF(x + 7, y + 7, w - 14, 48);
+        Box(p, 6, D2D1::ColorF(t.bg));
+        Edge(p, 6, off, 1, .5f);
+        Disc(p.left + 15, p.top + 16, 6, D2D1::ColorF(t.accent));
+        Box(RF(p.left + 9, p.top + 32, w - 44, 5), 2.5f, D2D1::ColorF(t.text));
+        Say(t.name, RF(x, y + 58, w, 28), g_wzFS, tx, 1, 1);
+    } else if (s == 3) {
+        two(kWzSwitch[k].label, kWzSwitch[k].sub, 4, 62);
+        const float on = Sp(SP_KNOB + k, g_wzSt.on[k] ? 1.f : 0.f, 22);
+        const D2D1_RECT_F t = RF(r.right - 56, y + h / 2 - 11, 40, 22);
+        Box(t, 11, MixC(off, acc, on));
+        Disc(Mix(t.left + 11, t.right - 11, on), y + h / 2, 8, D2D1::ColorF(1, 1, 1));
+    } else {
+        static const PCWSTR a[] = {L"Right-click the bar", L"Alt+Space", L"The icon near the clock", L"Changed your mind?"},
+            b[] = {L"Opens Settings, where every option lives. Type in its search box to find one.", L"Spotlight: find apps and files, do sums, or search the web.",
+                   L"Click it for Settings. Right-click it for the next wallpaper, updates and more.", L"Right-click the same icon and pick Setup wizard to come back here."};
+        two(a[k], b[k], 12, 14);
+    }
 }
 
-static Gdiplus::Bitmap* g_wzBanner;  // banner.jpg, resource 2, across the top of the first step
+// ---- the picture of the screen. It is drawn on a 388 x 242 page of its own and scaled to where it stands.
+static void WzStage(float p0, float p3) {
+    static const D2D1_RECT_F at[] = {RF(0, 0, 880, 248), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(40, 40, 321, 200)};
+    const D2D1_RECT_F st = SpR(SP_STAGE, at[g_wzStep], 11);
+    const float rad = Sp(SP_STAGE + 4, g_wzStep ? 14.f : 0.f, 11), sw = st.right - st.left, sh = st.bottom - st.top, W = 388, H = 242;
+    D2D1_COLOR_F c[3];  // background, accent, text
+    for (int i = 0; i < 3; i++) {
+        const D2D1_COLOR_F t = D2D1::ColorF(g_wzSt.col[i]);
+        c[i] = {Sp(SP_COL + i * 3, t.r), Sp(SP_COL + i * 3 + 1, t.g), Sp(SP_COL + i * 3 + 2, t.b), 1};
+    }
+    const float lum = .3f * c[1].r + .59f * c[1].g + .11f * c[1].b;
+    const D2D1_COLOR_F white = D2D1::ColorF(1, 1, 1), black = D2D1::ColorF(0, 0, 0), onAcc = lum > .55f ? D2D1::ColorF(.07f, .07f, .09f) : white;
 
-static void WzPaint(HDC dc, RECT rc) {
-    HBRUSH bg = CreateSolidBrush(kBg);
-    FillRect(dc, &rc, bg);
-    DeleteObject(bg);
-    g_wzHits.clear();
-    auto hit = [&](RECT r, int id, const WzOpt* o = nullptr) { g_wzHits.push_back({r, id, o}); };
-    auto hov = [&](RECT r) { POINT p; GetCursorPos(&p); ScreenToClient(g_wz, &p); return In(r, p.x, p.y); };
-    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Where should the bar sit?", L"Pick a look", L"Switch on what you want", L"You are all set"};
-    static const PCWSTR kSub[] = {L"A bar and a thin frame for your screen, in a minute.", L"Choose an edge and a style. The real bar moves as you click.",
-                                  L"A colour theme and an optional glass effect. Everything can be changed later.",
-                                  L"These are the choices people usually look at first.", L"Here is where things live."};
-    RECT t = Dr(40, 32, 600, 66), s = Dr(40, 68, 600, 92);
-    if (g_wzStep == 0) { t.top += Sc(162); t.bottom += Sc(162); s.top += Sc(162); s.bottom += Sc(162); }
-    Txt(dc, kTitle[g_wzStep], t, kText, g_fontT);
-    Txt(dc, kSub[g_wzStep], s, kDim, g_font);
+    ID2D1RoundedRectangleGeometry* clip = nullptr;
+    ID2D1Layer* layer = nullptr;
+    g_wzD2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(st, rad, rad), &clip);
+    g_wzRt->CreateLayer(nullptr, &layer);
+    if (!clip || !layer) { if (clip) clip->Release(); if (layer) layer->Release(); return; }
+    g_wzRt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip), layer);
+    D2D1_MATRIX_3X2_F old;
+    g_wzRt->GetTransform(&old);
+    g_wzRt->SetTransform(D2D1::Matrix3x2F::Scale(sw / W, sh / H) * D2D1::Matrix3x2F::Translation(st.left, st.top) * old);
 
-    switch (g_wzStep) {
-        case 0: {
-            if (g_wzBanner) {
-                Gdiplus::Graphics g(dc);
-                g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-                g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-                g.DrawImage(g_wzBanner, 0, 0, rc.right, Sc(180));
-            }
-            WzPara(dc, L"This takes about a minute. We will choose:", Dr(40, 266, 600, 290), kText, g_font);
-            static const PCWSTR b[] = {L"Which edge of the screen the bar sits on", L"A colour theme and glass effect", L"A few features to switch on or off"};
-            for (int i = 0; i < 3; i++) {
-                RECT d = Dr(44, 304 + i * 26, 52, 312 + i * 26);
-                RRX(dc, d, 4, kAccent);
-                RECT l = Dr(64, 296 + i * 26, 600, 320 + i * 26);
-                Txt(dc, b[i], l, kText, g_font);
-            }
-            WzPara(dc, L"Nothing is final. You can open the settings window any time from the bar or the tray icon, or run this wizard again from the tray menu.", Dr(40, 386, 600, 428), kDim, g_fontS);
-            break;
-        }
-        case 1: {
-            for (int i = 0; i < 4; i++) {
-                RECT c = Dr(40 + i * 142, 116, 40 + i * 142 + 130, 116 + 128);
-                bool sel = WzIs(kWzSide[i]), h = hov(c);
-                WzCard(dc, c, sel, h);
-                hit(c, WZ_OPT, &kWzSide[i]);
-                RECT scr = Dr(40 + i * 142 + 20, 132, 40 + i * 142 + 110, 132 + 56);  // a small screen with the bar on its edge
-                RRX(dc, scr, 4, kBg, 255, kOff);
-                int w = scr.right - scr.left, ht = scr.bottom - scr.top, th = Sc(8);
-                RECT bar = i == 0 ? RECT{scr.left, scr.top, scr.left + th, scr.bottom} : i == 1 ? RECT{scr.right - th, scr.top, scr.right, scr.bottom}
-                         : i == 2 ? RECT{scr.left, scr.top, scr.right, scr.top + th} : RECT{scr.left, scr.bottom - th, scr.right, scr.bottom};
-                (void)w; (void)ht;
-                RRX(dc, bar, 2, sel ? kAccent : kOff);
-                RECT lb = Dr(40 + i * 142, 204, 40 + i * 142 + 130, 232);
-                Txt(dc, kWzSide[i].label, lb, sel ? kLink : kText, g_fontB, DT_CENTER);
-            }
-            RECT hd = Dr(40, 276, 600, 296);
-            Txt(dc, L"Style", hd, kText, g_fontB);
-            for (int i = 0; i < 2; i++) {
-                RECT c = Dr(40 + i * 290, 300, 40 + i * 290 + 280, 300 + 56);
-                bool sel = WzIs(kWzStyle[i]);
-                WzCard(dc, c, sel, hov(c));
-                hit(c, WZ_OPT, &kWzStyle[i]);
-                RECT l = c;
-                l.left += Sc(16);
-                Txt(dc, kWzStyle[i].label, l, sel ? kLink : kText, g_fontB);
-            }
-            break;
-        }
-        case 2: {
-            std::wstring cur = Unquote(ShimGet(L"theme"));
-            for (int i = 0; i < 7; i++) {
-                int col = i % 4, row = i / 4;
-                RECT c = Dr(40 + col * 142, 112 + row * 108, 40 + col * 142 + 130, 112 + row * 108 + 96);
-                bool sel = cur == kWzThemes[i].id;
-                WzCard(dc, c, sel, hov(c));
-                hit(c, WZ_THEME, (const WzOpt*)&kWzThemes[i]);
-                RECT sw = c;
-                InflateRect(&sw, -Sc(8), -Sc(8));
-                sw.bottom -= Sc(28);
-                RRX(dc, sw, 6, Hx(kWzThemes[i].bg), 255, kOff);
-                RECT dot{sw.left + Sc(10), sw.top + Sc(10), sw.left + Sc(26), sw.top + Sc(26)};
-                RRX(dc, dot, 8, Hx(kWzThemes[i].accent));
-                RECT ln{sw.left + Sc(10), sw.bottom - Sc(18), sw.right - Sc(30), sw.bottom - Sc(12)};
-                RRX(dc, ln, 3, Hx(kWzThemes[i].text));
-                RECT lb = c;
-                lb.top = c.bottom - Sc(28);
-                Txt(dc, kWzThemes[i].name, lb, sel ? kLink : kText, g_font, DT_CENTER);
-            }
-            RECT hd = Dr(40 + 3 * 142 + 4, 232, 600, 300);  // the empty slot after the seventh theme
-            WzPara(dc, L"Your own colours are in the settings window.", hd, kDim, g_fontS);
-            RECT gh = Dr(40, 338, 600, 358);
-            Txt(dc, L"Glass effect", gh, kText, g_fontB);
-            for (int i = 0; i < 5; i++) {
-                RECT c = Dr(40 + i * 112, 362, 40 + i * 112 + 104, 362 + 44);
-                bool sel = WzIs(kWzGlass[i]);
-                WzCard(dc, c, sel, hov(c));
-                hit(c, WZ_OPT, &kWzGlass[i]);
-                Txt(dc, kWzGlass[i].label, c, sel ? kLink : kText, g_fontB, DT_CENTER);
-            }
-            break;
-        }
-        case 3: {
-            for (int i = 0; i < (int)ARRAYSIZE(kWzSwitch); i++) {
-                RECT c = Dr(40, 108 + i * 52, 600, 108 + i * 52 + 46);
-                bool on = WzOn(kWzSwitch[i].key);
-                WzCard(dc, c, false, hov(c));
-                hit(c, WZ_OPT, &kWzSwitch[i]);
-                RECT a = c, b = c;
-                a.left += Sc(16); a.right -= Sc(70); a.bottom = a.top + Sc(26); a.top += Sc(4);
-                b.left += Sc(16); b.right -= Sc(70); b.top = b.top + Sc(24); b.bottom -= Sc(2);
-                Txt(dc, kWzSwitch[i].label, a, kText, g_fontB);
-                Txt(dc, kWzSwitch[i].sub, b, kDim, g_fontS);
-                RECT tr{c.right - Sc(60), c.top + Sc(13), c.right - Sc(20), c.top + Sc(33)};
-                RRX(dc, tr, 10, on ? kAccent : kOff);
-                int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
-                RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
-                RRX(dc, kn, 8, RGB(255, 255, 255));
-            }
-            break;
-        }
-        case 4: {
-            static const PCWSTR h[] = {L"Right-click the bar", L"Alt+Space", L"The tray icon", L"Settings"};
-            static const PCWSTR d[] = {L"Opens every setting, with a search box. Changes show as soon as you save.", L"Spotlight: apps, files, maths and the web in one box.",
-                                       L"Left-click opens settings. Right-click for reload, next wallpaper, updates and this wizard.", L"There are 17 pages: widget, glow, wallpaper engine, hot corners, switcher and more."};
-            for (int i = 0; i < 4; i++) {
-                RECT c = Dr(40, 112 + i * 70, 600, 112 + i * 70 + 62);
-                WzCard(dc, c, false, false);
-                RECT a = c, b = c;
-                a.left += Sc(16); a.bottom = a.top + Sc(26); a.top += Sc(6);
-                b.left += Sc(16); b.right -= Sc(16); b.top += Sc(28);
-                Txt(dc, h[i], a, kText, g_fontB);
-                WzPara(dc, d[i], b, kDim, g_fontS);
-            }
-            break;
-        }
+    // the wallpaper: two soft shapes in the accent, so glass has something to show
+    const D2D1_COLOR_F wall = MixC(c[0], c[1], .30f);
+    Box({0, 0, W, H}, 0, wall);
+    Disc(330, 20, 150, MixC(c[0], c[1], .48f));
+    Disc(40, 250, 130, MixC(c[0], c[1], .16f));
+
+    const float tb = Sp(SP_BAR, g_wzSt.on[1] ? 0.f : 1.f), floor = H - tb * 15;  // the Windows taskbar, when it stays
+    const int side = std::max(g_wzSt.side, 0);
+    const float th = 17;
+    const float end = g_wzSt.on[1] ? H : H - 15;  // the bar ends above the taskbar
+    const D2D1_RECT_F b = SpR(SP_BAND, side == 0 ? D2D1::RectF(0, 0, th, end) : side == 1 ? D2D1::RectF(W - th, 0, W, end) : side == 2 ? D2D1::RectF(0, 0, W, th) : D2D1::RectF(0, end - th, W, end), 12);
+    const float vert = Sp(SP_BAR + 1, side < 2 ? 1.f : 0.f, 12), isl = Sp(SP_BAR + 2, g_wzSt.style == 1 ? 1.f : 0.f), hy = Sp(SP_BAR + 3, g_wzSt.style == 2 ? 1.f : 0.f);
+    static const float kGlass[] = {1, .62f, .22f, .34f, .85f};
+    const int gl = std::max(g_wzSt.glass, 0);
+    const float ga = Sp(SP_BAR + 4, kGlass[gl]), shine = Sp(SP_BAR + 5, gl == 3 ? .75f : gl == 1 || gl == 2 ? .22f : 0.f), wg = Sp(SP_BAR + 6, g_wzSt.on[2] ? 1.f : 0.f),
+                spot = Sp(SP_BAR + 7, g_wzSt.on[3] ? 1.f : 0.f) * p3, fing = Sp(SP_BAR + 8, g_wzSt.on[4] ? 1.f : 0.f) * p3;
+
+    // a window, which makes room for the bar and the desktop clock
+    const D2D1_RECT_F win = SpR(SP_WIN, {(g_wzSt.on[2] ? 158.f : 70.f) + (side == 0 ? 12 : 0), 46.f + (side == 2 ? 10 : 0), 346.f - (side == 1 ? 12 : 0), 196.f - (side == 3 ? 10 : 0) - (g_wzSt.on[1] ? 0 : 8)}, 11);
+    const D2D1_COLOR_F pane = MixC(c[0], c[2], .10f);
+    Box({win.left - 1, win.top + 3, win.right + 1, win.bottom + 5}, 9, black, .18f);
+    Box(win, 8, pane);
+    for (int i = 0; i < 3; i++) Disc(win.right - 12 - i * 9.f, win.top + 11, 2.4f, c[2], .35f);
+    Box(RF(win.left + 12, win.top + 26, (win.right - win.left) * .46f, 7), 3.5f, c[1]);
+    for (int i = 0; i < 4; i++) Box(RF(win.left + 12, win.top + 44 + i * 13.f, (win.right - win.left - 24) * (i == 3 ? .55f : 1 - i * .08f), 4.5f), 2.2f, c[2], .28f);
+
+    const float keep = g_wzA;
+    g_wzA = keep * wg;  // the desktop clock
+    Say(L"10:24", RF(38, 84, 110, 40), g_wzFC, c[2], 1);
+    Box(RF(40, 124, 52, 4.5f), 2.2f, c[2], .6f);
+    g_wzA = keep * std::min(1.f, tb);
+    Box({0, floor, W, H}, 0, MixC(D2D1::ColorF(0x1f1f1f), white, lum > .9f ? .9f : 0), .96f);
+    for (int i = 0; i < 5; i++) Box(RF(W / 2 - 28 + i * 12.f, floor + 4, 7, 7), 2, white, i ? .5f : .95f);
+    g_wzA = keep;
+
+    // the frame and the bar. d is a distance along the bar: from its start, or from its end when negative
+    Edge({0, 0, W, floor}, 13, c[0], 3.5f, std::max(ga, .35f) * (1 - hy * .6f));
+    auto pt = [&](float d, bool mid = false) {
+        const float cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+        const float hx = mid ? cx + d : d < 0 ? b.right + d : b.left + d, vy = mid ? cy + d : d < 0 ? b.bottom + d : b.top + d;
+        return D2D1::Point2F(Mix(hx, cx, vert), Mix(cy, vy, vert));
+    };
+    auto cap = [&](float d0, float d1) {  // a stretch of the bar
+        const D2D1_RECT_F hr = d0 < 0 ? D2D1::RectF(b.right + d0, b.top, b.right + d1, b.bottom) : D2D1::RectF(b.left + d0, b.top, b.left + d1, b.bottom);
+        const D2D1_RECT_F vr = d0 < 0 ? D2D1::RectF(b.left, b.bottom + d0, b.right, b.bottom + d1) : D2D1::RectF(b.left, b.top + d0, b.right, b.top + d1);
+        return MixR(hr, vr, vert);
+    };
+    Box(b, 0, c[0], ga * (1 - isl));
+    if (shine > .01f && isl < .99f) Edge(b, 0, white, 1, shine * (1 - isl) * .7f);
+    if (isl > .01f) {  // the islands pull apart out of the solid bar
+        const float len = Mix(b.right - b.left, b.bottom - b.top, vert);
+        for (const D2D1_RECT_F& r : {cap(0, Mix(len / 2, 70, isl)), cap(-Mix(len / 2, 92, isl), -.01f)}) { Box(r, 7 * isl, c[1], isl * std::max(ga, .6f)); Edge(r, 7 * isl, white, 1, shine * isl * .7f); }
+    }
+    const D2D1_COLOR_F ink = MixC(c[2], onAcc, isl);
+    for (int i = 0; i < 4; i++) {  // app icons, which turn into the workspace dots of the Hyprland look
+        const D2D1_POINT_2F q = pt(15 + i * 13.f);
+        const float h = Mix(4, 3, hy);
+        Box({q.x - h, q.y - h, q.x + h, q.y + h}, Mix(2.2f, 3, hy), i == 1 ? MixC(ink, c[1], 1 - isl) : ink, i == 1 ? 1 : Mix(.85f, .4f, hy));
+    }
+    const D2D1_POINT_2F e0 = pt(-22), e1 = pt(0, true), ck = {Mix(e0.x, e1.x, hy), Mix(e0.y, e1.y, hy)};  // the clock goes to the middle
+    const float ca = Mix(12, 2.5f, vert), cb = Mix(2.5f, 12, vert);
+    Box({ck.x - ca, ck.y - cb, ck.x + ca, ck.y + cb}, 2.5f, ink);
+    for (int i = 0; i < 3; i++) {  // the buttons, which turn into the ring gauges
+        const D2D1_POINT_2F q = pt(-Mix(46, 14, hy) - i * 13.f);
+        Disc(q.x, q.y, Mix(3, 1.2f, hy), ink, .85f * (1 - hy));
+        if (hy > .01f) g_wzRt->DrawEllipse(D2D1::Ellipse(q, 3.8f, 3.8f), Ink(i == 1 ? c[1] : ink, hy), 2);
     }
 
-    // footer: step dots, Skip, Back and Next
+    // shown on the features page only: the Spotlight box and a three-finger swipe
+    g_wzA = keep * spot;
+    const D2D1_RECT_F sb = RF(104, Mix(62, 52, spot), 180, 28);
+    Box({sb.left, sb.top + 4, sb.right, sb.bottom + 5}, 14, black, .25f);
+    Box(sb, 14, MixC(c[0], c[2], .04f));
+    Edge(sb, 14, c[1], 1.2f, .8f);
+    g_wzRt->DrawEllipse(D2D1::Ellipse({sb.left + 16, sb.top + 13}, 4, 4), Ink(c[2], 1), 1.5f);
+    g_wzRt->DrawLine({sb.left + 19, sb.top + 16}, {sb.left + 22.5f, sb.top + 19.5f}, Ink(c[2], 1), 1.5f);
+    Box(RF(sb.left + 30, sb.top + 11.5f, 62, 5), 2.5f, c[2], .5f);
+    g_wzA = keep * fing;
+    for (int i = 0; i < 3; i++) {
+        const float x = 236 + i * 17.f + fing * 22, y = 172 - (i == 1 ? 7 : 0);
+        Box({x - 36 * fing, y - 5, x + 5, y + 5}, 5, white, .22f);
+        Disc(x, y, 6, white, .92f);
+    }
+    g_wzA = keep;
+    g_wzRt->SetTransform(old);
+
+    if (const float fade = std::clamp(p0 * 2.6f - 1.3f, 0.f, 1.f); g_wzBmp && fade > 0) {  // the banner, which the page change shrinks into the picture
+        const D2D1_SIZE_F bs = g_wzBmp->GetSize();
+        const float k = std::max(sw / bs.width, sh / bs.height), w = bs.width * k, h = bs.height * k;
+        g_wzRt->DrawBitmap(g_wzBmp, RF((st.left + st.right - w) / 2, (st.top + st.bottom - h) / 2, w, h), fade * g_wzA);
+    }
+    g_wzRt->PopLayer();
+    layer->Release();
+    clip->Release();
+    Edge(st, rad, CF(kLine), 1, 1 - p0);
+}
+
+static void WzScene(float dt) {
+    g_wzDt = dt;
+    g_wzBusy = false;
+    g_wzA = 1;
+    g_wzRt->Clear(CF(kBg));
+    const D2D1_COLOR_F tx = CF(kText), dim = CF(kDim), acc = CF(kAccent), line = CF(kLine), panel = CF(kPanel);
+    float p[kWzSteps], vis[kWzSteps];  // how much of each page is here
+    for (int i = 0; i < kWzSteps; i++) { p[i] = Sp(SP_PAGE + i, i == g_wzStep ? 1.f : 0.f, 12); vis[i] = std::clamp(p[i] * 1.7f - .7f, 0.f, 1.f); }
+    WzStage(p[0], p[3]);
+
+    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Place your bar", L"Choose a look", L"Pick your features", L"You are all set"};
+    static const PCWSTR kSub[] = {L"Three short steps. Your real bar changes while you choose.", L"Pick an edge and a shape.", L"Pick a colour theme and a glass effect.",
+                                  L"Switch on what you want. All of it can be changed later.", L"Your bar is ready. This is how you get around."};
     for (int i = 0; i < kWzSteps; i++) {
-        int cx = 320 - (kWzSteps - 1) * 8 + i * 16;
-        RECT d = Dr(cx - 4, 456, cx + 4, 464);
-        RRX(dc, d, 4, i == g_wzStep ? kAccent : kOff);
+        if (vis[i] <= 0) continue;
+        g_wzA = i == 4 ? std::clamp(p[i] * 9 - 8, 0.f, 1.f) : vis[i];  // the last title waits until the picture has passed
+        const float x = i == 4 ? 393.f : 40.f, y = (i == 0 ? 278.f : i == 4 ? 92.f : 38.f) + (1 - p[i]) * (i < g_wzStep ? -22 : 22);
+        Say(kTitle[i], RF(x, y, 460, 42), g_wzFT, tx);
+        Say(kSub[i], RF(x, y + 44, i && i < 4 ? 400.f : 460.f, 24), g_wzF, dim);
+        if (i == 1) Say(L"Shape", RF(40, 272, 200, 24), g_wzFB, tx);
+        if (i == 2) Say(L"Glass", RF(40, 364, 200, 24), g_wzFB, tx);
+        if (i && i < 4) Say(i == 3 ? L"A preview. Your own screen follows along." : L"A preview. Your real bar changes too.", RF(460, 396, 380, 22), g_wzFS, dim, 1, 1);
     }
-    if (g_wzStep < kWzSteps - 1) {
-        RECT sk = Dr(40, 444, 160, 476);
-        Txt(dc, g_wzStep == 0 ? L"Skip setup" : L"Skip the rest", sk, hov(sk) ? kText : kDim, g_font);
-        hit(sk, WZ_SKIP);
+    g_wzA = 1;
+
+    // the cards: card k of one page becomes card k of the next; extra ones split off from, or melt into, the others
+    const int n = WzCount(g_wzStep);
+    const int sel[2] = {g_wzStep == 1 ? g_wzSt.side : g_wzStep == 2 ? (g_wzSt.theme == 7 ? 12 : g_wzSt.theme) : -1,
+                        g_wzStep == 1 ? (g_wzSt.style < 0 ? -1 : g_wzSt.style + 4) : g_wzStep == 2 && g_wzSt.glass >= 0 ? g_wzSt.glass + 7 : -1};
+    D2D1_RECT_F now[13];
+    for (int k = 0; k < 13; k++) {
+        const float a = Sp(SP_CARD + k * 8 + 4, k < n ? 1.f : 0.f, 14);
+        static D2D1_RECT_F to[13];
+        if (k < n) to[k] = WzCardAt(g_wzStep, k);
+        else if (g_wzMoved) to[k] = WzCardAt(g_wzStep, WzNear(g_wzStep, to[k]));
+        const D2D1_RECT_F r = now[k] = SpR(SP_CARD + k * 8, to[k], 13.5f - k * .1f);
+        if (a <= .004f) continue;
+        int hit = -1;
+        for (int i = 0; i < (int)g_wzHits.size(); i++) if (g_wzHits[i].id == WZ_CARD && g_wzHits[i].card == k) hit = i;
+        const float hov = Sp(SP_HOVER + k, hit >= 0 && hit == g_wzHover ? 1.f : 0.f, 24);
+        g_wzA = a;
+        Box(r, 11, MixC(panel, CF(kCardHi), hov));
+        Box(r, 11, acc, .08f * Sp(SP_HOVER + 20 + k, k == sel[0] || k == sel[1] ? 1.f : 0.f, 16));
+        Edge(r, 11, line);
+        g_wzRt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (int s = 0; s < kWzSteps; s++) {
+            if (k >= WzCount(s) || vis[s] <= 0) continue;
+            const D2D1_RECT_F o = WzCardAt(s, k);
+            const float ox = (r.left + r.right - o.left - o.right) / 2, oy = (r.top + r.bottom - o.top - o.bottom) / 2;
+            g_wzA = a * vis[s];
+            WzInside(s, k, {o.left + ox, o.top + oy, o.right + ox, o.bottom + oy});  // it rides on the middle of the card
+        }
+        g_wzRt->PopAxisAlignedClip();
+        g_wzA = 1;
     }
-    if (g_wzStep > 0) {
-        RECT b = Dr(396, 444, 496, 480);
-        RRX(dc, b, 8, hov(b) ? kCardHi : kPanel, 255, kOff);
-        Txt(dc, L"Back", b, kText, g_fontB, DT_CENTER);
-        hit(b, WZ_BACK);
+    g_wzMoved = false;
+    // the two selections: one outline each. It sits on its card, and slides over from the card before
+    for (int i = 0; i < 2; i++) {
+        static int on[2] = {-1, -1};
+        static D2D1_RECT_F last[2];
+        const int id = SP_RING + i * 8;
+        if (sel[i] >= 0 && sel[i] != on[i]) {
+            const D2D1_RECT_F& c = now[sel[i]];
+            const bool seen = on[i] >= 0 && g_wzSp[id + 4].x > .1f;
+            const float d[4] = {last[i].left - c.left, last[i].top - c.top, last[i].right - c.right, last[i].bottom - c.bottom};
+            for (int q = 0; q < 4; q++) g_wzSp[id + q] = {seen ? d[q] : 0, 0};
+            on[i] = sel[i];
+        }
+        const D2D1_RECT_F o = SpR(id, {}, 15);
+        const float a = Sp(id + 4, sel[i] >= 0 ? 1.f : 0.f, 20);
+        if (on[i] < 0) continue;
+        const D2D1_RECT_F& c = now[on[i]];
+        last[i] = {c.left + o.left, c.top + o.top, c.right + o.right, c.bottom + o.bottom};
+        Edge(last[i], 11, acc, 2, a);
     }
-    RECT n = Dr(504, 444, 600, 480);
-    RRX(dc, n, 8, hov(n) ? kActHi : kAction);
-    Txt(dc, g_wzStep == 0 ? L"Start" : g_wzStep == kWzSteps - 1 ? L"Finish" : L"Next", n, RGB(255, 255, 255), g_fontB, DT_CENTER);
-    hit(n, WZ_NEXT);
+
+    // the footer: skip, the steps, back and next
+    const float hs = Sp(SP_NEXT + 4, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_SKIP ? 1.f : 0.f, 24), hb = Sp(SP_NEXT + 5, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_BACK ? 1.f : 0.f, 24),
+                hn = Sp(SP_NEXT + 6, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_NEXT ? 1.f : 0.f, 24);
+    Say(L"Skip setup", RF(40, 494, 200, 38), g_wzF, MixC(dim, tx, hs), vis[0]);
+    Say(L"Cancel and undo", RF(40, 494, 200, 38), g_wzF, MixC(dim, tx, hs), std::min(1.f, vis[1] + vis[2] + vis[3]));
+    for (int i = 0; i < kWzSteps; i++) Disc(440 + (i - 2) * 18.f, 513, 4, CF(kOff));
+    const float dl = Sp(SP_DOT, 440 + (g_wzStep - 2) * 18.f, 20), dr = Sp(SP_DOT + 1, 440 + (g_wzStep - 2) * 18.f, 11);  // one side leads, so it stretches as it moves
+    Box({std::min(dl, dr) - 5, 508, std::max(dl, dr) + 5, 518}, 5, acc);
+    const float bk = 1 - vis[0];
+    g_wzA = bk;
+    const D2D1_RECT_F br = RF(Mix(740, 632, std::clamp(1 - p[0], 0.f, 1.f)), 494, 100, 38);
+    Box(br, 10, MixC(panel, CF(kCardHi), hb));
+    Edge(br, 10, CF(kOff));
+    Say(L"Back", br, g_wzFB, tx, 1, 1);
+    g_wzA = 1;
+    const D2D1_RECT_F nr = SpR(SP_NEXT, g_wzStep ? RF(740, 494, 100, 38) : RF(700, 494, 140, 38));
+    Box(nr, 10, MixC(CF(kAction), CF(kActHi), hn));
+    const D2D1_COLOR_F white = D2D1::ColorF(1, 1, 1);
+    Say(L"Get started", nr, g_wzFB, white, vis[0], 1);
+    Say(L"Next", nr, g_wzFB, white, std::min(1.f, p[1] + p[2] + p[3]), 1);
+    Say(L"Finish", nr, g_wzFB, white, vis[4], 1);
+    if (g_wzFocus >= 0 && g_wzFocus < (int)g_wzHits.size()) {  // moving with the Tab key
+        D2D1_RECT_F r = g_wzHits[g_wzFocus].r;
+        r = {r.left - 4, r.top - 4, r.right + 4, r.bottom + 4};
+        Edge(SpR(SP_FOCUS, r, 20), 14, tx, 2);
+    }
 }
 
-static void WzFinishOrNext() {
-    if (g_wzStep < kWzSteps - 1) { g_wzStep++; InvalidateRect(g_wz, nullptr, FALSE); return; }
+static void WzGo(int step) {
+    const int old = g_wzStep, was = WzCount(old);
+    g_wzStep = std::clamp(step, 0, kWzSteps - 1);
+    for (int k = was; k < WzCount(g_wzStep); k++)  // a card that was not there starts on one that was
+        if (auto a = g_wzSp.find(SP_CARD + k * 8 + 4); a != g_wzSp.end() && a->second.x < .02f)
+            for (int i = 0, from = WzNear(old, WzCardAt(g_wzStep, k)); i < 4; i++) g_wzSp[SP_CARD + k * 8 + i] = g_wzSp[SP_CARD + from * 8 + i];
+    g_wzMoved = true;
+    g_wzHits.clear();
+    if (g_wzStep < 4) for (int k = 0; k < WzCount(g_wzStep); k++) g_wzHits.push_back({WzCardAt(g_wzStep, k), WZ_CARD, k});
+    if (g_wzStep < 4) g_wzHits.push_back({RF(34, 494, g_wzStep ? 128.f : 86.f, 38), WZ_SKIP, 0});
+    if (g_wzStep) g_wzHits.push_back({RF(632, 494, 100, 38), WZ_BACK, 0});
+    g_wzHits.push_back({g_wzStep ? RF(740, 494, 100, 38) : RF(700, 494, 140, 38), WZ_NEXT, 0});
+    g_wzHover = g_wzFocus = -1;
+}
+static void WzNext() {
+    if (g_wzStep < kWzSteps - 1) { WzGo(g_wzStep + 1); return; }
     g_wzDone = true;
     DestroyWindow(g_wz);
 }
+static void WzDo(WzHit h) {
+    if (h.id == WZ_NEXT) WzNext();
+    else if (h.id == WZ_BACK) WzGo(g_wzStep - 1);
+    else if (h.id == WZ_SKIP) SendMessageW(g_wz, WM_CLOSE, 0, 0);
+    else if (g_wzStep == 0) WzGo(h.card + 1);
+    else WzClick(h.card);
+}
+
+static bool WzFormats() {
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_wzD2d)) || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&g_wzDw))) return false;
+    auto mk = [](float px, DWRITE_FONT_WEIGHT wt) { IDWriteTextFormat* f = nullptr; g_wzDw->CreateTextFormat(L"Segoe UI", nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px, L"", &f); return f; };
+    g_wzF = mk(14, DWRITE_FONT_WEIGHT_NORMAL); g_wzFB = mk(14, DWRITE_FONT_WEIGHT_SEMI_BOLD); g_wzFS = mk(12.5f, DWRITE_FONT_WEIGHT_NORMAL);
+    g_wzFT = mk(30, DWRITE_FONT_WEIGHT_SEMI_BOLD); g_wzFC = mk(34, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    return g_wzF && g_wzFB && g_wzFS && g_wzFT && g_wzFC;
+}
+static void WzTarget(ID2D1RenderTarget* rt) {  // the brush and the banner belong to one target
+    g_wzRt = rt;
+    rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0), &g_wzBr);
+    if (!g_wzBanner) return;
+    Gdiplus::BitmapData d;
+    Gdiplus::Rect all(0, 0, g_wzBanner->GetWidth(), g_wzBanner->GetHeight());
+    if (g_wzBanner->LockBits(&all, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &d) != Gdiplus::Ok) return;
+    rt->CreateBitmap(D2D1::SizeU(d.Width, d.Height), d.Scan0, d.Stride, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &g_wzBmp);
+    g_wzBanner->UnlockBits(&d);
+}
+static void WzDrop() {
+    if (g_wzBr) g_wzBr->Release();
+    if (g_wzBmp) g_wzBmp->Release();
+    if (g_wzHrt) g_wzHrt->Release();
+    g_wzBr = nullptr; g_wzBmp = nullptr; g_wzHrt = nullptr; g_wzRt = nullptr;
+}
+static void WzPaint(HWND h) {
+    if (!g_wzHrt) {
+        RECT rc;
+        GetClientRect(h, &rc);
+        if (FAILED(g_wzD2d->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), 96, 96),
+                                                   D2D1::HwndRenderTargetProperties(h, D2D1::SizeU(rc.right, rc.bottom)), &g_wzHrt))) return;
+        WzTarget(g_wzHrt);
+        if (!g_wzBr) { WzDrop(); return; }
+    }
+    static LARGE_INTEGER f, last;
+    static bool moving;
+    LARGE_INTEGER now;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&now);
+    const float dt = moving ? std::min((float)(now.QuadPart - last.QuadPart) / f.QuadPart, .05f) : 1 / 60.f;  // the first frame after a rest is a normal step
+    last = now;
+    g_wzRt->BeginDraw();  // EndDraw waits for the screen, which paces the motion
+    g_wzRt->SetTransform(D2D1::Matrix3x2F::Scale(g_wzZ, g_wzZ));
+    WzScene(dt);
+    if (g_wzRt->EndDraw() == D2DERR_RECREATE_TARGET) { WzDrop(); g_wzBusy = true; }
+    moving = g_wzBusy;
+}
 
 static LRESULT CALLBACK WzProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto at = [&](LPARAM q) { const float x = (short)LOWORD(q) / g_wzZ, y = (short)HIWORD(q) / g_wzZ; for (int i = 0; i < (int)g_wzHits.size(); i++) { const D2D1_RECT_F& r = g_wzHits[i].r; if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return i; } return -1; };
     switch (m) {
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(h, &ps);
-            RECT rc;
-            GetClientRect(h, &rc);
-            HDC mem = CreateCompatibleDC(dc);
-            HBITMAP bm = CreateCompatibleBitmap(dc, rc.right, rc.bottom), old = (HBITMAP)SelectObject(mem, bm);
-            WzPaint(mem, rc);
-            BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
-            SelectObject(mem, old);
-            DeleteObject(bm);
-            DeleteDC(mem);
-            EndPaint(h, &ps);
+        case WM_PAINT:
+            ValidateRect(h, nullptr);
+            WzPaint(h);
+            if (g_wzBusy) InvalidateRect(h, nullptr, FALSE);
             return 0;
-        }
+        case WM_SIZE:
+            if (g_wzHrt && LOWORD(l) && HIWORD(l)) g_wzHrt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l)));
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
         case WM_ERASEBKGND: return 1;
+        case WM_DISPLAYCHANGE: InvalidateRect(h, nullptr, FALSE); return 0;
         case WM_MOUSEMOVE: {
-            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-            int hv = -1;
-            for (int i = 0; i < (int)g_wzHits.size(); i++) if (In(g_wzHits[i].r, p.x, p.y)) hv = i;
+            const int hv = at(l);
             if (hv != g_wzHover) { g_wzHover = hv; InvalidateRect(h, nullptr, FALSE); }
             TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
             TrackMouseEvent(&te);
@@ -278,31 +538,54 @@ static LRESULT CALLBACK WzProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_SETCURSOR:
             if (LOWORD(l) == HTCLIENT && g_wzHover >= 0) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
             break;
-        case WM_LBUTTONUP: {
-            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-            for (auto& hi : g_wzHits) {
-                if (!In(hi.r, p.x, p.y)) continue;
-                if (hi.id == WZ_NEXT) WzFinishOrNext();
-                else if (hi.id == WZ_BACK) { g_wzStep--; InvalidateRect(h, nullptr, FALSE); }
-                else if (hi.id == WZ_SKIP) SendMessageW(h, WM_CLOSE, 0, 0);
-                else { WzPick(hi.o, hi.id); InvalidateRect(h, nullptr, FALSE); }
-                break;
-            }
+        case WM_LBUTTONUP:
+            g_wzFocus = -1;
+            if (const int i = at(l); i >= 0) WzDo(g_wzHits[i]);
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        case WM_KEYDOWN: {
+            const int n = (int)g_wzHits.size();
+            if (w == VK_ESCAPE) { SendMessageW(h, WM_CLOSE, 0, 0); return 0; }
+            if (w == VK_TAB) g_wzFocus = g_wzFocus < 0 ? (GetKeyState(VK_SHIFT) < 0 ? n - 1 : 0) : (g_wzFocus + (GetKeyState(VK_SHIFT) < 0 ? n - 1 : 1)) % n;
+            else if ((w == VK_SPACE || w == VK_RETURN) && g_wzFocus >= 0) { const int keep = g_wzFocus, s = g_wzStep; WzDo(g_wzHits[keep]); if (g_wz && s == g_wzStep) g_wzFocus = keep; }
+            else if (w == VK_RETURN || w == VK_RIGHT) WzNext();
+            else if (w == VK_LEFT && g_wzStep > 0) WzGo(g_wzStep - 1);
+            InvalidateRect(h, nullptr, FALSE);
             return 0;
         }
-        case WM_KEYDOWN:
-            if (w == VK_ESCAPE) SendMessageW(h, WM_CLOSE, 0, 0);
-            else if (w == VK_RETURN) WzFinishOrNext();
-            else if (w == VK_LEFT && g_wzStep > 0) { g_wzStep--; InvalidateRect(h, nullptr, FALSE); }
-            else if (w == VK_RIGHT) WzFinishOrNext();
-            return 0;
         case WM_CLOSE:
             if (!g_wzDone) WzRevert();  // closed or skipped before the end: back to how it was
             DestroyWindow(h);
             return 0;
-        case WM_DESTROY: g_wz = nullptr; PostQuitMessage(0); return 0;
+        case WM_DESTROY: WzDrop(); g_wz = nullptr; PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, w, l);
+}
+
+static void WzStart(HINSTANCE inst) {  // the state before the first page
+    std::wstring ini = ShimIni();
+    for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) {
+        WCHAR b[512];
+        DWORD n = GetPrivateProfileStringW(L"settings", kWzKeys[i], L"\x1", b, ARRAYSIZE(b), ini.c_str());
+        g_wzHad[i] = !(n == 1 && b[0] == 1);
+        g_wzOrig[i] = g_wzHad[i] ? b : L"";
+    }
+    g_wzAutoOrig = AutostartOn();
+    WzRead();
+    if (g_wzSt.theme < 0) { g_wzMine = {L"mine", L"Yours", g_wzSt.col[0], g_wzSt.col[1], g_wzSt.col[2]}; g_wzSt.theme = 7; }
+    BOOL anim = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0);
+    g_wzStill = !anim;
+    Gdiplus::GdiplusStartupInput gsi;
+    Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);
+    if (HRSRC r = FindResourceW(inst, MAKEINTRESOURCEW(2), RT_RCDATA))
+        if (IStream* st = SHCreateMemStream((const BYTE*)LockResource(LoadResource(inst, r)), SizeofResource(inst, r))) {
+            g_wzBanner = Gdiplus::Bitmap::FromStream(st);
+            if (g_wzBanner && g_wzBanner->GetLastStatus() != Gdiplus::Ok) g_wzBanner = nullptr;
+            st->Release();
+        }
+    SetLook(ShimGet(L"settingsDark") == L"true");  // the same look as the Settings window
+    WzGo(0);
 }
 
 static int RunWizard(HINSTANCE inst) {
@@ -312,14 +595,8 @@ static int RunWizard(HINSTANCE inst) {
         return 0;
     }
     WritePrivateProfileStringW(L"state", L"welcomeDone", L"1", ShimState().c_str());  // asked once, whatever happens next
-    std::wstring ini = ShimIni();
-    for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) {
-        WCHAR b[512];
-        DWORD n = GetPrivateProfileStringW(L"settings", kWzKeys[i], L"\x1", b, ARRAYSIZE(b), ini.c_str());
-        g_wzHad[i] = !(n == 1 && b[0] == 1);
-        g_wzOrig[i] = g_wzHad[i] ? b : L"";
-    }
-    g_wzAutoOrig = AutostartOn();
+    if (!WzFormats()) return 1;
+    WzStart(inst);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WzProc;
     wc.hInstance = inst;
@@ -327,24 +604,14 @@ static int RunWizard(HINSTANCE inst) {
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&wc);
-    auto mk = [&](int px, int wt) { return CreateFontW(-Sc(px), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); };
-    g_font = mk(14, FW_NORMAL); g_fontB = mk(14, FW_SEMIBOLD); g_fontT = mk(22, FW_SEMIBOLD); g_fontS = mk(13, FW_NORMAL);
-    Gdiplus::GdiplusStartupInput gsi;
-    Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);
-    if (HRSRC r = FindResourceW(inst, MAKEINTRESOURCEW(2), RT_RCDATA))
-        if (IStream* st = SHCreateMemStream((const BYTE*)LockResource(LoadResource(inst, r)), SizeofResource(inst, r))) {
-            g_wzBanner = Gdiplus::Bitmap::FromStream(st);
-            if (g_wzBanner && g_wzBanner->GetLastStatus() != Gdiplus::Ok) g_wzBanner = nullptr;
-            st->Release();
-        }
-    RECT rc{0, 0, Sc(640), Sc(500)};
-    AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
-    g_wz = CreateWindowExW(0, wc.lpszClassName, L"Set up FrameShell", WS_CAPTION | WS_SYSMENU, 0, 0, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     RECT wa{}, wr{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    g_wzZ = std::min({Sc(1000) / 1000.f, (wa.bottom - wa.top - 60) / kWzH, (wa.right - wa.left - 40) / kWzW});  // smaller on a small screen, so the buttons are never cut off
+    RECT rc{0, 0, (LONG)(kWzW * g_wzZ), (LONG)(kWzH * g_wzZ)};
+    AdjustWindowRect(&rc, WS_CAPTION | WS_SYSMENU, FALSE);
+    g_wz = CreateWindowExW(0, wc.lpszClassName, L"Set up FrameShell", WS_CAPTION | WS_SYSMENU, 0, 0, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     GetWindowRect(g_wz, &wr);
     SetWindowPos(g_wz, HWND_TOP, wa.left + (wa.right - wa.left - (wr.right - wr.left)) / 2, wa.top + (wa.bottom - wa.top - (wr.bottom - wr.top)) / 2, 0, 0, SWP_NOSIZE);
-    SetLook(ShimGet(L"settingsDark") == L"true");  // the same look as the Settings window
     DarkFrame(g_wz);
     COLORREF cap = kBg;
     DwmSetWindowAttribute(g_wz, 35, &cap, sizeof(cap));

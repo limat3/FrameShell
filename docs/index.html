@@ -68,7 +68,7 @@
     <figcaption>The bar along the bottom, the frame round the edge and the music disc widget in the middle.</figcaption>
   </figure>
   <dl class="facts">
-    <div><dt>Version</dt><dd>2.1.0</dd></div>
+    <div><dt>Version</dt><dd>2.1.1</dd></div>
     <div><dt>Built with</dt><dd>C++ and Direct2D, no runtime</dd></div>
     <div><dt>Files</dt><dd>frameshell, settings, fsindex</dd></div>
     <div><dt>Runs on</dt><dd>Windows 11, three CPU types</dd></div>
@@ -316,6 +316,14 @@
   <h2>Whatâ€™s new</h2>
   <p class="sec-lead">The last few releases. The full list is on the <a href="https://github.com/limat3/FrameShell/releases">releases page</a>.</p>
   <div class="news">
+    <article>
+      <h3>2.1.1</h3>
+      <ul>
+        <li>A new welcome guide: one small picture of your screen shows every choice as you make it, and each page turns into the next.</li>
+        <li>The guide now offers the Hyprland look and a card for your own colours, and it works with the keyboard.</li>
+        <li>Fixed: leaving the guide after trying a theme turns "colours from the wallpaper" back on, if it was on before.</li>
+      </ul>
+    </article>
     <article>
       <h3>2.1.0</h3>
       <ul>
@@ -753,13 +761,13 @@
     <li><b>Right-click an empty part of the bar</b> to open the settings. They are saved in <code>%APPDATA%\FrameShell\sidebar.ini</code>, so updating keeps them.</li>
   </ol>
   <h3 class="mt">The setup wizard</h3>
-  <p>The first time <code>frameshell.exe</code> runs with no saved settings, a five-page wizard opens. Pick the edge and style of the bar, a theme and a glass effect, and a few switches. The real bar changes as you choose. <i>Skip setup</i>, Esc or closing the window puts everything back, and it never opens twice by itself. To run it again, use <i>Setup wizard...</i> in the tray menu.</p>
+  <p>The first time <code>frameshell.exe</code> runs with no saved settings, a five-page wizard opens. Pick the edge and shape of the bar, a theme and a glass effect, and a few switches. A small picture of your screen shows each choice, and your real bar changes too. <i>Skip setup</i>, Esc or closing the window puts everything back, and it never opens twice by itself. To run it again, use <i>Setup wizard...</i> in the tray menu.</p>
   <div class="flyouts wizshots">
-    <figure><img src="img/wizard-welcome.png" alt="Setup wizard: the welcome page." width="800" height="662" loading="lazy"><figcaption>Welcome</figcaption></figure>
-    <figure><img src="img/wizard-bar.png" alt="Setup wizard: choosing the bar edge and style." width="800" height="662" loading="lazy"><figcaption>The edge and style of the bar</figcaption></figure>
-    <figure><img src="img/wizard-look.png" alt="Setup wizard: choosing a theme and a glass effect." width="800" height="662" loading="lazy"><figcaption>Theme and glass effect</figcaption></figure>
-    <figure><img src="img/wizard-features.png" alt="Setup wizard: switches for start with Windows, the taskbar, the widget, Spotlight, gestures and updates." width="800" height="662" loading="lazy"><figcaption>Features to switch on</figcaption></figure>
-    <figure><img src="img/wizard-done.png" alt="Setup wizard: the last page, with where to find things." width="800" height="662" loading="lazy"><figcaption>Where things live</figcaption></figure>
+    <figure><img src="img/wizard-welcome.png" alt="Setup wizard: the welcome page." width="800" height="509" loading="lazy"><figcaption>Welcome</figcaption></figure>
+    <figure><img src="img/wizard-bar.png" alt="Setup wizard: choosing the bar edge and style." width="800" height="509" loading="lazy"><figcaption>The edge and style of the bar</figcaption></figure>
+    <figure><img src="img/wizard-look.png" alt="Setup wizard: choosing a theme and a glass effect." width="800" height="509" loading="lazy"><figcaption>Theme and glass effect</figcaption></figure>
+    <figure><img src="img/wizard-features.png" alt="Setup wizard: switches for start with Windows, the taskbar, the widget, Spotlight, gestures and updates." width="800" height="509" loading="lazy"><figcaption>Features to switch on</figcaption></figure>
+    <figure><img src="img/wizard-done.png" alt="Setup wizard: the last page, with where to find things." width="800" height="509" loading="lazy"><figcaption>Where things live</figcaption></figure>
   </div>
   <p>To start with Windows, turn on <i>General â†’ Start FrameShell with Windows</i>. To quit, pick <i>Quit FrameShell</i> in the menu (the three lines) of the settings window or use the tray menu. To remove it, pick <i>Uninstall</i> in that menu, or just delete the folder.</p>
   <p class="small">If you would rather build it yourself, <code>bash build-all.sh</code> builds all three versions with the clang that ships with Windhawk. No Visual Studio needed. The same source also works as a <a href="https://windhawk.net">Windhawk</a> mod.</p>

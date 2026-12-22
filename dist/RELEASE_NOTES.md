@@ -1,3 +1,17 @@
+# FrameShell v2.1.1
+
+## New
+
+- **A new welcome guide.** One small picture of your screen stays with you from start to finish. The banner shrinks into it, and it shows every choice as you make it: the edge, the shape, the colours, the glass and the features.
+- **Pages turn into each other.** The cards of one page move and change shape into the cards of the next. If you turned animations off in Windows, the pages change at once.
+- **Hyprland is now a choice in the guide**, next to the solid bar and the islands.
+- **Your own colours have a card in the guide**, so you can go back to them after trying a theme.
+- **The guide works with the keyboard**: Tab, Space, Enter and the arrow keys.
+
+## Fixed
+
+- Leaving the guide after trying a theme now also turns "colours from the wallpaper" back on, if it was on before.
+
 # FrameShell v2.1.0
 
 Everything since v2.0.0, in short. The entries below have the details.

@@ -54,7 +54,7 @@ All of these were taken on FrameShell v1.13.0 or later, on wallpapers drawn for 
 
 ## First-run setup wizard
 
-The first time `frameshell.exe` runs with no saved settings, a five-page wizard opens: the edge and style of the bar, a theme and glass effect, and a few switches. The real bar changes as you choose. Skip it (or press Esc) and everything goes back as it was. Run it again from the tray menu (**Setup wizard...**).
+The first time `frameshell.exe` runs with no saved settings, a five-page wizard opens: the edge and shape of the bar, a theme and glass effect, and a few switches. A small picture of your screen shows each choice, and your real bar changes too. Skip it (or press Esc) and everything goes back as it was. Run it again from the tray menu (**Setup wizard...**).
 
 | Welcome | Bar | Look |
 |---|---|---|

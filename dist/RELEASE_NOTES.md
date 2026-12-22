@@ -1,3 +1,15 @@
+# FrameShell v2.1.7
+
+## New
+
+- **Themes: one click changes the whole look** (settings → *Themes*, the first page). Eight ready-made ones: macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel and Neon. A theme sets the bar's side and shape, the frame, the icons, the colours, the glass, where the clock and buttons sit, and the style of the desktop widget. Your pinned apps, your choice of buttons and your wallpaper stay as they are.
+- **Your own looks.** Save the look you have now as a card, up to twelve, and go back to it with one click. The look you had before you tried a theme is kept for you. They travel with *Export settings*.
+
+## Changed
+
+- **Saving settings no longer blinks.** The old bar and frame melt softly into the new ones, played by the graphics card. The Windows taskbar does not flash up in between, and maximised windows do not jump when the bar keeps its place and size.
+- The page *Theme and colours* is now called *Colours and font*.
+
 # FrameShell v2.1.6
 
 ## New

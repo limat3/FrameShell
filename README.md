@@ -70,9 +70,9 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 
 `settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
-| Theme and colours | Bar and frame | Icons and glow |
+| Colours and font | Bar and frame | Icons and glow |
 |---|---|---|
-| ![Theme and colours](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and glow](docs/img/settings-glow.png) |
+| ![Colours and font](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and glow](docs/img/settings-glow.png) |
 
 | Glass and trail | Layout and clock | Buttons |
 |---|---|---|
@@ -223,14 +223,15 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
-- **Dark mode for Settings** (settings → Theme and colours → *Dark mode for this window*): pure black with electric purple.
+- **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget style together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
+- **Dark mode for Settings** (settings → Colours and font → *Dark mode for this window*): pure black with electric purple.
 - **Nine icon styles** (settings → Icons and glow → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
 - **Bar and frame on every screen** (settings → Bar and frame → *Other screens*; new, tested with a simulated second screen only): each extra screen gets the frame and a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. The wallpaper transition plays on all screens at once.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.
 - **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
-- **Bright or dark text** (settings → Theme and colours): on a dark background the text goes nearly white, on a light one nearly black, in the bar, flyouts, Spotlight and both overlays. On by default.
+- **Bright or dark text** (settings → Colours and font): on a dark background the text goes nearly white, on a light one nearly black, in the bar, flyouts, Spotlight and both overlays. On by default.
 - **Bright by default**: the active app's capsule and the clock use a bright version of your accent colour.
 
 Bar on the left, right, top or bottom; width, corner radius, font, accent colour, icon style, blur, auto-hide, smart-hide and hide-on-desktop are all in the settings.
@@ -274,7 +275,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages, grouped: **Look** (Theme and colours · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
+`settings.exe` pages, grouped: **Look** (Themes · Colours and font · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
 
 ---
 

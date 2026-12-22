@@ -9,6 +9,8 @@
 #include <uxtheme.h>
 #include <gdiplus.h>
 #include <memory>
+#include <map>
+#include <memory>
 #include <functional>
 #include "version.h"
 
@@ -295,8 +297,8 @@ static Field g_fields[] = {
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
 };
-static PCWSTR kPages[] = {L"Theme and colours", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new"};
-static const int kPageCount = 19, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
+static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and glow", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes"};
+static const int kPageCount = 20, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens, after Ubuntu's Settings (the Yaru theme): neutral greys, white cards, and orange only for what is on, focused or waiting to be saved.
 //   radius  8 (page list) / 9 (control) / 12 (card)   type  13 small, 14 body, 16 title
@@ -343,6 +345,7 @@ static bool Locked(const Field& f) {
     return false;
 }
 static HICON g_logo;  // the app icon, drawn in the page list header
+static int g_hoverCard = -1;  // on the Themes page
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
 static std::wstring g_find;  // the search text; results replace the page while it is not empty
@@ -443,9 +446,10 @@ static PCWSTR kPageDesc[] = {
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
-    L"Every release and what it added, newest first"};
+    L"Every release and what it added, newest first",
+    L"One click changes the bar, frame, icons, colours and widget together. Your pinned apps, buttons and wallpaper stay"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
-static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789};
+static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771};
 // "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
 static std::wstring Sentence(PCWSTR s) {
     std::wstring o = s;
@@ -481,6 +485,8 @@ static int NewsH(PCWSTR t) {  // height of a wrapped line
     ReleaseDC(nullptr, dc);
     return MulDiv(r.bottom, 96, (int)GetDpiForSystem()) + 6;
 }
+static int LayoutCards(int y);  // the Themes page
+static void ScrollCards(int by);
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
@@ -519,6 +525,7 @@ static void BuildItems() {
                 }
             }
         }
+        if (g_page == 19) y = LayoutCards(y);
         if (g_page == 9) {  // a setting no page lists is still reachable
             bool any = false;
             for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) {
@@ -531,6 +538,7 @@ static void BuildItems() {
     g_maxScroll = std::max(0, y + 8 - kViewBot);
     g_scroll = std::clamp(g_scroll, 0, g_maxScroll);
     for (auto& it : g_items) it.y -= g_scroll;
+    ScrollCards(g_scroll);
 }
 static RECT RowRect(int y) { return Dr(kL, y, kR, y + kRowH); }
 static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
@@ -570,12 +578,12 @@ static void Ring(HDC dc, RECT r) {  // two pixels of orange round the box that h
 // The page list is grouped under small headings; the order here is what the user sees, the numbers are the page indexes.
 struct NavEnt { int page; PCWSTR head; };
 static const NavEnt kNavList[] = {
-    {-1, L"LOOK"}, {0, nullptr}, {3, nullptr}, {7, nullptr}, {10, nullptr}, {8, nullptr},
+    {-1, L"LOOK"}, {19, nullptr}, {0, nullptr}, {3, nullptr}, {7, nullptr}, {10, nullptr}, {8, nullptr},
     {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {6, nullptr},
     {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
     {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
     {-1, L"SYSTEM"}, {9, nullptr}, {18, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 83, kNavItem = 31, kNavHead = 11;
+static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 83, kNavItem = 29, kNavHead = 11;
 static int g_navY[32];  // top of each entry of the page list
 static void LayoutNav() {
     int y = kNavTop;
@@ -654,6 +662,8 @@ static void HideAdd(const std::wstring& p) {
     g_dirty = true;
 }
 
+static void PaintCards(HDC dc);
+static const int kThemePage = 19;
 static void Paint(HDC dc, int W, int H) {
     auto fill = [&](RECT r, COLORREF c) { HBRUSH b = CreateSolidBrush(c); FillRect(dc, &r, b); DeleteObject(b); };
     auto glyph = [&](WCHAR g, RECT r, COLORREF c) { WCHAR t[2] = {g, 0}; Txt(dc, t, r, c, g_fontI, DT_CENTER); };
@@ -717,6 +727,7 @@ static void Paint(HDC dc, int W, int H) {
     if (OnPage(kHidePage)) box(Dr(kL, 90, kR, 428), g_hideEdit);
     HRGN view = CreateRectRgn(Sc(kSideW) + 1, Sc(kViewTop), W, H);  // scrolled items disappear under the header, not over it
     SelectClipRgn(dc, view);
+    if (OnPage(kThemePage)) PaintCards(dc);
     for (size_t a = 0; a < g_items.size();) {  // each run of settings is one rounded card, with a hairline between the rows
         if (g_items[a].f < 0) { a++; continue; }
         size_t b = a;
@@ -836,6 +847,7 @@ static void Uninstall(HWND owner) {
 
 static void SetPage(int p) {
     g_page = p;
+    g_hoverCard = -1;
     if (!g_find.empty()) { g_find.clear(); SetWindowTextW(g_findEdit, L""); }
     g_hoverRow = -1;
     g_scroll = 0;
@@ -1024,6 +1036,8 @@ static void ExportImport(HWND owner, bool imp) {
     CopyFileW(ini.c_str(), (ini + L".bak").c_str(), FALSE);
     if (!CopyFileW(f, ini.c_str(), FALSE)) { MessageBoxW(owner, L"Could not read that file.", L"Import settings", MB_ICONERROR); return; }
     FillSettings();
+    BuildItems();  // the looks came with the file
+    LayoutEdits();
     InvalidateRect(owner, nullptr, FALSE);
     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
     if (t) PostMessageW(t, WM_APP + 21, 0, 0);
@@ -1081,6 +1095,251 @@ static void SaveSettings() {
     InvalidateRect(g_setWin, nullptr, FALSE);
     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);  // tell the sidebar to reload
     if (t) PostMessageW(t, WM_APP + 21, 0, 0);
+}
+
+// ---------------------------------------------------------------- the Themes page
+// A look is the settings below written as key=value;... The ready-made ones start from kLookBase and name only what differs.
+// Your own looks are kept in sidebar.ini under [looks], so exporting the settings takes them along.
+static const WCHAR kLookBase[] =
+    L"barSide=top;barStyle=solid;islandAccent=true;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=particles;"
+    L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
+    L"appsPos=start;qsPos=end;clockPos=end;widgetStyle=bigclock;widgetColors=wallpaper";
+struct Theme { PCWSTR name, about, set; };
+static const Theme kThemes[] = {
+    {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;nameGlow=false;activeBarStyle=pulse;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20;widgetStyle=card"},
+    {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;nameGlow=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
+    {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
+    {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
+    {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;nameGlow=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
+    {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
+    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;barWidth=46;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;activeBarStyle=progress;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center;widgetStyle=card"},
+    {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetStyle=disc;widgetColors=accent"}};
+
+typedef std::vector<std::pair<std::wstring, std::wstring>> Look;
+static Look ParseLook(const std::wstring& t) {  // a later value replaces an earlier one; a name that is not part of a look is left out
+    static const std::wstring base = std::wstring(L";") + kLookBase;
+    Look o;
+    for (size_t p = 0; p < t.size();) {
+        size_t e = std::min(t.find(L';', p), t.size()), q = t.find(L'=', p);
+        if (q < e) {
+            const std::wstring k = t.substr(p, q - p), v = t.substr(q + 1, e - q - 1);
+            auto it = std::find_if(o.begin(), o.end(), [&](auto& x) { return x.first == k; });
+            if (it != o.end()) it->second = v;
+            else if (base.find(L";" + k + L"=") != std::wstring::npos) o.push_back({k, v});
+        }
+        p = e + 1;
+    }
+    return o;
+}
+static Look ThemeLook(int i) { return ParseLook(std::wstring(kLookBase) + L";" + kThemes[i].set); }
+static std::wstring FieldNow(const Field& f) {  // what is typed or picked now, saved or not
+    if (!f.edit) return f.val;
+    WCHAR b[512];
+    GetWindowTextW(f.edit, b, ARRAYSIZE(b));
+    return b;
+}
+static std::wstring LookNow() {
+    std::wstring o;
+    for (auto& [k, v] : ParseLook(kLookBase)) if (int f = FieldIdx(k.c_str()); f >= 0) o += (o.empty() ? L"" : L";") + k + L"=" + FieldNow(g_fields[f]);
+    return o;
+}
+static bool IsNow(const Look& l) {
+    for (auto& [k, v] : l) if (int f = FieldIdx(k.c_str()); f >= 0 && _wcsicmp(FieldNow(g_fields[f]).c_str(), v.c_str())) return false;
+    return !l.empty();
+}
+
+static const int kMyLooks = 12, kCardW = 224, kCardH = 160, kPrevH = 126;
+enum { C_THEME, C_MINE, C_BEFORE, C_ADD };
+struct Card { int kind, idx, x, y; std::wstring name; Look look; bool now; };
+static std::vector<Card> g_cards;
+static void ScrollCards(int by) { for (auto& c : g_cards) c.y -= by; }
+static std::wstring LookKey(int i) { return i < 0 ? L"before" : L"look" + std::to_wstring(i + 1); }
+static Look LoadLook(int i) {
+    WCHAR b[2048];
+    GetPrivateProfileStringW(L"looks", LookKey(i).c_str(), L"", b, ARRAYSIZE(b), ShimIni().c_str());
+    return ParseLook(b);
+}
+static void StoreLook(int i, PCWSTR v) { WritePrivateProfileStringW(L"looks", LookKey(i).c_str(), v, ShimIni().c_str()); }
+static RECT CardRect(const Card& c) { return Dr(c.x, c.y, c.x + kCardW, c.y + kCardH); }
+static RECT CardX(const Card& c) { return Dr(c.x + kCardW - 32, c.y + 8, c.x + kCardW - 8, c.y + 32); }  // takes a look of your own away
+static int CardAt(int x, int y) {
+    if (OnPage(kThemePage) && y >= Sc(kViewTop)) for (int i = 0; i < (int)g_cards.size(); i++) if (In(CardRect(g_cards[i]), x, y)) return i;
+    return -1;
+}
+static int LayoutCards(int y) {  // fills g_cards and the headings; returns where they end
+    g_cards.clear();
+    auto head = [&](PCWSTR t) { g_items.push_back({-1, t, y}); y += kHeadStep; };
+    auto row = [&](std::vector<Card> v) {
+        for (size_t i = 0; i < v.size(); i++) {
+            v[i].x = kL + (int)(i % 3) * (kCardW + 14);
+            v[i].y = y + (int)(i / 3) * (kCardH + 14);
+            g_cards.push_back(v[i]);
+        }
+        y += ((int)v.size() + 2) / 3 * (kCardH + 14);
+    };
+    std::vector<Card> ready, mine;
+    bool known = false;
+    auto put = [&](std::vector<Card>& to, int kind, int idx, std::wstring name, Look l) { const bool now = IsNow(l); known |= now; to.push_back({kind, idx, 0, 0, name, l, now}); };
+    for (int i = 0; i < (int)ARRAYSIZE(kThemes); i++) put(ready, C_THEME, i, kThemes[i].name, ThemeLook(i));
+    if (Look l = LoadLook(-1); !l.empty()) put(mine, C_BEFORE, -1, L"The look you had before", l);
+    int n = 0;
+    for (int i = 0; i < kMyLooks; i++) if (Look l = LoadLook(i); !l.empty()) { put(mine, C_MINE, i, L"My look " + std::to_wstring(i + 1), l); n++; }
+    if (n < kMyLooks) mine.push_back({C_ADD, 0, 0, 0, L"Save the look I have now", {}, false});
+    head(L"READY-MADE");
+    row(ready);
+    y += 8;
+    head(L"YOUR OWN");
+    row(mine);
+    return y;
+}
+static void UseLook(const Look& l) {
+    bool known = false;  // a look that is kept nowhere is remembered, so there is always a way back
+    for (auto& c : g_cards) known |= c.now;
+    if (!known) StoreLook(-1, LookNow().c_str());
+    for (auto& [k, v] : l) if (int f = FieldIdx(k.c_str()); f >= 0) {
+        g_fields[f].val = v;
+        if (g_fields[f].edit) SetWindowTextW(g_fields[f].edit, v.c_str());
+    }
+    SaveSettings();
+    BuildItems();
+}
+static void CardClick(int i, int x, int y) {
+    const Card c = g_cards[i];
+    if (c.kind == C_ADD) {
+        for (int k = 0; k < kMyLooks; k++) if (LoadLook(k).empty()) { StoreLook(k, LookNow().c_str()); break; }
+        BuildItems();
+    } else if (c.kind == C_MINE && In(CardX(c), x, y)) {
+        if (MessageBoxW(g_setWin, (L"Remove \"" + c.name + L"\"? This cannot be undone.").c_str(), L"FrameShell settings", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+        StoreLook(c.idx, nullptr);
+        BuildItems();
+    } else if (!c.now) UseLook(c.look);
+    InvalidateRect(g_setWin, nullptr, FALSE);
+}
+
+// A little desktop in that look: its bar on its side, the frame, the corners, the colours and the widget
+static void DrawPreview(HDC dc, RECT box, const Look& l) {
+    using namespace Gdiplus;
+    auto get = [&](PCWSTR k) -> std::wstring { for (auto& [a, b] : l) if (a == k) return b; return L""; };
+    auto num = [&](PCWSTR k) { return (float)_wtoi(get(k).c_str()); };
+    auto col = [](COLORREF c, int a = 255) { return Color((BYTE)a, GetRValue(c), GetGValue(c), GetBValue(c)); };
+    const COLORREF bgc = ParseHex(get(L"backgroundColor")), acc = ParseHex(get(L"accentColor"));
+    const std::wstring side = get(L"barSide"), style = get(L"barStyle");
+    const float u = Sc(100) / 100.f, X = (float)box.left, Y = (float)box.top, W = (float)(box.right - box.left), H = (float)(box.bottom - box.top);
+    const float B = std::clamp(num(L"barWidth") * .3f, 8.f, 17.f) * u, F = num(L"frameWidth") * .35f * u, R = num(L"cornerRadius") * .4f * u;
+    const bool hz = side == L"top" || side == L"bottom", far_ = side == L"right" || side == L"bottom", isl = style == L"islands", hy = style == L"hyprland", glass = get(L"glassEffect") != L"off";
+    Graphics g(dc);
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(PixelOffsetModeHalf);
+    auto rounded = [](GraphicsPath& p, float x, float y, float w, float h, float r) {
+        const float d = std::max(.1f, std::min(r * 2, std::min(w, h)));
+        p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90); p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90);
+        p.CloseFigure();
+    };
+    // everything is drawn into a picture first, so its own corners come out smooth
+    // and is kept: a hover repaints the page, not the previews
+    static std::map<std::wstring, std::unique_ptr<Bitmap>> made;
+    std::wstring key;
+    for (auto& [k, v] : l) key += v + L";";
+    if (made.size() > 60) made.clear();
+    auto& pic = made[key];
+    if (!pic) {
+        pic = std::make_unique<Bitmap>((INT)W, (INT)H, PixelFormat32bppPARGB);
+        Graphics q(pic.get());
+        q.SetSmoothingMode(SmoothingModeAntiAlias);
+        LinearGradientBrush sky(PointF(0, 0), PointF(W, H), Color(255, 74, 92, 142), Color(255, 226, 148, 128));
+        q.FillRectangle(&sky, 0.f, 0.f, W, H);
+        SolidBrush hill(Color(90, 40, 40, 80));
+        q.FillEllipse(&hill, -W * .2f, H * .62f, W * .9f, H * .9f);
+        q.FillEllipse(&hill, W * .35f, H * .72f, W, H * .8f);
+        const float along = hz ? W : H, across = hz ? H : W;
+        auto rc = [&](float a, float c, float la, float lc) { if (far_) c = across - c - lc; return hz ? RectF(a, c, la, lc) : RectF(c, a, lc, la); };  // along the bar, across from its edge
+        auto blob = [&](RectF r, const Color& c, float rad) { GraphicsPath p; rounded(p, r.X, r.Y, r.Width, r.Height, rad); SolidBrush b(c); q.FillPath(&b, &p); };
+        {   // the frame and a full bar: all of the screen but the opening in the middle
+            const float edge = isl ? 0 : B;
+            GraphicsPath p(FillModeAlternate);
+            p.AddRectangle(RectF(-1, -1, W + 2, H + 2));
+            const RectF in = rc(F, edge, along - 2 * F, across - edge - F);
+            rounded(p, in.X, in.Y, in.Width, in.Height, R);
+            SolidBrush b(col(bgc, glass ? 135 : 255));
+            q.FillPath(&b, &p);
+        }
+        const bool fill = isl && get(L"islandAccent") == L"true";
+        const COLORREF on = fill ? acc : bgc;
+        const bool light = !glass && GetRValue(on) * 299 + GetGValue(on) * 587 + GetBValue(on) * 114 > 140000;
+        const Color ink = light ? Color(230, 25, 25, 32) : Color(235, 255, 255, 255), hot = fill ? ink : col(acc);
+        const float s = B * .5f, c0 = (B - s) / 2, gap = s * .5f, pad = std::max(F, 3 * u) + 3 * u;
+        const int n = hz ? 4 : 3;  // a bar on the side is shorter
+        const float lA = s * n + gap * (n - 1), lQ = s * .8f * n + gap * (n - 1), lC = hz ? 24 * u : 15 * u, lD = hy ? s * 3 : 0;
+        auto place = [&](const std::wstring& p, float len, float before, float after) { return p == L"center" ? (along - len) / 2 : p == L"end" ? along - pad - after - len : pad + before; };
+        const std::wstring aP = get(L"appsPos"), qP = get(L"qsPos"), cP = get(L"clockPos");
+        const float c = place(cP, lC, 0, 0), qx = place(qP, lQ, cP == L"start" ? lC + gap * 2 : 0, cP == L"end" ? lC + gap * 2 : 0), ax = place(aP, lA, lD + (cP == L"start" ? lC + gap * 2 : 0), 0);
+        if (isl) {
+            auto cap = [&](float a, float len) { blob(rc(a - 4 * u, 0, len + 8 * u, B), col(on, glass ? 150 : 255), B * .4f); };
+            cap(ax, lA);
+            if (qP == cP) cap(std::min(c, qx), lC + lQ + gap * 2); else { cap(c, lC); cap(qx, lQ); }
+        }
+        if (hy) for (int i = 0; i < 3; i++) blob(rc(pad + i * s * .85f, (B - s * .5f) / 2, s * .5f, s * .5f), i ? Color(130, 255, 255, 255) : hot, s);
+        static const COLORREF apps[] = {RGB(255, 189, 68), RGB(76, 175, 230), RGB(120, 200, 120), RGB(240, 110, 120)};
+        for (int i = 0; i < n; i++) {
+            const float a = ax + i * (s + gap);
+            if (i == 1) blob(rc(a - gap * .45f, c0 - gap * .45f, s + gap * .9f, s + gap * .9f), Color(120, hot.GetR(), hot.GetG(), hot.GetB()), s * .35f);
+            blob(rc(a, c0, s, s), col(apps[i]), s * .28f);
+        }
+        const bool acb = get(L"accentButtons") == L"true" && !hy;
+        for (int i = 0; i < n; i++) {
+            const float d = s * .8f, a = qx + i * (d + gap);
+            if (hy) { Pen p(i == 2 ? hot : ink, 1.2f * u); q.DrawEllipse(&p, rc(a, (B - d) / 2, d, d)); }
+            else blob(rc(a, (B - d) / 2, d, d), acb && i < 2 ? hot : ink, d);
+        }
+        for (int i = 0; i < 2; i++) if (hz) blob(rc(c + i * lC * .55f, (B - 2.6f * u) / 2, lC * .42f, 2.6f * u), ink, 2 * u); else blob(rc(c + i * lC * .45f, B * .25f, 2.6f * u, B * .5f), ink, 2 * u);
+        // the desktop widget
+        const std::wstring wg = get(L"widgetStyle");
+        const Color wc = get(L"widgetColors") == L"accent" ? col(acc) : Color(235, 255, 255, 255);
+        const float mx = W / 2 + (hz ? 0 : far_ ? -B / 2 : B / 2), my = H / 2 + (hz ? far_ ? -B / 2 : B / 2 : 0);
+        if (wg == L"disc") {
+            Pen p(wc, 3 * u), thin(Color(110, wc.GetR(), wc.GetG(), wc.GetB()), 1.4f * u);
+            q.DrawArc(&p, mx - 19 * u, my - 19 * u, 38 * u, 38 * u, -90, 250);
+            q.DrawEllipse(&thin, mx - 24 * u, my - 24 * u, 48 * u, 48 * u);
+        } else if (wg == L"card") blob(RectF(mx - 34 * u, my - 19 * u, 68 * u, 38 * u), Color(80, 255, 255, 255), 8 * u);
+        if (wg != L"disc") { blob(RectF(mx - 22 * u, my - 9 * u, 44 * u, 9 * u), wc, 3 * u); blob(RectF(mx - 14 * u, my + 5 * u, 28 * u, 3.4f * u), Color(190, wc.GetR(), wc.GetG(), wc.GetB()), 2 * u); }
+        else blob(RectF(mx - 9 * u, my - 3 * u, 18 * u, 6 * u), wc, 2 * u);
+    }
+    TextureBrush t(pic.get());
+    t.TranslateTransform(X, Y);
+    GraphicsPath out;
+    rounded(out, X, Y, W, H, 8 * u);
+    g.FillPath(&t, &out);
+}
+static void PaintCards(HDC dc) {
+    for (int i = 0; i < (int)g_cards.size(); i++) {
+        const Card& c = g_cards[i];
+        const RECT r = CardRect(c);
+        if (r.bottom < Sc(kViewTop) || r.top > Sc(kWinH)) continue;
+        const bool hot = i == g_hoverCard;
+        RRX(dc, r, 12, hot ? kCardHi : kPanel, 255, kLine);
+        if (c.now) Ring(dc, r);
+        const RECT p = Dr(c.x + 6, c.y + 6, c.x + kCardW - 6, c.y + kPrevH);
+        if (c.kind == C_ADD) {
+            RRX(dc, p, 8, kField);
+            Txt(dc, L"\xE710", p, kDim, g_fontI, DT_CENTER);
+        } else DrawPreview(dc, p, c.look);
+        PCWSTR sub = c.kind == C_THEME ? kThemes[c.idx].about : L"";
+        SIZE n{};
+        SelectObject(dc, g_fontB);
+        GetTextExtentPoint32W(dc, c.name.c_str(), (int)c.name.size(), &n);
+        RECT t = Dr(c.x + 12, c.y + kPrevH + 2, c.x + kCardW - 10, c.y + kCardH - 2);
+        Txt(dc, c.name.c_str(), t, kText, g_fontB);
+        t.left += n.cx + Sc(10);
+        if (*sub) Txt(dc, sub, t, kDim, g_fontS, DT_RIGHT);
+        if (c.now) {
+            const RECT k = Dr(c.x + kCardW - 34, c.y + 12, c.x + kCardW - 12, c.y + 34);
+            RRX(dc, k, 20, kAction);
+            Txt(dc, L"\xE73E", k, RGB(255, 255, 255), g_fontI, DT_CENTER);
+        } else if (hot && c.kind == C_MINE) {
+            RRX(dc, CardX(c), 20, kPanel, 255, kLine);
+            Txt(dc, L"\xE711", CardX(c), kText, g_fontI, DT_CENTER);
+        }
+    }
 }
 
 // ---- the dropdown list
@@ -1318,7 +1577,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (In(BtnMin(), x, y)) btn = 8;
             else if (In(BtnMenu(), x, y)) btn = 9;
             else if (In(SiteLink(), x, y)) btn = 4;
-            else if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) btn = 5;
+            if (const int card = CardAt(x, y); card != g_hoverCard) {
+                g_hoverCard = card;
+                TRACKMOUSEEVENT tm{sizeof(tm), TME_LEAVE, h, 0};
+                TrackMouseEvent(&tm);
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) btn = 5;
             else if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) btn = 6;
             if (g_dragField >= 0) {
                 for (auto& it : g_items) if (it.f == g_dragField) SetNum(g_fields[g_dragField], x, it.y);
@@ -1332,7 +1597,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSELEAVE:
-            g_hoverNav = g_hoverRow = -1; g_hoverBtn = 0;
+            g_hoverNav = g_hoverRow = g_hoverCard = -1; g_hoverBtn = 0;
             InvalidateRect(h, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
@@ -1365,6 +1630,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
             if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) { HideAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
+            if (const int card = CardAt(x, y); card >= 0) { CardClick(card, x, y); return 0; }
             for (auto& it : g_items) {
                 if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
@@ -1413,7 +1679,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
             bool hand = In(SiteLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y);
-            hand = hand || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
+            hand = hand || CardAt(cp.x, cp.y) >= 0 || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = g_fields[it.f].type;
@@ -1430,7 +1696,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 g_scroll = std::clamp(g_scroll - GET_WHEEL_DELTA_WPARAM(w) / 120 * 66, 0, g_maxScroll);
                 BuildItems();
                 LayoutEdits();
-                g_hoverRow = -1;
+                g_hoverRow = g_hoverCard = -1;
                 InvalidateRect(h, nullptr, FALSE);
                 return 0;
             }

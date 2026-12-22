@@ -1462,6 +1462,8 @@ static DWORD g_menuAway;       // since when the pointer has been away from that
 static bool g_panelKeep;       // opened by a key or a swipe: it waits for the pointer before the away timer counts
 static DWORD g_panelAway;      // since when the pointer has been away from the sidebar and the flyout
 static int g_tick;
+static BYTE g_stripA = 255;        // 0 while the change of look plays: the overlay shows the bar and frame then
+static std::vector<HWND> g_kept;   // windows a reload uses again, in the order they are built
 static float g_barT = 1, g_barTarget = 1;  // auto-hide: 1 shown, 0 hidden
 static bool g_briOk;           // brightness can be read and set
 static float g_vol[2] = {-1, -1};  // render, capture
@@ -6432,7 +6434,7 @@ static void DrawStrip(Strip& st) {
     int dx = side == 0 ? -slide : side == 2 ? slide : 0, dy = side == 1 ? -slide : side == 3 ? slide : 0;
     POINT pos{st.rc.left + dx, st.rc.top + dy}, src{0, 0};
     SIZE sz{W, H};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, g_stripA, AC_SRC_ALPHA};
     UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
 }
 
@@ -11156,7 +11158,7 @@ static void ShowMore(int full) {  // full: the other screen Windows reports a fu
 }
 
 static void BuildStrips();
-static void DestroyStrips();
+static void DestroyStrips(bool keep = false, bool noTaskbar = false);
 
 // ---------------------------------------------------------------- wallpaper engine
 // Draws pictures into a window behind the desktop icons (the way Wallpaper Engine does), so a change can play a
@@ -11647,8 +11649,12 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     rt->EndDraw();
 }
 
+static double g_wgFade;  // when the widget began to fade in, in another style; 0: not fading
 static void WidgetDraw(bool force) {
     if (!g_wg || !g_d2d || !g_dw) return;
+    const float shown = g_wgFade ? (float)std::clamp((NowMs() - g_wgFade) / 450, 0.0, 1.0) : 1.f;
+    if (g_wgFade) force = true;
+    if (shown >= 1) g_wgFade = 0;
     SYSTEMTIME t;
     GetLocalTime(&t);
     const bool card = g_s.wgStyle == 1, discStyle = g_s.wgStyle == 2;
@@ -11824,11 +11830,11 @@ static void WidgetDraw(bool force) {
 
     POINT pos{g_wgPos.x - (int)ox, g_wgPos.y - (int)oy}, src{0, 0};
     SIZE sz{sw, sh};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * shown), AC_SRC_ALPHA};
     HDC screen = GetDC(nullptr);
     UpdateLayeredWindow(g_wg, screen, &pos, &sz, g_wgDc, &src, 0, &bf, ULW_ALPHA);
     ReleaseDC(nullptr, screen);
-    UINT iv = g_wgMove ? 16 : live ? 33 : 120;
+    UINT iv = g_wgMove || g_wgFade ? 16 : live ? 33 : 120;
     if (iv != g_wgIv) { g_wgIv = iv; SetTimer(g_wg, 1, iv, nullptr); }
 }
 
@@ -11918,6 +11924,8 @@ static void WidgetApply() {
     SetWindowPos(g_wg, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     g_wgPalKey.clear();
     WxTick();
+    static int style = -1;
+    if (style != g_s.wgStyle) { style = g_s.wgStyle; g_wgFade = NowMs(); }
     WidgetDraw(true);
     if (!g_wgIv) { g_wgIv = 120; SetTimer(g_wg, 1, 120, nullptr); }
 }
@@ -13176,8 +13184,139 @@ static void CopilotApply(bool on) {
 }
 
 static void KeysApply();
+// ---------------------------------------------------------------- the soft change of look
+// Saving settings or picking a theme builds the bar and frame again. Pictures of the old ones stay in an overlay meanwhile, and then
+// melt into the new ones. Both sit on the graphics card and Windows' compositor plays the change, so nothing the bar does can disturb it.
+struct MorphPic { RECT r; IDCompositionSurface* s; };
+static ID3D11Device* g_mpD3d;
+static ID3D11DeviceContext* g_mpCtx;
+static IDCompositionDevice* g_mpDc;
+static IDCompositionTarget* g_mpTgt;
+static IDCompositionVisual* g_mpRoot;
+static HWND g_mpWnd;
+static RECT g_mpArea;
+static std::vector<MorphPic> g_mpOld, g_mpNew;
+static bool g_mpAgain;  // settings changed again meanwhile: once more afterwards
+static const float kMorphS = .55f;
+
+static RECT MorphArea() {  // every screen that has a bar
+    RECT a = g_mon;
+    for (auto& m : g_more) UnionRect(&a, &a, &m->rc);
+    return a;
+}
+static void MorphShots(std::vector<MorphPic>& out) {  // what each window of the bar and frame shows now
+    GdiFlush();
+    auto shot = [&](const Strip& st) {
+        DIBSECTION d{};
+        RECT at;
+        if (!st.hwnd || !StripOn(st) || !IsWindowVisible(st.hwnd) || (st.edge == 0 && g_barT <= 0) || !GetWindowRect(st.hwnd, &at) || !GetObjectW(st.dib, sizeof(d), &d)) return;
+        const UINT w = d.dsBm.bmWidth, h = d.dsBm.bmHeight;
+        IDCompositionSurface* s = nullptr;
+        ID3D11Texture2D* tex = nullptr;
+        POINT o;
+        if (SUCCEEDED(g_mpDc->CreateSurface(w, h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &s)) && SUCCEEDED(s->BeginDraw(nullptr, IID_PPV_ARGS(&tex), &o))) {
+            const D3D11_BOX box{(UINT)o.x, (UINT)o.y, 0, o.x + w, o.y + h, 1};
+            g_mpCtx->UpdateSubresource(tex, 0, &box, d.dsBm.bmBits, w * 4, 0);
+            s->EndDraw();
+            out.push_back({at, s});
+        } else Rel(s);
+        Rel(tex);
+    };
+    for (auto& s : g_strips) shot(s);
+    for (auto& m : g_more) for (auto& s : m->s) shot(s);
+}
+static bool MorphScene(bool move) {
+    g_mpRoot->RemoveAllVisuals();
+    IDCompositionVisual* under = nullptr;
+    bool ok = true;
+    auto add = [&](const MorphPic& p, float from, float to, float t0, float len) {  // eases from one opacity to the other
+        IDCompositionVisual* v = nullptr;
+        IDCompositionEffectGroup* fx = nullptr;
+        IDCompositionAnimation* n = nullptr;
+        ok = ok && SUCCEEDED(g_mpDc->CreateVisual(&v)) && SUCCEEDED(v->SetContent(p.s));
+        if (ok) { v->SetOffsetX((float)(p.r.left - g_mpArea.left)); v->SetOffsetY((float)(p.r.top - g_mpArea.top)); }
+        if (ok && move && (ok = SUCCEEDED(g_mpDc->CreateEffectGroup(&fx)) && SUCCEEDED(g_mpDc->CreateAnimation(&n)))) {
+            const float d = to - from, l2 = len * len, l3 = l2 * len;
+            if (t0 > 0) n->AddCubic(0, from, 0, 0, 0);
+            n->AddCubic(t0, from, 0, 3 * d / l2, -2 * d / l3);
+            n->End(t0 + len, to);
+            fx->SetOpacity(n);
+            v->SetEffect(fx);
+        }
+        ok = ok && SUCCEEDED(g_mpRoot->AddVisual(v, under != nullptr, under));
+        Rel(n); Rel(fx); Rel(under);
+        under = v;
+    };
+    // the new one covers the old one before that goes, so the bar never turns see-through half way
+    for (auto& p : g_mpOld) add(p, 1, 0, kMorphS * .35f, kMorphS * .65f);
+    if (move) for (auto& p : g_mpNew) add(p, 0, 1, 0, kMorphS * .7f);
+    Rel(under);
+    return ok && SUCCEEDED(g_mpDc->Commit());
+}
+static void MorphDrop() {
+    for (auto* v : {&g_mpOld, &g_mpNew}) { for (auto& p : *v) Rel(p.s); v->clear(); }
+    if (g_mpWnd) DestroyWindow(g_mpWnd);
+    g_mpWnd = nullptr;
+    Rel(g_mpRoot); Rel(g_mpTgt); Rel(g_mpDc); Rel(g_mpCtx); Rel(g_mpD3d);
+}
+static void MorphEnd() {
+    g_stripA = 255;
+    RedrawAll();  // the real windows are back under the overlay before it goes
+    DwmFlush();
+    MorphDrop();
+    if (g_mpAgain) { g_mpAgain = false; PostThreadMessageW(g_threadId, g_msgReload, 0, 0); }
+}
+static LRESULT CALLBACK MorphProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { KillTimer(h, 1); MorphEnd(); return 0; }
+    return DefWindowProcW(h, m, w, l);
+}
+static bool MorphStart() {  // false: no graphics card or nothing on screen; the change is made at once
+    if (!g_shown || !g_strips[0].hwnd) return false;
+    static const ATOM cls = [] { WNDCLASSW wc{}; wc.lpfnWndProc = MorphProc; wc.hInstance = GetModuleHandle(nullptr); wc.lpszClassName = L"WhMorph"; return RegisterClassW(&wc); }();
+    g_mpArea = MorphArea();
+    IDXGIDevice* dx = nullptr;
+    bool ok = cls && GpuMake(&g_mpD3d, &g_mpCtx, &dx, &g_mpDc);
+    Rel(dx);
+    if (ok) {
+        g_mpWnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP, L"WhMorph", L"", WS_POPUP, g_mpArea.left, g_mpArea.top,
+                                  g_mpArea.right - g_mpArea.left, g_mpArea.bottom - g_mpArea.top, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        ok = g_mpWnd && SetLayeredWindowAttributes(g_mpWnd, 0, 255, LWA_ALPHA) && SUCCEEDED(g_mpDc->CreateTargetForHwnd(g_mpWnd, TRUE, &g_mpTgt)) && SUCCEEDED(g_mpDc->CreateVisual(&g_mpRoot)) &&
+             SUCCEEDED(g_mpTgt->SetRoot(g_mpRoot));
+    }
+    if (ok) { MorphShots(g_mpOld); ok = !g_mpOld.empty() && MorphScene(false); }
+    if (!ok) { MorphDrop(); return false; }
+    ShowWindow(g_mpWnd, SW_SHOWNOACTIVATE);
+    DwmFlush();  // on screen before the old bar goes
+    DwmFlush();
+    g_stripA = 0;
+    return true;
+}
+static void MorphGo() {
+    const RECT now = MorphArea();
+    RedrawAll();
+    MorphShots(g_mpNew);
+    SetWindowPos(g_mpWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (!EqualRect(&now, &g_mpArea) || !MorphScene(true) || !SetTimer(g_mpWnd, 1, (UINT)(kMorphS * 1000) + 40, nullptr)) MorphEnd();  // a screen came or went: no change to play
+}
+
+// The bar keeps its place: its windows, and the space they reserve, can stay. Otherwise every maximised window would jump twice.
+static bool SamePlace() {
+    const std::wstring sd = StrSetting(L"barSide");
+    if ((sd == L"right" ? 2 : sd == L"top" ? 1 : sd == L"bottom" ? 3 : 0) != g_s.barSide || (Wh_GetIntSetting(L"otherScreens") != 0) != g_s.otherScreens) return false;
+    if (std::clamp((int)Wh_GetIntSetting(L"barWidth"), 20, 200) != g_s.barWidth || std::clamp((int)Wh_GetIntSetting(L"frameWidth"), 0, 100) != g_s.frameWidth) return false;
+    if ((Wh_GetIntSetting(L"autoHide") != 0) != g_s.autoHide || (Wh_GetIntSetting(L"smartHide") != 0) != g_s.smartHide || (Wh_GetIntSetting(L"barBlur") != 0) != g_s.barBlur) return false;
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    if (!EqualRect(&mi.rcMonitor, &g_mon)) return false;
+    if (!g_s.otherScreens) return true;
+    const auto o = OtherScreens();
+    return o.size() == g_more.size() && std::equal(o.begin(), o.end(), g_more.begin(), [](auto& a, auto& b) { return a.first == b->mon && EqualRect(&a.second, &b->rc); });
+}
+
 static void Reload() {
-    DestroyStrips();
+    if (g_mpWnd) { g_mpAgain = true; return; }
+    const bool soft = MorphStart();
+    DestroyStrips(g_strips[0].hwnd && SamePlace(), g_s.hideTaskbar && Wh_GetIntSetting(L"hideTaskbar") != 0);
     LoadSettings();
     BuildStrips();
     WallApply();
@@ -13192,6 +13331,7 @@ static void Reload() {
     QtHub();
     AltTabApply(g_s.swAltTab);
     RecStart();
+    if (soft) MorphGo();
 }
 
 static int HitTest(POINT p) {
@@ -16196,7 +16336,12 @@ static void BuildStrip(Strip& st, int i, PCWSTR cls) {
     static const UINT edgeOf[4] = {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM};
     auto thickOf = [](int s) { return s == g_s.barSide ? g_s.barWidth : g_s.frameWidth; };  // 0: no frame, nothing reserved
     st.edge = i;
-    st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+    const bool kept = !g_kept.empty();
+    if (kept) {
+        st.hwnd = g_kept.front();
+        g_kept.erase(g_kept.begin());
+        SetWindowLongPtrW(st.hwnd, GWLP_USERDATA, (LONG_PTR)&st);
+    } else st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE |
                                   (i == 0 && !st.mon ? WS_EX_ACCEPTFILES : 0),
                               cls, L"", WS_POPUP, st.rc.left, st.rc.top, st.rc.right - st.rc.left,
                               st.rc.bottom - st.rc.top, nullptr, nullptr, GetModuleHandle(nullptr), &st);
@@ -16207,7 +16352,7 @@ static void BuildStrip(Strip& st, int i, PCWSTR cls) {
         using Fn = BOOL(WINAPI*)(HWND, WCA*);
         if (auto fn = (Fn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")) fn(st.hwnd, &wca);
     }
-    if (thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
+    if (!kept && thickOf(st.side) > 0 && !(i == 0 && (g_s.autoHide || g_s.smartHide))) RegisterBar(st, edgeOf[st.side], thickOf(st.side));  // an auto-hiding bar reserves no space
     // The appbar calls may move the window onto the reserved rect: restore the real geometry
     SetWindowPos(st.hwnd, HWND_TOPMOST, st.rc.left, st.rc.top, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top,
                  SWP_NOACTIVATE | (StripOn(st) ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
@@ -16285,9 +16430,15 @@ static void BuildStrips() {
     SetTimer(g_strips[0].hwnd, ID_GLOW, 100, nullptr);  // a 7 s colour cycle needs no more than 10 fps
 }
 
-static void DestroyStrips() {
+static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and the space they reserve stay for the next BuildStrips; noTaskbar: Windows' own stays hidden
+    auto drop = [&](Strip& s) {
+        if (!keep) UnregisterBar(s);
+        FreeBuffers(s);
+        if (keep) { SetWindowLongPtrW(s.hwnd, GWLP_USERDATA, 0); g_kept.push_back(s.hwnd); }
+        else DestroyWindow(s.hwnd);
+    };
     if (g_tip.hwnd) { DestroyWindow(g_tip.hwnd); FreeBuffers(g_tip); g_tip.hwnd = nullptr; }
-    HideTaskbars(false);
+    if (!noTaskbar) HideTaskbars(false);
     HidePanel();
     HideSpot();
     g_ovFocus = nullptr;
@@ -16304,18 +16455,12 @@ static void DestroyStrips() {
         g_animOn = false;
         KillTimer(s.hwnd, ID_ACT);
         g_actTimer = false;
-        UnregisterBar(s);
-        FreeBuffers(s);
-        DestroyWindow(s.hwnd);
+        drop(s);
         s.hwnd = nullptr;
     }
     for (auto& m : g_more) {
         OnScreen on(m->b);  // the icons freed are that bar's own
-        for (auto& s : m->s) {
-            UnregisterBar(s);
-            FreeBuffers(s);
-            DestroyWindow(s.hwnd);
-        }
+        for (auto& s : m->s) drop(s);
     }
     g_more.clear();
 }
@@ -16404,6 +16549,7 @@ static DWORD WINAPI UiThread(void*) {
     WallStop();
     if (g_wpk) WpkFinish(true); else WpkDrop();
     SwFinish();
+    MorphDrop();
     DestroyStrips();
     GestHandOff(true);
     Rel(g_glyphFmt); Rel(g_clockFmt); Rel(g_symFmt); Rel(g_smallFmt); Rel(g_panelFmt); Rel(g_panelTitleFmt);

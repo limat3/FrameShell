@@ -1,3 +1,12 @@
+# FrameShell v2.1.2
+
+## Fixed
+
+- **The wallpaper engine is smooth now.** Windows' own compositor plays the transition at every screen refresh, so nothing else can make it stutter. It ran at about 39 frames a second before.
+- **No more freeze before the wallpaper changes.** The picture, its colours and its glass are made ready in the background. The bar used to stop for up to half a second.
+- The bar's colours and glass now blend at every screen refresh too.
+- Picking a wallpaper while another one is still arriving is no longer lost: it follows right after.
+
 # FrameShell v2.1.1
 
 ## New

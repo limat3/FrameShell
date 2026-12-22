@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -767,6 +767,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <commoncontrols.h>
 #include <dwmapi.h>
 #include <d2d1.h>
+#include <d3d11.h>
+#include <dcomp.h>
 #include <dwrite.h>
 #include <wincodec.h>
 #include <tlhelp32.h>
@@ -4843,7 +4845,8 @@ static double g_animLast, g_slideLast;
 static HANDLE g_frameEv;
 static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
 static bool CharSeen() { return g_charOn && g_shown && (g_barT > 0 || g_slideRun); }  // not while auto-hide has the bar off the screen
-static bool Moving() { return g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump; }
+static bool g_wBusy;  // the wallpaper is changing: the bar's colours and glass go with it
+static bool Moving() { return g_wBusy || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump; }
 static bool FramesOn() { return g_shown && (g_animOn || (CharSeen() && !g_charNap)); }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
@@ -9728,45 +9731,37 @@ static void GlassDrop(ID2D1RenderTarget* rt) {
     g_glassEnt.erase(it);
 }
 
-// The picture cover-fitted to half the monitor straight from the file (one scaling pass), blurred and tinted for the chosen effect.
-static std::vector<DWORD> GlassMake(const std::wstring& path) {
-    const int w = (g_mon.right - g_mon.left) / 2, h = (g_mon.bottom - g_mon.top) / 2;
-    std::vector<DWORD> px;
-    if (w < 2 || h < 2 || !g_wic) return px;
-    IWICBitmapDecoder* dec = nullptr;
-    IWICBitmapFrameDecode* fr = nullptr;
-    IWICBitmapScaler* sc = nullptr;
-    IWICBitmapClipper* cl = nullptr;
-    IWICFormatConverter* cv = nullptr;
-    UINT iw = 0, ih = 0;
-    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
-        SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&iw, &ih)) && iw && ih) {
-        double s = std::max((double)w / iw, (double)h / ih);
-        UINT sw = std::max<UINT>(w, (UINT)(iw * s + 0.5)), sh = std::max<UINT>(h, (UINT)(ih * s + 0.5));
-        if (SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
-            SUCCEEDED(g_wic->CreateBitmapClipper(&cl))) {
-            WICRect r{(INT)((sw - w) / 2), (INT)((sh - h) / 2), w, h};
-            if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
-                SUCCEEDED(cv->Initialize(cl, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
-                px.resize((size_t)w * h);
-                if (FAILED(cv->CopyPixels(nullptr, w * 4, w * h * 4, (BYTE*)px.data()))) px.clear();
-            }
-        }
+static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path, UINT W, UINT H, IWICBitmapSource* from = nullptr);
+struct GlassLook {  // everything the glass picture is made from, besides the wallpaper
+    int fx = 0, blur = 0, tint = 0;
+    bool autoCol = false;
+    D2D1_COLOR_F bg{}, accent{};
+    bool operator==(const GlassLook& o) const {
+        return fx == o.fx && blur == o.blur && tint == o.tint && autoCol == o.autoCol && (autoCol || (Cr(bg) == Cr(o.bg) && Cr(accent) == Cr(o.accent)));
     }
-    Rel(cv); Rel(cl); Rel(sc); Rel(fr); Rel(dec);
+};
+static GlassLook GlassNow() { return {g_s.glassFx, g_s.glassBlur, g_s.glassTint, g_s.autoCol, g_s.bg, g_s.accent}; }
+
+// The picture (from the file, or one already decoded) cover-fitted to w x h, blurred and tinted for the chosen effect; any thread
+static std::vector<DWORD> GlassMake(IWICImagingFactory* wic, const std::wstring& path, IWICBitmapSource* from, int w, int h, const GlassLook& look) {
+    std::vector<DWORD> px;
+    if (w < 2 || h < 2 || !wic) return px;
+    IWICBitmap* pic = WallDecode(wic, path, w, h, from);
+    if (!pic) return px;
+    px.resize((size_t)w * h);
+    if (FAILED(pic->CopyPixels(nullptr, w * 4, w * h * 4, (BYTE*)px.data()))) px.clear();
+    Rel(pic);
     if (px.empty()) return px;
-    g_glassW = w;
-    g_glassH = h;
-    const int fx = g_s.glassFx;
-    float bl = (float)g_s.glassBlur;
+    const int fx = look.fx;
+    float bl = (float)look.blur;
     if (fx == 2) bl *= 0.4f;       // clear glass stays sharp-ish
     if (fx == 4) bl = std::max(bl, 80.f);  // mica is always soft
     int r = (int)(bl * 0.4f);
     if (r > 0) for (int i = 0; i < 3; i++) BoxBlur(px, w, h, r);
-    const float a = g_s.glassTint / 100.f;
+    const float a = look.tint / 100.f;
     float ta = fx == 1 ? 0.15f + 0.7f * a : fx == 2 ? 0.05f + 0.45f * a : fx == 3 ? 0.10f + 0.45f * a : 0.45f + 0.5f * a;
-    D2D1_COLOR_F t = g_acAnim ? g_acTo[0] : g_s.bg;  // during a change the tint is already the colour it is blending to
-    const D2D1_COLOR_F ac = g_acAnim ? g_acTo[1] : g_s.accent;
+    D2D1_COLOR_F t = look.bg;
+    const D2D1_COLOR_F ac = look.accent;
     if (fx == 4) { t.r += (ac.r - t.r) * 0.12f; t.g += (ac.g - t.g) * 0.12f; t.b += (ac.b - t.b) * 0.12f; }
     const float tc[3] = {t.b * 255, t.g * 255, t.r * 255};  // in B, G, R order like the pixels
     DWORD seed = 12345;
@@ -9788,18 +9783,19 @@ static std::vector<DWORD> GlassMake(const std::wstring& path) {
 static bool GlassSync() {
     if (g_glassFade) return !g_glassPx.empty();  // mid-change the pictures are already set
     if (g_glassBuilt == g_glassGen && !g_glassPx.empty()) return true;
-    g_glassPx = GlassMake(WallpaperPath());
+    g_glassW = (g_mon.right - g_mon.left) / 2;
+    g_glassH = (g_mon.bottom - g_mon.top) / 2;
+    g_glassPx = GlassMake(g_wic, WallpaperPath(), nullptr, g_glassW, g_glassH, GlassNow());
     g_glassPrev.clear();
     g_glassBuilt = g_glassGen;
     g_glassSeq++;
     return !g_glassPx.empty();
 }
 
-// Called as a wallpaper change starts: the new picture is made now (before the animation clock starts), the old one stays to fade out.
-static void GlassFadeStart(const std::wstring& path) {
+// Called as a wallpaper change starts, with the new glass picture already made; the old one stays to fade out
+static void GlassFadeStart(std::vector<DWORD>&& n) {
     if (!g_s.glassFx || g_glassPx.empty()) return;  // nothing shown yet: the first draw builds the new one
-    std::vector<DWORD> n = GlassMake(path);
-    if (n.empty()) return;
+    if (n.size() != g_glassPx.size()) { g_glassGen++; return; }
     g_glassPrev = std::move(g_glassPx);
     g_glassPx = std::move(n);
     g_glassMix = 0;
@@ -11002,21 +10998,22 @@ static void DestroyStrips();
 
 // ---------------------------------------------------------------- wallpaper engine
 // Draws pictures into a window behind the desktop icons (the way Wallpaper Engine does), so a change can play a
-// transition: fade, wipe, grow from the pointer or slide. The next picture is decoded ahead of time, and nothing is
+// transition: fade, wipe, grow from the pointer or slide. The next picture is made ready ahead of time, and nothing is
 // repainted while idle. shortcut: primary monitor only; the Windows wallpaper stays underneath and shows if the window
 // cannot attach to the desktop.
 static HWND g_wHwnd;
-// The overlay is drawn into a bitmap by a software render target and pushed with UpdateLayeredWindow, like the bar and flyouts.
-// (A GPU render target on a layered window shows nothing on some graphics drivers: the transition was invisible there.)
-static ID2D1DCRenderTarget* g_wRt;
-static HDC g_wMdc;
-static HBITMAP g_wDib, g_wOldBmp;
+// The whole transition is handed to Windows' compositor: both pictures sit on the graphics card and the movement is a curve it
+// follows at every screen refresh, so nothing the bar does can make it stutter. Bar thread only.
+static ID3D11Device* g_wD3d;
+static ID3D11DeviceContext* g_wCtx;
+static IDCompositionDevice* g_wDc;
+static IDCompositionTarget* g_wTgt;
+static IDCompositionVisual* g_wRoot;
 static int g_wW, g_wH;
-static ID2D1Bitmap *g_wCur, *g_wNext, *g_wPre;  // on screen, arriving, decoded for the next change
+static IDCompositionSurface *g_wCur, *g_wNext, *g_wPre;  // on screen, arriving, ready for the next change
 static std::vector<std::wstring> g_wFiles;
-static int g_wIdx = -1, g_wPreIdx = -1, g_wStyle;
+static int g_wIdx = -1, g_wStyle;
 static ULONGLONG g_wT0, g_wLast;
-static bool g_wBusy;
 static std::wstring g_wScanned;
 static POINT g_wOrigin;  // where a "grow" starts, in window pixels
 static const UINT_PTR kWallTimer = 1;
@@ -11036,21 +11033,27 @@ static D2D1_COLOR_F HsvColor(float h, float s, float v) {
     return D2D1::ColorF(r + m, g + m, b + m, 1);
 }
 
-static bool PaletteOf(const std::wstring& path, D2D1_COLOR_F out[3]) {
-    if (!g_wic) return false;
-    const UINT W = 48, H = 27;
+static const UINT kThW = 96, kThH = 54;
+static std::vector<DWORD> ThumbOf(IWICImagingFactory* wic, const std::wstring& path) {  // the whole picture squeezed to 96x54, enough to read its colours; empty when unreadable
+    std::vector<DWORD> px(kThW * kThH);
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
     IWICBitmapScaler* sc = nullptr;
     IWICFormatConverter* cv = nullptr;
-    std::vector<DWORD> px(W * H);
-    bool ok = SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
-              SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) &&
-              SUCCEEDED(sc->Initialize(fr, W, H, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+    bool ok = wic && SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+              SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(wic->CreateBitmapScaler(&sc)) &&
+              SUCCEEDED(sc->Initialize(fr, kThW, kThH, WICBitmapInterpolationModeFant)) && SUCCEEDED(wic->CreateFormatConverter(&cv)) &&
               SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
-              SUCCEEDED(cv->CopyPixels(nullptr, W * 4, W * H * 4, (BYTE*)px.data()));
+              SUCCEEDED(cv->CopyPixels(nullptr, kThW * 4, kThW * kThH * 4, (BYTE*)px.data()));
     Rel(cv); Rel(sc); Rel(fr); Rel(dec);
-    if (!ok) return false;
+    if (!ok) px.clear();
+    return px;
+}
+static std::wstring g_thPath;  // the wallpaper's thumbnail as the engine made it, so the widget need not open the file again
+static std::vector<DWORD> g_thPx;
+
+static bool PaletteOf(const std::vector<DWORD>& px, D2D1_COLOR_F out[3]) {
+    if (px.empty()) return false;
     float ar = 0, ag = 0, ab = 0, vx = 0, vy = 0, vw = 0, vs = 0;
     for (DWORD p : px) {
         float r = (p >> 16 & 255) / 255.f, g = (p >> 8 & 255) / 255.f, b = (p & 255) / 255.f;
@@ -11199,7 +11202,7 @@ static DWORD WINAPI FolderThread(LPVOID p) {
         if (FolderApplied() && FolderRegistry(false)) { DeleteFileW(note.c_str()); FolderExplorerRestart(); }
     } else {
         D2D1_COLOR_F pal[3];
-        if (PaletteOf(j->wallpaper, pal)) {
+        if (PaletteOf(ThumbOf(g_wic, j->wallpaper), pal)) {
             const int rgb[3] = {(int)(pal[1].r * 255), (int)(pal[1].g * 255), (int)(pal[1].b * 255)};
             int old[3] = {-999, -999, -999};
             if (FILE* f = _wfopen(note.c_str(), L"r")) { fwscanf(f, L"%d %d %d", &old[0], &old[1], &old[2]); fclose(f); }
@@ -11292,20 +11295,9 @@ static void WgLoadPos() {
 
 // the wallpaper under the widget: its brightness and its most vivid hue (the whole picture's if that spot is plain)
 static void WgPalette(const std::wstring& path, float fx0, float fy0, float fx1, float fy1) {
-    if (!g_wic) return;
-    const UINT W = 96, H = 54;
-    IWICBitmapDecoder* dec = nullptr;
-    IWICBitmapFrameDecode* fr = nullptr;
-    IWICBitmapScaler* sc = nullptr;
-    IWICFormatConverter* cv = nullptr;
-    std::vector<DWORD> px(W * H);
-    bool ok = SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
-              SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) &&
-              SUCCEEDED(sc->Initialize(fr, W, H, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
-              SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
-              SUCCEEDED(cv->CopyPixels(nullptr, W * 4, W * H * 4, (BYTE*)px.data()));
-    Rel(cv); Rel(sc); Rel(fr); Rel(dec);
-    if (!ok) return;
+    const UINT W = kThW, H = kThH;
+    const std::vector<DWORD> px = path == g_thPath ? g_thPx : ThumbOf(g_wic, path);
+    if (px.empty()) return;
     auto scan = [&](UINT x0, UINT y0, UINT x1, UINT y1, float& lum, float& hue, float& sat, float& wsum) {
         float L = 0, n = 0, vx = 0, vy = 0, vw = 0, vs = 0;
         for (UINT y = y0; y < y1; y++)
@@ -11855,12 +11847,9 @@ static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone
 }
 
 // The colours and the glass picture follow the wallpaper transition on the same eased clock, so bar, frame and wallpaper change together.
-// Redrawn at most every 24 ms (about 40 fps): enough for a smooth blend, and half the work of redrawing on every wallpaper frame.
+// One step per screen refresh, from the frame pump, which draws the bar right after.
 static void TransitionStep() {
-    static ULONGLONG last;
-    ULONGLONG now = GetTickCount64();
-    if (now - last < 24) return;
-    last = now;
+    const ULONGLONG now = GetTickCount64();
     float p = std::clamp((now - g_wT0) / (float)g_s.wallMs, 0.f, 1.f);
     float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;
     if (g_acAnim) {
@@ -11871,19 +11860,19 @@ static void TransitionStep() {
         g_s.bg = mix(0); g_s.accent = mix(1); g_s.text = mix(2);
     }
     if (g_glassFade) g_glassMix = e;
-    RedrawAll();
+    for (int i = 1; i < 4; i++) if (g_shown && g_strips[i].hwnd) DrawStrip(g_strips[i]);
 }
 
 static void AutoColorsApply() {  // after a settings load: the first palette, or switching the feature off
     if (!g_s.autoCol) { g_acHave = g_acAnim = false; return; }
-    if (g_acHave || !PaletteOf(WallpaperPath(), g_acTo)) return;
+    if (g_acHave || !PaletteOf(ThumbOf(g_wic, WallpaperPath()), g_acTo)) return;
     g_acHave = true;
     g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
     g_glassGen++;
     RedrawAll();
 }
 
-static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path, UINT W, UINT H) {  // the picture cover-fitted to W x H; any thread
+static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path, UINT W, UINT H, IWICBitmapSource* from) {  // the picture (the file, or one already decoded) cover-fitted to W x H; any thread
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
     IWICBitmapScaler* sc = nullptr;
@@ -11891,11 +11880,11 @@ static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path,
     IWICFormatConverter* cv = nullptr;
     IWICBitmap* bmp = nullptr;
     UINT w = 0, h = 0;
-    if (SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
-        SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&w, &h)) && w && h) {
+    if ((from || (SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+                  SUCCEEDED(dec->GetFrame(0, &fr)) && (from = fr))) && SUCCEEDED(from->GetSize(&w, &h)) && w && h) {
         double s = std::max((double)W / w, (double)H / h);
         UINT sw = std::max<UINT>(W, (UINT)(w * s + 0.5)), sh = std::max<UINT>(H, (UINT)(h * s + 0.5));
-        if (SUCCEEDED(wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(fr, sw, sh, WICBitmapInterpolationModeFant)) &&
+        if (SUCCEEDED(wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(from, sw, sh, WICBitmapInterpolationModeFant)) &&
             SUCCEEDED(wic->CreateBitmapClipper(&cl))) {
             WICRect r{(INT)((sw - W) / 2), (INT)((sh - H) / 2), (INT)W, (INT)H};
             if (SUCCEEDED(cl->Initialize(sc, &r)) && SUCCEEDED(wic->CreateFormatConverter(&cv)) &&
@@ -11907,71 +11896,134 @@ static IWICBitmap* WallDecode(IWICImagingFactory* wic, const std::wstring& path,
     return bmp;
 }
 
-static ID2D1Bitmap* WallLoad(const std::wstring& path, UINT W, UINT H) {
-    if (!g_wic || !g_wRt) return nullptr;
-    ID2D1Bitmap* bmp = nullptr;
-    IWICBitmap* px = WallDecode(g_wic, path, W, H);
-    if (px) g_wRt->CreateBitmapFromWicBitmap(px, &bmp);
-    Rel(px);
-    return bmp;
+// ---- the graphics card side
+static void WallDcDrop() {
+    Rel(g_wCur); Rel(g_wNext); Rel(g_wPre); Rel(g_wRoot); Rel(g_wTgt); Rel(g_wDc); Rel(g_wCtx); Rel(g_wD3d);
 }
-// The next picture is decoded on a thread of its own: 50-100 ms that would freeze everything moving on the bar
-struct WallJob { std::wstring path; UINT w, h; IWICBitmap* px = nullptr; };
-static WallJob g_wJob;
-static volatile LONG g_wJobSt;  // 0 idle, 1 decoding, 2 ready
-static DWORD WINAPI WallDecodeThread(LPVOID) {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    IWICImagingFactory* wic = nullptr;
-    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) g_wJob.px = WallDecode(wic, g_wJob.path, g_wJob.w, g_wJob.h);
-    Rel(wic);
-    CoUninitialize();
-    InterlockedExchange(&g_wJobSt, 2);
-    return 0;
+static bool WallDcMake() {
+    IDXGIDevice* dx = nullptr;
+    for (D3D_DRIVER_TYPE t : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP})
+        if (SUCCEEDED(D3D11CreateDevice(nullptr, t, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &g_wD3d, nullptr, &g_wCtx))) break;
+    const bool ok = g_wD3d && SUCCEEDED(g_wD3d->QueryInterface(IID_PPV_ARGS(&dx))) && SUCCEEDED(DCompositionCreateDevice(dx, IID_PPV_ARGS(&g_wDc))) &&
+                    SUCCEEDED(g_wDc->CreateTargetForHwnd(g_wHwnd, TRUE, &g_wTgt)) && SUCCEEDED(g_wDc->CreateVisual(&g_wRoot)) && SUCCEEDED(g_wTgt->SetRoot(g_wRoot));
+    Rel(dx);
+    if (!ok) WallDcDrop();
+    return ok;
+}
+static IDCompositionSurface* WallUpload(IWICBitmap* px) {
+    if (!px || !g_wDc) return nullptr;
+    IDCompositionSurface* s = nullptr;
+    ID3D11Texture2D* tex = nullptr;
+    IWICBitmapLock* lk = nullptr;
+    const WICRect all{0, 0, g_wW, g_wH};
+    POINT o;
+    UINT stride = 0, size = 0;
+    BYTE* bits = nullptr;
+    bool ok = SUCCEEDED(px->Lock(&all, WICBitmapLockRead, &lk)) && SUCCEEDED(lk->GetStride(&stride)) && SUCCEEDED(lk->GetDataPointer(&size, &bits)) &&
+              SUCCEEDED(g_wDc->CreateSurface(g_wW, g_wH, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE, &s)) &&
+              SUCCEEDED(s->BeginDraw(nullptr, IID_PPV_ARGS(&tex), &o));
+    if (ok) {
+        const D3D11_BOX box{(UINT)o.x, (UINT)o.y, 0, (UINT)(o.x + g_wW), (UINT)(o.y + g_wH), 1};
+        g_wCtx->UpdateSubresource(tex, 0, &box, bits, stride, 0);
+        ok = SUCCEEDED(s->EndDraw());
+    }
+    Rel(tex);
+    Rel(lk);
+    if (!ok) Rel(s);
+    return s;
+}
+static IDCompositionAnimation* WallCurve(float a, float b) {  // from a to b, easing in and out (the same curve the bar's colours follow)
+    IDCompositionAnimation* n = nullptr;
+    const float s = g_s.wallMs / 1000.f, d = b - a;
+    if (FAILED(g_wDc->CreateAnimation(&n))) return nullptr;
+    n->AddCubic(0, a, 0, 0, 4 * d / (s * s * s));
+    n->AddCubic(s / 2, a + d / 2, 3 * d / s, -6 * d / (s * s), 4 * d / (s * s * s));
+    n->End(s, b);
+    return n;
+}
+// Shows the old picture (move = false), or starts the movement to the new one
+static bool WallScene(bool move) {
+    if (!g_wDc || !g_wCur || !g_wNext) return false;
+    g_wRoot->RemoveAllVisuals();
+    IDCompositionVisual *a = nullptr, *b = nullptr;
+    IDCompositionEffectGroup* fx = nullptr;
+    IDCompositionRectangleClip* clip = nullptr;
+    const float W = (float)g_wW, H = (float)g_wH;
+    std::vector<IDCompositionAnimation*> made;
+    auto curve = [&](float from, float to) { made.push_back(WallCurve(from, to)); return made.back(); };
+    bool ok = SUCCEEDED(g_wDc->CreateVisual(&a)) && SUCCEEDED(a->SetContent(g_wCur)) && SUCCEEDED(g_wRoot->AddVisual(a, FALSE, nullptr));
+    if (ok && move && (ok = SUCCEEDED(g_wDc->CreateVisual(&b)) && SUCCEEDED(b->SetContent(g_wNext)))) {
+        if (g_wStyle == 1) {  // fade
+            if ((ok = SUCCEEDED(g_wDc->CreateEffectGroup(&fx)))) { fx->SetOpacity(curve(0, 1)); b->SetEffect(fx); }
+        } else if (g_wStyle == 4) {  // slide: the old picture leaves to the left as the new one arrives
+            a->SetOffsetX(curve(0, -W));
+            b->SetOffsetX(curve(W, 0));
+        } else if ((ok = SUCCEEDED(g_wDc->CreateRectangleClip(&clip)))) {
+            if (g_wStyle == 2) {  // wipe
+                clip->SetLeft(0.f); clip->SetTop(0.f); clip->SetBottom(H);
+                clip->SetRight(curve(0, W));
+            } else {  // grow: a circle from the pointer reveals the new picture
+                const float ox = (float)g_wOrigin.x, oy = (float)g_wOrigin.y, reach = hypotf(std::max(ox, W - ox), std::max(oy, H - oy)) + 2;
+                clip->SetLeft(curve(ox, ox - reach)); clip->SetRight(curve(ox, ox + reach));
+                clip->SetTop(curve(oy, oy - reach)); clip->SetBottom(curve(oy, oy + reach));
+                IDCompositionAnimation* r = curve(0, reach);
+                clip->SetTopLeftRadiusX(r); clip->SetTopLeftRadiusY(r); clip->SetTopRightRadiusX(r); clip->SetTopRightRadiusY(r);
+                clip->SetBottomLeftRadiusX(r); clip->SetBottomLeftRadiusY(r); clip->SetBottomRightRadiusX(r); clip->SetBottomRightRadiusY(r);
+                b->SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT);  // a smooth edge
+            }
+            b->SetClip(clip);
+        }
+        ok = ok && SUCCEEDED(g_wRoot->AddVisual(b, TRUE, a));
+    }
+    ok = ok && SUCCEEDED(g_wDc->Commit());
+    for (auto& m : made) Rel(m);
+    Rel(clip); Rel(fx); Rel(b); Rel(a);
+    return ok;
 }
 
-static void WallDraw() {
-    if (!g_wRt) return;
-    D2D1_SIZE_F sz = D2D1::SizeF((float)g_wW, (float)g_wH);
-    RECT bound{0, 0, g_wW, g_wH};
-    g_wRt->BindDC(g_wMdc, &bound);
-    float p = g_wBusy ? std::clamp((GetTickCount64() - g_wT0) / (float)g_s.wallMs, 0.f, 1.f) : 1.f;
-    float e = p < .5f ? 4 * p * p * p : 1 - powf(-2 * p + 2, 3) / 2;  // ease in and out
-    D2D1_RECT_F full = D2D1::RectF(0, 0, sz.width, sz.height);
-    g_wRt->BeginDraw();
-    g_wRt->Clear(D2D1::ColorF(0x000000));
-    if (!g_wBusy || !g_wNext) {
-        if (g_wCur) g_wRt->DrawBitmap(g_wCur, full);
-    } else if (g_wStyle == 4) {  // slide: the old picture leaves to the left as the new one arrives
-        g_wRt->DrawBitmap(g_wCur, D2D1::RectF(-e * sz.width, 0, sz.width - e * sz.width, sz.height));
-        g_wRt->DrawBitmap(g_wNext, D2D1::RectF(sz.width - e * sz.width, 0, 2 * sz.width - e * sz.width, sz.height));
-    } else {
-        if (g_wCur) g_wRt->DrawBitmap(g_wCur, full);
-        if (g_wStyle == 1) g_wRt->DrawBitmap(g_wNext, full, e);
-        else if (g_wStyle == 2) {
-            g_wRt->PushAxisAlignedClip(D2D1::RectF(0, 0, sz.width * e, sz.height), D2D1_ANTIALIAS_MODE_ALIASED);
-            g_wRt->DrawBitmap(g_wNext, full);
-            g_wRt->PopAxisAlignedClip();
-        } else {  // grow: a circle from the pointer reveals the new picture
-            float ox = (float)g_wOrigin.x, oy = (float)g_wOrigin.y;
-            float reach = hypotf(std::max(ox, sz.width - ox), std::max(oy, sz.height - oy));
-            ID2D1EllipseGeometry* geo = nullptr;
-            ID2D1Layer* lay = nullptr;
-            g_d2d->CreateEllipseGeometry(D2D1::Ellipse(D2D1::Point2F(ox, oy), reach * e, reach * e), &geo);
-            g_wRt->CreateLayer(nullptr, &lay);
-            if (geo && lay) {
-                g_wRt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), geo), lay);
-                g_wRt->DrawBitmap(g_wNext, full);
-                g_wRt->PopLayer();
-            }
-            Rel(lay);
-            Rel(geo);
-        }
+// ---- the preparing side: the next picture, its colours and its glass are made on a thread of their own, 200-500 ms that would freeze the bar
+struct WallJob {
+    std::wstring path;
+    int w = 0, h = 0;
+    GlassLook look;
+    HWND tell = nullptr;
+    IWICBitmap* px = nullptr;
+    std::vector<DWORD> thumb, glass;
+    D2D1_COLOR_F pal[3]{};
+    bool palOk = false;
+};
+static WallJob g_wJob, g_wReady;  // being made; made, waiting for its turn
+static bool g_wHave;              // g_wReady holds one
+static std::wstring g_wWant;      // a change asked for: a path, or * for whichever is ready
+static volatile LONG g_wJobSt;    // 0 idle, 1 working, 2 done
+static const UINT WM_WALLDONE = WM_APP + 1;
+static DWORD WINAPI WallJobThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory* wic = nullptr;
+    WallJob& j = g_wJob;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) j.px = WallDecode(wic, j.path, j.w, j.h);
+    if (j.px) {
+        j.thumb = ThumbOf(wic, j.path);
+        j.palOk = PaletteOf(j.thumb, j.pal);
+        if (j.look.autoCol && j.palOk) { j.look.bg = j.pal[0]; j.look.accent = j.pal[1]; }  // the tint is the colour the bar is blending to
+        if (j.look.fx) j.glass = GlassMake(wic, j.path, j.px, j.w / 2, j.h / 2, j.look);
     }
-    g_wRt->EndDraw();
-    POINT pos{g_mon.left, g_mon.top}, src{0, 0};
-    SIZE size{g_wW, g_wH};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    UpdateLayeredWindow(g_wHwnd, nullptr, &pos, &size, g_wMdc, &src, 0, &bf, ULW_ALPHA);
+    Rel(wic);
+    CoUninitialize();
+    const HWND tell = j.tell;
+    InterlockedExchange(&g_wJobSt, 2);
+    PostMessageW(tell, WM_WALLDONE, 0, 0);
+    return 0;
+}
+static void WallKick(const std::wstring& path) {
+    g_wJob = WallJob();
+    g_wJob.path = path;
+    g_wJob.w = g_wW;
+    g_wJob.h = g_wH;
+    g_wJob.look = GlassNow();
+    g_wJob.tell = g_wHwnd;
+    g_wJobSt = 1;
+    if (HANDLE t = CreateThread(nullptr, 0, WallJobThread, nullptr, 0, nullptr)) CloseHandle(t); else g_wJobSt = 0;
 }
 
 static int WallPick() {
@@ -11986,6 +12038,9 @@ static int WallPick() {
 
 // Windows 11 24H2 shows no window placed in the desktop layer, so the picture itself is the real wallpaper and the transition
 // plays in a click-through overlay that is shown only while it runs.
+static std::mutex g_wSetMx;
+static volatile LONG g_wSetN;           // changes Windows is still busy with
+static volatile ULONGLONG g_wSetAt;     // when it finished the last one
 static void WallSet(std::wstring p) {
     for (auto& c : p) if (c == L'/') c = L'\\';
     HKEY k;
@@ -11997,8 +12052,20 @@ static void WallSet(std::wstring p) {
     SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (PVOID)p.c_str(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 }
 
+static DWORD WINAPI WallSetThread(LPVOID p) {  // Windows takes its time to switch and to tell every program: never on the bar's thread
+    std::unique_ptr<std::wstring> path((std::wstring*)p);
+    {
+        std::lock_guard<std::mutex> l(g_wSetMx);
+        WallSet(*path);
+    }
+    g_wSetAt = GetTickCount64();
+    InterlockedDecrement(&g_wSetN);
+    return 0;
+}
+
 static const UINT_PTR kWallHide = 2;
 
+static void WallPump();
 static void WallFinish() {
     KillTimer(g_wHwnd, kWallTimer);
     Rel(g_wCur);
@@ -12012,66 +12079,107 @@ static void WallFinish() {
         g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
     }
     if (g_s.autoCol || g_s.glassFx) RedrawAll();
-    WallDraw();
-    WallSet(g_wPath);
-    SetTimer(g_wHwnd, kWallHide, 700, nullptr);  // keep the overlay until Explorer has painted the new wallpaper
+    SetTimer(g_wHwnd, kWallHide, 50, nullptr);
+    if (!g_wWant.empty()) WallPump();  // another picture was picked meanwhile
 }
 
 static LRESULT CALLBACK WallProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER:
-            if (w == kWallHide) { KillTimer(h, kWallHide); if (!g_wBusy) ShowWindow(h, SW_HIDE); return 0; }
-            if (g_acAnim || g_glassFade) TransitionStep();
-            WallDraw();
-            if (g_wBusy && GetTickCount64() - g_wT0 >= (ULONGLONG)g_s.wallMs) WallFinish();
+            if (w == kWallHide) {  // keep the overlay until Explorer has painted the new wallpaper
+                if (!g_wBusy && (g_wSetN || GetTickCount64() - g_wSetAt < 700)) return 0;
+                KillTimer(h, kWallHide);
+                if (g_wBusy) return 0;
+                ShowWindow(h, SW_HIDE);
+                if (g_wRoot) { g_wRoot->RemoveAllVisuals(); g_wDc->Commit(); }
+                return 0;
+            }
+            if (g_wBusy) WallFinish();
             return 0;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            BeginPaint(h, &ps);
-            WallDraw();
-            EndPaint(h, &ps);
-            return 0;
-        }
+        case WM_WALLDONE: WallPump(); return 0;
         case WM_ERASEBKGND: return 1;
-        case WM_SIZE:
-            return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
 
-static void WallNext(int force = -1) {  // plays the transition to the next picture (or to file number force); used by the timer, the hot corner, the tray menu and the picker
-    if (!g_wHwnd || !g_wRt || g_wBusy || g_wFiles.size() < 2) return;
-    D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
-    bool usePre = force < 0 && g_wPre;
-    int idx = force >= 0 ? force : usePre ? g_wPreIdx : WallPick();
-    ID2D1Bitmap* b = usePre ? g_wPre : WallLoad(g_wFiles[idx], px.width, px.height);
-    if (usePre) g_wPre = nullptr;
-    if (!b) {  // unreadable picture: drop it, the next change tries another
-        g_wFiles.erase(g_wFiles.begin() + idx);
-        if (idx < g_wIdx) g_wIdx--;
-        return;
-    }
-    g_wNext = b;
-    g_wIdx = idx;
-    g_wPath = g_wFiles[idx];
+static void WallBegin() {  // everything is ready: nothing below waits for a file
+    g_wWant.clear();
+    g_wHave = false;
+    g_wNext = g_wPre;
+    g_wPre = nullptr;
+    g_wPath = g_thPath = g_wReady.path;
+    g_thPx = std::move(g_wReady.thumb);
+    g_wIdx = (int)(std::find(g_wFiles.begin(), g_wFiles.end(), g_wPath) - g_wFiles.begin());
     static std::mt19937 rng{std::random_device{}()};
     const std::wstring& t = g_s.wallTrans;
     g_wStyle = t == L"fade" ? 1 : t == L"wipe" ? 2 : t == L"grow" ? 3 : t == L"slide" ? 4 : 1 + (int)(rng() % 4);
     GetCursorPos(&g_wOrigin);
     ScreenToClient(g_wHwnd, &g_wOrigin);
-    if (g_s.autoCol && PaletteOf(g_wPath, g_acTo)) {  // the colours blend over the same time as the picture
+    if (g_s.autoCol && g_wReady.palOk) {  // the colours blend over the same time as the picture
+        std::copy(g_wReady.pal, g_wReady.pal + 3, g_acTo);
         g_acFrom[0] = g_s.bg; g_acFrom[1] = g_s.accent; g_acFrom[2] = g_s.text;
         g_acHave = g_acAnim = true;
     }
-    GlassFadeStart(g_wPath);  // built before the clock starts, so the animation itself never stalls on it
-    g_wBusy = true;
+    GlassFadeStart(std::move(g_wReady.glass));
+    if (WallScene(false)) {  // without a usable graphics driver Windows just switches the picture
+        ShowWindow(g_wHwnd, SW_SHOWNOACTIVATE);
+        SetWindowPos(g_wHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        for (auto& s : g_strips)  // the bar and frame stay above the overlay, so only the wallpaper changes
+            if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        WallScene(true);
+    }
     g_wT0 = GetTickCount64();
-    WallDraw();
-    ShowWindow(g_wHwnd, SW_SHOWNOACTIVATE);
-    SetWindowPos(g_wHwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    for (auto& s : g_strips)  // the bar and frame stay above the overlay, so only the wallpaper changes
-        if (s.hwnd) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    SetTimer(g_wHwnd, kWallTimer, 16, nullptr);
+    g_wBusy = true;
+    FrameKick();
+    SetTimer(g_wHwnd, kWallTimer, g_s.wallMs + 34, nullptr);  // two refreshes later: the compositor starts at the next one
+    InterlockedIncrement(&g_wSetN);  // Windows changes its own picture under the overlay meanwhile
+    if (HANDLE th = CreateThread(nullptr, 0, WallSetThread, new std::wstring(g_wPath), 0, nullptr)) CloseHandle(th);
+    else { WallSet(g_wPath); g_wSetAt = GetTickCount64(); InterlockedDecrement(&g_wSetN); }
+}
+
+// Does what is possible now: takes over a picture that is done, starts the change that was asked for, or has the next picture made
+static void WallPump() {
+    if (!g_wHwnd || g_wBusy) return;
+    if (g_wJobSt == 2) {
+        WallJob j = std::move(g_wJob);
+        g_wJob = WallJob();
+        g_wJobSt = 0;
+        const auto it = std::find(g_wFiles.begin(), g_wFiles.end(), j.path);  // the folder may have changed meanwhile
+        const int i = it == g_wFiles.end() ? -1 : (int)(it - g_wFiles.begin());
+        if (i >= 0 && !j.px) {  // unreadable: drop it
+            g_wFiles.erase(it);
+            if (i < g_wIdx) g_wIdx--;
+            if (g_wWant == j.path) g_wWant.clear();
+        } else if (i >= 0 && (i != g_wIdx || g_wWant == j.path) && j.w == g_wW && j.h == g_wH) {
+            Rel(g_wPre);
+            g_wPre = WallUpload(j.px);
+            if (!g_wPre) {  // the driver was restarted or updated: start again on the new one. This change has no transition, the next one does
+                WallDcDrop();
+                if (WallDcMake()) g_wPre = WallUpload(j.px);
+            }
+            Rel(j.px);
+            g_wReady = std::move(j);
+            g_wHave = true;
+        }
+        Rel(j.px);
+    }
+    if (g_wFiles.size() < 2) { g_wWant.clear(); return; }
+    const bool any = g_wWant == L"*";
+    if (!g_wWant.empty() && g_wHave && (any || g_wWant == g_wReady.path)) {
+        GlassLook now = GlassNow();
+        if (g_wReady.look == now) { WallBegin(); return; }
+        g_wWant = g_wReady.path;  // the glass or the colours were changed since it was made: once more
+        g_wHave = false;
+    }
+    if (g_wJobSt) return;  // it calls back when done
+    if (!g_wWant.empty() && g_wWant != L"*") WallKick(g_wWant);
+    else if (!g_wHave) WallKick(g_wFiles[WallPick()]);
+}
+
+static void WallNext(int force = -1) {  // plays the transition to the next picture (or to file number force); used by the timer, the hot corner, the tray menu and the picker
+    if (!g_wHwnd || g_wFiles.size() < 2 || (g_wBusy && force < 0)) return;
+    g_wWant = force >= 0 ? g_wFiles[force] : L"*";
+    WallPump();
 }
 
 static void WallStop() {
@@ -12079,15 +12187,13 @@ static void WallStop() {
         if (IsWindow(g_wHwnd)) DestroyWindow(g_wHwnd);
         g_wHwnd = nullptr;
     }
-    Rel(g_wCur); Rel(g_wNext); Rel(g_wPre); Rel(g_wRt);
-    if (g_wMdc) { if (g_wOldBmp) SelectObject(g_wMdc, g_wOldBmp); DeleteDC(g_wMdc); }
-    if (g_wDib) DeleteObject(g_wDib);
-    g_wMdc = nullptr; g_wDib = g_wOldBmp = nullptr;
-    g_wBusy = false;
+    WallDcDrop();
+    g_wBusy = g_wHave = false;
+    g_wWant.clear();
     g_wPath.clear();
     g_wScanned.clear();
     g_wFiles.clear();
-    g_wIdx = g_wPreIdx = -1;
+    g_wIdx = -1;
 }
 
 static std::vector<std::wstring> ScanPics(std::wstring dir, bool sub = false) {  // the pictures in a folder (or the one picture), sorted
@@ -12116,8 +12222,6 @@ static std::vector<std::wstring> ScanPics(std::wstring dir, bool sub = false) { 
 static void WallScan() { g_wFiles = ScanPics(g_s.wallFolder); }
 
 static bool WallCreate() {
-
-
     static bool reg;
     if (!reg) {
         WNDCLASSW wc{};
@@ -12128,38 +12232,13 @@ static bool WallCreate() {
         reg = true;
     }
     int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
-    g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED, L"WhSidebarWallpaper", L"", WS_POPUP, g_mon.left, g_mon.top, W, H, nullptr, nullptr,
+    g_wHwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, L"WhSidebarWallpaper", L"", WS_POPUP, g_mon.left, g_mon.top, W, H, nullptr, nullptr,
                               GetModuleHandle(nullptr), nullptr);
     if (!g_wHwnd) return false;  // layered + transparent: clicks pass through
     g_wW = W;
     g_wH = H;
-    HDC sdc = GetDC(nullptr);
-    g_wMdc = CreateCompatibleDC(sdc);
-    BITMAPINFO bi{};
-    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = W;
-    bi.bmiHeader.biHeight = -H;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    void* bits;
-    g_wDib = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    ReleaseDC(nullptr, sdc);
-    if (g_wDib) {
-        g_wOldBmp = (HBITMAP)SelectObject(g_wMdc, g_wDib);
-        D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(
-            D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-            0, 0, D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE);
-        g_d2d->CreateDCRenderTarget(&p, &g_wRt);
-    }
-    if (!g_wRt) {
-        if (g_wMdc) { if (g_wOldBmp) SelectObject(g_wMdc, g_wOldBmp); DeleteDC(g_wMdc); }
-        if (g_wDib) DeleteObject(g_wDib);
-        g_wMdc = nullptr; g_wDib = g_wOldBmp = nullptr;
-        DestroyWindow(g_wHwnd);
-        g_wHwnd = nullptr;
-        return false;
-    }
+    SetLayeredWindowAttributes(g_wHwnd, 0, 255, LWA_ALPHA);
+    WallDcMake();
     return true;
 }
 
@@ -12171,15 +12250,18 @@ static void WallApply() {
         WallScan();
         g_wScanned = g_s.wallFolder;
         Rel(g_wCur); Rel(g_wNext); Rel(g_wPre);
-        g_wBusy = false;
-        g_wIdx = g_wPreIdx = -1;
+        g_wBusy = g_wHave = false;
+        g_wWant.clear();
+        g_wPath.clear();
+        g_wIdx = -1;
     }
     if (g_wFiles.empty()) { Wh_Log(L"Wallpaper folder has no pictures"); return; }
     if (!g_wHwnd && !WallCreate()) { Wh_Log(L"Wallpaper window could not attach to the desktop"); g_wScanned.clear(); return; }
-    if (!g_wCur) {
+    if (g_wPath.empty()) {
         g_wIdx = g_s.wallShuffle ? WallPick() : 0;
-        D2D1_SIZE_U px = D2D1::SizeU(g_wW, g_wH);
-        g_wCur = WallLoad(g_wFiles[g_wIdx], px.width, px.height);
+        IWICBitmap* px = g_wic ? WallDecode(g_wic, g_wFiles[g_wIdx], g_wW, g_wH) : nullptr;
+        g_wCur = WallUpload(px);
+        Rel(px);
         g_wPath = g_wFiles[g_wIdx];
         g_wLast = GetTickCount64();
         WallSet(g_wPath);
@@ -12190,21 +12272,8 @@ static void WallTick() {  // from the 500 ms refresh
     if (!g_s.wallOn) return;
     if (g_wHwnd && !IsWindow(g_wHwnd)) WallApply();
     if (!g_wHwnd || g_wBusy || g_wFiles.size() < 2) return;
-    if (!g_wPre) {  // decode the next picture while nothing is moving, so a change starts at once
-        if (g_wJobSt == 0) {
-            g_wJob = {g_wFiles[WallPick()], (UINT)g_wW, (UINT)g_wH};
-            g_wJobSt = 1;
-            if (HANDLE t = CreateThread(nullptr, 0, WallDecodeThread, nullptr, 0, nullptr)) CloseHandle(t); else g_wJobSt = 0;
-        } else if (g_wJobSt == 2) {
-            const auto it = std::find(g_wFiles.begin(), g_wFiles.end(), g_wJob.path);  // the folder may have changed meanwhile
-            const int i = it == g_wFiles.end() ? -1 : (int)(it - g_wFiles.begin());
-            if (i >= 0 && !g_wJob.px) { g_wFiles.erase(it); if (i < g_wIdx) g_wIdx--; }  // unreadable: drop it
-            else if (i >= 0 && i != g_wIdx && g_wRt && g_wJob.w == (UINT)g_wW && g_wJob.h == (UINT)g_wH) { g_wRt->CreateBitmapFromWicBitmap(g_wJob.px, &g_wPre); g_wPreIdx = i; }
-            Rel(g_wJob.px);
-            g_wJobSt = 0;
-        }
-        if (!g_wPre) return;
-    }
+    WallPump();  // makes the next picture ready while nothing is moving, so a change starts at once
+    if (g_wBusy || !g_wHave) return;
     if (g_s.wallMin > 0 && GetTickCount64() - g_wLast >= (ULONGLONG)g_s.wallMin * 60000) WallNext();
 }
 
@@ -12276,7 +12345,7 @@ static void WpkFinish() {
 
 // Sets a picture: the engine plays its transition to it; with the engine off Windows just switches
 static void WallGo(const std::wstring& path) {
-    if (g_wHwnd && g_wRt && !g_wBusy && g_s.wallOn) {
+    if (g_wHwnd && g_s.wallOn) {
         int idx = -1;
         for (int i = 0; i < (int)g_wFiles.size(); i++) if (!_wcsicmp(g_wFiles[i].c_str(), path.c_str())) idx = i;
         if (idx < 0) { g_wFiles.push_back(path); idx = (int)g_wFiles.size() - 1; }
@@ -15627,18 +15696,20 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             PostThreadMessage(g_threadId, g_msgReload, 0, 0);
             return 0;
         case WM_APP + 48: SnipExpand(w); return 0;  // a snippet key was typed
-        case WM_APP + 43:  // the traveller: one frame per screen refresh for everything that moves
+        case WM_APP + 43: {  // the traveller: one frame per screen refresh for everything that moves
             if (!side) return 0;
             if (g_swPump) { g_swPump = false; if (g_sw) SwTick(); }
             if (g_ovPump) { g_ovPump = false; if (g_ov) OverlayTick(); }
             if (g_slideRun) BarSlideStep();
+            const bool blend = g_wBusy && (g_acAnim || g_glassFade);
+            if (blend) TransitionStep();
             if (g_animOn) {
                 const double now = NowMs();
                 const float dt = (float)std::clamp((now - g_animLast) / 1000.0, 0.0, 0.05);
                 g_animLast = now;
                 if (!StepAnims(dt)) g_animOn = false;
                 Redraw();
-            } else if (CharSeen()) Redraw();  // the whole bar: redrawing only a box round the figure left smoke and trails behind
+            } else if (blend || CharSeen()) Redraw();  // the whole bar: redrawing only a box round the figure left smoke and trails behind
             if (g_charOn) {
                 LASTINPUTINFO li{sizeof(li)};
                 g_charNap = g_s.barCharReact && !g_charHop && GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
@@ -15646,6 +15717,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_trailRun) TrailTick();
             g_charPending = 0;  // only now, after the work: the pump then always leaves a gap in which input and timers get through
             return 0;
+        }
         case WM_SCAN: {  // the worker's answers
             std::unique_ptr<ScanOut> o((ScanOut*)l);
             if (side) ScanTake(*o);

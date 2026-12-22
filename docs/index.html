@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FrameShell: a slim bar and a thin frame for Windows 11</title>
-<meta name="description" content="FrameShell replaces the Windows taskbar with a slim bar and a thin screen frame. Native, tiny, for ARM64, x64 and x86. Flyouts, glass effects, touchpad gestures, a window switcher, Spotlight search, a desktop clock and a music visualizer.">
+<title>FrameShell: make your Windows 11 desktop yours, then get things done</title>
+<meta name="description" content="FrameShell replaces the Windows 11 taskbar with a slim bar and a thin screen frame. Themes, glass, icon styles and a desktop clock on one side; Spotlight search, a window switcher, gestures and workspaces on the other. Free and native, for ARM64, x64 and x86.">
 <link rel="canonical" href="https://limat3.github.io/FrameShell/">
-<meta name="theme-color" content="#0f1020">
+<meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
-<meta property="og:title" content="FrameShell: a slim bar and a thin frame for Windows 11">
-<meta property="og:description" content="A native bar, flyouts, glass, gestures, a window switcher and a music disc for your Windows 11 desktop. Free, tiny, ARM64, x64 and x86.">
+<meta property="og:title" content="FrameShell: make your Windows 11 desktop yours">
+<meta property="og:description" content="Eight themes, nine icon styles, glass and a desktop clock. Spotlight, a window switcher, gestures and workspaces. Free, for ARM64, x64 and x86.">
 <meta property="og:url" content="https://limat3.github.io/FrameShell/">
 <meta property="og:image" content="https://limat3.github.io/FrameShell/img/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -19,53 +19,45 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">Skip to the content</a>
-
-<aside class="side" aria-label="Site">
-  <a class="brand" href="#home"><img src="img/icon.png" alt="" width="28" height="28"><span>FrameShell</span></a>
+<header class="bar">
+  <a class="brand" href="#home"><img src="img/icon.png" alt="" width="26" height="26"><span>FrameShell</span></a>
   <nav aria-label="Sections">
-    <a href="#home" class="on">Home</a>
-    <a href="#bar">The bar</a>
-    <a href="#look">Looks</a>
-    <a href="#widget">Desktop widget</a>
-    <a href="#control">Windows and gestures</a>
-    <a href="#tools">Small tools</a>
-    <a href="#settings">Settings</a>
-    <a href="#new">What’s new</a>
+    <a href="#looks">Make it yours</a>
+    <a href="#productivity">Get things done</a>
     <a href="#install">Install</a>
     <a href="#manual">Cheat sheet</a>
-    <a href="#limits">Limits</a>
-    <a href="#credits">Credits</a>
+    <a href="#new">What’s new</a>
   </nav>
-  <div class="side-foot">
-    <div class="swatches" role="radiogroup" aria-label="Page colour">
-      <button type="button" role="radio" aria-checked="true" data-c="dusk" aria-label="Dusk" style="--s:#8ea6ff"></button>
-      <button type="button" role="radio" aria-checked="false" data-c="mint" aria-label="Mint" style="--s:#5fe0b8"></button>
-      <button type="button" role="radio" aria-checked="false" data-c="ember" aria-label="Ember" style="--s:#ffb15c"></button>
-      <button type="button" role="radio" aria-checked="false" data-c="ocean" aria-label="Ocean" style="--s:#6cb4ff"></button>
-      <button type="button" role="radio" aria-checked="false" data-c="rose" aria-label="Rose" style="--s:#ff8fbf"></button>
-    </div>
-    <div class="clock" aria-hidden="true"><b id="clk">--:--</b><span id="day"></span></div>
-  </div>
-</aside>
-
+  <span class="clock" id="clk" aria-hidden="true"></span>
+</header>
 <main id="main">
 
 <section id="home" class="hero">
-  <div class="hero-text">
-    <p class="eyebrow">Windows 11 · ARM64, x64 and x86</p>
-    <h1>A slim bar and a thin frame for your screen.</h1>
-    <p class="lead">FrameShell sits where the taskbar was. Your apps, quick settings and clock live on a slim bar, and a thin frame with rounded corners runs round the edge of the screen, the way it does on the tiling desktops people build on Linux. It is a single native program, and the rest of this page is a tour of what it does.</p>
-    <p class="cta">
-      <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.8</a>
-      <a class="btn ghost" href="https://github.com/limat3/FrameShell">Source on GitHub</a>
-    </p>
-    <p class="note">About 5 MB. Unzip it and run <code>frameshell.exe</code>. Nothing to install. <a href="https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4">Watch the demo video</a>.</p>
-  </div>
-  <figure class="hero-shot">
-    <img src="img/hero.jpg" alt="A Windows desktop with the FrameShell bar along the bottom, a thin frame round the screen and the round music disc widget in the middle." width="1600" height="1000">
-    <figcaption>The bar along the bottom, the frame round the edge and the music disc widget in the middle.</figcaption>
+  <h1>Make your desktop yours. Then get things done.</h1>
+  <p class="lead">FrameShell puts a slim bar and a thin frame where the Windows 11 taskbar was. Change how all of it looks in one click, and find, switch and tidy your windows without hunting for them.</p>
+  <p class="cta">
+    <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.8</a>
+    <a class="btn ghost" href="https://github.com/limat3/FrameShell">Source on GitHub</a>
+  </p>
+  <p class="note">Free. Unzip it and run <code>frameshell.exe</code>; nothing to install. <a href="https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4">Watch the demo video</a> (an early version).</p>
+  <figure class="stage" id="stage">
+    <div class="screen">
+      <img id="shot" src="img/theme-amoled.webp" alt="A desktop in the AMOLED theme: a black bar along the bottom with purple icons, a purple clock on the wallpaper and a map window." width="1600" height="1000">
+    </div>
+    <figcaption id="themes">
+      <span class="pick-t">Try a theme</span>
+      <span class="picks" role="group" aria-label="Themes">
+        <button type="button" data-t="macos" aria-pressed="false">macOS</button>
+        <button type="button" data-t="ubuntu" aria-pressed="false">Ubuntu</button>
+        <button type="button" data-t="hyprland" aria-pressed="false">Hyprland</button>
+        <button type="button" data-t="arch" aria-pressed="false">Arch</button>
+        <button type="button" data-t="minimal" aria-pressed="false">Minimal</button>
+        <button type="button" data-t="amoled" aria-pressed="true">AMOLED</button>
+        <button type="button" data-t="pastel" aria-pressed="false">Pastel</button>
+        <button type="button" data-t="neon" aria-pressed="false">Neon</button>
+      </span>
+    </figcaption>
   </figure>
   <dl class="facts">
     <div><dt>Version</dt><dd>2.1.8</dd></div>
@@ -75,759 +67,213 @@
   </dl>
 </section>
 
-<section id="bar">
-  <h2>The bar</h2>
-  <p class="sec-lead">Apps on one side, quick settings and the clock on the other. Put it on any edge of the screen.</p>
-  <div class="barstrip">
-    <figure><img src="img/bar-left.jpg" alt="The left end of the bar: the date and time in an island." width="840" height="80" loading="lazy"><figcaption>The clock, with the calendar one click away.</figcaption></figure>
-    <figure><img src="img/bar-middle.jpg" alt="The middle of the bar: three app icons in an island." width="720" height="80" loading="lazy"><figcaption>Your apps, one icon for each.</figcaption></figure>
-    <figure><img src="img/bar-right.jpg" alt="The right end of the bar: tray, Wi-Fi, Bluetooth, volume, microphone, caffeine, Do Not Disturb, timer, battery and weather buttons." width="840" height="80" loading="lazy"><figcaption>Quick settings.</figcaption></figure>
-  </div>
+<section id="looks" class="chapter looks">
+  <header class="ch">
+    <h2>Make it yours</h2>
+    <p>The bar, the frame, the icons, the colours, the clock on the wallpaper. Take a ready-made look or change every part.</p>
+  </header>
 
-  <div class="cols">
-      <h3>Apps</h3>
+  <article class="row">
+    <div class="txt">
+      <h3>One click, a whole new look</h3>
+      <p>A theme changes the bar, frame, icons, font, colours, glass and desktop clock together, and the old look melts softly into the new one. Your pinned apps, buttons and wallpaper stay.</p>
       <ul>
-        <li>Pinned apps come first, then the ones that are running, one icon for each window.</li>
-        <li>A dot marks a running app, a pill marks the focused one, and a dimmed icon is minimized.</li>
-        <li>The active app’s name sits next to its icon, in a neon glow that slowly changes colour.</li>
-        <li>Scroll the mouse wheel over the icons to cycle through windows.</li>
-        <li>Drag a program, shortcut, file or folder onto the bar to pin it.</li>
-        <li>Right-click an icon, or the window title, for CPU and memory use, pin, window controls, always on top and end task.</li>
-        <li>Apps, quick settings and the clock can each sit at the start, centre or end of the bar.</li>
+        <li>Eight ready-made themes, and room for twelve of your own.</li>
+        <li>The bar goes on any edge: solid, floating islands, or the Hyprland look with workspace dots and ring gauges.</li>
+        <li>Background, accent and text colours can follow your wallpaper.</li>
       </ul>
-    </article>
-    <article>
-      <h3>Quick settings</h3>
-      <p>Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, a Pomodoro timer, media controls, the weather and the clock with its calendar. Each button opens a flyout with its own sliders, switches and lists.</p>
-      <ul>
-        <li>Sound has an output and input device picker, with a tick on the current one.</li>
-        <li>Every slider takes the mouse wheel and dragging.</li>
-        <li>Caffeine keeps the PC awake for 30 minutes, 1 hour, 2 hours or until you turn it off, also with the lid closed.</li>
-        <li>Battery shows power draw, health, cycles and time left.</li>
-        <li>The calendar can list events from ICS links you add in settings, and warn you before a meeting starts.</li>
-        <li>Shift and drag a button to reorder it.</li>
-      </ul>
-    </article>
-  </div>
+    </div>
+    <figure><img src="img/set-themes.webp" alt="The Themes page in settings, in black and purple, with small pictures of the eight themes." width="900" height="700" loading="lazy"></figure>
+  </article>
 
-  <div class="flyouts">
-    <figure><img src="img/flyout-sound.jpg" alt="The sound flyout: a volume slider, a mute switch and the list of output devices." width="360" height="285" loading="lazy"><figcaption>Sound</figcaption></figure>
-    <figure><img src="img/flyout-battery.jpg" alt="The battery flyout: percentage, power draw, health, cycle count and time left." width="320" height="275" loading="lazy"><figcaption>Battery</figcaption></figure>
-    <figure><img src="img/flyout-calendar.jpg" alt="The calendar flyout for the month, with today circled." width="320" height="410" loading="lazy"><figcaption>Calendar</figcaption></figure>
-    <figure><img src="img/flyout-tray.jpg" alt="The tray apps list with a count of running tray apps and a Printers row." width="330" height="310" loading="lazy"><figcaption>Tray apps</figcaption></figure>
-    <figure><img src="img/meeting-flyout.png" alt="The meetings flyout: two upcoming meetings with a Join link and an Add or edit meetings row." width="392" height="228" loading="lazy"><figcaption>Meetings</figcaption></figure>
-    <figure><img src="img/meeting-editor.png" alt="The meetings editor with the calendar picker open beside the date field." width="790" height="690" loading="lazy"><figcaption>The Meetings tab</figcaption></figure>
-    <figure><img src="img/wallpaper-picker.png" alt="The wallpaper picker: a filmstrip of wallpapers in the middle of a blurred desktop." width="1920" height="380" loading="lazy"><figcaption>The wallpaper button opens a filmstrip of your wallpapers</figcaption></figure>
-    <figure><img src="img/cursor-trails.png" alt="The eleven cursor trail styles: line, ghost cursors, rocket flame, sparkle dust, bubbles, rainbow ribbon, neon glow, fire and smoke, lightning, comet, and hearts and confetti." width="1130" height="1554" loading="lazy"><figcaption>Cursor trail styles</figcaption></figure>
-    <figure><img src="img/cursor-trails-more.png" alt="Five more cursor trails: snow, blossom petals, matrix rain, music notes and retro pixels." width="1380" height="500" loading="lazy"><figcaption>Five more cursor trails</figcaption></figure>
-    <figure><img src="img/bar-travellers.png" alt="The thirteen bar travellers on the bar: F1 car, bike, astronaut, comet, basketball, cat, UFO, train, rocket, dinosaur, jet, sailboat and skateboarder." width="1220" height="690" loading="lazy"><figcaption>Bar travellers</figcaption></figure>
-    <figure><img src="img/flyout-pinned.jpg"alt="One menu listing the pinned apps and, under them, the pinned files and folders." width="330" height="250" loading="lazy"><figcaption>Pinned apps and files, in one menu</figcaption></figure>
-  </div>
-  <p class="small">The tray chevron lists the running tray apps, an <b>Eject</b> row for each pendrive or USB disk, and a <b>Printers</b> entry. Right-click a tray app to open it, pin it to the bar, open its folder or end it.</p>
+  <article class="wide">
+    <h3>Nine icon styles, each with its own font</h3>
+    <p>From the top: macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, pixel art and Windows. Pick one and the font follows, or choose any font you have.</p>
+    <figure class="scroll" tabindex="0" aria-label="Nine icon styles, scrolls sideways on a small screen"><img src="img/icons.webp" alt="The same bar drawn nine times, once in each icon style." width="776" height="576" loading="lazy"></figure>
+  </article>
 
-  <h3 class="mt">Activity bubbles</h3>
-  <p>A round bubble beside the quick-settings buttons for each thing the PC is busy with, with the percent in it.</p>
-  <div class="glow">
-    <figure class="shot"><img src="img/activity-bubbles.png" alt="Four round bubbles beside the battery button: charging, a download, a file copy and a busy program, in the filling and the ring look." width="840" height="224" loading="lazy"><figcaption>Above the filling look, below the ring.</figcaption></figure>
-    <table>
-      <thead><tr><th>Activity</th><th>Colour</th><th>Percentage comes from</th></tr></thead>
-      <tbody>
-        <tr><td>Charging</td><td>green</td><td>battery level</td></tr>
-        <tr><td>Download</td><td>blue</td><td>an arrow (browsers give no percentage)</td></tr>
-        <tr><td>File copy, heavy disk use</td><td>yellow</td><td>the Explorer copy dialog, phone and network copies too</td></tr>
-        <tr><td>Busy terminal, editor or server</td><td>violet</td><td>the <code>NN%</code> printed in the terminal</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="small">Two looks: a bubble that fills up like water, or one with a ring that closes around it. Several can show at once. A bubble also shows when a job is paused (yellow breathing), failed (red shake), finished (a check mark) or cancelled (it drains away). Every colour is yours to change.</p>
+  <article class="wide">
+    <h3>Four kinds of glass</h3>
+    <p>For the bar, the frame, the menus and Spotlight. Set the blur, the tint and the bright edge yourself.</p>
+    <div class="g4">
+      <figure><img src="img/glass-frosted.webp" alt="The sound menu in frosted glass." width="600" height="375" loading="lazy"><figcaption>Frosted</figcaption></figure>
+      <figure><img src="img/glass-clear.webp" alt="The sound menu in clear glass." width="600" height="375" loading="lazy"><figcaption>Clear</figcaption></figure>
+      <figure><img src="img/glass-liquid.webp" alt="The sound menu in liquid glass." width="600" height="375" loading="lazy"><figcaption>Liquid</figcaption></figure>
+      <figure><img src="img/glass-mica.webp" alt="The sound menu in mica." width="600" height="375" loading="lazy"><figcaption>Mica</figcaption></figure>
+    </div>
+  </article>
+
+  <article class="wide">
+    <h3>A clock on your wallpaper that dances to your music</h3>
+    <p>A big clock, a glass card or a round music disc, with the date, weather, battery and volume. The music visualizer listens to what the PC plays, never to the microphone, and can also run on the bar or along the frame.</p>
+    <div class="g3">
+      <figure><img src="img/widget-disc.webp" alt="The music disc: clock, song, play buttons and a ring of moving bars." width="840" height="560" loading="lazy"><figcaption>Music disc</figcaption></figure>
+      <figure><img src="img/widget-bigclock.webp" alt="The big clock with the date, the temperature and music bars under it." width="840" height="560" loading="lazy"><figcaption>Big clock</figcaption></figure>
+      <figure><img src="img/widget-card.webp" alt="The glass card with the clock and music bars." width="840" height="560" loading="lazy"><figcaption>Glass card</figcaption></figure>
+    </div>
+  </article>
+
+  <article class="wide">
+    <h3>Bubbles that fill up</h3>
+    <p>A round bubble appears beside the icons while the PC charges, downloads, copies files or runs a long job, with the percent in it. It fills like water, or a ring closes around it.</p>
+    <figure class="clip strip"><video src="img/bubbles.mp4" poster="img/bubbles.webp" width="560" height="60" muted loop playsinline controls preload="none" aria-label="Clip: four bubbles appear on the bar one after another and fill up."></video></figure>
+  </article>
+
+  <article class="wide">
+    <h3>Small things that make you smile</h3>
+    <p>A little traveller runs along the bar behind the icons, and a trail follows the pointer. Both are off until you want them.</p>
+    <div class="g2">
+      <figure><img src="img/travellers.webp" alt="Eighteen travellers: F1 car, bike, astronaut, comet, basketball, cat, UFO, train, rocket, dinosaur, jet plane, sailboat, skateboarder, turtle, helicopter, bee, hot-air balloon and ghost." width="1620" height="582" loading="lazy"><figcaption>18 travellers</figcaption></figure>
+      <figure><img src="img/trails.webp" alt="Sixteen cursor trails: line, ghost cursors, rocket flame, sparkle dust, bubbles, rainbow, neon glow, fire and smoke, lightning, comet, hearts and confetti, snow, blossom petals, matrix rain, music notes and retro pixels." width="1624" height="968" loading="lazy"><figcaption>16 cursor trails</figcaption></figure>
+    </div>
+  </article>
+
+  <h3 class="all">Everything for the look</h3>
+  <dl class="list">
+    <div><dt>Themes</dt><dd>macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel and Neon, plus up to 12 of your own.</dd></div>
+    <div><dt>The bar</dt><dd>Left, right, top or bottom. Solid, floating islands or Hyprland. Any width.</dd></div>
+    <div><dt>The frame</dt><dd>A thin line round the screen with rounded corners, at any thickness.</dd></div>
+    <div><dt>Icons and fonts</dt><dd>Nine icon styles with matching fonts that come with FrameShell.</dd></div>
+    <div><dt>Colours</dt><dd>Your own accent and background, or all three taken from the wallpaper.</dd></div>
+    <div><dt>Bright or dark text</dt><dd>Keeps every label readable on any background.</dd></div>
+    <div><dt>Glass</dt><dd>Frosted, clear, liquid or mica, with blur, tint and edge.</dd></div>
+    <div><dt>Active app name</dt><dd>A neon glow that slowly changes colour, or plain text.</dd></div>
+    <div><dt>Accent buttons</dt><dd>Coloured rounds behind the icons that are switched on.</dd></div>
+    <div><dt>Battery</dt><dd>Eight looks, with the percent beside it.</dd></div>
+    <div><dt>Activity bubbles</dt><dd>Filling or ring, for charging, downloads, copies and busy programs. Your colours.</dd></div>
+    <div><dt>Little traveller</dt><dd>18 figures, a random one, or your own PNG pictures.</dd></div>
+    <div><dt>Cursor trail</dt><dd>16 styles, or a random one each start.</dd></div>
+    <div><dt>Wallpaper engine</dt><dd>Changes the wallpaper on a timer with a fade, wipe, grow or slide. Pick by hand from a filmstrip.</dd></div>
+    <div><dt>Desktop clock</dt><dd>Big clock, glass card or music disc, with weather, battery, volume and your pins.</dd></div>
+    <div><dt>Music visualizer</dt><dd>Rounded bars, mirrored bars, waveform, filled wave or dots; in the clock, on the bar or on the frame.</dd></div>
+    <div><dt>Switcher styles</dt><dd>19 ways for your windows to fly past.</dd></div>
+    <div><dt>Sounds</dt><dd>Soft, glass or retro, and a typing sound. Off by default.</dd></div>
+    <div><dt>Dark settings</dt><dd>The settings window in pure black and electric purple, or light.</dd></div>
+  </dl>
 </section>
 
-<section id="look">
-  <h2>Looks</h2>
-  <p class="sec-lead">Change how the bar is drawn, how much glass is in it, and where the colours come from.</p>
+<section id="productivity" class="chapter prod">
+  <header class="ch">
+    <h2>Get things done</h2>
+    <p>Fewer clicks between you and the window, file, setting or meeting you want.</p>
+  </header>
 
-  <div class="cols">
-    <article>
-      <h3>Floating islands</h3>
-      <p>Instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule. The capsules hang from the screen edge and flow into the frame with a soft curve, and the wallpaper shows between them. They are filled with your accent colour; a switch turns that off for the glass look. Works on all four sides, at any frame thickness.</p>
-    </article>
-    <article>
-      <h3>Colours from the wallpaper</h3>
-      <p>Turn on <i>Colours follow the wallpaper</i> and the background, accent and text colours are picked from the picture. When the wallpaper changes, the three colours blend over the same time as the transition. This page does the same in miniature: pick one of five palettes in the sidebar.</p>
-    </article>
-  </div>
-  <div class="cols">
-    <article>
-      <h3>Little traveller and cursor trail</h3>
-      <p>Two optional extras, both off by default. A small figure (an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train, a rocket, a dinosaur, a jet, a sailboat, a skateboarder, a turtle, a helicopter, a bee, a hot-air balloon or a ghost) travels along the bar and back, behind the icons; you can use your own PNG pictures for it. The cursor trail can be a fading line, ghost cursors, a rocket flame, sparkle dust, bubbles, a rainbow ribbon, a neon glow, fire, lightning, a comet or hearts. Both are on the <i>Glass and trail</i> page.</p>
-    </article>
-    <article>
-      <h3>Bright or dark text</h3>
-      <p>A switch on the theme page keeps text readable on any colour. On a dark background it goes nearly white, on a light one nearly black, in the bar, the flyouts, Spotlight and both overlays. Dimmed labels get brighter too.</p>
-    </article>
-    <article>
-      <h3>Icon styles and the rest</h3>
-      <p>Bar on the left, right, top or bottom. Width, corner radius, font, accent colour, icon style (macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, pixel art, Windows), blur, auto-hide, smart-hide, and hiding the bar on the desktop.</p>
-    </article>
-  </div>
+  <article class="wide">
+    <h3>Swipe or Alt+Tab through your windows</h3>
+    <p>Three fingers on the touchpad, or Alt+Tab. The windows follow your fingers, and the one you pick grows into place. There are 19 styles; the clip shows seven. Recent browser tabs can join in.</p>
+    <figure class="clip"><video src="img/switcher.mp4" poster="img/switcher.webp" width="1280" height="800" muted loop playsinline controls preload="none" aria-label="Clip: six windows move through seven switcher styles, from the carousel to the grid."></video></figure>
+  </article>
 
-  <h3 class="mt">Four kinds of glass</h3>
-  <p>One setting for the bar, the frame, the flyouts and Spotlight: blur amount, tint strength and edge highlight. The glass shows a blurred, tinted copy of your wallpaper. Here is the sound flyout in each.</p>
-  <div class="four">
-    <figure class="shot"><img src="img/glass-frosted.jpg" alt="Frosted glass: acrylic with grain." width="540" height="340" loading="lazy"><figcaption><b>Frosted</b>, acrylic with grain</figcaption></figure>
-    <figure class="shot"><img src="img/glass-clear.jpg" alt="Clear glass: a light tint and a bright edge." width="540" height="340" loading="lazy"><figcaption><b>Clear</b>, light tint, bright edge</figcaption></figure>
-    <figure class="shot"><img src="img/glass-liquid.jpg" alt="Liquid glass: livelier colours and an inner glow." width="540" height="340" loading="lazy"><figcaption><b>Liquid</b>, livelier, inner glow</figcaption></figure>
-    <figure class="shot"><img src="img/glass-mica.jpg" alt="Mica, a tinted glass." width="540" height="340" loading="lazy"><figcaption><b>Mica</b>, tinted</figcaption></figure>
-  </div>
+  <article class="row">
+    <div class="txt">
+      <h3>Spotlight: type, press Enter</h3>
+      <p>Alt+Space opens one box for apps, open windows, files, quick maths and notes. A small helper indexes your files, so results come as you type.</p>
+      <ul>
+        <li>Hide any file or folder from search. System folders are left out by default.</li>
+        <li>Type a sum and get the answer.</li>
+        <li>Type a thought and save it as a note.</li>
+      </ul>
+    </div>
+    <figure><img src="img/spotlight.webp" alt="Spotlight over a map window. The word trip finds a note, a photo folder, a web page and a spreadsheet." width="1260" height="700" loading="lazy"></figure>
+  </article>
 
-  <div class="cols">
-    <article>
-      <h3>Wallpaper engine</h3>
-      <p>Point it at a folder of pictures and the bar changes your wallpaper on a timer, with a transition: fade, wipe, grow from the pointer, slide, or a random one. Change it by hand from a hot corner or the tray menu. The transition plays in a click-through overlay for about a second and then the real Windows wallpaper stays, so nothing runs while idle.</p>
-    </article>
-    <article>
-      <h3>Screen frame</h3>
-      <p>The thin frame has rounded inner corners and can be any thickness. It can show the music visualizer as a line that swells with the bass, and the bar flows into it.</p>
-    </article>
-  </div>
-</section>
+  <article class="row flip">
+    <div class="txt">
+      <h3>See every window at once</h3>
+      <p>The Activities overview spreads your windows and recent browser tabs over the screen. Type to filter, click to go there, or close one with its X. Open it from a hot corner, a gesture or Alt+Tab.</p>
+    </div>
+    <figure><img src="img/overview.webp" alt="The Activities overview: six windows and two browser tabs in a grid, with a search box on top." width="1440" height="900" loading="lazy"></figure>
+  </article>
 
-<section id="widget">
-  <h2>Desktop widget and music visualizer</h2>
-  <p class="sec-lead">A clock, the day and the date on the desktop, behind your windows. It is off until you turn it on, and so is every part of it.</p>
+  <article class="row">
+    <div class="txt">
+      <h3>Quick settings that fit in one button</h3>
+      <p>Wi-Fi, Bluetooth, sound, brightness, Do Not Disturb, Caffeine, a timer and your music. A bar at the side folds them into a single button, so your apps get about twice the room.</p>
+      <ul>
+        <li>Pick the sound output and input without opening Windows Settings.</li>
+        <li>Caffeine keeps the PC awake, also with the lid closed.</li>
+        <li>Drag a slider, or roll the mouse wheel over it.</li>
+      </ul>
+    </div>
+    <figure class="tall"><img src="img/quick.webp" alt="The quick settings menu beside a bar on the left: round switches, two sliders, the song and the battery." loading="lazy" width="480" height="540"></figure>
+  </article>
 
-  <div class="widgets">
-    <figure class="shot"><img src="img/widget-disc.jpg" alt="The round music disc widget with the clock, the date and the play buttons, on a dusk wallpaper." width="1100" height="688" loading="lazy"><figcaption><b>Music disc</b>, round, with the song.</figcaption></figure>
-    <figure class="shot"><img src="img/widget-clock.jpg" alt="The big clock widget with the day and date under it on a green wallpaper." width="900" height="562" loading="lazy"><figcaption><b>Big clock</b>, with the day and date under it.</figcaption></figure>
-    <figure class="shot"><img src="img/widget-card.jpg" alt="The glass card widget on an amber and rose wallpaper." width="900" height="562" loading="lazy"><figcaption><b>Glass card</b>, on a rounded panel.</figcaption></figure>
-  </div>
+  <article class="wide">
+    <h3>Live numbers, only if you want them</h3>
+    <p>CPU, memory, disk, temperature, power, network speed and weather, each a small button you switch on. Click one to see its last minute as a graph.</p>
+    <figure class="scroll" tabindex="0" aria-label="Live buttons, scrolls sideways on a small screen"><img src="img/live.webp" alt="Six live buttons on the bar with their numbers, and the clock." width="510" height="56" loading="lazy"></figure>
+  </article>
 
-  <div class="cols">
-    <article>
-      <h3>The widget</h3>
-      <ul>
-        <li>Starts in the middle of the screen. Right-click it to move it (it remembers the spot) or to centre it again.</li>
-        <li>Colours follow the wallpaper: a gradient of the picture’s own hues, light or dark to suit it. Or use your accent colour, or plain light and dark.</li>
-        <li>The text has an outline in whichever of light and dark contrasts with it.</li>
-        <li>Optional seconds and weather. Pick any installed font from a dropdown.</li>
-        <li>It stays visible when you use Show desktop or the three-finger swipe down.</li>
-        <li>A small folder button opens one menu with your pinned apps and your pinned files and folders.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>The music disc</h3>
-      <ul>
-        <li>A ring of bars that moves with the sound, around a glass disc.</li>
-        <li>Inside: the clock, the date, the weather, the song and the artist. The song can be hidden.</li>
-        <li>A progress arc runs round the rim of the disc as the song plays.</li>
-        <li>Previous, play or pause, and next. They talk to the Windows media session, so Spotify, browsers and most players work. If an app has no session, the media key is sent instead.</li>
-      </ul>
-    </article>
-  </div>
+  <article class="row flip">
+    <div class="txt">
+      <h3>Your next meeting, and the notes for it</h3>
+      <p>Add a meeting or a private calendar link. FrameShell reminds you a few minutes before, and one click joins the call on Meet, Teams or Zoom. Meeting mode opens your calendar and a notepad with the date already in it.</p>
+    </div>
+    <figure><img src="img/meeting-flyout.png" alt="The meetings menu: a design review in 25 minutes with a Join link, and a weekly sync tomorrow." loading="lazy" width="392" height="255"></figure>
+  </article>
 
-  <h3 class="mt">The visualizer</h3>
-  <p>It listens to whatever your PC plays, not to a microphone. Show it in any of three places, each with its own switch:</p>
-  <ul>
-    <li><b>In the widget</b>, as the ring of the disc or a strip under the clock.</li>
-    <li><b>On the bar</b>, faintly, behind the app icons.</li>
-    <li><b>Along the frame</b>, as a thin line that glows and swells with the bass.</li>
-  </ul>
-  <p>Five looks (rounded bars, mirrored bars, a waveform line, a filled wave, dots) and a sensitivity setting.</p>
-  <figure class="shot fonts"><img src="img/widget-disc-vis.jpg" alt="The music disc with the visualizer: a ring of tall and short bars round the glass disc on a blue wallpaper." width="1100" height="688" loading="lazy"><figcaption>The disc with the visualizer on, playing a test tone.</figcaption></figure>
-</section>
+  <article class="row">
+    <div class="txt">
+      <h3>Rewrite, without the cloud</h3>
+      <p>Paste a rough message and get a clear one in the tone you pick. The language model runs on your own PC, so nothing you write leaves it.</p>
+    </div>
+    <figure><img src="img/rewrite.webp" alt="The Rewrite window: a rough message on top, the polite version under it." loading="lazy" width="725" height="472"></figure>
+  </article>
 
-<section id="control">
-  <h2>Windows and gestures</h2>
-  <p class="sec-lead">Find a window, switch to it, or get rid of the rest, with the mouse, the keyboard or the touchpad.</p>
-
-  <div class="cols">
-    <article>
-      <h3>Window switcher and Alt+Tab</h3>
-      <p>A full-screen overlay of your open windows with live previews. A three-finger swipe follows your fingers, and lifting picks the card in the middle. The picked card then morphs into its real window while the rest fade away.</p>
-      <ul>
-        <li><b>Nineteen styles:</b> card carousel, coverflow, icon strip, stacked deck, Flip 3D, fan, filmstrip, time tunnel, orbit, vertical wheel, staircase, spotlight stage, side stage, cinema, then and now, grid, mosaic, title list and magnifying dock.</li>
-        <li><b>Alt+Tab:</b> hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the same style as the gesture or its own.</li>
-        <li>Choose the animation speed, live previews or icons only, and which windows count: all, one per app, or this virtual desktop.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Activities overview</h3>
-      <p>A live grid of your windows over a veil of your theme colour and the blurred wallpaper. Type to filter, move with the arrows, press Enter or click, and the tile glides back onto the real window. Open it from a hot corner or a gesture.</p>
-      <h3>Spotlight search</h3>
-      <p>One box for apps, open windows, pinned files and quick maths. Open it with a corner, a gesture or Alt+Space. File search uses <code>fsindex.exe</code>, a helper that indexes your files once with administrator rights, and you can hide any file or folder from it. System folders are left out by default.</p>
-    </article>
-  </div>
-
-  <div class="cols">
-    <article>
-      <h3>Hot corners</h3>
-      <p>Hold the pointer in a screen corner for the delay you set. Each corner can run:</p>
-      <p class="chips"><span>Activities overview</span><span>Spotlight</span><span>Task view</span><span>Show desktop</span><span>Start menu</span><span>Lock the PC</span><span>Turn the display off</span><span>Previous app</span><span>Screenshot</span><span>Pinned apps list</span><span>Pinned files list</span></p>
-      <p class="small">Corners pause while a screenshot overlay is up.</p>
-    </article>
-    <article>
-      <h3>Touchpad gestures</h3>
-      <p>On a Precision Touchpad, three-finger and four-finger taps and swipes (left, right, up, down) can each run an action. Pick from any hot-corner action, plus next wallpaper, the window switcher, middle click, play or pause, the quick tools below, and, with four fingers, volume and brightness. Swipe sensitivity is low, medium or high.</p>
-    </article>
-  </div>
-</section>
-
-<section id="tools">
-  <h2>Small tools</h2>
-  <p class="sec-lead">Each of these can be put on a gesture or a corner.</p>
-  <div class="tools">
-    <article><h3>Focus mode</h3><p>Starts the Pomodoro timer and silences notifications. The next gesture ends it.</p></article>
-    <article><h3>Quick notes and meetings</h3><p>One window with two tabs. <i>Notes</i> is a small notepad, kept as plain text in <code>%APPDATA%\FrameShell\notes.txt</code>. <i>Meetings</i> holds your meeting links and times. A touchpad gesture or hot corner can open either tab.</p></article>
-    <article><h3>Clipboard history</h3><p>The last things you copied, held in memory only and never written to disk. Items that password managers mark private are skipped.</p></article>
-    <article><h3>Screenshot and read the text</h3><p>Snip an area. Windows OCR reads its text and copies it.</p></article>
-    <article><h3>Meetings button and reminders</h3><p>A small camera icon, by default beside the clock (or at the start, centre or end of the bar, your choice), lists your next meetings. Add one with a title, a link, a time and how many minutes before to be reminded (5 by default). Add a private calendar link (ICS) from Google or Outlook on the <i>Meetings</i> settings page and its events appear too, with a Join link when they have a Meet, Teams or Zoom address. To copy one of your meetings into Google Calendar, press <i>Google Calendar</i> in the editor: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.</p></article>
-    <article><h3>Meeting mode</h3><p>Opens your calendar and the notepad with a dated heading.</p></article>
-    <article><h3>Research mode</h3><p>Opens a page you chose and the notepad.</p></article>
-    <article><h3>Sort my downloads</h3><p>Off by default. Each finished file moves into <code>Downloads\2026-12\website</code> (or website first). Files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app’s name. A file with no known source stays put, and only files that appear after FrameShell starts are moved.</p></article>
-    <article><h3>Updates</h3><p>30 seconds after it starts, FrameShell looks at the latest release of this repo. If there is a newer one it asks, downloads it, replaces its own files and restarts. You can turn that off, or press <i>Check now</i>.</p></article>
-  </div>
-</section>
-
-<section id="settings">
-  <h2>The settings window</h2>
-  <p class="sec-lead">Right-click an empty part of the bar, or the tray icon. Changes apply when you press <i>Save and apply</i>.</p>
-  <p>Pages are grouped under Look, Bar, Controls, Tools and System. The search box (or Ctrl+F) finds a setting by name on any page. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on.</p>
-  <div class="strip-ctl"><button type="button" data-d="-1" aria-label="Previous screenshots">&#8249;</button><button type="button" data-d="1" aria-label="Next screenshots">&#8250;</button></div>
-  <div class="strip" id="strip" tabindex="0" role="group" aria-label="Screenshots of the settings pages, scroll sideways">
-    <figure><img src="img/settings-theme.png" alt="Settings: theme and colours." width="1235" height="960" loading="lazy"><figcaption>Theme and colours</figcaption></figure>
-    <figure><img src="img/settings-barframe.png" alt="Settings: bar and frame." width="1235" height="960" loading="lazy"><figcaption>Bar and frame</figcaption></figure>
-    <figure><img src="img/settings-glow.png" alt="Settings: icons and bubbles." width="1235" height="960" loading="lazy"><figcaption>Icons and bubbles</figcaption></figure>
-    <figure><img src="img/settings-glass.png" alt="Settings: glass and trail." width="1235" height="960" loading="lazy"><figcaption>Glass and trail</figcaption></figure>
-    <figure><img src="img/settings-layout.png" alt="Settings: layout and clock." width="1235" height="960" loading="lazy"><figcaption>Layout and clock</figcaption></figure>
-    <figure><img src="img/settings-buttons.png" alt="Settings: buttons." width="1235" height="960" loading="lazy"><figcaption>Buttons</figcaption></figure>
-    <figure><img src="img/settings-live.png" alt="Settings: live buttons." width="1235" height="960" loading="lazy"><figcaption>Live buttons</figcaption></figure>
-    <figure><img src="img/settings-touchpad.png" alt="Settings: touchpad." width="1235" height="960" loading="lazy"><figcaption>Touchpad</figcaption></figure>
-    <figure><img src="img/settings-switcher.png" alt="Settings: window switcher." width="1235" height="960" loading="lazy"><figcaption>Window switcher</figcaption></figure>
-    <figure><img src="img/settings-corners.png" alt="Settings: mouse and corners." width="1235" height="960" loading="lazy"><figcaption>Mouse and corners</figcaption></figure>
-    <figure><img src="img/settings-files.png" alt="Settings: search and files." width="1235" height="960" loading="lazy"><figcaption>Search and files</figcaption></figure>
-    <figure><img src="img/settings-meetings.png" alt="Settings: the Meetings page, with the button switch and position, the reminder switch and lead time, and calendar links." width="1235" height="960" loading="lazy"><figcaption>Meetings</figcaption></figure>
-    <figure><img src="img/settings-widget.png" alt="Settings: desktop widget, with the style, colours, font and music visualizer switches." width="1235" height="960" loading="lazy"><figcaption>Desktop widget</figcaption></figure>
-    <figure><img src="img/settings-general.png" alt="Settings: general." width="1235" height="960" loading="lazy"><figcaption>General</figcaption></figure>
-  </div>
-  <p class="small">Two pages are left out of this strip because they show folders on the author’s own PC: Pinned apps, and Hidden from search. Wallpaper is the page where you pick the folder of pictures.</p>
-</section>
-
-<section id="new">
-  <h2>What’s new</h2>
-  <p class="sec-lead">The last few releases. The full list is on the <a href="https://github.com/limat3/FrameShell/releases">releases page</a>.</p>
-  <div class="news">
-    <article>
-      <h3>2.1.8</h3>
-      <ul>
-        <li>A bar at the side folds the quick settings into one button, as in GNOME: the apps get about twice the room.</li>
-        <li>The network flyout shows what the current Wi-Fi connection has downloaded and uploaded.</li>
-        <li>Caffeine keeps the PC running with the lid closed: only the screen goes off, every program goes on working.</li>
-        <li>The Activities overview no longer freezes when the window you pick belongs to a busy program.</li>
-        <li>Activity bubbles instead of the glow: a round bubble with the percent for charging, downloads, file copies and busy programs. It fills up like water, or a ring closes around it.</li>
-        <li>Live buttons as on a Mac: CPU, memory, disk, temperature and power, each an icon in your icon style with its number beside it.</li>
-        <li>Themes, icons and fonts go together: a theme or an icon style brings its font, and accent rounds only where they belong.</li>
-        <li>The network speed is right again on PCs where Windows lists a card more than once, and reading it no longer holds the bar up.</li>
-        <li>The font follows the icon style: each of the nine styles has a matching font. It comes with FrameShell, and a new font shows at once.</li>
-        <li>A new battery icon in the macOS style: an outline with a bar inside, a lightning bolt while charging, the percent beside it, and no round behind it. It stands upright on a bar at the side.</li>
-        <li>The brightness button has the same accent round as the other buttons.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.7</h3>
-      <ul>
-        <li>Themes: one click changes the bar, frame, icons, colours, glass and widget style together. Eight ready-made ones, and up to twelve looks of your own.</li>
-        <li>Saving settings no longer blinks: the old look melts softly into the new one.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.6</h3>
-      <ul>
-        <li>Bar and frame on every screen: the other screens get a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. New, and tested with a simulated second screen only.</li>
-        <li>The wallpaper transition plays on all screens at the same time.</li>
-        <li>Fixed: a full-screen program on another screen no longer hides the main bar.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.5</h3>
-      <ul>
-        <li>The wallpaper picker opens right away, with its pictures already there: small thumbnails are loaded before you click.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.4</h3>
-      <ul>
-        <li>Removed: Explorer folders following the wallpaper colour. If it was on, the normal folder icons come back by themselves.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.3</h3>
-      <ul>
-        <li>The wallpaper picker scrolls smoothly: the graphics card draws it, and the small pictures load in the background.</li>
-        <li>Fixed: slow touchpad scrolling in the picker works, and so do sideways swipes.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.2</h3>
-      <ul>
-        <li>Fixed: the wallpaper engine is smooth now. Its transitions run at every screen refresh, and the bar no longer freezes before a change.</li>
-        <li>Fixed: picking a wallpaper while another one is still arriving is no longer lost.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.1</h3>
-      <ul>
-        <li>A new welcome guide: one small picture of your screen shows every choice as you make it, and each page turns into the next.</li>
-        <li>The guide now offers the Hyprland look and a card for your own colours, and it works with the keyboard.</li>
-        <li>Fixed: leaving the guide after trying a theme turns "colours from the wallpaper" back on, if it was on before.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.1.0</h3>
-      <ul>
-        <li>A big release with everything from 2.0.1 to 2.0.6 below: the Hyprland look, eight icon styles, workspaces, dark Settings, and battery and volume on the desktop widget.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.6</h3>
-      <ul>
-        <li>Eight new icon styles, among them macOS, Hyprland, Arch Linux and GNOME.</li>
-        <li>Each gauge on the Hyprland bar can be switched on or off.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.5</h3>
-      <ul>
-        <li>Hyprland look: icons and text follow the wallpaper behind them, so they can be read on light and dark pictures.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.4</h3>
-      <ul>
-        <li>The desktop widget shows the battery percentage and a volume button.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.3</h3>
-      <ul>
-        <li>Dark mode for the Settings window: pure black with electric purple.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.2</h3>
-      <ul>
-        <li>A Hyprland look for the bar: workspace dots, the clock in the middle, a volume bar, ring gauges and a power button.</li>
-        <li>Workspace dots in every look: one per Windows desktop. Click to switch, right-click for your saved workspaces.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.1</h3>
-      <ul>
-        <li>Workspaces: save the windows you have open as a set, and bring them all back in place with one click.</li>
-        <li>Open the list from the new bar button, with Win+Ctrl+W, or from a swipe or a screen corner.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>2.0.0</h3>
-      <ul>
-        <li>Settings has a new look in the style of Ubuntu, the welcome guide has a banner, and the app has a new icon.</li>
-        <li>The three-finger window switcher is back, with twelve new styles that also work for Alt+Tab.</li>
-        <li>Alt+Tab can open the overview, with recent browser tabs and an X to close a window.</li>
-        <li>Folders in Explorer can follow the wallpaper colour.</li>
-        <li>The bar moves more smoothly, and the switcher no longer gets stuck.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.13</h3>
-      <ul>
-        <li>A new app icon, and a banner at the top of the welcome guide.</li>
-        <li>The developer credit now links to the Aurelia Business Solutions website.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.12</h3>
-      <ul>
-        <li>The settings window is redesigned in the style of Ubuntu: a grey sidebar with plain icons, white cards, orange switches and one header bar.</li>
-        <li>Save and apply turns orange when there is something to save. Quit and Uninstall moved to the menu at the top of the sidebar.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.11</h3>
-      <ul>
-        <li>Twelve new window switcher styles: time tunnel, orbit, vertical wheel, staircase, spotlight stage, side stage, cinema, then and now, grid, mosaic, title list and magnifying dock.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.10</h3>
-      <ul>
-        <li>The three-finger window switcher is back: the cards follow your fingers and lifting picks the middle one.</li>
-        <li>Esc, a click beside the cards or moving three fingers down closes it without changing window; a click on a card picks that window.</li>
-        <li>A new switcher speed, Instant, with hardly any animation.</li>
-        <li>Fixes the switcher staying stuck on screen: its animation kept touchpad input waiting. The overview had the same flaw.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.9</h3>
-      <ul>
-        <li>Smoother: everything on the bar moves once per screen refresh, and slow checks run in the background.</li>
-        <li>Buttons that are on are visible again with accent-coloured islands.</li>
-        <li>A new folder colour no longer closes open folder windows.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.8</h3>
-      <ul>
-        <li>A "Windows default" gesture choice, and volume gestures show the Windows slider.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.7</h3>
-      <ul>
-        <li>Folders in Explorer can take the colour of your wallpaper, with a switch in Settings.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.5</h3>
-      <ul>
-        <li>Smoothness first: no more once-a-minute memory trim, and a smoother charging glow.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.4</h3>
-      <ul>
-        <li>The little traveller moves cleanly again, without leftover smoke, trails or stutter.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.3</h3>
-      <ul>
-        <li>Alt+Tab shows your last four browser tabs after the windows, and Tab now cycles back to the first card.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.2</h3>
-      <ul>
-        <li>Alt+Tab opens the overview: Tab, Shift+Tab, the arrow keys or the mouse move the highlight, and letting go of Alt picks the window.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.1</h3>
-      <ul>
-        <li>A close button (X) on each window card in the overview: click it to close that window.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.31.0</h3>
-      <ul>
-        <li>FrameShell Drop is removed: the Drop button, file sharing with a phone and the Explorer entry are gone.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.30.0</h3>
-      <ul>
-        <li>FrameShell Drop: the Drop button is now a Quick Share receiver. Share files or text from an Android phone, no app needed. Accept in the bar, files go to Downloads, text goes to the clipboard.</li>
-        <li>AirBridge and the phone button are removed.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.29.2</h3>
-      <ul>
-        <li>A Drop button for sending files through AirBridge, and a choice of where the phone and Drop buttons sit: beside the clock, or the start, centre or end of the bar.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.29.1</h3>
-      <ul>
-        <li>Drop files on the phone button to send them through AirBridge.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.29.0</h3>
-      <ul>
-        <li>A phone button and pop-ups for calls, notifications and file transfers, through a small fork of AirBridge's Windows app.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.5</h3>
-      <ul>
-        <li>Three-finger swipes now switch windows directly, with no switcher screen. Alt+Tab keeps the switcher.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.4</h3>
-      <ul>
-        <li>Fixes the screen freezing on the window switcher: a busy or hung program can no longer stall the bar.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.3</h3>
-      <ul>
-        <li>Fixes the window switcher staying stuck on screen after a three-finger swipe: it now closes itself if the fingers-lifted signal is lost.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.2</h3>
-      <ul>
-        <li>Fixes Windows' own Alt+Tab switcher appearing over FrameShell's: the key hook now runs on its own thread.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.1</h3>
-      <ul>
-        <li>Fixes the bar freezing, the taskbar flickering back and Alt+Tab failing while WSL or a busy Explorer is running.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.28.0</h3>
-      <ul>
-        <li>Lighter on the CPU: the charging glow runs at 10 frames a second, the traveller sleeps while the bar is hidden, and unused memory is handed back every minute.</li>
-        <li>New Low resource mode (Settings, General) turns off the traveller, cursor trail, sound bars and charging glow.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.27.0</h3>
-      <ul>
-        <li>Settings can be exported to a file and imported again (Settings, General), to back up or move to another PC.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.26.2</h3>
-      <ul>
-        <li>Hot corners stay quiet after waking from sleep until the pointer has left every corner, and a meeting that started while the PC slept does not pop up on wake.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.26.1</h3>
-      <ul>
-        <li>The download organiser files downloads from more apps into Date\App folders, and anything with no known source under Other.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.26.0</h3>
-      <ul>
-        <li>Gaming mode: freezes the apps on a list (nothing is killed) so the game gets the CPU and RAM, with higher game priority, best-performance power mode and Do Not Disturb.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.25.1</h3>
-      <ul>
-        <li>A close button (X) on the notes, meetings and rewrite window.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.25.0</h3>
-      <ul>
-        <li>The meeting and notes window opens from a hot corner, and has a third tab, Rewrite: offline AI writing help (Qwen2.5 1.5B on the CPU, one-click model download).</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.24.0</h3>
-      <ul>
-        <li>A wallpaper button: a blurred filmstrip of your wallpaper folder; pick one and the wallpaper morphs to it with your transition.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.23.4</h3>
-      <ul>
-        <li>A What's new page in Settings (System, below General) that lists every release and what it added.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.23.3</h3>
-      <ul>
-        <li>The little traveller reacts: it naps when you are away and hops with sparkles when a download or copy finishes or the charger goes in.</li>
-        <li>On Random, clicking the clock or the battery swaps the traveller through a spinning portal.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.23.2</h3>
-      <ul>
-        <li>Sound themes: Soft, Glass or Retro sounds for the switcher, the overview and the focus timer, plus an optional typewriter click as you type.</li>
-        <li>Text snippets: type a key such as ;sig anywhere and it becomes your saved text.</li>
-        <li>Type <code>note</code> and any text in Spotlight to add it to your quick notes.</li>
-        <li>The little traveller glides at 60 steps a second for less CPU, with a Slow, Medium or Fast speed.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.23.1</h3>
-      <ul>
-        <li>A smoother Activities overview: each frame paints three times faster, and no frames drop when you pick a window.</li>
-        <li>A macOS-style hand-off: the picked window lands in 280 ms, the other windows glide back to their places, and the overlay fades into the desktop.</li>
-        <li>Minimized windows picked in the overview grow straight back to their real place, with no pause or pop.</li>
-        <li>The apps island no longer bumps when the overview opens: icons stay inside it as it shrinks and grows.</li>
-        <li>Frame thickness 0 removes the frame completely, corners included.</li>
-        <li>Less CPU and battery when idle: the cursor trail and visualiser wake far less often while nothing moves or plays.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.23.0</h3>
-      <ul>
-        <li>Six more battery icon styles: outline with the percent beside it, ring, vertical cell, pill, five dots, and percent only. Plus a Random choice.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.22.1</h3>
-      <ul>
-        <li>Fixed a rare crash of the bar while media was playing (an empty media-session object was read).</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.22.0</h3>
-      <ul>
-        <li>A search button before the apps, as an icon or a wide search box (or off), that opens Spotlight.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.21.0</h3>
-      <ul>
-        <li>Five more cursor trails (snow, blossom petals, matrix rain, music notes, retro pixels) and five more travellers (turtle, helicopter, bee, hot-air balloon, ghost).</li>
-        <li>The clock can show AM or PM and seconds (two toggles in Settings), and the one-line clock on a thin bar no longer wraps.</li>
-        <li>A Random choice for both, and a Surprise me button in Settings that picks a random trail and traveller at once.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.20.0</h3>
-      <ul>
-        <li>The settings window is redesigned in the macOS System Settings style: rounded groups, coloured page icons, a blue selection, green switches.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.19.0</h3>
-      <ul>
-        <li>Four more cursor trails (fire and smoke, lightning, comet, hearts and confetti) and four more travellers (dinosaur, jet, sailboat, skateboarder).</li>
-        <li>The F1 car and the bike are redrawn, with turning wheels and smoke.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.18.1</h3>
-      <ul>
-        <li>Cursor trails (line, rainbow, neon) are now one smooth line, without the small dots.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.18.0</h3>
-      <ul>
-        <li>Four new cursor trails (sparkle dust, bubbles, rainbow ribbon, neon glow) and four new bar travellers (cat, UFO, train, rocket).</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.17.0</h3>
-      <ul>
-        <li>A rocket flame style for the cursor trail.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.16.0</h3>
-      <ul>
-        <li>A bouncing basketball for the bar traveller, and your own PNG pictures for it from a <code>traveller</code> folder.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.15.0</h3>
-      <ul>
-        <li>An optional little traveller (F1 car, bike, astronaut or comet) that moves along the bar and back, behind the icons.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.14.0</h3>
-      <ul>
-        <li>Calendar and clock pickers for the date and time of a meeting.</li>
-        <li>Frame thickness can go down to 0, and settings drop-down lists no longer run off the bottom of the screen.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.13.0</h3>
-      <ul>
-        <li>Add a meeting to Google Calendar from the Meetings tab, and Join links for meetings from your calendar links.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.12.0</h3>
-      <ul>
-        <li>Quick notes and Meetings are one window with two tabs, reachable from touchpad gestures and hot corners.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.11.0</h3>
-      <ul>
-        <li>Choose where the Meetings button sits: next to the clock, or at the start, centre or end of the bar.</li>
-        <li>A Meetings settings page, a flyout that matches the others, and a themed editor.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.10.0</h3>
-      <ul>
-        <li>A Meetings button beside the clock: add meetings with a link and time, join in one click.</li>
-        <li>Reminders 5 minutes ahead by default, adjustable per meeting.</li>
-        <li>Fixed: reminder and AI-usage notifications did not show in 1.9.0.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.9.0</h3>
-      <ul>
-        <li>Meeting reminders: a Windows notification before each meeting in your calendar link, 10 minutes ahead by default.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.8.0</h3>
-      <ul>
-        <li>A first-run setup wizard: the bar’s edge and style, a theme, a glass effect and a few switches, with the real bar changing as you pick.</li>
-        <li>Skip it and nothing changes. Run it again from the tray menu.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.7.0</h3>
-      <ul>
-        <li>The desktop widget, in three styles, with the colours of your wallpaper and your own font.</li>
-        <li>The music disc: a ring that dances to the sound, a progress arc, and previous, play and next buttons.</li>
-        <li>A pinned apps button in every widget, opening one menu of apps and files.</li>
-        <li>The music visualizer in the widget, behind the app icons and along the frame.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.6.6 to 1.6.4</h3>
-      <ul>
-        <li>Floating islands that hang from the screen edge, flow into the frame and take your accent colour.</li>
-        <li>Downloads from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app’s name.</li>
-        <li>A restyled Activities overlay and window switcher, and brighter text on any background.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>1.6.3 to 1.6.0</h3>
-      <ul>
-        <li>Settings search, and pages regrouped under Look, Bar, Controls, Tools and System.</li>
-        <li>Choose where the apps and the quick-settings buttons sit on the bar.</li>
-        <li>The Alt+Tab switcher, three new switcher styles and a morph when a window opens.</li>
-      </ul>
-    </article>
-  </div>
+  <h3 class="all">Everything for getting work done</h3>
+  <dl class="list">
+    <div><dt>Apps on the bar</dt><dd>Pin by dragging. Scroll to cycle windows and browser tabs, middle-click to close.</dd></div>
+    <div><dt>App menu</dt><dd>CPU and memory use, always on top, end task and window controls.</dd></div>
+    <div><dt>Pinned files and folders</dt><dd>Drag them onto the bar, or open them from one menu.</dd></div>
+    <div><dt>Quick settings</dt><dd>Sound, microphone, brightness, Wi-Fi, Bluetooth, battery and media, each with its own menu.</dd></div>
+    <div><dt>Live buttons</dt><dd>CPU, memory, disk, temperature, power, network with totals for this Wi-Fi connection, weather, AI usage, quick launch.</dd></div>
+    <div><dt>Window switcher</dt><dd>Three fingers or Alt+Tab, live previews, all windows or this desktop only.</dd></div>
+    <div><dt>Activities overview</dt><dd>Every window and recent tabs in a grid you can filter.</dd></div>
+    <div><dt>Spotlight</dt><dd>Apps, windows, files, maths and notes in one box.</dd></div>
+    <div><dt>Hot corners</dt><dd>Any of 17 actions when the pointer rests in a corner.</dd></div>
+    <div><dt>Touchpad gestures</dt><dd>Three- and four-finger taps and swipes, each with the action you choose.</dd></div>
+    <div><dt>Workspaces</dt><dd>Save a set of windows and bring it back with Win+Ctrl+W. Dots show your desktops.</dd></div>
+    <div><dt>More screens</dt><dd>The other screens get the frame and a smaller bar with their own apps.</dd></div>
+    <div><dt>Caffeine</dt><dd>Awake for 30 minutes, 1 hour, 2 hours or until you stop it, also with the lid closed.</dd></div>
+    <div><dt>Focus and timer</dt><dd>A Pomodoro timer that silences notifications, and Do Not Disturb.</dd></div>
+    <div><dt>Meetings and calendar</dt><dd>Your own meetings or ICS links, reminders and a Join link.</dd></div>
+    <div><dt>Meeting and research modes</dt><dd>Open the right page and a dated notepad together.</dd></div>
+    <div><dt>Quick notes</dt><dd>A small notepad one gesture away, kept as plain text.</dd></div>
+    <div><dt>Rewrite</dt><dd>Writing help from a model on your own PC.</dd></div>
+    <div><dt>Clipboard history</dt><dd>The last things you copied, in memory only. Items marked private are skipped.</dd></div>
+    <div><dt>Text snippets</dt><dd>Type a short word, get the long text.</dd></div>
+    <div><dt>Screenshot to text</dt><dd>Snip an area and its text is copied.</dd></div>
+    <div><dt>Sort my downloads</dt><dd>Finished files move into folders by month and website. Off by default.</dd></div>
+    <div><dt>Tray menu</dt><dd>Running tray apps, eject for USB disks, and printers.</dd></div>
+    <div><dt>Gaming mode</dt><dd>Pauses the programs on your list while you play.</dd></div>
+    <div><dt>Copilot key</dt><dd>Makes it a right Ctrl key again.</dd></div>
+    <div><dt>Out of the way</dt><dd>Auto-hide, hide when a window touches the bar, or hide on the empty desktop.</dd></div>
+    <div><dt>Settings you can find</dt><dd>Search any setting by name, and export or import all of them.</dd></div>
+    <div><dt>Low resource mode</dt><dd>For older PCs: fewer effects, less work.</dd></div>
+    <div><dt>Updates</dt><dd>Checks this repo quietly and asks before it changes anything.</dd></div>
+  </dl>
 </section>
 
 <section id="install">
   <h2>Install</h2>
-  <ol class="steps">
-    <li><b>Download</b> the <a href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">zip</a> and unzip it somewhere you can write to.</li>
-    <li><b>Open the folder for your PC.</b>
-      <table class="mini"><tbody>
-        <tr><td><code>frameshell-x64</code></td><td>64-bit Intel or AMD. Almost every PC.</td></tr>
-        <tr><td><code>frameshell-x86</code></td><td>32-bit Windows.</td></tr>
-        <tr><td><code>frameshell-arm64</code></td><td>Windows on ARM, such as Snapdragon.</td></tr>
-      </tbody></table>
-    </li>
-    <li><b>Run <code>frameshell.exe</code>.</b> A short setup wizard opens the first time: pick the edge, a theme and a few switches. Run it again from the tray menu.</li>
-    <li>In Windows Settings turn on <b>Personalization → Taskbar → Automatically hide the taskbar</b>. The bar takes its place.</li>
-    <li><b>Right-click an empty part of the bar</b> to open the settings. They are saved in <code>%APPDATA%\FrameShell\sidebar.ini</code>, so updating keeps them.</li>
-  </ol>
-  <h3 class="mt">The setup wizard</h3>
-  <p>The first time <code>frameshell.exe</code> runs with no saved settings, a five-page wizard opens. Pick the edge and shape of the bar, a theme and a glass effect, and a few switches. A small picture of your screen shows each choice, and your real bar changes too. <i>Skip setup</i>, Esc or closing the window puts everything back, and it never opens twice by itself. To run it again, use <i>Setup wizard...</i> in the tray menu.</p>
-  <div class="flyouts wizshots">
-    <figure><img src="img/wizard-welcome.png" alt="Setup wizard: the welcome page." width="800" height="509" loading="lazy"><figcaption>Welcome</figcaption></figure>
-    <figure><img src="img/wizard-bar.png" alt="Setup wizard: choosing the bar edge and style." width="800" height="509" loading="lazy"><figcaption>The edge and style of the bar</figcaption></figure>
-    <figure><img src="img/wizard-look.png" alt="Setup wizard: choosing a theme and a glass effect." width="800" height="509" loading="lazy"><figcaption>Theme and glass effect</figcaption></figure>
-    <figure><img src="img/wizard-features.png" alt="Setup wizard: switches for start with Windows, the taskbar, the widget, Spotlight, gestures and updates." width="800" height="509" loading="lazy"><figcaption>Features to switch on</figcaption></figure>
-    <figure><img src="img/wizard-done.png" alt="Setup wizard: the last page, with where to find things." width="800" height="509" loading="lazy"><figcaption>Where things live</figcaption></figure>
+  <div class="row top">
+    <ol class="steps">
+      <li><b>Download</b> the <a href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">zip</a> and unzip it somewhere you can write to.</li>
+      <li><b>Open the folder for your PC.</b>
+        <table class="mini"><tbody>
+          <tr><td><code>frameshell-x64</code></td><td>64-bit Intel or AMD. Almost every PC.</td></tr>
+          <tr><td><code>frameshell-arm64</code></td><td>Windows on ARM, such as Snapdragon.</td></tr>
+          <tr><td><code>frameshell-x86</code></td><td>32-bit Windows.</td></tr>
+        </tbody></table>
+      </li>
+      <li><b>Run <code>frameshell.exe</code>.</b> A short welcome guide opens the first time. Your real bar changes as you choose, and <i>Cancel and undo</i> puts everything back.</li>
+      <li><b>Hide the Windows taskbar.</b> The guide can do it for you, or use <i>Personalization → Taskbar</i> in Windows Settings.</li>
+      <li><b>Right-click an empty part of the bar</b> to open the settings later. They live in <code>%APPDATA%\FrameShell\sidebar.ini</code>, so an update keeps them.</li>
+    </ol>
+    <figure><img src="img/guide.webp" alt="The first page of the welcome guide, with the FrameShell banner." loading="lazy" width="1100" height="700"></figure>
   </div>
-  <p>To start with Windows, turn on <i>General → Start FrameShell with Windows</i>. To quit, pick <i>Quit FrameShell</i> in the menu (the three lines) of the settings window or use the tray menu. To remove it, pick <i>Uninstall</i> in that menu, or just delete the folder.</p>
-  <p class="small">If you would rather build it yourself, <code>bash build-all.sh</code> builds all three versions with the clang that ships with Windhawk. No Visual Studio needed. The same source also works as a <a href="https://windhawk.net">Windhawk</a> mod.</p>
+  <p>To quit, use the tray menu. To remove it, pick <i>Uninstall</i> in the menu of the settings window, or delete the folder.</p>
+  <p class="small">To build it yourself, <code>bash build-all.sh</code> makes all three versions with the clang that ships with Windhawk. The same source also works as a <a href="https://windhawk.net">Windhawk</a> mod.</p>
 </section>
 
 <section id="manual">
@@ -867,12 +313,507 @@
   </div>
 </section>
 
+<section id="new">
+  <h2>What’s new</h2>
+  <div class="news">
+    <article>
+      <h3>2.1.8</h3>
+      <div><ul>
+        <li>A bar at the side folds the quick settings into one button, as in GNOME: the apps get about twice the room.</li>
+        <li>The network flyout shows what the current Wi-Fi connection has downloaded and uploaded.</li>
+        <li>Caffeine keeps the PC running with the lid closed: only the screen goes off, every program goes on working.</li>
+        <li>The Activities overview no longer freezes when the window you pick belongs to a busy program.</li>
+        <li>Activity bubbles instead of the glow: a round bubble with the percent for charging, downloads, file copies and busy programs. It fills up like water, or a ring closes around it.</li>
+        <li>Live buttons as on a Mac: CPU, memory, disk, temperature and power, each an icon in your icon style with its number beside it.</li>
+        <li>Themes, icons and fonts go together: a theme or an icon style brings its font, and accent rounds only where they belong.</li>
+        <li>The network speed is right again on PCs where Windows lists a card more than once, and reading it no longer holds the bar up.</li>
+        <li>The font follows the icon style: each of the nine styles has a matching font. It comes with FrameShell, and a new font shows at once.</li>
+        <li>A new battery icon in the macOS style: an outline with a bar inside, a lightning bolt while charging, the percent beside it, and no round behind it. It stands upright on a bar at the side.</li>
+        <li>The brightness button has the same accent round as the other buttons.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.7</h3>
+      <div><ul>
+        <li>Themes: one click changes the bar, frame, icons, colours, glass and widget style together. Eight ready-made ones, and up to twelve looks of your own.</li>
+        <li>Saving settings no longer blinks: the old look melts softly into the new one.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.6</h3>
+      <div><ul>
+        <li>Bar and frame on every screen: the other screens get a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. New, and tested with a simulated second screen only.</li>
+        <li>The wallpaper transition plays on all screens at the same time.</li>
+        <li>Fixed: a full-screen program on another screen no longer hides the main bar.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.5</h3>
+      <div><ul>
+        <li>The wallpaper picker opens right away, with its pictures already there: small thumbnails are loaded before you click.</li>
+      </ul></div>
+    </article>
+  </div>
+  <details>
+    <summary>Older releases</summary>
+    <div class="news">
+    <article>
+      <h3>2.1.4</h3>
+      <div><ul>
+        <li>Removed: Explorer folders following the wallpaper colour. If it was on, the normal folder icons come back by themselves.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.3</h3>
+      <div><ul>
+        <li>The wallpaper picker scrolls smoothly: the graphics card draws it, and the small pictures load in the background.</li>
+        <li>Fixed: slow touchpad scrolling in the picker works, and so do sideways swipes.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.2</h3>
+      <div><ul>
+        <li>Fixed: the wallpaper engine is smooth now. Its transitions run at every screen refresh, and the bar no longer freezes before a change.</li>
+        <li>Fixed: picking a wallpaper while another one is still arriving is no longer lost.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.1</h3>
+      <div><ul>
+        <li>A new welcome guide: one small picture of your screen shows every choice as you make it, and each page turns into the next.</li>
+        <li>The guide now offers the Hyprland look and a card for your own colours, and it works with the keyboard.</li>
+        <li>Fixed: leaving the guide after trying a theme turns "colours from the wallpaper" back on, if it was on before.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.1.0</h3>
+      <div><ul>
+        <li>A big release with everything from 2.0.1 to 2.0.6 below: the Hyprland look, eight icon styles, workspaces, dark Settings, and battery and volume on the desktop widget.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.6</h3>
+      <div><ul>
+        <li>Eight new icon styles, among them macOS, Hyprland, Arch Linux and GNOME.</li>
+        <li>Each gauge on the Hyprland bar can be switched on or off.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.5</h3>
+      <div><ul>
+        <li>Hyprland look: icons and text follow the wallpaper behind them, so they can be read on light and dark pictures.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.4</h3>
+      <div><ul>
+        <li>The desktop widget shows the battery percentage and a volume button.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.3</h3>
+      <div><ul>
+        <li>Dark mode for the Settings window: pure black with electric purple.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.2</h3>
+      <div><ul>
+        <li>A Hyprland look for the bar: workspace dots, the clock in the middle, a volume bar, ring gauges and a power button.</li>
+        <li>Workspace dots in every look: one per Windows desktop. Click to switch, right-click for your saved workspaces.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.1</h3>
+      <div><ul>
+        <li>Workspaces: save the windows you have open as a set, and bring them all back in place with one click.</li>
+        <li>Open the list from the new bar button, with Win+Ctrl+W, or from a swipe or a screen corner.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>2.0.0</h3>
+      <div><ul>
+        <li>Settings has a new look in the style of Ubuntu, the welcome guide has a banner, and the app has a new icon.</li>
+        <li>The three-finger window switcher is back, with twelve new styles that also work for Alt+Tab.</li>
+        <li>Alt+Tab can open the overview, with recent browser tabs and an X to close a window.</li>
+        <li>Folders in Explorer can follow the wallpaper colour.</li>
+        <li>The bar moves more smoothly, and the switcher no longer gets stuck.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.13</h3>
+      <div><ul>
+        <li>A new app icon, and a banner at the top of the welcome guide.</li>
+        <li>The developer credit now links to the Aurelia Business Solutions website.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.12</h3>
+      <div><ul>
+        <li>The settings window is redesigned in the style of Ubuntu: a grey sidebar with plain icons, white cards, orange switches and one header bar.</li>
+        <li>Save and apply turns orange when there is something to save. Quit and Uninstall moved to the menu at the top of the sidebar.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.11</h3>
+      <div><ul>
+        <li>Twelve new window switcher styles: time tunnel, orbit, vertical wheel, staircase, spotlight stage, side stage, cinema, then and now, grid, mosaic, title list and magnifying dock.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.10</h3>
+      <div><ul>
+        <li>The three-finger window switcher is back: the cards follow your fingers and lifting picks the middle one.</li>
+        <li>Esc, a click beside the cards or moving three fingers down closes it without changing window; a click on a card picks that window.</li>
+        <li>A new switcher speed, Instant, with hardly any animation.</li>
+        <li>Fixes the switcher staying stuck on screen: its animation kept touchpad input waiting. The overview had the same flaw.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.9</h3>
+      <div><ul>
+        <li>Smoother: everything on the bar moves once per screen refresh, and slow checks run in the background.</li>
+        <li>Buttons that are on are visible again with accent-coloured islands.</li>
+        <li>A new folder colour no longer closes open folder windows.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.8</h3>
+      <div><ul>
+        <li>A "Windows default" gesture choice, and volume gestures show the Windows slider.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.7</h3>
+      <div><ul>
+        <li>Folders in Explorer can take the colour of your wallpaper, with a switch in Settings.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.5</h3>
+      <div><ul>
+        <li>Smoothness first: no more once-a-minute memory trim, and a smoother charging glow.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.4</h3>
+      <div><ul>
+        <li>The little traveller moves cleanly again, without leftover smoke, trails or stutter.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.3</h3>
+      <div><ul>
+        <li>Alt+Tab shows your last four browser tabs after the windows, and Tab now cycles back to the first card.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.2</h3>
+      <div><ul>
+        <li>Alt+Tab opens the overview: Tab, Shift+Tab, the arrow keys or the mouse move the highlight, and letting go of Alt picks the window.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.1</h3>
+      <div><ul>
+        <li>A close button (X) on each window card in the overview: click it to close that window.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.31.0</h3>
+      <div><ul>
+        <li>FrameShell Drop is removed: the Drop button, file sharing with a phone and the Explorer entry are gone.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.30.0</h3>
+      <div><ul>
+        <li>FrameShell Drop: the Drop button is now a Quick Share receiver. Share files or text from an Android phone, no app needed. Accept in the bar, files go to Downloads, text goes to the clipboard.</li>
+        <li>AirBridge and the phone button are removed.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.29.2</h3>
+      <div><ul>
+        <li>A Drop button for sending files through AirBridge, and a choice of where the phone and Drop buttons sit: beside the clock, or the start, centre or end of the bar.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.29.1</h3>
+      <div><ul>
+        <li>Drop files on the phone button to send them through AirBridge.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.29.0</h3>
+      <div><ul>
+        <li>A phone button and pop-ups for calls, notifications and file transfers, through a small fork of AirBridge's Windows app.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.5</h3>
+      <div><ul>
+        <li>Three-finger swipes now switch windows directly, with no switcher screen. Alt+Tab keeps the switcher.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.4</h3>
+      <div><ul>
+        <li>Fixes the screen freezing on the window switcher: a busy or hung program can no longer stall the bar.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.3</h3>
+      <div><ul>
+        <li>Fixes the window switcher staying stuck on screen after a three-finger swipe: it now closes itself if the fingers-lifted signal is lost.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.2</h3>
+      <div><ul>
+        <li>Fixes Windows' own Alt+Tab switcher appearing over FrameShell's: the key hook now runs on its own thread.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.1</h3>
+      <div><ul>
+        <li>Fixes the bar freezing, the taskbar flickering back and Alt+Tab failing while WSL or a busy Explorer is running.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.28.0</h3>
+      <div><ul>
+        <li>Lighter on the CPU: the charging glow runs at 10 frames a second, the traveller sleeps while the bar is hidden, and unused memory is handed back every minute.</li>
+        <li>New Low resource mode (Settings, General) turns off the traveller, cursor trail, sound bars and charging glow.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.27.0</h3>
+      <div><ul>
+        <li>Settings can be exported to a file and imported again (Settings, General), to back up or move to another PC.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.26.2</h3>
+      <div><ul>
+        <li>Hot corners stay quiet after waking from sleep until the pointer has left every corner, and a meeting that started while the PC slept does not pop up on wake.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.26.1</h3>
+      <div><ul>
+        <li>The download organiser files downloads from more apps into Date\App folders, and anything with no known source under Other.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.26.0</h3>
+      <div><ul>
+        <li>Gaming mode: freezes the apps on a list (nothing is killed) so the game gets the CPU and RAM, with higher game priority, best-performance power mode and Do Not Disturb.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.25.1</h3>
+      <div><ul>
+        <li>A close button (X) on the notes, meetings and rewrite window.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.25.0</h3>
+      <div><ul>
+        <li>The meeting and notes window opens from a hot corner, and has a third tab, Rewrite: offline AI writing help (Qwen2.5 1.5B on the CPU, one-click model download).</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.24.0</h3>
+      <div><ul>
+        <li>A wallpaper button: a blurred filmstrip of your wallpaper folder; pick one and the wallpaper morphs to it with your transition.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.23.4</h3>
+      <div><ul>
+        <li>A What's new page in Settings (System, below General) that lists every release and what it added.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.23.3</h3>
+      <div><ul>
+        <li>The little traveller reacts: it naps when you are away and hops with sparkles when a download or copy finishes or the charger goes in.</li>
+        <li>On Random, clicking the clock or the battery swaps the traveller through a spinning portal.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.23.2</h3>
+      <div><ul>
+        <li>Sound themes: Soft, Glass or Retro sounds for the switcher, the overview and the focus timer, plus an optional typewriter click as you type.</li>
+        <li>Text snippets: type a key such as ;sig anywhere and it becomes your saved text.</li>
+        <li>Type <code>note</code> and any text in Spotlight to add it to your quick notes.</li>
+        <li>The little traveller glides at 60 steps a second for less CPU, with a Slow, Medium or Fast speed.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.23.1</h3>
+      <div><ul>
+        <li>A smoother Activities overview: each frame paints three times faster, and no frames drop when you pick a window.</li>
+        <li>A macOS-style hand-off: the picked window lands in 280 ms, the other windows glide back to their places, and the overlay fades into the desktop.</li>
+        <li>Minimized windows picked in the overview grow straight back to their real place, with no pause or pop.</li>
+        <li>The apps island no longer bumps when the overview opens: icons stay inside it as it shrinks and grows.</li>
+        <li>Frame thickness 0 removes the frame completely, corners included.</li>
+        <li>Less CPU and battery when idle: the cursor trail and visualiser wake far less often while nothing moves or plays.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.23.0</h3>
+      <div><ul>
+        <li>Six more battery icon styles: outline with the percent beside it, ring, vertical cell, pill, five dots, and percent only. Plus a Random choice.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.22.1</h3>
+      <div><ul>
+        <li>Fixed a rare crash of the bar while media was playing (an empty media-session object was read).</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.22.0</h3>
+      <div><ul>
+        <li>A search button before the apps, as an icon or a wide search box (or off), that opens Spotlight.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.21.0</h3>
+      <div><ul>
+        <li>Five more cursor trails (snow, blossom petals, matrix rain, music notes, retro pixels) and five more travellers (turtle, helicopter, bee, hot-air balloon, ghost).</li>
+        <li>The clock can show AM or PM and seconds (two toggles in Settings), and the one-line clock on a thin bar no longer wraps.</li>
+        <li>A Random choice for both, and a Surprise me button in Settings that picks a random trail and traveller at once.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.20.0</h3>
+      <div><ul>
+        <li>The settings window is redesigned in the macOS System Settings style: rounded groups, coloured page icons, a blue selection, green switches.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.19.0</h3>
+      <div><ul>
+        <li>Four more cursor trails (fire and smoke, lightning, comet, hearts and confetti) and four more travellers (dinosaur, jet, sailboat, skateboarder).</li>
+        <li>The F1 car and the bike are redrawn, with turning wheels and smoke.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.18.1</h3>
+      <div><ul>
+        <li>Cursor trails (line, rainbow, neon) are now one smooth line, without the small dots.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.18.0</h3>
+      <div><ul>
+        <li>Four new cursor trails (sparkle dust, bubbles, rainbow ribbon, neon glow) and four new bar travellers (cat, UFO, train, rocket).</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.17.0</h3>
+      <div><ul>
+        <li>A rocket flame style for the cursor trail.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.16.0</h3>
+      <div><ul>
+        <li>A bouncing basketball for the bar traveller, and your own PNG pictures for it from a <code>traveller</code> folder.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.15.0</h3>
+      <div><ul>
+        <li>An optional little traveller (F1 car, bike, astronaut or comet) that moves along the bar and back, behind the icons.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.14.0</h3>
+      <div><ul>
+        <li>Calendar and clock pickers for the date and time of a meeting.</li>
+        <li>Frame thickness can go down to 0, and settings drop-down lists no longer run off the bottom of the screen.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.13.0</h3>
+      <div><ul>
+        <li>Add a meeting to Google Calendar from the Meetings tab, and Join links for meetings from your calendar links.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.12.0</h3>
+      <div><ul>
+        <li>Quick notes and Meetings are one window with two tabs, reachable from touchpad gestures and hot corners.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.11.0</h3>
+      <div><ul>
+        <li>Choose where the Meetings button sits: next to the clock, or at the start, centre or end of the bar.</li>
+        <li>A Meetings settings page, a flyout that matches the others, and a themed editor.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.10.0</h3>
+      <div><ul>
+        <li>A Meetings button beside the clock: add meetings with a link and time, join in one click.</li>
+        <li>Reminders 5 minutes ahead by default, adjustable per meeting.</li>
+        <li>Fixed: reminder and AI-usage notifications did not show in 1.9.0.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.9.0</h3>
+      <div><ul>
+        <li>Meeting reminders: a Windows notification before each meeting in your calendar link, 10 minutes ahead by default.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.8.0</h3>
+      <div><ul>
+        <li>A first-run setup wizard: the bar’s edge and style, a theme, a glass effect and a few switches, with the real bar changing as you pick.</li>
+        <li>Skip it and nothing changes. Run it again from the tray menu.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.7.0</h3>
+      <div><ul>
+        <li>The desktop widget, in three styles, with the colours of your wallpaper and your own font.</li>
+        <li>The music disc: a ring that dances to the sound, a progress arc, and previous, play and next buttons.</li>
+        <li>A pinned apps button in every widget, opening one menu of apps and files.</li>
+        <li>The music visualizer in the widget, behind the app icons and along the frame.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.6.6 to 1.6.4</h3>
+      <div><ul>
+        <li>Floating islands that hang from the screen edge, flow into the frame and take your accent colour.</li>
+        <li>Downloads from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app’s name.</li>
+        <li>A restyled Activities overlay and window switcher, and brighter text on any background.</li>
+      </ul></div>
+    </article>
+    <article>
+      <h3>1.6.3 to 1.6.0</h3>
+      <div><ul>
+        <li>Settings search, and pages regrouped under Look, Bar, Controls, Tools and System.</li>
+        <li>Choose where the apps and the quick-settings buttons sit on the bar.</li>
+        <li>The Alt+Tab switcher, three new switcher styles and a morph when a window opens.</li>
+      </ul></div>
+    </article>
+    </div>
+  </details>
+  <p class="small">Every release is on the <a href="https://github.com/limat3/FrameShell/releases">releases page</a>.</p>
+</section>
+
 <section id="limits">
   <h2>Limits, honestly</h2>
   <ul class="limits">
     <li>Flyouts, Spotlight, the overview and the switcher open on the main screen only; other screens have the frame and a smaller bar. A bar hides while a full-screen app runs on its screen.</li>
     <li>Windows 11 keeps tray icons inside Explorer, so the tray menu is the bar’s own, not the app’s real one.</li>
-    <li>Browser downloads show a sweeping bar, not a real percentage.</li>
+    <li>Browser downloads show an arrow, not a real percentage.</li>
     <li>Made and tested on Windows on ARM64. The x64 and x86 builds are less tested.</li>
     <li>The wallpaper transition covers the screen (click-through) for about a second. Windows 11 24H2 gives no way to draw behind the icons.</li>
     <li>Glass shows the wallpaper, not the windows behind the bar. Wallpaper colours react to FrameShell’s own wallpaper engine, not to wallpaper changes made in Windows.</li>
@@ -882,7 +823,7 @@
   </ul>
 </section>
 
-<section id="get" class="band">
+<section id="get">
   <h2>Try it. It is a folder you can delete.</h2>
   <p>FrameShell does not install anything. Run it, see if you like it, and quit it from the tray if you do not.</p>
   <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.8</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>

@@ -14,55 +14,67 @@ Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `sett
 
 ## Screenshots
 
-All of these were taken on FrameShell v1.13.0 or later, on wallpapers drawn for the purpose.
+Drawn by FrameShell itself, with made-up apps and wallpapers. The [website](https://limat3.github.io/FrameShell/) has more, and moving clips.
 
-![The desktop: the bar along the bottom, the thin frame and the music disc widget](docs/img/hero.jpg)
+### Make it yours
 
-**The bar** — the clock (left), your apps (middle), quick settings, tray chevron and weather (right), as floating islands:
+**Themes** — one click changes the bar, frame, icons, font, colours, glass and widget together:
 
-![Bar, clock end](docs/img/bar-left.jpg)
-![Bar, apps](docs/img/bar-middle.jpg)
-![Bar, quick settings end](docs/img/bar-right.jpg)
+| AMOLED | macOS | Ubuntu | Hyprland |
+|---|---|---|---|
+| ![AMOLED](docs/img/theme-amoled.webp) | ![macOS](docs/img/theme-macos.webp) | ![Ubuntu](docs/img/theme-ubuntu.webp) | ![Hyprland](docs/img/theme-hyprland.webp) |
 
-**Flyouts** — sound with a device picker, battery details, the calendar, tray apps, and one menu for pinned apps and files:
+| Arch | Minimal | Pastel | Neon |
+|---|---|---|---|
+| ![Arch](docs/img/theme-arch.webp) | ![Minimal](docs/img/theme-minimal.webp) | ![Pastel](docs/img/theme-pastel.webp) | ![Neon](docs/img/theme-neon.webp) |
 
-| Sound | Battery | Calendar | Tray apps | Pinned apps and files |
-|---|---|---|---|---|
-| ![Sound](docs/img/flyout-sound.jpg) | ![Battery](docs/img/flyout-battery.jpg) | ![Calendar](docs/img/flyout-calendar.jpg) | ![Tray apps](docs/img/flyout-tray.jpg) | ![Pinned apps and files](docs/img/flyout-pinned.jpg) |
+**Icon styles** — macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, pixel art and Windows, each with its own font:
 
-**Desktop widget** — the music disc, the big clock and the glass card, each with the colours of the wallpaper:
+![Nine icon styles](docs/img/icons.webp)
 
-| Music disc | Big clock | Glass card |
-|---|---|---|
-| ![Music disc](docs/img/widget-disc.jpg) | ![Big clock](docs/img/widget-clock.jpg) | ![Glass card](docs/img/widget-card.jpg) |
-
-**Music visualizer** — a ring of bars around the disc, also available behind the app icons and along the frame edge:
-
-![The music disc with the visualizer](docs/img/widget-disc-vis.jpg)
-
-**Activity bubbles** — charging, a download, a file copy and a busy program; above the filling look, below the ring:
-
-![Activity bubbles](docs/img/activity-bubbles.png)
-
-**Glass effects** — frosted, clear, liquid and mica on the bar, frame and flyout panels (the sound flyout in each):
+**Glass** on the bar, frame and flyout panels:
 
 | Frosted | Clear | Liquid | Mica |
 |---|---|---|---|
-| ![Frosted](docs/img/glass-frosted.jpg) | ![Clear](docs/img/glass-clear.jpg) | ![Liquid](docs/img/glass-liquid.jpg) | ![Mica](docs/img/glass-mica.jpg) |
+| ![Frosted](docs/img/glass-frosted.webp) | ![Clear](docs/img/glass-clear.webp) | ![Liquid](docs/img/glass-liquid.webp) | ![Mica](docs/img/glass-mica.webp) |
+
+**Desktop widget and music visualizer:**
+
+| Music disc | Big clock | Glass card |
+|---|---|---|
+| ![Music disc](docs/img/widget-disc.webp) | ![Big clock](docs/img/widget-bigclock.webp) | ![Glass card](docs/img/widget-card.webp) |
+
+**Activity bubbles** — charging, a download, a file copy and a busy program:
+
+![Activity bubbles](docs/img/bubbles.webp)
+
+### Get things done
+
+| Window switcher (19 styles) | Activities overview | Spotlight |
+|---|---|---|
+| ![Window switcher (19 styles)](docs/img/switcher.webp) | ![Activities overview](docs/img/overview.webp) | ![Spotlight](docs/img/spotlight.webp) |
+
+| Quick settings in one button | Meetings | Rewrite, on your own PC |
+|---|---|---|
+| ![Quick settings in one button](docs/img/quick.webp) | ![Meetings](docs/img/meeting-flyout.png) | ![Rewrite, on your own PC](docs/img/rewrite.webp) |
+
+**Live buttons:**
+
+![Live buttons](docs/img/live.webp)
 
 ---
 
 ## First-run setup wizard
 
-The first time `frameshell.exe` runs with no saved settings, a five-page wizard opens: the edge and shape of the bar, a theme and glass effect, and a few switches. A small picture of your screen shows each choice, and your real bar changes too. Skip it (or press Esc) and everything goes back as it was. Run it again from the tray menu (**Setup wizard...**).
+The first time `frameshell.exe` runs with no saved settings, a six-page guide opens: the edge and shape of the bar, a theme and glass effect, the looks, the productivity helpers, and where to find things. A small picture of your screen shows each choice, and your real bar changes too. Skip it (or press Esc) and everything goes back as it was. Run it again from the tray menu (**Setup wizard...**).
 
-| Welcome | Bar | Look |
+| Welcome | Place your bar | Choose a look |
 |---|---|---|
-| ![Welcome](docs/img/wizard-welcome.png) | ![Bar edge and style](docs/img/wizard-bar.png) | ![Theme and glass](docs/img/wizard-look.png) |
+| ![Welcome](docs/img/guide-1.webp) | ![Place your bar](docs/img/guide-2.webp) | ![Choose a look](docs/img/guide-3.webp) |
 
-| Features | Done |
-|---|---|
-| ![Features](docs/img/wizard-features.png) | ![Where things live](docs/img/wizard-done.png) |
+| Make it yours | Get things done | You are all set |
+|---|---|---|
+| ![Make it yours](docs/img/guide-4.webp) | ![Get things done](docs/img/guide-5.webp) | ![You are all set](docs/img/guide-6.webp) |
 
 ---
 
@@ -70,25 +82,9 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 
 `settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
-| Colours and font | Bar and frame | Icons and bubbles |
+| Themes | Live buttons | Window switcher |
 |---|---|---|
-| ![Colours and font](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and bubbles](docs/img/settings-glow.png) |
-
-| Glass and trail | Layout and clock | Buttons |
-|---|---|---|
-| ![Glass and trail](docs/img/settings-glass.png) | ![Layout and clock](docs/img/settings-layout.png) | ![Buttons](docs/img/settings-buttons.png) |
-
-| Live buttons | Touchpad | Window switcher |
-|---|---|---|
-| ![Live buttons](docs/img/settings-live.png) | ![Touchpad](docs/img/settings-touchpad.png) | ![Window switcher](docs/img/settings-switcher.png) |
-
-| Mouse and corners | Search and files | Meetings |
-|---|---|---|
-| ![Mouse and corners](docs/img/settings-corners.png) | ![Search and files](docs/img/settings-files.png) | ![Meetings](docs/img/settings-meetings.png) |
-
-| Desktop widget | General |
-|---|---|
-| ![Desktop widget](docs/img/settings-widget.png) | ![General](docs/img/settings-general.png) |
+| ![Themes](docs/img/set-themes.webp) | ![Live buttons](docs/img/set-live.webp) | ![Window switcher](docs/img/set-switcher.webp) |
 
 ---
 
@@ -117,11 +113,9 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet**, **hearts and confetti**, **snow**, **blossom petals**, **matrix rain**, **music notes** or **retro pixels** that follows the pointer, or **Random** (a new one each time the bar restarts). Settings -> Glass and trail, where **Surprise me** picks a random trail and traveller at once.
 - **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train, a rocket, a dinosaur, a jet, a sailboat, a skateboarder, a turtle, a helicopter, a bee, a hot-air balloon or a ghost (or **Random**) that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
 
-![The eleven cursor trail styles](docs/img/cursor-trails.png)
+![The sixteen cursor trail styles](docs/img/trails.webp)
 
-![Five more trails: snow, blossom petals, matrix rain, music notes, retro pixels](docs/img/cursor-trails-more.png)
-
-![The thirteen bar travellers](docs/img/bar-travellers.png)
+![The eighteen bar travellers](docs/img/travellers.webp)
 
 ### Apps
 - Pinned apps first, then running apps, one icon per window.
@@ -164,8 +158,6 @@ FrameShell briefly had Shift + drag snap zones and a link to the GlazeWM tiling 
 Point it at a folder of pictures (settings → **Wallpaper**) and the sidebar changes your desktop wallpaper on a timer, with a transition: **fade**, **wipe**, **grow from the pointer**, **slide** or random. Change it by hand with the hot corner action *Next wallpaper* or the tray menu. The transition plays in a click-through overlay for about a second, then the real Windows wallpaper stays — so it works on Windows 11 24H2 and nothing runs while idle. Turning it on replaces your current wallpaper.
 - **Wallpaper button** - turn it on under Settings -> Buttons. Clicking it blurs the desktop and shows a filmstrip of your wallpaper folder; click a picture and the wallpaper morphs to it with your chosen transition. Wheel or arrows browse, Esc closes, *Browse for a file* picks any picture.
 
-![The wallpaper picker](docs/img/wallpaper-picker.png)
-
 ### Start with Windows, restart and updates
 Settings → **General**:
 - **Start the sidebar with Windows** — adds or removes the startup entry.
@@ -205,7 +197,7 @@ Each can be put on any gesture:
 
 - **Rewrite (offline AI writing help)** — the third tab of that window. Paste text, pick a tone (Professional, Friendly, Concise, Fix grammar only) and press Rewrite or Ctrl+Enter. It runs Qwen2.5 1.5B on your CPU through llama.cpp, so nothing leaves the PC. The tab offers a one-click download of the model (1.1 GB) and the llama.cpp program for your PC (ARM64 on Snapdragon, x64 on Intel and AMD); until then it does a quick rule-based polish. Open it from a hot corner or gesture with the *Rewrite* action (the notes and meetings windows have corner actions too).
 
-  ![The Rewrite tab](docs/img/rewrite-tab.png)
+  ![The Rewrite tab](docs/img/rewrite.webp)
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
 - **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a date and time (type them, or use the calendar and clock pickers) and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position, the reminders and your calendar links, which feed the same list; events from a Google, Outlook or other calendar get a Join link when they have a Meet, Teams, Zoom or Webex address. To put one of your meetings into Google Calendar, select it in the editor and press *Google Calendar*: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.

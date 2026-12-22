@@ -1,41 +1,52 @@
-// the page colour (remembered), the little clock, the highlighted nav entry and the screenshot strip buttons
+// the little clock, the highlighted nav entry, the theme picker and the two clips
 (function () {
-  var root = document.documentElement;
-  var sw = document.querySelectorAll('.swatches button');
-  function pick(c) {
-    root.dataset.c = c;
-    sw.forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.c === c)); });
-    try { localStorage.setItem('fs-colour', c); } catch (e) {}
-  }
-  var saved = null;
-  try { saved = localStorage.getItem('fs-colour'); } catch (e) {}
-  if (saved && document.querySelector('.swatches button[data-c="' + saved + '"]')) pick(saved);
-  sw.forEach(function (b) { b.addEventListener('click', function () { pick(b.dataset.c); }); });
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var clk = document.getElementById('clk'), day = document.getElementById('day');
-  function tick() {
-    var d = new Date();
-    clk.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    day.textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-  }
+  var clk = document.getElementById('clk');
+  function tick() { clk.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   tick();
   setInterval(tick, 15000);
 
-  var links = {};
-  document.querySelectorAll('.side nav a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+  var links = document.querySelectorAll('.bar nav a');
   var spy = new IntersectionObserver(function (es) {
     es.forEach(function (e) {
       if (!e.isIntersecting) return;
-      Object.keys(links).forEach(function (k) { var on = k === e.target.id; links[k].classList.toggle('on', on); if (on) links[k].setAttribute('aria-current', 'true'); else links[k].removeAttribute('aria-current'); });
+      links.forEach(function (a) {
+        var on = a.getAttribute('href') === '#' + e.target.id;
+        a.classList.toggle('on', on);
+        if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
     });
   }, { rootMargin: '-35% 0px -60% 0px' });
-  document.querySelectorAll('main section[id]').forEach(function (s) { spy.observe(s); });
+  document.querySelectorAll('main > section[id]').forEach(function (s) { spy.observe(s); });
 
-  var strip = document.getElementById('strip');
-  document.querySelectorAll('.strip-ctl button').forEach(function (b) {
+  var screen = document.querySelector('.screen'), picks = document.querySelectorAll('.picks button'), want = 'amoled';
+  picks.forEach(function (b) {
     b.addEventListener('click', function () {
-      var rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      strip.scrollBy({ left: Number(b.dataset.d) * strip.clientWidth * 0.8, behavior: rm ? 'auto' : 'smooth' });
+      var t = want = b.dataset.t, img = new Image(1600, 1000);
+      picks.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      img.alt = 'A desktop in the ' + b.textContent + ' theme.';
+      img.className = 'in';
+      img.src = 'img/theme-' + t + '.webp';
+      // decoded first, so the fade never shows a half-loaded picture; a later click wins
+      img.decode().then(function () {
+        if (want !== t) return;
+        screen.appendChild(img);
+        setTimeout(function () { while (screen.firstElementChild !== img && screen.contains(img)) screen.firstElementChild.remove(); }, 600);
+      }, function () {});
     });
+  });
+
+  // clips play while they are in view; the button stops them for good
+  document.querySelectorAll('.clip video').forEach(function (v) {
+    var stop = still, b = document.createElement('button');
+    b.type = 'button';
+    v.controls = false;
+    function label() { b.textContent = stop ? 'Play the clip' : 'Pause the clip'; }
+    function play() { var p = v.play(); if (p) p.catch(function () { stop = true; label(); }); }
+    label();
+    b.addEventListener('click', function () { stop = !stop; label(); if (stop) v.pause(); else play(); });
+    v.parentNode.appendChild(b);
+    new IntersectionObserver(function (es) { if (es[es.length - 1].isIntersecting) { if (!stop) play(); } else v.pause(); }, { threshold: 0.3 }).observe(v);
   });
 })();

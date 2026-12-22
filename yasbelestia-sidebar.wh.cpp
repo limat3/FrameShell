@@ -3286,8 +3286,8 @@ static void ClickApp(const App& a, bool middle) {
         return;
     }
     HWND top = a.wins[0];
-    if (a.active && !IsIconic(top)) ShowWindow(GetForegroundWindow(), SW_MINIMIZE);
-    else Focus(top);
+    if (a.active && !IsIconic(top)) ShowWindowAsync(GetForegroundWindow(), SW_MINIMIZE);
+    else FocusSoon(top);
 }
 
 // ---------------------------------------------------------------- drawing
@@ -7113,9 +7113,9 @@ static void EjectDrive(WCHAR l) {
 static void OpenTrayApp(const std::wstring& exe) {
     std::wstring fn = FileNameLower(exe);
     for (auto& a : g_apps)
-        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
+        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { FocusSoon(a.wins[0]); return; }
     for (auto& m : g_more) for (auto& a : m->b.apps)
-        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { Focus(a.wins[0]); return; }
+        if (!a.wins.empty() && FileNameLower(a.exe) == fn) { FocusSoon(a.wins[0]); return; }
     ShellRun(L"open", exe, nullptr);  // no window: let the app show itself
 }
 
@@ -9875,10 +9875,10 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             }
             if (!app.wins.empty() && (r.act == A_WMIN || r.act == A_WMAX || r.act == A_WTOP)) {
                 HWND w0 = app.wins[0];
-                if (r.act == A_WMIN) ShowWindow(w0, SW_MINIMIZE);
-                else if (r.act == A_WMAX) ShowWindow(w0, IsZoomed(w0) ? SW_RESTORE : SW_MAXIMIZE);
+                if (r.act == A_WMIN) ShowWindowAsync(w0, SW_MINIMIZE);
+                else if (r.act == A_WMAX) ShowWindowAsync(w0, IsZoomed(w0) ? SW_RESTORE : SW_MAXIMIZE);
                 else SetWindowPos(w0, (GetWindowLongW(w0, GWL_EXSTYLE) & WS_EX_TOPMOST) ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0,
-                                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                 return;
             }
             if (r.act == A_APPNEW) ShellRun(L"open", app.exe, nullptr);
@@ -11470,7 +11470,7 @@ static void OpenSpot() {
     g_spotOpened = GetTickCount64();
     DrawSpot(0);
     ShowWindow(g_spot.hwnd, SW_SHOW);
-    Focus(g_spot.hwnd);
+    FocusSoon(g_spot.hwnd);
     SetTimer(g_spot.hwnd, 3, 15, nullptr);
 }
 
@@ -11479,7 +11479,7 @@ static void SpotRun(bool reveal = false) {
     if (g_spotRes.empty()) return;
     Entry e = g_spotRes[g_spotSel];
     HideSpot();
-    if (e.kind == 1) { Focus(e.win); return; }
+    if (e.kind == 1) { FocusSoon(e.win); return; }
     if (e.kind == 4) { NoteAppend(e.path); return; }
     if (e.kind == 3) {
         if (OpenClipboard(nullptr)) {
@@ -11548,7 +11548,7 @@ static void PrevApp() {
     for (HWND w : wins) {  // top of the z-order first: the most recently used other app
         DWORD pid = 0;
         GetWindowThreadProcessId(w, &pid);
-        if (pid != cur) { Focus(w); return; }
+        if (pid != cur) { FocusSoon(w); return; }
     }
 }
 

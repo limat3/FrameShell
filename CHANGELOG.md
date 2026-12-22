@@ -1,3 +1,12 @@
+# FrameShell v1.31.12
+
+## Changed
+
+- The settings window is redesigned in the style of Ubuntu: a grey sidebar with plain icons, white cards with taller rows, orange switches, and one header bar with round window buttons.
+- Save and apply sits in the header and turns orange when there is something to save.
+- A drop-down opens from anywhere on its row, and the current choice has a tick.
+- Quit and Uninstall moved to the menu (three lines) at the top of the sidebar. The welcome guide has the same new colours.
+
 # FrameShell v1.31.11
 
 ## New

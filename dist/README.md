@@ -68,7 +68,7 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The window follows the macOS System Settings look: rounded groups, coloured page icons and green switches.A neutral graphite theme with one blue accent; **Close** hides the window, **Exit** quits FrameShell, **Uninstall** removes it. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
+`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
 | Theme and colours | Bar and frame | Icons and glow |
 |---|---|---|
@@ -107,7 +107,7 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 4. In Windows Settings turn on **Personalization → Taskbar → Automatically hide the taskbar** — the bar takes its place.
 5. **Right-click an empty part of the bar** to open `settings.exe`. Settings are saved in `%APPDATA%\FrameShell\sidebar.ini`, so updating keeps them (an older `sidebar.ini` next to the exe is copied there on first start).
 
-To start with Windows, turn on **General → Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, press **Exit** in the settings window or use the tray menu.
+To start with Windows, turn on **General → Start FrameShell with Windows**. The settings window shows the version and the developer's Instagram link at the bottom of its page list. To quit, pick **Quit FrameShell** in the menu (the three lines) of the settings window or use the tray menu.
 
 ---
 

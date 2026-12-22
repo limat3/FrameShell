@@ -120,17 +120,17 @@ static void WzPaint(HDC dc, RECT rc) {
                 WzCard(dc, c, sel, h);
                 hit(c, WZ_OPT, &kWzSide[i]);
                 RECT scr = Dr(40 + i * 142 + 20, 132, 40 + i * 142 + 110, 132 + 56);  // a small screen with the bar on its edge
-                RRX(dc, scr, 4, kBg, 255, kBorder);
+                RRX(dc, scr, 4, kBg, 255, kOff);
                 int w = scr.right - scr.left, ht = scr.bottom - scr.top, th = Sc(8);
                 RECT bar = i == 0 ? RECT{scr.left, scr.top, scr.left + th, scr.bottom} : i == 1 ? RECT{scr.right - th, scr.top, scr.right, scr.bottom}
                          : i == 2 ? RECT{scr.left, scr.top, scr.right, scr.top + th} : RECT{scr.left, scr.bottom - th, scr.right, scr.bottom};
                 (void)w; (void)ht;
-                RRX(dc, bar, 2, sel ? kAccent : kBorder);
+                RRX(dc, bar, 2, sel ? kAccent : kOff);
                 RECT lb = Dr(40 + i * 142, 204, 40 + i * 142 + 130, 232);
-                Txt(dc, kWzSide[i].label, lb, sel ? kAccentHi : kText, g_fontB, DT_CENTER);
+                Txt(dc, kWzSide[i].label, lb, sel ? kLink : kText, g_fontB, DT_CENTER);
             }
             RECT hd = Dr(40, 276, 600, 296);
-            Txt(dc, L"STYLE", hd, kDim, g_fontH);
+            Txt(dc, L"Style", hd, kText, g_fontB);
             for (int i = 0; i < 2; i++) {
                 RECT c = Dr(40 + i * 290, 300, 40 + i * 290 + 280, 300 + 56);
                 bool sel = WzIs(kWzStyle[i]);
@@ -138,7 +138,7 @@ static void WzPaint(HDC dc, RECT rc) {
                 hit(c, WZ_OPT, &kWzStyle[i]);
                 RECT l = c;
                 l.left += Sc(16);
-                Txt(dc, kWzStyle[i].label, l, sel ? kAccentHi : kText, g_fontB);
+                Txt(dc, kWzStyle[i].label, l, sel ? kLink : kText, g_fontB);
             }
             break;
         }
@@ -153,25 +153,25 @@ static void WzPaint(HDC dc, RECT rc) {
                 RECT sw = c;
                 InflateRect(&sw, -Sc(8), -Sc(8));
                 sw.bottom -= Sc(28);
-                RRX(dc, sw, 6, Hx(kWzThemes[i].bg), 255, kBorder);
+                RRX(dc, sw, 6, Hx(kWzThemes[i].bg), 255, kOff);
                 RECT dot{sw.left + Sc(10), sw.top + Sc(10), sw.left + Sc(26), sw.top + Sc(26)};
                 RRX(dc, dot, 8, Hx(kWzThemes[i].accent));
                 RECT ln{sw.left + Sc(10), sw.bottom - Sc(18), sw.right - Sc(30), sw.bottom - Sc(12)};
                 RRX(dc, ln, 3, Hx(kWzThemes[i].text));
                 RECT lb = c;
                 lb.top = c.bottom - Sc(28);
-                Txt(dc, kWzThemes[i].name, lb, sel ? kAccentHi : kText, g_font, DT_CENTER);
+                Txt(dc, kWzThemes[i].name, lb, sel ? kLink : kText, g_font, DT_CENTER);
             }
             RECT hd = Dr(40 + 3 * 142 + 4, 232, 600, 300);  // the empty slot after the seventh theme
             WzPara(dc, L"Your own colours are in the settings window.", hd, kDim, g_fontS);
             RECT gh = Dr(40, 338, 600, 358);
-            Txt(dc, L"GLASS EFFECT", gh, kDim, g_fontH);
+            Txt(dc, L"Glass effect", gh, kText, g_fontB);
             for (int i = 0; i < 5; i++) {
                 RECT c = Dr(40 + i * 112, 362, 40 + i * 112 + 104, 362 + 44);
                 bool sel = WzIs(kWzGlass[i]);
                 WzCard(dc, c, sel, hov(c));
                 hit(c, WZ_OPT, &kWzGlass[i]);
-                Txt(dc, kWzGlass[i].label, c, sel ? kAccentHi : kText, g_fontB, DT_CENTER);
+                Txt(dc, kWzGlass[i].label, c, sel ? kLink : kText, g_fontB, DT_CENTER);
             }
             break;
         }
@@ -187,7 +187,7 @@ static void WzPaint(HDC dc, RECT rc) {
                 Txt(dc, kWzSwitch[i].label, a, kText, g_fontB);
                 Txt(dc, kWzSwitch[i].sub, b, kDim, g_fontS);
                 RECT tr{c.right - Sc(60), c.top + Sc(13), c.right - Sc(20), c.top + Sc(33)};
-                RRX(dc, tr, 10, on ? kGreen : kBorder);
+                RRX(dc, tr, 10, on ? kAccent : kOff);
                 int kx = on ? tr.right - Sc(18) : tr.left + Sc(2);
                 RECT kn{kx, tr.top + Sc(2), kx + Sc(16), tr.top + Sc(18)};
                 RRX(dc, kn, 8, on ? RGB(255, 255, 255) : kPanel);
@@ -215,7 +215,7 @@ static void WzPaint(HDC dc, RECT rc) {
     for (int i = 0; i < kWzSteps; i++) {
         int cx = 320 - (kWzSteps - 1) * 8 + i * 16;
         RECT d = Dr(cx - 4, 456, cx + 4, 464);
-        RRX(dc, d, 4, i == g_wzStep ? kAccent : kBorder);
+        RRX(dc, d, 4, i == g_wzStep ? kAccent : kOff);
     }
     if (g_wzStep < kWzSteps - 1) {
         RECT sk = Dr(40, 444, 160, 476);
@@ -224,12 +224,12 @@ static void WzPaint(HDC dc, RECT rc) {
     }
     if (g_wzStep > 0) {
         RECT b = Dr(396, 444, 496, 480);
-        RRX(dc, b, 8, hov(b) ? kCardHi : kPanel, 255, kBorder);
+        RRX(dc, b, 8, hov(b) ? kCardHi : kPanel, 255, kOff);
         Txt(dc, L"Back", b, kText, g_fontB, DT_CENTER);
         hit(b, WZ_BACK);
     }
     RECT n = Dr(504, 444, 600, 480);
-    RRX(dc, n, 8, hov(n) ? kAccentHi : kAccent);
+    RRX(dc, n, 8, hov(n) ? kLink : kAction);
     Txt(dc, g_wzStep == 0 ? L"Start" : g_wzStep == kWzSteps - 1 ? L"Finish" : L"Next", n, RGB(255, 255, 255), g_fontB, DT_CENTER);
     hit(n, WZ_NEXT);
 }
@@ -321,7 +321,7 @@ static int RunWizard(HINSTANCE inst) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&wc);
     auto mk = [&](int px, int wt) { return CreateFontW(-Sc(px), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); };
-    g_font = mk(14, FW_NORMAL); g_fontB = mk(14, FW_SEMIBOLD); g_fontT = mk(22, FW_SEMIBOLD); g_fontS = mk(13, FW_NORMAL); g_fontH = mk(12, FW_SEMIBOLD);
+    g_font = mk(14, FW_NORMAL); g_fontB = mk(14, FW_SEMIBOLD); g_fontT = mk(22, FW_SEMIBOLD); g_fontS = mk(13, FW_NORMAL);
     g_logo = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, Sc(64), Sc(64), 0);
     Gdiplus::GdiplusStartupInput gsi;
     Gdiplus::GdiplusStartup(&g_gdipTok, &gsi, nullptr);

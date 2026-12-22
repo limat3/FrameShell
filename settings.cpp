@@ -59,7 +59,7 @@ static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass
 static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kBatStyle[] = {{L"ios", L"Rounded body with the percent inside (iOS)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
-static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}};
+static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
@@ -170,6 +170,7 @@ static Field g_fields[] = {
     {L"visStyle", L"Visualizer look", T_CMB, OPTS(kVisStyle), 16},
     {L"visGain", L"Visualizer sensitivity (%)", T_NUM, nullptr, 0, 16, 20, 300},
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
+    {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
     {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 17},
@@ -210,7 +211,7 @@ static Field g_fields[] = {
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 13},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 2},
     {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 2},
-    {L"showWorkspaces", L"Workspaces button (saved sets of windows)", T_CHK, nullptr, 0, 2},
+    {L"showWorkspaces", L"Workspace dots (right-click them for saved workspaces)", T_CHK, nullptr, 0, 2},
     {L"workspaceHotkey", L"Win+Ctrl+W opens Workspaces", T_CHK, nullptr, 0, 2},
     {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
     {L"gameAuto", L"Start by itself in a full-screen game", T_CHK, nullptr, 0, 2},
@@ -375,7 +376,7 @@ static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", 
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
+static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",

@@ -217,6 +217,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - solid: One solid bar
   - islands: Floating islands
+  - hyprland: Hyprland (workspace dots, clock in the middle, ring gauges)
+- hyprApps: false
+  $name: Hyprland look: show the app icons after the dots
 - islandAccent: true
   $name: Fill each floating island with the accent colour (text and icons switch to dark or white to stay readable)
 - widgetOn: false
@@ -304,7 +307,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
 - showWorkspaces: true
-  $name: Show the workspaces button (saved sets of windows)
+  $name: Show the workspace dots (one per Windows desktop; right-click for the saved sets of windows)
 - workspaceHotkey: true
   $name: Win+Ctrl+W opens the workspaces panel
 - showGaming: false
@@ -832,6 +835,7 @@ struct Settings {
     std::wstring wgFont;
     bool wgSong = true, wgPins = true;
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
+    bool hypr = false, hyprApps = false;  // the Hyprland look
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
@@ -992,14 +996,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_WORK, L"workspaces"},
+    {K_CPU, L"cpu"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1289,6 +1293,8 @@ static void LoadSettings() {
         std::wstring mp = StrSetting(L"meetingPos");
         g_s.meetPos = mp == L"start" ? 0 : mp == L"center" ? 1 : mp == L"end" ? 2 : 3;
         g_s.islands = StrSetting(L"barStyle") == L"islands";
+        g_s.hypr = StrSetting(L"barStyle") == L"hyprland";
+        g_s.hyprApps = Wh_GetIntSetting(L"hyprApps") != 0;
         g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
         g_s.wgOn = Wh_GetIntSetting(L"widgetOn") != 0;
         { std::wstring st = StrSetting(L"widgetStyle"); g_s.wgStyle = st == L"card" ? 1 : st == L"disc" ? 2 : 0; }
@@ -4883,12 +4889,6 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.f, cy - 1.5f), 1.f, 1.f), br, w, ss);
             break;
         }
-        case K_WORK: {  // two windows, one behind the other
-            auto a = D2D1::RoundedRect(D2D1::RectF(cx - 9.f, cy - 3.f, cx + 4.f, cy + 7.5f), 2.5f, 2.5f);
-            shape([&] { rt->FillRoundedRectangle(a, br); }, [&] { rt->DrawRoundedRectangle(a, br, w, ss); });
-            line(-4.5f, -7.f, 7.f, -7.f); line(7.f, -7.f, 9.f, -5.f); line(9.f, -5.f, 9.f, 3.f);
-            break;
-        }
         case K_LAUNCH:  // four tiles
             for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
                 auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
@@ -4952,7 +4952,6 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
             case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
             case K_GAME: c = D2D1::ColorF(0.45f, 0.90f, 0.45f); break;
-            case K_WORK: c = D2D1::ColorF(0.60f, 0.70f, 1.f); break;
             case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
             default: own = false; break;
         }
@@ -4975,6 +4974,7 @@ struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
 static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
+static Anim g_deskA, g_ringA[4];           // the current-desktop mark among the dots; the room a gauge's label takes
 static Anim g_nameLen;                     // the room the name takes beside the active icon
 static std::wstring g_nameCur, g_namePrev;
 static float g_nameW, g_namePrevW;
@@ -5027,6 +5027,8 @@ static bool StepAnims(float dt) {
     for (auto& [key, a] : g_ayGap) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_pillY, dt);
     moving |= SpringAnim(g_pillOp, dt);
+    moving |= SpringAnim(g_deskA, dt);
+    for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_nameLen, dt) | g_nameSliding;
     return moving;
 }
@@ -5035,7 +5037,8 @@ static bool AnimsUnsettled() {
     auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
     for (auto& [key, a] : g_ay) if (un(a)) return true;
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
-    return un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
+    for (auto& a : g_ringA) if (un(a)) return true;
+    return un(g_deskA) || un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
 // ---------------------------------------------------------------- music visualizer
@@ -5744,6 +5747,105 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
 // Before, 0 was raised to 1 px, so a hairline frame and its corners stayed on screen.
 static bool StripOn(const Strip& s) { return s.side == g_s.barSide || g_s.frameWidth > 0; }
 
+// ---------------------------------------------------------------- Windows desktops, as dots on the bar
+// Explorer keeps the list and the current one in the registry; there is no public call to switch, so the dots press Win+Ctrl+arrow.
+// shortcut: the bar shows at most 12 dots; the others are still reached with the wheel over the dots.
+static const PCWSTR kDeskKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VirtualDesktops";
+static int g_deskN = 1, g_deskCur;
+static ULONGLONG g_deskHold;  // while our own switch is under way the desktops passed on the way are not shown
+static volatile LONG g_deskBusy;
+
+static int DeskParse(const std::vector<GUID>& ids, const GUID* cur) {  // the current one's place; the first when it is not known (never switched yet)
+    for (size_t i = 0; cur && i < ids.size(); i++) if (IsEqualGUID(ids[i], *cur)) return (int)i;
+    return 0;
+}
+static void DeskRead() {
+    if (GetTickCount64() < g_deskHold) return;
+    std::vector<GUID> ids(64);
+    DWORD n = (DWORD)(ids.size() * sizeof(GUID)), m = sizeof(GUID);
+    if (RegGetValueW(HKEY_CURRENT_USER, kDeskKey, L"VirtualDesktopIDs", RRF_RT_REG_BINARY, nullptr, ids.data(), &n) != ERROR_SUCCESS) n = 0;
+    ids.resize(n / sizeof(GUID));
+    GUID cur;
+    const bool has = RegGetValueW(HKEY_CURRENT_USER, kDeskKey, L"CurrentVirtualDesktop", RRF_RT_REG_BINARY, nullptr, &cur, &m) == ERROR_SUCCESS && m == sizeof(GUID);
+    g_deskN = std::max(1, (int)ids.size());
+    g_deskCur = DeskParse(ids, has ? &cur : nullptr);
+}
+static DWORD WINAPI DeskWatch(void*) {  // tells the bar at once when the desktop changes, however it was changed
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kDeskKey, 0, KEY_NOTIFY, &k) != ERROR_SUCCESS) return 0;  // the half-second refresh still sees it
+    while (RegNotifyChangeKeyValue(k, FALSE, REG_NOTIFY_CHANGE_LAST_SET, nullptr, FALSE) == ERROR_SUCCESS)
+        PostMessageW(g_strips[0].hwnd, WM_APP + 9, 0, 0);
+    RegCloseKey(k);
+    return 0;
+}
+static void SendChord(std::initializer_list<WORD> keys);
+static DWORD WINAPI DeskThread(void* p) {
+    const int by = (int)(INT_PTR)p;
+    for (int i = 0; i < abs(by); i++) SendChord({VK_LWIN, VK_CONTROL, (WORD)(by < 0 ? VK_LEFT : VK_RIGHT)});
+    InterlockedExchange(&g_deskBusy, 0);
+    return 0;
+}
+static void DeskGo(int to) {
+    to = std::clamp(to, 0, g_deskN - 1);
+    if (to == g_deskCur || InterlockedExchange(&g_deskBusy, 1)) return;
+    HANDLE t = CreateThread(nullptr, 0, DeskThread, (void*)(INT_PTR)(to - g_deskCur), 0, nullptr);
+    if (!t) { InterlockedExchange(&g_deskBusy, 0); return; }
+    CloseHandle(t);
+    g_deskHold = GetTickCount64() + 300 + 100 * abs(to - g_deskCur);
+    g_deskCur = to;
+}
+
+// ---- the Hyprland look's gauges
+static int DiskPct() {  // how full the system drive is
+    static ULONGLONG at;
+    static int pct;
+    if (const ULONGLONG now = GetTickCount64(); !at || now - at > 30000) {
+        at = now;
+        WCHAR d[MAX_PATH] = L"C:\\";
+        GetWindowsDirectoryW(d, MAX_PATH);
+        d[3] = 0;
+        ULARGE_INTEGER fr, tot;
+        if (GetDiskFreeSpaceExW(d, nullptr, &tot, &fr) && tot.QuadPart) pct = (int)(100 - 100.0 * fr.QuadPart / tot.QuadPart + .5);
+    }
+    return pct;
+}
+static void DrawRing(ID2D1RenderTarget* rt, D2D1_POINT_2F c, float r, float w, float f, D2D1_COLOR_F col) {  // a gauge that fills clockwise from the top
+    ID2D1SolidColorBrush* b = nullptr;
+    rt->CreateSolidColorBrush(col, &b);
+    if (!b) return;
+    b->SetOpacity(0.25f);
+    rt->DrawEllipse(D2D1::Ellipse(c, r, r), b, w);
+    b->SetOpacity(1);
+    ID2D1PathGeometry* g = nullptr;
+    ID2D1GeometrySink* sk = nullptr;
+    if (f >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(c, r, r), b, w);
+    else if (f > 0.01f && SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&sk))) {
+        const float a = 6.2831853f * f;
+        sk->BeginFigure(D2D1::Point2F(c.x, c.y - r), D2D1_FIGURE_BEGIN_HOLLOW);
+        sk->AddArc(D2D1::ArcSegment(D2D1::Point2F(c.x + r * sinf(a), c.y - r * cosf(a)), D2D1::SizeF(r, r), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                                    f > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+        sk->EndFigure(D2D1_FIGURE_END_OPEN);
+        sk->Close();
+        rt->DrawGeometry(g, b, w);
+    }
+    Rel(sk); Rel(g); Rel(b);
+}
+static void PowerMenu(HWND owner) {
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, 1, L"Lock");
+    AppendMenuW(m, MF_STRING, 2, L"Sign out");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 3, L"Restart");
+    AppendMenuW(m, MF_STRING, 4, L"Shut down");
+    POINT p;
+    GetCursorPos(&p);
+    SetForegroundWindow(owner);
+    const int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, owner, nullptr);
+    DestroyMenu(m);
+    if (c == 1) LockWorkStation();
+    else if (c) ShellExecuteW(nullptr, L"open", L"shutdown.exe", c == 2 ? L"/l" : c == 3 ? L"/r /t 0" : L"/s /t 0", nullptr, SW_HIDE);  // not forced: a program with unsaved work can still stop it
+}
+
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
     // islands filled with the accent: the bar's text and icons draw in dark or white, whichever reads on it
@@ -5831,6 +5933,9 @@ static void DrawStrip(Strip& st) {
     }
     if (bar) {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+        const bool hy = g_s.hypr, noApps = hy && !g_s.hyprApps;
+        const int hovKind = g_hover >= 0 && g_hover < (int)g_hits.size() ? (int)g_hits[g_hover].kind : -1;
+        const bool discs = g_s.accentButtons && !hy;  // Hyprland: bare icons
         g_hits.clear();
         const float cx = B / 2, isz = (float)g_s.iconSize, item = isz + 10, gap = 4, btn = (float)g_s.buttonSize;
         const bool oneLine = hz && B < 40;  // a menu-bar-thin bar has no room for a second line: "Thu 3 Dec 11:54 PM"
@@ -5881,11 +5986,11 @@ static void DrawStrip(Strip& st) {
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
-            rt->CreateSolidColorBrush(onAcc ? g_s.text : Bright(g_s.accent), &ck);
+            rt->CreateSolidColorBrush(onAcc || hy ? g_s.text : Bright(g_s.accent), &ck);
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
             int id = AddHit(rf, K_CLOCK, 0);
-            float crad = g_s.accentButtons ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
-            if (g_s.accentButtons) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, crad);  // same tint as the music capsule
+            float crad = discs ? std::min(rf.right - rf.left, rf.bottom - rf.top) / 2 : 10;  // pill like the buttons
+            if (discs) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, crad);  // same tint as the music capsule
             if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, crad);
             WCHAR day[32] = L"", date[32] = L"";
             if (g_s.showDay) {  // THU
@@ -5943,11 +6048,10 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
-            {K_WORK, 0, L"", g_glyphFmt, false, false, g_s.showWork, nullptr, ac},
             {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, pAi, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, pWx, ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, pNet, ac},
-            {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu, pCpu, ac},
+            {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, pCpu, ac},
             {K_TRAY, 0, L"\xE70E", g_glyphFmt, false, false, g_s.showTray, nullptr, ac},
             {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
             {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_mHas && g_s.showMedia, nullptr, ac},
@@ -5962,7 +6066,7 @@ static void DrawStrip(Strip& st) {
             {K_BT, 0, L"\xE702", g_glyphFmt, g_btOn, false, g_btSeen && g_s.showBt, nullptr, ac},
             {K_WIFI, 0, L"\xE701", g_glyphFmt, g_wifiOn, false, g_wifiHas && g_s.showWifi, nullptr, ac},
             {K_BAT, 0, g_bat.charging ? L"\xE83E" : L"\xE83F", g_glyphFmt, true, false,
-             g_bat.present && g_s.showBat, batLabel, g_bat.charging ? (ID2D1Brush*)green : lowBat ? (ID2D1Brush*)warn : (ID2D1Brush*)ac},
+             g_bat.present && g_s.showBat && !hy, batLabel, g_bat.charging ? (ID2D1Brush*)green : lowBat ? (ID2D1Brush*)warn : (ID2D1Brush*)ac},
         };
         int ai = -1;  // the active app: its name opens a gap after its icon
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
@@ -5983,7 +6087,21 @@ static void DrawStrip(Strip& st) {
             for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == gapKey) { gi = (int)i; break; }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
-                float pLen = 0;
+        const float ds = 18;  // one dot
+        const int dotN = g_s.showWork ? std::min(g_deskN, 12) : 0;
+        const float pLen = dotN ? dotN * ds + ds : 0.f;  // the dots and the +
+        struct Ring { Kind k; bool show; int pct; UINT col; PCWSTR name; } rings[] = {
+            {K_CPU, hy, (int)(g_cpu + .5f), 0xcba6f7, L"CPU"}, {K_RAM, hy, (int)(g_ram + .5f), 0xfab387, L"Memory"},
+            {K_BAT, hy && g_bat.present, g_bat.pct, lowBat ? 0xf38ba8u : 0xa6e3a1u, g_bat.charging ? L"Charging" : L"Battery"}, {K_DISK, hy, hy ? DiskPct() : 0, 0x89dceb, L"Disk"}};
+        const float ringW = std::min(btn, B - 4) + 2, vLen = hy && hz && g_vol[0] >= 0 ? 92.f : 0.f;
+        float ringL[4] = {}, hLen = hy ? ringW : 0.f;  // the power button, then each gauge with its label (open while the pointer is on it)
+        for (int i = 0; i < 4; i++) {
+            if (!rings[i].show) continue;
+            WCHAR t[32];
+            swprintf_s(t, L"%s %d%%", rings[i].name, rings[i].pct);
+            ringL[i] = Track(g_ringA[i], hz && hovKind == rings[i].k ? TextWidth(g_smallFmt, t) + 8 : 0.f);
+            hLen += ringW + ringL[i];
+        }
         float qLen = (float)g_trayPins.size() * (btn + gap);
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
@@ -5995,18 +6113,20 @@ static void DrawStrip(Strip& st) {
         const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
         aLen += sLen;
         if (aLen > 0) aLen -= gap;
+        if (noApps) aLen = 0;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3;  // the Meetings button as a block of its own
-        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0};
-        const int rA = g_s.appsPos, rQ = g_s.qsPos, rC = g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
-        const int rP = 3;
+        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0}, bV{vLen, 0}, bH{hLen, 0};
+        const int rA = hy ? 0 : g_s.appsPos, rQ = hy ? 2 : g_s.qsPos, rC = hy ? 1 : g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
+        const int rP = 0;  // the dots come first on the bar
+        auto blk = [&](char c) -> Blk& { return c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'P' ? bP : c == 'V' ? bV : c == 'H' ? bH : bC; };
+        auto regOf = [&](char c) { return c == 'A' ? rA : c == 'Q' ? rQ : c == 'M' ? rM : c == 'P' ? rP : c == 'V' || c == 'H' ? 2 : rC; };
         auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
         float regTot[3] = {0, 0, 0}, regAt[3];
         std::vector<char> seq[3];
         for (int r = 0; r < 3; r++)
-            for (const char* p = r == 0 ? "PMCAQ" : "AQCMP"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
-                int rr = *p == 'A' ? rA : *p == 'Q' ? rQ : *p == 'M' ? rM : *p == 'P' ? rP : rC;
-                float len = *p == 'A' ? bA.len : *p == 'Q' ? bQ.len : *p == 'M' ? bM.len : *p == 'P' ? bP.len : bC.len;
-                if (rr != r || len <= 0) continue;
+            for (const char* p = r == 0 ? "PMCAQ" : "VAQCMH"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
+                const float len = blk(*p).len;
+                if (regOf(*p) != r || len <= 0) continue;
                 if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
                 regTot[r] += len;
                 seq[r].push_back(*p);
@@ -6020,7 +6140,7 @@ static void DrawStrip(Strip& st) {
             char prev = 0;
             for (char c : seq[r]) {
                 if (prev) p += gapBetween(prev, c);
-                Blk& b = c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'P' ? bP : bC;
+                Blk& b = blk(c);
                 b.at = p;
                 p += b.len;
                 prev = c;
@@ -6121,6 +6241,59 @@ static void DrawStrip(Strip& st) {
             if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
         drawClock();
+        if (pLen > 0) {  // one ring per desktop; the mark of the current one glides between them
+            for (int i = 0; i <= dotN; i++) {
+                const float m = bP.at + i * ds;
+                const D2D1_POINT_2F c = Pt(m + ds / 2, cx);
+                const bool hot = g_hover == AddHit(Rc(m, 1, m + ds, B - 1), K_WORK, i < dotN ? i : -1);
+                tx->SetOpacity(hot ? 1.f : 0.5f);
+                if (i < dotN) rt->DrawEllipse(D2D1::Ellipse(c, 4.6f, 4.6f), tx, 1.5f);
+                else {
+                    rt->DrawLine(D2D1::Point2F(c.x - 4, c.y), D2D1::Point2F(c.x + 4, c.y), tx, 1.4f);
+                    rt->DrawLine(D2D1::Point2F(c.x, c.y - 4), D2D1::Point2F(c.x, c.y + 4), tx, 1.4f);
+                }
+            }
+            tx->SetOpacity(1);
+            const D2D1_POINT_2F c = Pt(bP.at + Track(g_deskA, std::min(g_deskCur, dotN - 1) * ds) + ds / 2, cx);
+            ID2D1SolidColorBrush* mk = nullptr;
+            rt->CreateSolidColorBrush(onAcc ? g_s.text : Bright(g_s.accent), &mk);
+            rt->DrawEllipse(D2D1::Ellipse(c, 4.6f, 4.6f), mk, 2.f);
+            rt->FillEllipse(D2D1::Ellipse(c, 2.4f, 2.4f), mk);
+            Rel(mk);
+        }
+        const bool pale = .2126f * g_s.bg.r + .7152f * g_s.bg.g + .0722f * g_s.bg.b > .55f;  // a light theme: deeper gauge colours
+        auto gCol = [&](UINT c) { D2D1_COLOR_F q = D2D1::ColorF(c); const float k = pale ? .55f : 1.f; return D2D1::ColorF(q.r * k, q.g * k, q.b * k); };
+        if (vLen > 0) {  // the volume: click, drag or wheel
+            const D2D1_RECT_F v = Rc(bV.at, cx - 2.5f, bV.at + vLen - 8, cx + 2.5f);
+            AddHit(Rc(bV.at, 1, bV.at + vLen - 8, B - 1), K_VBAR, 0);
+            Tint(rt, v, g_s.text, 0.2f, 2.5f);
+            const float f = std::clamp(g_vol[0], 0.f, 1.f);
+            if (f > 0.01f) Tint(rt, D2D1::RectF(v.left, v.top, v.left + std::max(5.f, (v.right - v.left) * f), v.bottom), g_mute[0] ? g_s.text : gCol(0xfab387), g_mute[0] ? 0.3f : 1.f, 2.5f);
+        }
+        if (hy) {
+            float m = bH.at;
+            for (int i = 0; i < 4; i++) {
+                if (!rings[i].show) continue;
+                m += ringL[i];
+                const bool hot = g_hover == AddHit(Rc(m, 1, m + ringW, B - 1), rings[i].k, 0);
+                if (ringL[i] > 2) {
+                    WCHAR t[32];
+                    swprintf_s(t, L"%s %d%%", rings[i].name, rings[i].pct);
+                    const D2D1_RECT_F tr = Rc(m - ringL[i], 0, m, B);
+                    rt->PushAxisAlignedClip(tr, D2D1_ANTIALIAS_MODE_ALIASED);
+                    Text(rt, g_smallFmt, t, tr, tx);
+                    rt->PopAxisAlignedClip();
+                }
+                DrawRing(rt, Pt(m + ringW / 2, cx), ringW / 2 - 5, hot ? 3.4f : 2.6f, std::clamp(rings[i].pct / 100.f, 0.f, 1.f), gCol(rings[i].col));
+                m += ringW;
+            }
+            const bool hot = g_hover == AddHit(Rc(m, 1, m + ringW, B - 1), K_POWER, 0);
+            ID2D1SolidColorBrush* pb = nullptr;
+            rt->CreateSolidColorBrush(gCol(0xf38ba8), &pb);
+            if (hot) Tint(rt, Rc(m + 1, cx - ringW / 2 + 1, m + ringW - 1, cx + ringW / 2 - 1), gCol(0xf38ba8), 0.22f, ringW / 2);
+            GlyphText(rt, g_glyphFmt, L"\xE7E8", Rc(m, 0, m + ringW, B), pb);
+            Rel(pb);
+        }
         const float yStack = y;
         for (int pass = 0; pass < 3; pass++) {  // pass 1 draws the Meetings button, pass 2 the phone and Drop buttons, when they sit apart from the stack
         if (pass == 1) { if (!meetAlone) continue; y = bM.at + btn + gap; }
@@ -6137,8 +6310,8 @@ static void DrawStrip(Strip& st) {
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
                           b.k == K_POMO || b.k == K_MEDIA;
-            bool filled = g_s.accentButtons && toggle && b.on;
-            if (g_s.accentButtons) {
+            bool filled = discs && toggle && b.on;
+            if (discs) {
                 float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
                 D2D1_RECT_F dr = b.label ? rf : Rc(dcy - ds / 2, cx - ds / 2, dcy + ds / 2, cx + ds / 2);
                 float rad = std::min(dr.right - dr.left, dr.bottom - dr.top) / 2;
@@ -6153,7 +6326,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME || b.k == K_WORK;  // these have no Windows glyph
+            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -6186,11 +6359,12 @@ static void DrawStrip(Strip& st) {
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
         float appsTop = startM, appsEnd = M - endM;  // the free stretch the apps may use: from the block before them to the block after
-        for (const Blk* o : {&bQ, &bC, &bM, &bP}) {
+        for (const Blk* o : {&bQ, &bC, &bM, &bP, &bV, &bH}) {
             if (o->len <= 0) continue;
             if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
         }
+        if (noApps) { g_listRect = {}; g_nameSliding = false; } else {
         float ay = bA.at + sLen, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, 0, (LONG)(appsEnd - 4), (LONG)B};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
@@ -6335,6 +6509,7 @@ static void DrawStrip(Strip& st) {
             g_nameSliding = false;
         }
         rt->PopAxisAlignedClip();
+        }
 
     }
     Rel(bg); Rel(tx); Rel(ac);
@@ -9143,7 +9318,7 @@ static void MeetingTick() {
 static void LiveTick() {
     static int n;
     const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET;
-    if ((g_s.showCpu || g_s.showNet || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
+    if ((g_s.showCpu || g_s.showNet || g_s.hypr || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
     AiTick();
     MeetingTick();
@@ -12699,7 +12874,7 @@ static void SendChord(std::initializer_list<WORD> keys) {
         i.type = INPUT_KEYBOARD;
         i.ki.wVk = k;
         i.ki.wScan = (WORD)MapVirtualKeyW(k, MAPVK_VK_TO_VSC);
-        i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (k == VK_LWIN || k == VK_NEXT || k == VK_PRIOR ? KEYEVENTF_EXTENDEDKEY : 0);
+        i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (k == VK_LWIN || k == VK_NEXT || k == VK_PRIOR || k == VK_LEFT || k == VK_RIGHT ? KEYEVENTF_EXTENDEDKEY : 0);
         UINT n = SendInput(1, &i, sizeof(INPUT));
         if (!n) Wh_Log(L"SendInput failed: %lu", GetLastError());
         Sleep(15);
@@ -15280,6 +15455,13 @@ static void TipTick() {
     TipPaint(age < 750 ? 255 : (BYTE)(255 * (1000 - age) / 250));
 }
 
+static void VolAt(const Hit& b, int x) {  // the Hyprland look's volume bar
+    if (b.kind != K_VBAR) return;
+    g_vol[0] = std::clamp((float)(x - b.r.left) / std::max(1L, b.r.right - b.r.left - 1), 0.f, 1.f);
+    AudioSetLevel(0, g_vol[0]);
+    Redraw();
+}
+
 static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)l)->lpCreateParams);
     Strip* st = (Strip*)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -15294,6 +15476,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id != g_hover) { g_hover = id; Redraw(); }
+                if (id >= 0 && (w & MK_LBUTTON)) VolAt(g_hits[id], (short)LOWORD(l));
                 TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
                 TrackMouseEvent(&te);
             } else if (st && st->edge == 4) {
@@ -15329,6 +15512,16 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (m == WM_LBUTTONUP && hit.idx < (int)g_trayPins.size()) OpenTrayApp(g_trayPins[hit.idx]);
                 } else if (m == WM_LBUTTONUP && (hit.kind == K_MEDPREV || hit.kind == K_MEDIA || hit.kind == K_MEDNEXT)) {
                     MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
+                } else if (hit.kind == K_WORK) {
+                    if (m == WM_LBUTTONUP && hit.idx >= 0) DeskGo(hit.idx);
+                    else if (m == WM_LBUTTONUP) SendChord({VK_LWIN, VK_CONTROL, 'D'});  // the +: a new desktop
+                } else if (hit.kind == K_VBAR) {  // set on the way down
+                } else if (m == WM_LBUTTONUP && hit.kind == K_POWER) {
+                    PowerMenu(h);
+                } else if (m == WM_LBUTTONUP && hit.kind == K_DISK) {
+                    ShellExecuteW(nullptr, L"open", L"ms-settings:storagesense", nullptr, nullptr, SW_SHOWNORMAL);
+                } else if (m == WM_LBUTTONUP && hit.kind == K_RAM) {
+                    TogglePanelD(K_CPU, HitAnchor(hit.r), false);  // one flyout shows both
                 } else if (m == WM_LBUTTONUP && hit.kind == K_SEARCH) {
                     OpenSpot();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_WALL) {
@@ -15355,6 +15548,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_LBUTTONDOWN:
+            if (side) if (int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)}); id >= 0) VolAt(g_hits[id], (short)LOWORD(l));
             if (side && GetKeyState(VK_SHIFT) < 0) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id >= 0 && IsBtnKind(g_hits[id].kind)) { g_reorder = g_hits[id].kind; SetCapture(h); }
@@ -15377,6 +15571,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     TrayMenu(h, g_trayPins[g_hits[id].idx]);
                     return 0;
                 }
+                if (id >= 0 && g_hits[id].kind == K_WORK) { WsPanel(-1); return 0; }  // the saved sets of windows
+                if (id >= 0 && g_hits[id].kind == K_RAM) { TogglePanelD(K_CPU, HitAnchor(g_hits[id].r), true); return 0; }
                 if (id >= 0 && (g_hits[id].kind == K_CPU || g_hits[id].kind == K_NET || g_hits[id].kind == K_WEATHER || g_hits[id].kind == K_LAUNCH || g_hits[id].kind == K_AI)) {
                     TogglePanelD(g_hits[id].kind, HitAnchor(g_hits[id].r), true);  // right click: the details flyout
                     return 0;
@@ -15434,7 +15630,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ScreenToClient(h, &p);
                 int id = HitTest(p);
                 int dir = GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1;
-                if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC)) {
+                if (id >= 0 && g_hits[id].kind == K_WORK) {
+                    DeskGo(g_deskCur - dir);
+                    Redraw();
+                } else if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC || g_hits[id].kind == K_VBAR)) {
                     AudioAct(g_hits[id].kind == K_MIC, dir);
                     ReadAudio();
                     ShowTip(g_hits[id].r, (int)(std::max(g_vol[g_hits[id].kind == K_MIC], 0.f) * 100 + .5f));
@@ -15452,6 +15651,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     Redraw();
                 }
             }
+            return 0;
+        case WM_APP + 9:  // another desktop, or one more or less
+            if (side) { DeskRead(); Redraw(); }
             return 0;
         case WM_APP + 8:  // the media state changed
             if (side) Redraw();
@@ -15549,6 +15751,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ScanKick(g_tick);
                 ReadBattery(false);
                 LiveTick();
+                DeskRead();
                 if (g_tick++ % 4 == 0) ReadBluetooth();
                 if (g_tick % 2 == 0) ReadDnd();
                 if (g_tick % 120 == 60) HooksRefresh();
@@ -15650,6 +15853,8 @@ static void BuildStrips() {
     ReadWifi();
     ReadBluetooth();
     g_briOk = Brightness(0) >= 0;
+    if (g_s.hypr) LiveSample();
+    DeskRead();
     DrawStrip(g_strips[0]);
     if (g_s.spotHotkey && !RegisterHotKey(nullptr, 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE))
         Wh_Log(L"Alt+Space is taken by another program");
@@ -15736,6 +15941,7 @@ static DWORD WINAPI UiThread(void*) {
     RegisterClassW(&wgc);
     StartWheelWorker();
     StartMedia();
+    if (HANDLE dw = CreateThread(nullptr, 0, DeskWatch, nullptr, 0, nullptr)) CloseHandle(dw);
     BuildStrips();
     WallApply();
     AutoColorsApply();

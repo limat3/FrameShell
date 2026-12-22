@@ -1,3 +1,14 @@
+# FrameShell v2.0.2
+
+## New
+
+- **A Hyprland look for the bar** (Settings, Bar and frame, Look of the bar). Workspace dots on the left, the clock in the middle, and on the right a volume bar, plain icons, ring gauges for processor, memory, battery and disk, and a power button. Point at a gauge to read it. App icons are hidden in this look; a switch brings them back.
+- **Workspace dots in every look.** One dot per Windows desktop, with the one you are on filled in. Click a dot to go there, turn the wheel over the dots to step through them, and press + for a new desktop.
+
+## Changed
+
+- The dots replace the Workspaces button. Right-click them for your saved workspaces. Win+Ctrl+W still opens the same list.
+
 # FrameShell v2.0.1
 
 ## New

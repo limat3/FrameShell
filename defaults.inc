@@ -55,6 +55,7 @@
 {L"qsPos", L"end"},
 {L"meetingPos", L"stack"},
 {L"barStyle", L"solid"},
+{L"hyprApps", L"false"},
 {L"islandAccent", L"true"},
 {L"widgetOn", L"false"},
 {L"widgetStyle", L"bigclock"},

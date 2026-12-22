@@ -1373,6 +1373,36 @@ struct Strip {
 };
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op);  // null when the glass effect is off
+static float GlassUnder(const Strip& st, bool hz, float m0, float m1, D2D1_COLOR_F out[2]);
+
+// ---- ink that reads on what is really behind it (the Hyprland look's see-through bar)
+static D2D1_COLOR_F g_under[2];  // the picture behind the item being drawn: the one leaving during a wallpaper change, and the present one
+static float g_underBar[2];       // how light each picture is along the whole bar
+static float g_underMix = 1;     // 0 the leaving one .. 1 the present one
+static bool g_inkOn;             // only while such a bar is drawn
+static float LinLum(D2D1_COLOR_F c) {  // relative luminance; the curve is close enough to sRGB's
+    auto q = [](float v) { return v * v * (.8f + .2f * v); };
+    return .2126f * q(c.r) + .7152f * q(c.g) + .0722f * q(c.b);
+}
+static float Contrast(float a, float b) { return (std::max(a, b) + .05f) / (std::min(a, b) + .05f); }
+static D2D1_COLOR_F Readable(D2D1_COLOR_F c, D2D1_COLOR_F under, float want, float bar) {  // darker on a light picture, lighter on a dark one, as little as it takes
+    // at .18 black and white read equally well; near it the whole bar decides, so neighbours on one plain colour do not differ
+    const float u = LinLum(under), k = (u > .14f && u < .25f ? bar : u) > .18f ? 0.f : 1.f;
+    for (int i = 0; i < 20; i++) {
+        const float m = i / 20.f;
+        const D2D1_COLOR_F q = D2D1::ColorF(c.r + (k - c.r) * m, c.g + (k - c.g) * m, c.b + (k - c.b) * m);
+        const float l = LinLum(q);
+        if ((k ? l > u : l < u) && Contrast(l, u) >= want) return q;
+    }
+    return D2D1::ColorF(k, k, k);
+}
+static D2D1_COLOR_F Ink(D2D1_COLOR_F c, float want) {
+    if (!g_inkOn) return c;
+    const D2D1_COLOR_F b = Readable(c, g_under[1], want, g_underBar[1]);
+    if (g_underMix >= 1) return b;
+    const D2D1_COLOR_F a = Readable(c, g_under[0], want, g_underBar[0]);
+    return D2D1::ColorF(a.r + (b.r - a.r) * g_underMix, a.g + (b.g - a.g) * g_underMix, a.b + (b.b - a.b) * g_underMix);
+}
 static ID2D1Brush* GlassPrev(ID2D1RenderTarget* rt);
 static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr);
 static void GlassDrop(ID2D1RenderTarget* rt);
@@ -4794,7 +4824,7 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
         case K_POMO: {  // a ring that empties as the phase runs, the minutes left inside
             auto circle = D2D1::Ellipse(P(0, 0), 9.5f, 9.5f);
             float frac = g_phase == PH_IDLE ? 0.f : std::min(1.f, (float)PomoLeft() / (float)PomoLen(g_phase));
-            br->SetOpacity(0.35f);
+            br->SetOpacity(g_inkOn && g_phase == PH_IDLE ? 0.8f : 0.35f);
             rt->DrawEllipse(circle, br, w, ss);
             br->SetOpacity(1);
             line(-2, -12.5f, 2, -12.5f);
@@ -4960,6 +4990,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         }
     }
     ID2D1SolidColorBrush *tb = nullptr, *aux = nullptr;
+    c = Ink(c, 4.5f);
     if (own) { rt->CreateSolidColorBrush(c, &tb); if (!tb) own = false; }
     ID2D1Brush* use = own ? (ID2D1Brush*)tb : br;
     if (own && g_s.iconColor == 3) {  // neon: a wide, faint copy underneath
@@ -5853,7 +5884,8 @@ static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
     // islands filled with the accent: the bar's text and icons draw in dark or white, whichever reads on it
     const bool onAcc = g_s.islands && g_s.islandAccent && st.edge == 0;
-    struct Keep { D2D1_COLOR_F t, a; bool on; ~Keep() { if (on) { g_s.text = t; g_s.accent = a; } } } keep{g_s.text, g_s.accent, onAcc};
+    const bool ink = g_s.hypr && st.edge == 0;  // Hyprland: every item takes its colours from the picture behind it
+    struct Keep { D2D1_COLOR_F t, a; bool on; ~Keep() { if (on) { g_s.text = t; g_s.accent = a; } g_inkOn = false; } } keep{g_s.text, g_s.accent, onAcc || ink};
     if (onAcc) {
         float lum = .2126f * g_s.accent.r + .7152f * g_s.accent.g + .0722f * g_s.accent.b;
         g_s.text = lum > .5f ? D2D1::ColorF(.07f, .07f, .1f) : D2D1::ColorF(1, 1, 1);
@@ -5945,6 +5977,24 @@ static void DrawStrip(Strip& st) {
         // The layout runs along a main axis (down a vertical bar, across a horizontal one); Rc and Pt turn
         // (main, cross) coordinates into screen ones so one body serves every side.
         const float M = hz ? (float)W : (float)H;
+        auto at = [&](float m0, float m1) {  // before an item is drawn: the text and accent colours that read there
+            if (!ink) return;
+            g_under[0] = g_under[1] = g_s.bg;  // shortcut: a flat bar counts as solid, see-through ones (opacity under 100, no glass) need the wallpaper here too
+            g_underMix = glass ? GlassUnder(st, hz, m0 - 24, m1 + 24, g_under) : 1.f;
+            g_inkOn = true;
+            const D2D1_COLOR_F a = keep.a;
+            const float gy = .3f * a.r + .59f * a.g + .11f * a.b, k = .45f;  // plain icons: the wallpaper's colour, softer than the "on" one
+            g_s.text = Ink(D2D1::ColorF(a.r + (gy - a.r) * k, a.g + (gy - a.g) * k, a.b + (gy - a.b) * k), 9.f);
+            g_s.accent = Ink(a, 4.5f);
+            tx->SetColor(g_s.text);
+            ac->SetColor(g_s.accent);
+        };
+        if (ink) {
+            g_under[0] = g_under[1] = g_s.bg;
+            if (glass) GlassUnder(st, hz, 0, M, g_under);
+            for (int i = 0; i < 2; i++) g_underBar[i] = LinLum(g_under[i]);
+        }
+        at(0, M);
         const float startM = hz ? th[0] : th[1], endM = hz ? th[2] : th[3];
         auto Rc = [&](float m0, float c0, float m1, float c1) {
             return hz ? D2D1::RectF(m0, c0, m1, c1) : D2D1::RectF(c0, m0, c1, m1);
@@ -5988,6 +6038,7 @@ static void DrawStrip(Strip& st) {
         float clockLen = !g_s.showClock ? 0 : oneLine ? widest(one) + 20 : hz ? std::max(64.f, widest(clk) + 16) : 44 + 15 * (extraLines + (g_s.showDay ? 1 : 0) + (g_s.showDate ? 1 : 0));
         float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
         auto drawClock = [&]() { if (g_s.showClock) {
+            at(yc, yc + clockLen);
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
             rt->CreateSolidColorBrush(onAcc || hy ? g_s.text : Bright(g_s.accent), &ck);
             D2D1_RECT_F rf = Rc(yc, 4, yc + clockLen, B - 4);
@@ -6248,8 +6299,9 @@ static void DrawStrip(Strip& st) {
             for (int i = 0; i <= dotN; i++) {
                 const float m = bP.at + i * ds;
                 const D2D1_POINT_2F c = Pt(m + ds / 2, cx);
+                at(m, m + ds);
                 const bool hot = g_hover == AddHit(Rc(m, 1, m + ds, B - 1), K_WORK, i < dotN ? i : -1);
-                tx->SetOpacity(hot ? 1.f : 0.5f);
+                tx->SetOpacity(hot || ink ? 1.f : 0.5f);
                 if (i < dotN) rt->DrawEllipse(D2D1::Ellipse(c, 4.6f, 4.6f), tx, 1.5f);
                 else {
                     rt->DrawLine(D2D1::Point2F(c.x - 4, c.y), D2D1::Point2F(c.x + 4, c.y), tx, 1.4f);
@@ -6258,17 +6310,18 @@ static void DrawStrip(Strip& st) {
             }
             tx->SetOpacity(1);
             const D2D1_POINT_2F c = Pt(bP.at + Track(g_deskA, std::min(g_deskCur, dotN - 1) * ds) + ds / 2, cx);
+            at((hz ? c.x : c.y) - ds / 2, (hz ? c.x : c.y) + ds / 2);
             ID2D1SolidColorBrush* mk = nullptr;
-            rt->CreateSolidColorBrush(onAcc ? g_s.text : Bright(g_s.accent), &mk);
+            rt->CreateSolidColorBrush(onAcc ? g_s.text : hy ? g_s.accent : Bright(g_s.accent), &mk);
             rt->DrawEllipse(D2D1::Ellipse(c, 4.6f, 4.6f), mk, 2.f);
             rt->FillEllipse(D2D1::Ellipse(c, 2.4f, 2.4f), mk);
             Rel(mk);
         }
-        const bool pale = .2126f * g_s.bg.r + .7152f * g_s.bg.g + .0722f * g_s.bg.b > .55f;  // a light theme: deeper gauge colours
-        auto gCol = [&](UINT c) { D2D1_COLOR_F q = D2D1::ColorF(c); const float k = pale ? .55f : 1.f; return D2D1::ColorF(q.r * k, q.g * k, q.b * k); };
+        auto gCol = [&](UINT c) { return Ink(D2D1::ColorF(c), 3.5f); };  // pastel gauges, deeper on a light picture
         if (vLen > 0) {  // the volume: click, drag or wheel
             const D2D1_RECT_F v = Rc(bV.at, cx - 2.5f, bV.at + vLen - 8, cx + 2.5f);
             AddHit(Rc(bV.at, 1, bV.at + vLen - 8, B - 1), K_VBAR, 0);
+            at(bV.at, bV.at + vLen);
             Tint(rt, v, g_s.text, 0.2f, 2.5f);
             const float f = std::clamp(g_vol[0], 0.f, 1.f);
             if (f > 0.01f) Tint(rt, D2D1::RectF(v.left, v.top, v.left + std::max(5.f, (v.right - v.left) * f), v.bottom), g_mute[0] ? g_s.text : gCol(0xfab387), g_mute[0] ? 0.3f : 1.f, 2.5f);
@@ -6277,6 +6330,7 @@ static void DrawStrip(Strip& st) {
             float m = bH.at;
             for (int i = 0; i < 4; i++) {
                 if (!rings[i].show) continue;
+                at(m, m + ringL[i] + ringW);
                 m += ringL[i];
                 const bool hot = g_hover == AddHit(Rc(m, 1, m + ringW, B - 1), rings[i].k, 0);
                 if (ringL[i] > 2) {
@@ -6290,9 +6344,10 @@ static void DrawStrip(Strip& st) {
                 DrawRing(rt, Pt(m + ringW / 2, cx), ringW / 2 - 5, hot ? 3.4f : 2.6f, std::clamp(rings[i].pct / 100.f, 0.f, 1.f), gCol(rings[i].col));
                 m += ringW;
             }
+            at(m, m + ringW);
             const bool hot = g_hover == AddHit(Rc(m, 1, m + ringW, B - 1), K_POWER, 0);
             ID2D1SolidColorBrush* pb = nullptr;
-            rt->CreateSolidColorBrush(gCol(0xf38ba8), &pb);
+            rt->CreateSolidColorBrush(Ink(D2D1::ColorF(0xf38ba8), 4.5f), &pb);  // a thin sign: stronger than the rings
             if (hot) Tint(rt, Rc(m + 1, cx - ringW / 2 + 1, m + ringW - 1, cx + ringW / 2 - 1), gCol(0xf38ba8), 0.22f, ringW / 2);
             GlyphText(rt, g_glyphFmt, L"\xE7E8", Rc(m, 0, m + ringW, B), pb);
             Rel(pb);
@@ -6309,6 +6364,7 @@ static void DrawStrip(Strip& st) {
             y -= bh + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
+            at(y, y + bh);
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
@@ -6337,7 +6393,7 @@ static void DrawStrip(Strip& st) {
                 float s = std::min(1.f, btn / 28.f);  // small buttons (menu-bar size) shrink the icon around its centre
                 rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s, D2D1::Point2F((r.left + r.right) / 2, (r.top + r.bottom) / 2)) * old);
                 ID2D1SolidColorBrush* lt = nullptr;  // "icon only" style: tinted by load / weather
-                if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) rt->CreateSolidColorBrush(LiveTint(b.k), &lt);
+                if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) rt->CreateSolidColorBrush(Ink(LiveTint(b.k), 4.5f), &lt);
                 MacIcon(rt, b.k, r, lt ? (ID2D1Brush*)lt : col, muted, g_bat.pct, g_bat.charging, filled || lt);
                 Rel(lt);
                 rt->SetTransform(old);
@@ -6385,17 +6441,18 @@ static void DrawStrip(Strip& st) {
             it = live ? std::next(it) : g_ay.erase(it);
         }
         if (activeY >= 0) Track(g_pillY, activeY - listTop);
+        at(listTop + g_pillY.x, listTop + g_pillY.x + item + extra);
         float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
         // The pill is a bright version of the accent colour, easing to a new one when the accent changes
         static D2D1_COLOR_F pillCol = Bright(g_s.accent);
-        D2D1_COLOR_F want = onAcc ? g_s.text : Bright(g_s.accent);
+        D2D1_COLOR_F want = onAcc ? g_s.text : hy ? g_s.accent : Bright(g_s.accent);
         pillCol = D2D1::ColorF(pillCol.r + (want.r - pillCol.r) * 0.2f, pillCol.g + (want.g - pillCol.g) * 0.2f, pillCol.b + (want.b - pillCol.b) * 0.2f);
         if (onAcc) pillCol = want;  // on an accent island the colour is the plain dark or white, no easing between the two looks
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
             float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
             D2D1_RECT_F pr = Rc(listTop + g_pillY.x, cx - item / 2, listTop + g_pillY.x + pl, cx + item / 2);
-            Tint(rt, pr, pillCol, (onAcc ? 0.22f : 0.5f) * pillOp, item / 2);
+            Tint(rt, pr, pillCol, (onAcc || hy ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         if (sLen > 0) {  // search: a magnifier, alone or in a wide box; either opens Spotlight
@@ -6403,6 +6460,7 @@ static void DrawStrip(Strip& st) {
             const float sw = box ? sBoxW : item;
             D2D1_RECT_F srf = Rc(bA.at, cx - item / 2, bA.at + sw, cx + item / 2);
             int sid = AddHit(srf, K_SEARCH, 0);
+            at(bA.at, bA.at + sw);
             if (box || g_hover == sid) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
             const float mr = isz * 0.24f, ca = bA.at + item / 2 - mr * 0.3f, cc = cx - mr * 0.3f;
             rt->DrawEllipse(D2D1::Ellipse(Pt(ca, cc), mr, mr), tx, 1.6f);
@@ -6417,6 +6475,7 @@ static void DrawStrip(Strip& st) {
             float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra;
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
             int id = AddHit(rf, K_APP, (int)i);
+            at(y0, y0 + item);
             if (!a.active && g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
             if (ID2D1Bitmap* bmp = IconBitmap(rt, a)) {
                 float op = a.wins.empty() ? 0.75f : a.minimized ? 0.4f : 1.f;
@@ -6459,6 +6518,7 @@ static void DrawStrip(Strip& st) {
                 float y0 = listTop + Track(g_ay[fa.key], ay - listTop);  // relative to the list, like the apps
                 D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
                 int id = AddHit(rf, K_FILE, (int)i);
+                at(y0, y0 + item);
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
                 if (ID2D1Bitmap* bmp = IconBitmap(rt, fa))
                     rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), 0.9f);
@@ -6469,12 +6529,13 @@ static void DrawStrip(Strip& st) {
         // the new name comes in from the icon's side while the old one leaves the other way. Neon halo as before.
         if (gi >= 0 && extra > 6 && g_nameFmt) {
             float ns = nameY + item + 2;
+            at(ns, ns + extra);
             AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, gi);  // the title is a target too: right-click opens the app menu
             float p = g_s.nameSlideMs > 0 ? std::clamp((float)(NowMs() - g_nameT0) / g_s.nameSlideMs, 0.f, 1.f) : 1.f;
             g_nameSliding = p < 1;
             float e = 1 - (1 - p) * (1 - p);
             float phase = (GetTickCount64() % 7000) / 7000.f;
-            float mix = g_s.nameGlow && !onAcc ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
+            float mix = g_s.nameGlow && !onAcc && !hy ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
             D2D1_COLOR_F a = pillCol, b = D2D1::ColorF(a.b, a.r, a.g);
             D2D1_COLOR_F c = D2D1::ColorF(a.r + (b.r - a.r) * mix, a.g + (b.g - a.g) * mix, a.b + (b.b - a.b) * mix);
             ID2D1SolidColorBrush* glow = nullptr;
@@ -6490,7 +6551,7 @@ static void DrawStrip(Strip& st) {
                     rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(cx, mid)) * D2D1::Matrix3x2F::Translation(ox, 0));  // reads bottom to top
                     nr = D2D1::RectF(cx - w / 2, mid - 16, cx + w / 2, mid + 16);
                 }
-                for (int ring = g_s.nameGlow ? 4 : 0; ring >= 1; ring--) {
+                for (int ring = g_s.nameGlow && (!hy || LinLum(g_s.text) > .18f) ? 4 : 0; ring >= 1; ring--) {
                     float rr = ring * 1.5f;
                     glow->SetColor(c);
                     glow->SetOpacity((0.16f / ring + 0.02f) * alpha);
@@ -6499,7 +6560,7 @@ static void DrawStrip(Strip& st) {
                         Text(rt, g_nameFmt, s.c_str(), D2D1::RectF(nr.left + dx, nr.top + dy, nr.right + dx, nr.bottom + dy), glow);
                     }
                 }
-                glow->SetColor(onAcc ? c : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
+                glow->SetColor(onAcc ? c : hy ? g_s.text : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
                 glow->SetOpacity(alpha);
                 Text(rt, g_nameFmt, s.c_str(), nr, glow);
                 rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
@@ -9972,6 +10033,26 @@ static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op) {
 static ID2D1Brush* GlassPrev(ID2D1RenderTarget* rt) {
     auto it = g_glassEnt.find(rt);
     return g_glassFade && it != g_glassEnt.end() ? it->second.br2 : nullptr;
+}
+
+// The average colour of the glass behind a stretch of the bar, for the leaving and the present picture; returns how far the change has come
+static float GlassUnder(const Strip& st, bool hz, float m0, float m1, D2D1_COLOR_F out[2]) {
+    const int l = st.rc.left - g_mon.left, t = st.rc.top - g_mon.top, r = st.rc.right - g_mon.left, b = st.rc.bottom - g_mon.top;
+    const int x0 = std::clamp((hz ? l + (int)m0 : l) / 2, 0, g_glassW - 1), x1 = std::clamp((hz ? l + (int)m1 : r) / 2, x0 + 1, g_glassW);
+    const int y0 = std::clamp((hz ? t : t + (int)m0) / 2, 0, g_glassH - 1), y1 = std::clamp((hz ? b : t + (int)m1) / 2, y0 + 1, g_glassH);
+    auto avg = [&](const std::vector<DWORD>& px) {
+        unsigned long long c[3] = {}, n = 0;
+        for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2, n++) {
+            const DWORD p = px[(size_t)y * g_glassW + x];
+            c[0] += p >> 16 & 255; c[1] += p >> 8 & 255; c[2] += p & 255;
+        }
+        return D2D1::ColorF(c[0] / (255.f * n), c[1] / (255.f * n), c[2] / (255.f * n));
+    };
+    const size_t want = (size_t)g_glassW * g_glassH;
+    out[1] = avg(g_glassPx);
+    const bool fade = g_glassFade && g_glassPrev.size() == want;
+    out[0] = fade ? avg(g_glassPrev) : out[1];
+    return fade ? g_glassMix : 1.f;
 }
 
 static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {

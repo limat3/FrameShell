@@ -1,3 +1,9 @@
+# FrameShell v2.0.5
+
+## Fixed
+
+- **Hyprland look: every icon can be read on every wallpaper.** The icons, dots, clock and app name used to stay white on a white wallpaper. They now look at the picture behind them and take a dark or light shade of the wallpaper's own colour, each part of the bar for itself. Icons that are on use the stronger accent, and the volume bar, the rings and the power button get deeper colours on light pictures.
+
 # FrameShell v2.0.4
 
 ## New

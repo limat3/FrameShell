@@ -1,3 +1,13 @@
+# FrameShell v2.0.4
+
+## New
+
+- **Battery and volume on the desktop widget**, in all three styles: the battery percentage on the left of the folder button and a volume button on the right. Click one for the bar's own battery or sound panel. A switch in Settings, Desktop widget turns them off.
+
+## Fixed
+
+- The big clock widget's folder icon was hard to see on a light wallpaper.
+
 # FrameShell v2.0.3
 
 ## New

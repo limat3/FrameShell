@@ -62,6 +62,7 @@
 {L"widgetSeconds", L"true"},
 {L"widgetSong", L"true"},
 {L"widgetPins", L"true"},
+{L"widgetStatus", L"true"},
 {L"widgetWeather", L"true"},
 {L"widgetColors", L"wallpaper"},
 {L"widgetFont", L""},

@@ -160,6 +160,7 @@ static Field g_fields[] = {
     {L"widgetSeconds", L"Show seconds", T_CHK, nullptr, 0, 16},
     {L"widgetSong", L"Show the song and artist in the disc", T_CHK, nullptr, 0, 16},
     {L"widgetPins", L"Pinned apps button (folder icon)", T_CHK, nullptr, 0, 16},
+    {L"widgetStatus", L"Battery percentage and volume button", T_CHK, nullptr, 0, 16},
     {L"widgetWeather", L"Show the weather", T_CHK, nullptr, 0, 16},
     {L"widgetColors", L"Widget colours", T_CMB, OPTS(kWgColors), 16},
     {L"widgetFont", L"Widget font", T_CMB, nullptr, 0, 16},
@@ -419,7 +420,7 @@ static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBrea
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltOverview", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
-static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
+static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
     L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
 static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"meetingPos", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11),

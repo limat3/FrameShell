@@ -1,3 +1,8 @@
+{1, L"v2.0.4"},
+{2, L"New"},
+{3, L"Battery and volume on the desktop widget, in all three styles: the battery percentage on the left of the folder button and a volume button on the right. Click one for the bar's own battery or sound panel. A switch in Settings, Desktop widget turns them off."},
+{2, L"Fixed"},
+{3, L"The big clock widget's folder icon was hard to see on a light wallpaper."},
 {1, L"v2.0.3"},
 {2, L"New"},
 {3, L"Dark mode for the Settings window: pure black for OLED screens, with electric purple switches and buttons. Turn it on at the top of Theme and colours. It changes at once, and the welcome guide follows it."},

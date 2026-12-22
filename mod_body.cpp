@@ -236,6 +236,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Music disc shows the song and artist
 - widgetPins: true
   $name: Widget has a pinned apps button (small folder icon)
+- widgetStatus: true
+  $name: Widget shows the battery percentage and a volume button
 - widgetWeather: true
   $name: Widget shows the weather
 - widgetColors: wallpaper
@@ -833,7 +835,7 @@ struct Settings {
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
     bool wgOn = false, wgSec = true, wgWx = true, wgOut = true, visW = false, visB = false, visF = false;
     std::wstring wgFont;
-    bool wgSong = true, wgPins = true;
+    bool wgSong = true, wgPins = true, wgStat = true;
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool hypr = false, hyprApps = false;  // the Hyprland look
     bool islandAccent = true;
@@ -1301,6 +1303,7 @@ static void LoadSettings() {
         g_s.wgFont = StrSetting(L"widgetFont");
         g_s.wgSong = Wh_GetIntSetting(L"widgetSong") != 0;
         g_s.wgPins = Wh_GetIntSetting(L"widgetPins") != 0;
+        g_s.wgStat = Wh_GetIntSetting(L"widgetStatus") != 0;
         g_s.wgSec = Wh_GetIntSetting(L"widgetSeconds") != 0;
         g_s.wgWx = Wh_GetIntSetting(L"widgetWeather") != 0;
         { std::wstring c = StrSetting(L"widgetColors"); g_s.wgCol = c == L"accent" ? 1 : c == L"plain" ? 2 : 0; }
@@ -11355,8 +11358,8 @@ static std::wstring g_wgPalKey, g_wgLast;
 static float g_wgLum = 0.2f, g_wgHue = 210.f, g_wgSat = 0.6f;
 static ULONGLONG g_wgBottomAt;
 static UINT g_wgIv;
-static RECT g_wgBtn[4];  // prev, play/pause, next (the disc only), pinned apps (surface coordinates; empty when not shown)
-static bool g_wgPanelWas;
+static RECT g_wgBtn[6];  // prev, play/pause, next (the disc only), pinned apps, battery, volume (surface coordinates; empty when not shown)
+static int g_wgPanelWas = -1;
 static int g_wgCenter;  // 1: centre it on the screen at the next draw (the first start), 2: the same, and remember it
 static int g_wgHot = -1;
 static bool g_wgTrack;
@@ -11436,26 +11439,6 @@ static void WgPalette(const std::wstring& path, float fx0, float fy0, float fx1,
 static float WgLum(D2D1_COLOR_F c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
 
 
-static void WgPinBtn(ID2D1RenderTarget* rt, float cx, float cy, bool hot, D2D1_COLOR_F c1, ID2D1Brush* ink) {
-    g_wgBtn[3] = {(LONG)(cx - 19), (LONG)(cy - 19), (LONG)(cx + 19), (LONG)(cy + 19)};
-    ID2D1SolidColorBrush* b = nullptr;
-    rt->CreateSolidColorBrush(Alpha(c1, hot ? 0.34f : 0.16f), &b);
-    IDWriteTextFormat* f = nullptr;
-    g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 18, L"", &f);
-    if (b && f && ink) {
-        ID2D1SolidColorBrush* bk = nullptr;
-        rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.72f), &bk);  // a backing so the button reads on any picture
-        if (bk) { rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), bk); bk->Release(); }
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), b);
-        b->SetColor(Alpha(c1, hot ? 0.95f : 0.6f));
-        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), b, 1.5f);
-        f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        rt->DrawText(hot ? L"\xED25" : L"\xE8B7", 1, f, D2D1::RectF(cx - 17, cy - 17, cx + 17, cy + 17), ink);
-    }
-    Rel(b); Rel(f);
-}
-
 static const WCHAR* WgFontName() { return g_wgFont[0] ? g_wgFont : g_font; }
 static void WgPickFont() {  // the widget's own font if it is installed, else the bar's
     g_wgFont[0] = 0;
@@ -11466,6 +11449,53 @@ static void WgPickFont() {  // the widget's own font if it is installed, else th
     if (g_dw && SUCCEEDED(g_dw->GetSystemFontCollection(&fc, FALSE)) && SUCCEEDED(fc->FindFamilyName(g_s.wgFont.c_str(), &idx, &ok)) && ok)
         wcscpy_s(g_wgFont, g_s.wgFont.c_str());
     Rel(fc);
+}
+
+static bool WgBat() { return g_s.wgStat && g_bat.present; }
+static bool WgVol() { return g_s.wgStat && g_vol[0] >= 0; }
+static bool WgRowOn() { return g_s.wgPins || WgBat() || WgVol(); }
+
+// one round button of the widget's bottom row; with a label it is a pill
+static void WgBtn(ID2D1RenderTarget* rt, int i, float cx, float cy, const WCHAR* glyph, const WCHAR* label, D2D1_COLOR_F c1, ID2D1Brush* ink) {
+    const float hw = label ? 30.f : 17.f;
+    const bool hot = g_wgHot == i;
+    g_wgBtn[i] = {(LONG)(cx - hw - 2), (LONG)(cy - 19), (LONG)(cx + hw + 2), (LONG)(cy + 19)};
+    ID2D1SolidColorBrush *b = nullptr, *bk = nullptr;
+    IDWriteTextFormat *f = nullptr, *ft = nullptr;
+    rt->CreateSolidColorBrush(Alpha(c1, hot ? 0.34f : 0.16f), &b);
+    // a backing so the button reads on any picture: the bar's colour, or the opposite of the ink when the two are too alike
+    const float il = WgLum(c1);
+    rt->CreateSolidColorBrush(fabsf(il - WgLum(g_s.bg)) > 0.25f ? Alpha(g_s.bg, 0.72f) : il < 0.5f ? D2D1::ColorF(1.f, 1.f, 1.f, 0.72f) : D2D1::ColorF(0.05f, 0.05f, 0.08f, 0.72f), &bk);
+    g_dw->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 18, L"", &f);
+    if (label) g_dw->CreateTextFormat(WgFontName(), nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 11, L"", &ft);
+    if (b && bk && f && ink) {
+        D2D1_ROUNDED_RECT rr{D2D1::RectF(cx - hw, cy - 17, cx + hw, cy + 17), 17, 17};
+        rt->FillRoundedRectangle(rr, bk);
+        rt->FillRoundedRectangle(rr, b);
+        b->SetColor(Alpha(c1, hot ? 0.95f : 0.6f));
+        rt->DrawRoundedRectangle(rr, b, 1.5f);
+        for (auto t : {f, ft}) if (t) { t->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); t->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); t->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER); }
+        rt->DrawText(glyph, 1, f, D2D1::RectF(cx - hw, cy - 17, label ? cx - 3 : cx + hw, cy + 17), ink);
+        if (ft) rt->DrawText(label, (UINT32)wcslen(label), ft, D2D1::RectF(cx - 4, cy - 17, cx + hw - 3, cy + 17), ink);
+    }
+    Rel(b); Rel(bk); Rel(f); Rel(ft);
+}
+
+// battery, pinned apps, volume: the folder stays in the middle, and the other two close up when it is off
+static void WgRow(ID2D1RenderTarget* rt, float cx, float cy, D2D1_COLOR_F c1, ID2D1Brush* ink) {
+    const bool bat = WgBat(), vol = WgVol();
+    const float bx = g_s.wgPins ? 57.f : vol ? 22.f : 0.f, vx = g_s.wgPins ? 44.f : bat ? 35.f : 0.f;  // 10 px between them
+    if (bat) {
+        const int n = std::clamp(g_bat.pct, 0, 100) / 10;
+        WCHAR gl[2] = {(WCHAR)(!g_bat.charging ? (n < 10 ? 0xE850 + n : 0xE83F) : n < 9 ? 0xE85A + n : n == 9 ? 0xE83E : 0xEA93)}, t[8];
+        swprintf_s(t, L"%d%%", g_bat.pct);
+        WgBtn(rt, 4, cx - bx, cy, gl, t, c1, ink);
+    }
+    if (g_s.wgPins) WgBtn(rt, 3, cx, cy, g_wgHot == 3 ? L"\xED25" : L"\xE8B7", nullptr, c1, ink);
+    if (vol) {
+        const float v = g_vol[0];
+        WgBtn(rt, 5, cx + vx, cy, g_mute[0] ? L"\xE74F" : v < 0.01f ? L"\xE992" : v < 0.34f ? L"\xE993" : v < 0.67f ? L"\xE994" : L"\xE995", nullptr, c1, ink);
+    }
 }
 
 // The music disc: a ring of bars that dance to the sound, round glass with the clock, the weather, the song and three buttons.
@@ -11577,7 +11607,7 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     const bool song = g_s.wgSong;
     const float hT = 70, hD = 22, hW = 20, hGap = 10, hTi = song ? 28 : 0, hAr = song ? 22 : 0, hBt = 48;
     const bool wxOn = !wx.empty();
-    float total = hT + hD + (wxOn ? hW : 0) + hGap + hTi + hAr + 8 + hBt + (g_s.wgPins ? 36.f : 0);
+    float total = hT + hD + (wxOn ? hW : 0) + hGap + hTi + hAr + 8 + hBt + (WgRowOn() ? 36.f : 0);
     float y = cy - total / 2 + 4;
     const float tw = 250, x0 = cx - tw / 2;
     // the clock: the digits, with the seconds small beside them, the pair centred
@@ -11632,7 +11662,7 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
             put(gl[i], fg, bx[i] - 24, by - 24, 48, 48, hot ? (ID2D1Brush*)fill : (ID2D1Brush*)ib, false);
         }
     }
-    if (g_s.wgPins) WgPinBtn(rt, cx, y + hBt + 20, g_wgHot == 3, c1, fill ? (ID2D1Brush*)fill : (ID2D1Brush*)ib);
+    WgRow(rt, cx, y + hBt + 20, c1, fill ? (ID2D1Brush*)fill : (ID2D1Brush*)ib);
     Rel(ft); Rel(fs); Rel(fd); Rel(fti); Rel(far_); Rel(fg); Rel(fill); Rel(ib); Rel(sb); Rel(ob);
     rt->EndDraw();
 }
@@ -11668,6 +11698,8 @@ static void WidgetDraw(bool force) {
         key += (WCHAR)(L'a' + g_wgHot + 1);
     }
     if (!discStyle) key += (WCHAR)(L'a' + g_wgHot + 1);
+    if (WgBat()) key += L"|b" + std::to_wstring(g_bat.pct) + (g_bat.charging ? L"+" : L"");
+    if (WgVol()) key += L"|v" + std::to_wstring(g_mute[0] ? -1 : (int)(g_vol[0] * 100));
     if (!force && !live && key == g_wgLast) return;
     g_wgLast = key;
 
@@ -11676,7 +11708,7 @@ static void WidgetDraw(bool force) {
     float W = card ? 420.f : 560.f;
     const float fTime = card ? 76.f : 112.f, fDay = card ? 28.f : 38.f, fDate = card ? 18.f : 24.f, fWx = card ? 16.f : 22.f;
     const float hTime = fTime * 1.18f, hDay = fDay * 1.3f, hDate = fDate * 1.35f, hWx = fWx * 1.4f, hVis = card ? 54.f : 72.f;
-    float H = pad + hTime + hDay + hDate + (wx.empty() ? 0 : hWx) + (vis ? hVis + 14 : 0) + (g_s.wgPins ? 40.f : 0) + pad;
+    float H = pad + hTime + hDay + hDate + (wx.empty() ? 0 : hWx) + (vis ? hVis + 14 : 0) + (WgRowOn() ? 48.f : 0) + pad;
     if (discStyle) W = H = 2 * (160.f + 12.f + 44.f);
     const int sw = (int)W + 6, sh = (int)H + 6;
     if (g_wgCenter) {
@@ -11736,10 +11768,10 @@ static void WidgetDraw(bool force) {
     rt->Clear(D2D1::ColorF(0, 0.f));
     rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     const float ox = 3, oy = 3;  // room for the outline
+    memset(g_wgBtn, 0, sizeof(g_wgBtn));
     if (discStyle) {
         WgDisc(rt, ox, oy, W, c1, c2, outline, vis, tm, sec, day, date, wx);
     } else {
-    memset(g_wgBtn, 0, sizeof(g_wgBtn));
     if (card) {
         D2D1_ROUNDED_RECT rr{D2D1::RectF(ox, oy, ox + W, oy + H), 28, 28};
         ID2D1SolidColorBrush* b = nullptr;
@@ -11805,7 +11837,7 @@ static void WidgetDraw(bool force) {
     y += hDate;
     if (!wx.empty()) { put(wx.c_str(), fw, x, y, W - 2 * pad, hWx); y += hWx; }
     if (vis) DrawVis(rt, D2D1::RectF(x, y + 14, ox + W - pad, y + 14 + hVis), g_s.visStyle, c1, c2, 0.92f);
-    if (g_s.wgPins) WgPinBtn(rt, ox + W / 2, oy + H - pad - 20, g_wgHot == 3, c1, fill);
+    WgRow(rt, ox + W / 2, oy + H - pad - 20, c1, fill);
     Rel(ft); Rel(fs); Rel(fd); Rel(fa); Rel(fw); Rel(fill); Rel(ol);
     rt->EndDraw();
     }
@@ -11854,19 +11886,19 @@ static LRESULT CALLBACK WgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_ERASEBKGND: return 1;
         case WM_MOUSELEAVE: g_wgTrack = false; if (g_wgHot != -1) { g_wgHot = -1; WidgetDraw(true); } return 0;
-        case WM_LBUTTONDOWN: g_wgPanelWas = g_panelKind == K_PINAPPS; return 0;  // the click outside has closed it by the time the button is let go
+        case WM_LBUTTONDOWN: g_wgPanelWas = g_panelKind; return 0;  // the click outside has closed it by the time the button is let go
         case WM_MOUSEMOVE: case WM_LBUTTONUP: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             int hit = -1;
-            for (int i = 0; i < 4; i++) if (PtInRect(&g_wgBtn[i], p)) hit = i;
+            for (int i = 0; i < (int)ARRAYSIZE(g_wgBtn); i++) if (PtInRect(&g_wgBtn[i], p)) hit = i;
             if (!g_wgTrack) { TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0}; TrackMouseEvent(&te); g_wgTrack = true; }
             if (hit != g_wgHot) { g_wgHot = hit; WidgetDraw(true); }
             if (m == WM_LBUTTONUP && hit >= 0 && !g_wgMove) {
                 if (hit < 3) MediaCmd(hit + 1);
-                else if (!g_wgPanelWas) {
-                    g_panelFrom = {g_wgPos.x - 3 + g_wgBtn[3].left, g_wgPos.y - 3 + g_wgBtn[3].top, g_wgPos.x - 3 + g_wgBtn[3].right, g_wgPos.y - 3 + g_wgBtn[3].bottom};
-                    g_pinBoth = true;
-                    TogglePanel(K_PINAPPS, 0);
+                else if (const int kind = hit == 3 ? K_PINAPPS : hit == 4 ? K_BAT : K_VOL; g_wgPanelWas != kind) {
+                    g_panelFrom = {g_wgPos.x - 3 + g_wgBtn[hit].left, g_wgPos.y - 3 + g_wgBtn[hit].top, g_wgPos.x - 3 + g_wgBtn[hit].right, g_wgPos.y - 3 + g_wgBtn[hit].bottom};
+                    g_pinBoth = hit == 3;
+                    TogglePanel(kind, 0);
                 }
             }
             return 0;

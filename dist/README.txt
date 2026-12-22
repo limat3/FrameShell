@@ -224,7 +224,8 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
 - **Dark mode for Settings** (settings → Theme and colours → *Dark mode for this window*): pure black with electric purple.
-- **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details. App icons are hidden unless you turn on *show the app icons too*.
+- **Nine icon styles** (settings → Icons and glow → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
+- **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them.
 - **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
@@ -298,6 +299,6 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 - Updates are fetched from this repo's GitHub releases; the update only works if the sidebar folder is writable.
 
 ## Credits
-Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Linux. Built with Claude.
+Inspired by the Windhawk mod *Mac Island & Dock*, Caelestia and yasbelestia, and the Hyprland desktop on Linux. Built with Claude. The icon styles come from free icon sets, listed with their licences in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Made by **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**

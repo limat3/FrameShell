@@ -26,10 +26,8 @@ static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
 static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm", L"03/12"}, {L"mm_dd", L"12/03"}};
-static const Opt kIconStyle[] = {{L"line", L"Line (macOS)"}, {L"filled", L"Filled (solid)"}, {L"duotone", L"Duotone (outline with soft fill)"},
-    {L"glyph", L"Windows glyphs"}, {L"glyphbold", L"Windows glyphs (heavy)"}};
-static const Opt kIconWeight[] = {{L"hairline", L"Hairline (ultra thin)"}, {L"thin", L"Thin"}, {L"bold", L"Bold"}, {L"heavy", L"Heavy (chunky)"}};
-static const Opt kIconColor[] = {{L"theme", L"Theme text colour"}, {L"accent", L"Accent colour"}, {L"colourful", L"Colourful"}, {L"neon", L"Neon glow"}};
+static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"}, {L"arch", L"Arch Linux"}, {L"gnome", L"GNOME"}, {L"phosphor", L"Phosphor (rounded)"},
+    {L"lucide", L"Lucide (thin lines)"}, {L"material", L"Material You"}, {L"pixel", L"Pixel art"}, {L"glyph", L"Windows"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number under it"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
@@ -101,9 +99,11 @@ static Field g_fields[] = {
     {L"cornerRadius", L"Inner corner radius", T_NUM, nullptr, 0, 0, 0, 80},
     {L"iconSize", L"Icon size", T_NUM, nullptr, 0, 0, 12, 100},
     {L"iconStyle", L"Icon style", T_CMB, OPTS(kIconStyle), 2},
-    {L"iconWeight", L"Icon weight (line styles)", T_CMB, OPTS(kIconWeight), 2},
-    {L"iconColor", L"Icon colour", T_CMB, OPTS(kIconColor), 2},
-    {L"showCpu", L"CPU and memory button", T_CHK, nullptr, 0, 11},
+    {L"showCpu", L"CPU and memory button (solid bar and islands)", T_CHK, nullptr, 0, 11},
+    {L"hyprCpu", L"CPU gauge", T_CHK, nullptr, 0, 11},
+    {L"hyprRam", L"Memory (RAM) gauge", T_CHK, nullptr, 0, 11},
+    {L"hyprBattery", L"Battery gauge", T_CHK, nullptr, 0, 11},
+    {L"hyprDisk", L"Disk gauge", T_CHK, nullptr, 0, 11},
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
     {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
@@ -189,7 +189,7 @@ static Field g_fields[] = {
     {L"showBrightness", L"Brightness button", T_CHK, nullptr, 0, 2},
     {L"showBluetooth", L"Bluetooth button", T_CHK, nullptr, 0, 2},
     {L"showWifi", L"Wi-Fi button", T_CHK, nullptr, 0, 2},
-    {L"showBattery", L"Battery button", T_CHK, nullptr, 0, 2},
+    {L"showBattery", L"Battery button (solid bar and islands)", T_CHK, nullptr, 0, 2},
     {L"batteryStyle", L"Battery icon style", T_CMB, OPTS(kBatStyle), 2},
     {L"hotCornerTopLeft", L"Top-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerTopRight", L"Top-right corner", T_CMB, OPTS(kCorner), 3},
@@ -402,7 +402,7 @@ static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimi
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
     L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
-static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"iconWeight", L"iconColor", L"accentButtons", L"#ACTIVE APP", L"nameGlow", L"nameSlideMs", L"activeBarStyle", L"activeFillMotion",
+static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameGlow", L"nameSlideMs", L"activeBarStyle", L"activeFillMotion",
     L"#WHAT GLOWS", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
     L"#OVERVIEW", L"overviewBackground"};
@@ -411,7 +411,7 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
@@ -969,6 +969,7 @@ static void FillSettings() {
         if (f.type == T_BTN) continue;
         f.val = Unquote(ShimGet(f.key));
         if (!wcscmp(f.key, L"autostart")) f.val = AutostartOn() ? L"true" : L"false";
+        else if (!wcscmp(f.key, L"iconStyle") && f.val == L"glyphbold") f.val = L"glyph";  // the heavy glyphs of older versions
         else if (!wcscmp(f.key, L"checkUpdates") && f.val.empty()) f.val = L"true";
         if (f.type == T_CHK) f.val = f.val == L"true" || f.val == L"1" ? L"true" : L"false";
         if (f.edit) SetWindowTextW(f.edit, f.val.c_str());

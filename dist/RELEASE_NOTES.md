@@ -1,3 +1,14 @@
+# FrameShell v2.0.6
+
+## New
+
+- **Eight new icon styles** in Settings, Icons and glow: macOS, Hyprland, Arch Linux (with the Arch logo on the search button), GNOME, Phosphor, Lucide, Material You and Pixel art. The Windows icons are still there. The volume button now shows a quieter speaker below half volume.
+- **A switch for each Hyprland gauge** in Settings, Live buttons: CPU, memory, battery and disk. Right-click the CPU or memory gauge to hide it straight from the bar.
+
+## Changed
+
+- The Line, Filled and Duotone icon styles, the icon weight and the icon colour setting are gone. If you used one of those styles, you now have the macOS icons.
+
 # FrameShell v2.0.5
 
 ## Fixed

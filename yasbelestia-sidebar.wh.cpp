@@ -80,28 +80,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the meetings button next to the clock (add meetings with a link and time, and get a reminder)
 - showTray: true
   $name: Show the tray apps button (running apps that keep a tray icon)
-- iconStyle: line
+- iconStyle: macos
   $name: Bar icon style
   $options:
-  - line: Line (macOS)
-  - filled: Filled (solid)
-  - duotone: Duotone (outline with a soft fill)
-  - glyph: Windows glyphs
-  - glyphbold: Windows glyphs (heavy)
-- iconWeight: thin
-  $name: Icon weight (line, filled and duotone styles)
-  $options:
-  - hairline: Hairline
-  - thin: Thin
-  - bold: Bold
-  - heavy: Heavy
-- iconColor: theme
-  $name: Icon colour
-  $options:
-  - theme: Theme text colour
-  - accent: Accent colour
-  - colourful: Colourful (each icon its own colour)
-  - neon: Neon glow (accent colour with a glow)
+  - macos: macOS
+  - hyprland: Hyprland
+  - arch: Arch Linux
+  - gnome: GNOME
+  - phosphor: Phosphor (rounded)
+  - lucide: Lucide (thin lines)
+  - material: Material You
+  - pixel: Pixel art
+  - glyph: Windows
 - accentButtons: true
   $name: Accent buttons behind the bar icons (filled when on)
 - activeBarStyle: particles
@@ -218,6 +208,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - solid: One solid bar
   - islands: Floating islands
   - hyprland: Hyprland (workspace dots, clock in the middle, ring gauges)
+- hyprCpu: true
+  $name: Hyprland look: show the CPU gauge
+- hyprRam: true
+  $name: Hyprland look: show the memory gauge
+- hyprBattery: true
+  $name: Hyprland look: show the battery gauge
+- hyprDisk: true
+  $name: Hyprland look: show the disk gauge
 - hyprApps: false
   $name: Hyprland look: show the app icons after the dots
 - islandAccent: true
@@ -805,8 +803,7 @@ struct Settings {
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
     bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
-    int iconMode = 0, iconColor = 0;  // look: 0 line, 1 filled, 2 duotone, 3 Windows glyphs, 4 heavy glyphs; colour: 0 theme, 1 accent, 2 colourful, 3 neon
-    float iconW = 1.7f;               // stroke width of the line icons
+    int iconSet = 0;  // a row of kIcons, or kWinGlyphs
     bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
     bool showCpu = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
@@ -837,6 +834,7 @@ struct Settings {
     std::wstring wgFont;
     bool wgSong = true, wgPins = true, wgStat = true;
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
+    bool hyprCpu = true, hyprRam = true, hyprBat = true, hyprDisk = true;  // its gauges
     bool hypr = false, hyprApps = false;  // the Hyprland look
     bool islandAccent = true;
     bool islands = false;  // floating islands instead of one bar
@@ -998,6 +996,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
     return r;
 }
 
+static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
 enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
@@ -1081,15 +1080,15 @@ static void LoadSettings() {
     g_s.barOpacity = std::clamp((int)Wh_GetIntSetting(L"barOpacity"), 10, 100);
     LoadOrder();
     {
-        std::wstring is = StrSetting(L"iconStyle"), iw = StrSetting(L"iconWeight"), ic = StrSetting(L"iconColor");
-        g_s.iconMode = is == L"filled" ? 1 : is == L"duotone" ? 2 : is == L"glyph" ? 3 : is == L"glyphbold" ? 4 : 0;
-        g_s.macIcons = g_s.iconMode < 3;
-        if (is == L"bold") iw = L"bold";  // the old "Bold line" style is now the Bold weight
-        g_s.iconW = iw == L"hairline" ? 1.15f : iw == L"bold" ? 2.5f : iw == L"heavy" ? 3.4f : 1.7f;
-        g_s.iconColor = ic == L"accent" ? 1 : ic == L"colourful" ? 2 : ic == L"neon" ? 3 : 0;
+        static const PCWSTR kSets[] = {L"macos", L"hyprland", L"arch", L"gnome", L"phosphor", L"lucide", L"material", L"pixel", L"glyph", L"glyphbold"};
+        const std::wstring is = StrSetting(L"iconStyle");
+        g_s.iconSet = 0;  // the line, filled and duotone styles of older versions become macOS
+        for (int i = 0; i < (int)ARRAYSIZE(kSets); i++) if (is == kSets[i]) g_s.iconSet = std::min(i, kWinGlyphs);
+        g_s.macIcons = g_s.iconSet != kWinGlyphs;
     }
     auto flag = [](PCWSTR k) { return Ovr(k, std::to_wstring(Wh_GetIntSetting(k) != 0)) == L"1"; };
     g_s.showCpu = flag(L"showCpu");
+    g_s.hyprCpu = flag(L"hyprCpu"); g_s.hyprRam = flag(L"hyprRam"); g_s.hyprBat = flag(L"hyprBattery"); g_s.hyprDisk = flag(L"hyprDisk");
     g_s.showNet = flag(L"showNet");
     g_s.showWeather = flag(L"showWeather");
     g_s.showLaunch = flag(L"showLaunch");
@@ -3271,13 +3270,6 @@ static ID2D1Bitmap* IconBitmap(ID2D1RenderTarget* rt, const App& a,
 static void Text(ID2D1RenderTarget* rt, IDWriteTextFormat* f, PCWSTR s, D2D1_RECT_F r, ID2D1Brush* b) {
     rt->DrawText(s, (UINT32)wcslen(s), f, r, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
-// Windows glyph; the "heavy" look thickens it by drawing it four times a hair apart (the font has no heavier cut)
-static void GlyphText(ID2D1RenderTarget* rt, IDWriteTextFormat* f, PCWSTR s, D2D1_RECT_F r, ID2D1Brush* b) {
-    if (g_s.iconMode != 4) { Text(rt, f, s, r, b); return; }
-    for (float dx : {-0.45f, 0.45f}) for (float dy : {-0.45f, 0.45f})
-        Text(rt, f, s, D2D1::RectF(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy), b);
-}
-
 // The sliver between the corner of a square of side r and a circle of radius r centred (cx, cy).
 // sx, sy point from the centre toward the square's outer corner.
 static void FillCorner(ID2D1RenderTarget* rt, ID2D1Brush* br, float cx, float cy, float r, float sx, float sy,
@@ -4610,41 +4602,67 @@ static IDWriteTextFormat* NumFmt() {
     return tf;
 }
 
-// ---- macOS-style thin line icons (SF Symbols look), drawn as vectors around the centre of rf
-static bool g_iconGlow;  // true while the soft neon halo is drawn (text is left out of it)
+// ---- the icon sets: paths made by tools/icons.mjs, drawn around a centre
+enum Ico { IC_MIC, IC_MICOFF, IC_VOL, IC_VOLLOW, IC_MUTE, IC_CAF, IC_WIFI, IC_BT, IC_BRI, IC_PLAY, IC_PAUSE, IC_PREV, IC_NEXT, IC_TIMER, IC_DND, IC_TRAY, IC_CPU, IC_NET,
+           IC_LAUNCH, IC_AI, IC_MEET, IC_WALL, IC_GAME, IC_SEARCH, IC_POWER, IC_WX /* seven, in the order of WxKind */, IC_N = IC_WX + 7 };
+struct IcoDef { float w; bool evenOdd; const char* d; };  // w: line width, 0 for a filled icon
+static const IcoDef kIcons[kWinGlyphs][IC_N] = {
+#include "icons.inc"
+};
+static ID2D1PathGeometry* IcoGeo(int set, int i) {  // built once, then kept: a frame only draws it
+    static ID2D1PathGeometry* geo[kWinGlyphs][IC_N];
+    ID2D1PathGeometry*& g = geo[set][i];
+    if (g) return g;
+    ID2D1GeometrySink* sk = nullptr;
+    if (FAILED(g_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&sk))) { Rel(g); return nullptr; }
+    sk->SetFillMode(kIcons[set][i].evenOdd ? D2D1_FILL_MODE_ALTERNATE : D2D1_FILL_MODE_WINDING);
+    const char* p = kIcons[set][i].d;
+    bool open = false;
+    auto n = [&] { char* e; const float v = strtof(p, &e); p = e; return v; };
+    auto pt = [&] { const float x = n(); return D2D1::Point2F(x, n()); };
+    while (*p) switch (*p++) {
+        case 'M': if (open) sk->EndFigure(D2D1_FIGURE_END_OPEN); sk->BeginFigure(pt(), D2D1_FIGURE_BEGIN_FILLED); open = true; break;
+        case 'L': sk->AddLine(pt()); break;
+        case 'C': { const D2D1_POINT_2F a = pt(), b = pt(); sk->AddBezier(D2D1::BezierSegment(a, b, pt())); break; }
+        case 'A': {
+            const float rx = n(), ry = n(), rot = n();
+            const bool large = n() != 0, cw = n() != 0;
+            sk->AddArc(D2D1::ArcSegment(pt(), D2D1::SizeF(rx, ry), rot, cw ? D2D1_SWEEP_DIRECTION_CLOCKWISE : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, large ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+            break;
+        }
+        case 'Z': if (open) sk->EndFigure(D2D1_FIGURE_END_CLOSED); open = false; break;
+    }
+    if (open) sk->EndFigure(D2D1_FIGURE_END_OPEN);
+    if (FAILED(sk->Close())) Rel(g);
+    Rel(sk);
+    return g;
+}
+static ID2D1StrokeStyle* RoundStroke() {
+    static ID2D1StrokeStyle* ss;
+    if (!ss) g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &ss);
+    return ss;
+}
+static void DrawIco(ID2D1RenderTarget* rt, int i, D2D1_POINT_2F c, ID2D1Brush* br, float scale = 1) {
+    const int set = g_s.iconSet == kWinGlyphs ? 5 : g_s.iconSet;  // what Windows has no glyph for takes the thin lines of Lucide
+    ID2D1PathGeometry* g = IcoGeo(set, i);
+    if (!g) return;
+    D2D1_MATRIX_3X2_F old;
+    rt->GetTransform(&old);
+    D2D1_MATRIX_3X2_F m = D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(c.x, c.y) * old;
+    if (set == 7 && m._11 > .8f && m._11 < 1.2f) m = D2D1::Matrix3x2F::Translation(roundf(m._31), roundf(m._32));  // pixel art is only sharp when its squares land on whole pixels
+    rt->SetTransform(m);
+    if (const float w = kIcons[set][i].w) rt->DrawGeometry(g, br, w, RoundStroke());
+    else rt->FillGeometry(g, br);
+    rt->SetTransform(old);
+}
 static D2D1_COLOR_F InkOn(ID2D1Brush* fill) {  // a number drawn on this fill: dark on a light fill, white on a dark one
     D2D1_COLOR_F c = ((ID2D1SolidColorBrush*)fill)->GetColor();
     return (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) > 0.55f ? D2D1::ColorF(0.07f, 0.07f, 0.09f) : D2D1::ColorF(1.f, 1.f, 1.f);
 }
-static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging, float wmul) {
-    static ID2D1StrokeStyle* ss;
-    if (!ss) {
-        D2D1_STROKE_STYLE_PROPERTIES p = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
-                                                                      D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
-        g_d2d->CreateStrokeStyle(p, nullptr, 0, &ss);
-    }
-    const int fm = g_s.iconMode;  // 1 filled, 2 duotone
-    const float w = std::max(g_s.iconW, fm == 1 ? 2.4f : 0.f) * wmul, cx = (rf.left + rf.right) / 2, cy = (rf.top + rf.bottom) / 2;
+static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging) {
+    ID2D1StrokeStyle* ss = RoundStroke();
+    const float w = 1.7f, cx = (rf.left + rf.right) / 2, cy = (rf.top + rf.bottom) / 2;
     auto P = [&](float x, float y) { return D2D1::Point2F(cx + x, cy + y); };
-    // closed shapes: outline (line), solid (filled) or a soft fill plus outline (duotone)
-    auto shape = [&](auto fill, auto stroke) {
-        if (fm == 1) { fill(); return; }
-        if (fm == 2) { br->SetOpacity(0.28f); fill(); br->SetOpacity(1); }
-        stroke();
-    };
-    auto poly = [&](std::initializer_list<D2D1_POINT_2F> pts) {
-        ID2D1PathGeometry* g = nullptr;
-        ID2D1GeometrySink* sk = nullptr;
-        if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
-        g->Open(&sk);
-        bool first = true;
-        for (auto q : pts) { if (first) sk->BeginFigure(q, D2D1_FIGURE_BEGIN_FILLED); else sk->AddLine(q); first = false; }
-        sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-        sk->Close();
-        shape([&] { rt->FillGeometry(g, br); }, [&] { rt->DrawGeometry(g, br, w, ss); });
-        Rel(sk);
-        Rel(g);
-    };
     auto line = [&](float x0, float y0, float x1, float y1) { rt->DrawLine(P(x0, y0), P(x1, y1), br, w, ss); };
     auto arc = [&](float ox, float oy, float r, float a0, float a1) {  // degrees, 0 = right, 90 = down
         ID2D1PathGeometry* g = nullptr;
@@ -4671,14 +4689,10 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
         WCHAR t[16] = L"";
         if (k == K_CPU) swprintf_s(t, L"%d", (int)(g_cpu + .5f));
         else LiveLabel(k, t, ARRAYSIZE(t));
-        if (IDWriteTextFormat* tf = NumFmt(); tf && t[0] && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
+        if (IDWriteTextFormat* tf = NumFmt(); tf && t[0]) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
         return;
     }
     switch (k) {
-        case K_WIFI:
-            rt->FillEllipse(D2D1::Ellipse(P(0, 6.5f), 1.7f, 1.7f), br);
-            for (float r : {5.f, 9.f, 13.f}) arc(0, 7, r, 225, 315);
-            break;
         case K_BAT: {  // iOS look: a rounded body filled to the charge, the percentage inside
             IDWriteTextFormat* tf = NumFmt();
             if (g_s.batStyle) {  // the other models: 1 outline with the percent beside, 2 ring, 3 vertical cell, 4 pill, 5 dots, 6 percent only
@@ -4719,7 +4733,7 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
                         br->SetOpacity(1);
                         if (f >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, w, ss);
                         else if (f > 0.01f) arc(0, 0, r, -90, -90 + 360 * f);
-                        if (tf && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
+                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
                         break;
                     }
                     case 3: {  // an upright cell that fills from the bottom
@@ -4738,7 +4752,7 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
                         rt->FillRoundedRectangle(RR(l, tp, r, bt, 6.5f), br);
                         br->SetOpacity(1);
                         if (pct > 0) rt->FillRoundedRectangle(RR(l, tp, l + std::max(13.f, 28.f * f), bt, 6.5f), br);
-                        if (tf && dk && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(l, tp, r, bt), dk);
+                        if (tf && dk) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(l, tp, r, bt), dk);
                         break;
                     }
                     case 5: {  // five dots that fill as it charges
@@ -4774,233 +4788,34 @@ static void MacIconDraw(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brus
             rt->CreateSolidColorBrush(InkOn(br), &dark);
             WCHAR t[8];
             swprintf_s(t, L"%d", pct);
-            if (tf && dark && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, body, dark);
+            if (tf && dark) rt->DrawText(t, (UINT32)wcslen(t), tf, body, dark);
             Rel(dark);
             break;
         }
-        case K_VOL: {
-            ID2D1PathGeometry* g = nullptr;
-            ID2D1GeometrySink* sk = nullptr;
-            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g))) {
-                g->Open(&sk);
-                sk->BeginFigure(P(-9, -3), D2D1_FIGURE_BEGIN_FILLED);
-                for (auto q : {P(-5, -3), P(0, -7.5f), P(0, 7.5f), P(-5, 3), P(-9, 3)}) sk->AddLine(q);
-                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                sk->Close();
-                rt->FillGeometry(g, br);
-                Rel(sk);
-                Rel(g);
-            }
-            if (muted) { line(4, -3.5f, 11, 3.5f); line(11, -3.5f, 4, 3.5f); }
-            else { arc(1, 0, 5, -45, 45); arc(1, 0, 9.5f, -45, 45); }
-            break;
-        }
-        case K_BRI:
-            shape([&] { rt->FillEllipse(D2D1::Ellipse(P(0, 0), 4.6f, 4.6f), br); }, [&] { rt->DrawEllipse(D2D1::Ellipse(P(0, 0), 4, 4), br, w, ss); });
-            for (int i = 0; i < 8; i++) {
-                float a = i * 0.7853982f, c = cosf(a), s = sinf(a);
-                line(7 * c, 7 * s, 9.5f * c, 9.5f * s);
-            }
-            break;
-        case K_BT:
-            line(-4.5f, -4.5f, 4.5f, 4.5f); line(4.5f, 4.5f, 0, 9); line(0, 9, 0, -9);
-            line(0, -9, 4.5f, -4.5f); line(4.5f, -4.5f, -4.5f, 4.5f);
-            break;
-        case K_MIC:
-            {
-                auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 3.5f, cy - 10, cx + 3.5f, cy + 2), 3.5f, 3.5f);
-                shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            }
-            arc(0, -1, 7, 0, 180);
-            line(0, 6, 0, 10);
-            if (muted) line(-8, -9, 8, 9);
-            break;
-        case K_TRAY:  // a chevron over a row of dots: the overflow
-            line(-7, 2, 0, -4); line(0, -4, 7, 2);
-            rt->FillEllipse(D2D1::Ellipse(P(-5, 8), 1.4f, 1.4f), br);
-            rt->FillEllipse(D2D1::Ellipse(P(0, 8), 1.4f, 1.4f), br);
-            rt->FillEllipse(D2D1::Ellipse(P(5, 8), 1.4f, 1.4f), br);
-            break;
         case K_POMO: {  // a ring that empties as the phase runs, the minutes left inside
+            if (g_phase == PH_IDLE) { DrawIco(rt, IC_TIMER, P(0, 0), br); break; }
             auto circle = D2D1::Ellipse(P(0, 0), 9.5f, 9.5f);
-            float frac = g_phase == PH_IDLE ? 0.f : std::min(1.f, (float)PomoLeft() / (float)PomoLen(g_phase));
-            br->SetOpacity(g_inkOn && g_phase == PH_IDLE ? 0.8f : 0.35f);
+            float frac = std::min(1.f, (float)PomoLeft() / (float)PomoLen(g_phase));
+            br->SetOpacity(0.35f);
             rt->DrawEllipse(circle, br, w, ss);
             br->SetOpacity(1);
             line(-2, -12.5f, 2, -12.5f);
-            if (g_phase == PH_IDLE) { line(0, 0, 0, -5); line(0, 0, 3.5f, 2); break; }
             if (frac >= 0.995f) rt->DrawEllipse(circle, br, w, ss);
             else if (frac > 0.005f) arc(0, 0, 9.5f, -90, -90 + 360 * frac);
             WCHAR t[8];
             swprintf_s(t, L"%llu", (PomoLeft() + 59999) / 60000);
-            if (IDWriteTextFormat* tf = NumFmt(); tf && !g_iconGlow) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 9, cy - 8, cx + 9, cy + 8), br);
+            if (IDWriteTextFormat* tf = NumFmt(); tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 9, cy - 8, cx + 9, cy + 8), br);
             break;
         }
-        case K_DND: {  // a crescent moon
-            ID2D1PathGeometry* g = nullptr;
-            ID2D1GeometrySink* sk = nullptr;
-            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g))) {
-                g->Open(&sk);
-                sk->BeginFigure(P(2, -9), D2D1_FIGURE_BEGIN_FILLED);
-                sk->AddArc(D2D1::ArcSegment(P(2, 9), D2D1::SizeF(9, 9), 0, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-                sk->AddArc(D2D1::ArcSegment(P(2, -9), D2D1::SizeF(12, 12), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                sk->Close();
-                rt->FillGeometry(g, br);
-                Rel(sk);
-                Rel(g);
-            }
-            break;
-        }
-        case K_MEDIA:
-            if (g_mPlaying) {  // pause bars while playing, a play triangle when paused
-                line(-3, -7, -3, 7); line(3, -7, 3, 7);
-            } else {
-                poly({P(-4, -7), P(6, 0), P(-4, 7)});
-            }
-            break;
-        case K_MEDPREV:
-            line(-6, -6, -6, 6); poly({P(6, -6), P(-3, 0), P(6, 6)});
-            break;
-        case K_MEDNEXT:
-            line(6, -6, 6, 6); poly({P(-6, -6), P(3, 0), P(-6, 6)});
-            break;
-        case K_CAF: {
-            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 8, cy - 2, cx + 4, cy + 8), 3, 3);
-            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            arc(3, 3, 4, -90, 90);
-            line(-4, -9, -4, -5); line(0, -9, 0, -5);
-            break;
-        }
-        case K_CPU: {  // a chip with pins
-            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 5.5f, cy - 5.5f, cx + 5.5f, cy + 5.5f), 2, 2);
-            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            for (float o : {-2.5f, 2.5f}) { line(o, -9, o, -5.5f); line(o, 5.5f, o, 9); line(-9, o, -5.5f, o); line(5.5f, o, 9, o); }
-            break;
-        }
-        case K_NET:  // an up arrow and a down arrow
-            line(-4.5f, 7, -4.5f, -7); line(-8, -3.5f, -4.5f, -7); line(-4.5f, -7, -1, -3.5f);
-            line(4.5f, -7, 4.5f, 7); line(1, 3.5f, 4.5f, 7); line(4.5f, 7, 8, 3.5f);
-            break;
-        case K_AI: {  // two sparkles
-            auto star = [&](float ox, float oy, float R, float r) {
-                ID2D1PathGeometry* g = nullptr;
-                ID2D1GeometrySink* sk = nullptr;
-                if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
-                g->Open(&sk);
-                const float pts[8][2] = {{0, -R}, {r, -r}, {R, 0}, {r, r}, {0, R}, {-r, r}, {-R, 0}, {-r, -r}};
-                sk->BeginFigure(P(ox + pts[0][0], oy + pts[0][1]), D2D1_FIGURE_BEGIN_FILLED);
-                for (int i = 1; i < 8; i++) sk->AddLine(P(ox + pts[i][0], oy + pts[i][1]));
-                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                sk->Close();
-                shape([&] { rt->FillGeometry(g, br); }, [&] { rt->DrawGeometry(g, br, w, ss); });
-                Rel(sk);
-                Rel(g);
-            };
-            star(-2, 2, 8.5f, 2.2f);
-            star(6, -6.5f, 3.6f, 1.1f);
-            break;
-        }
-        case K_MEET: {  // a video camera: a body and a lens
-            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 9.f, cy - 5.5f, cx + 2.5f, cy + 5.5f), 2.5f, 2.5f);
-            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            line(4.5f, -1.5f, 9.f, -5.f); line(9.f, -5.f, 9.f, 5.f); line(9.f, 5.f, 4.5f, 1.5f);
-            break;
-        }
-        case K_WALL: {  // a picture: frame, hill and sun
-            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 9.5f, cy - 7.5f, cx + 9.5f, cy + 7.5f), 2.8f, 2.8f);
-            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            line(-9.5f, 5.f, -3.5f, -1.f); line(-3.5f, -1.f, 0.f, 3.f); line(0.f, 3.f, 3.f, 0.f); line(3.f, 0.f, 9.5f, 5.5f);
-            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 4.f, cy - 3.f), 1.5f, 1.5f), br, w, ss);
-            break;
-        }
-        case K_GAME: {  // a game controller: body, d-pad and two buttons
-            auto rr = D2D1::RoundedRect(D2D1::RectF(cx - 10.f, cy - 5.5f, cx + 10.f, cy + 6.5f), 5.5f, 5.5f);
-            shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            line(-5.5f, -0.5f, -2.5f, -0.5f); line(-4.f, -2.f, -4.f, 1.f);
-            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 3.f, cy + 1.f), 1.f, 1.f), br, w, ss);
-            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.f, cy - 1.5f), 1.f, 1.f), br, w, ss);
-            break;
-        }
-        case K_LAUNCH:  // four tiles
-            for (float ox : {-4.5f, 4.5f}) for (float oy : {-4.5f, 4.5f}) {
-                auto rr = D2D1::RoundedRect(D2D1::RectF(cx + ox - 3.5f, cy + oy - 3.5f, cx + ox + 3.5f, cy + oy + 3.5f), 1.8f, 1.8f);
-                shape([&] { rt->FillRoundedRectangle(rr, br); }, [&] { rt->DrawRoundedRectangle(rr, br, w, ss); });
-            }
-            break;
-        case K_WEATHER: {
-            const int wk = WxKind(WxGet().code);
-            auto cloud = [&](float ox, float oy) {
-                ID2D1PathGeometry* g = nullptr;
-                ID2D1GeometrySink* sk = nullptr;
-                if (FAILED(g_d2d->CreatePathGeometry(&g))) return;
-                g->Open(&sk);
-                auto arcTo = [&](float x, float y, float r) {
-                    sk->AddArc(D2D1::ArcSegment(P(ox + x, oy + y), D2D1::SizeF(r, r), 0, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-                };
-                sk->BeginFigure(P(ox - 7, oy + 4), D2D1_FIGURE_BEGIN_FILLED);
-                sk->AddLine(P(ox + 6, oy + 4));
-                arcTo(6, -2.6f, 3.4f); arcTo(0, -6.5f, 4); arcTo(-5.5f, -2, 4); arcTo(-7, 4, 3.4f);
-                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                sk->Close();
-                shape([&] { rt->FillGeometry(g, br); }, [&] { rt->DrawGeometry(g, br, w, ss); });
-                Rel(sk);
-                Rel(g);
-            };
-            auto sun = [&](float ox, float oy, float r, float ray, int rays) {
-                shape([&] { rt->FillEllipse(D2D1::Ellipse(P(ox, oy), r, r), br); }, [&] { rt->DrawEllipse(D2D1::Ellipse(P(ox, oy), r, r), br, w, ss); });
-                for (int i = 0; i < rays; i++) {
-                    float a = i * 6.2831853f / rays, c = cosf(a), s = sinf(a);
-                    line(ox + (r + 2.5f) * c, oy + (r + 2.5f) * s, ox + (r + 2.5f + ray) * c, oy + (r + 2.5f + ray) * s);
-                }
-            };
-            if (wk == 0) sun(0, 0, 4, 2.5f, 8);
-            else if (wk == 1) { sun(-4.5f, -5, 3, 1.8f, 5); cloud(2, 3); }
-            else if (wk == 2) cloud(0, 0);
-            else if (wk == 3) { line(-8, -4, 8, -4); line(-5, 0, 8, 0); line(-8, 4, 5, 4); line(-3, 8, 8, 8); }
-            else if (wk == 4) { cloud(0, -3.5f); line(-4, 4.5f, -5.5f, 8.5f); line(0, 4.5f, -1.5f, 8.5f); line(4, 4.5f, 2.5f, 8.5f); }
-            else if (wk == 5) { cloud(0, -3.5f); for (float x : {-4.f, 0.f, 4.f}) rt->FillEllipse(D2D1::Ellipse(P(x, 7.5f), 1.4f, 1.4f), br); }
-            else { cloud(0, -4); line(1.5f, 2, -2, 6.5f); line(-2, 6.5f, 2, 6.5f); line(2, 6.5f, -1.5f, 11); }
-            break;
-        }
-        default: break;
+        case K_VOL: DrawIco(rt, muted ? IC_MUTE : g_vol[0] < 0.5f ? IC_VOLLOW : IC_VOL, P(0, 0), br); break;
+        case K_MIC: DrawIco(rt, muted ? IC_MICOFF : IC_MIC, P(0, 0), br); break;
+        case K_MEDIA: DrawIco(rt, g_mPlaying ? IC_PAUSE : IC_PLAY, P(0, 0), br); break;
+        case K_WEATHER: DrawIco(rt, IC_WX + std::clamp(WxKind(WxGet().code), 0, 6), P(0, 0), br); break;
+        default:
+            static const struct { Kind k; Ico i; } kMap[] = {{K_WIFI, IC_WIFI}, {K_BT, IC_BT}, {K_BRI, IC_BRI}, {K_CAF, IC_CAF}, {K_DND, IC_DND}, {K_TRAY, IC_TRAY}, {K_MEDPREV, IC_PREV},
+                {K_MEDNEXT, IC_NEXT}, {K_CPU, IC_CPU}, {K_NET, IC_NET}, {K_LAUNCH, IC_LAUNCH}, {K_AI, IC_AI}, {K_MEET, IC_MEET}, {K_WALL, IC_WALL}, {K_GAME, IC_GAME}};
+            for (auto& e : kMap) if (e.k == k) DrawIco(rt, e.i, P(0, 0), br);
     }
-}
-
-// The look wrapper: colour mode, tile behind, neon halo. onDisc = the icon sits on the filled accent disc, so keep the caller's colour.
-static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging, bool onDisc = false) {
-    D2D1_COLOR_F c = g_s.text;
-    bool own = !onDisc && g_s.iconColor;
-    if (own) {
-        if (g_s.iconColor == 1) c = g_s.accent;
-        else switch (k) {
-            case K_WIFI: case K_BT: c = D2D1::ColorF(0.40f, 0.65f, 1.f); break;
-            case K_BAT: c = charging ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : pct <= 20 ? D2D1::ColorF(1.f, 0.42f, 0.42f) : D2D1::ColorF(0.45f, 0.90f, 0.55f); break;
-            case K_VOL: c = D2D1::ColorF(1.f, 0.55f, 0.75f); break;
-            case K_BRI: case K_CAF: c = D2D1::ColorF(1.f, 0.78f, 0.28f); break;
-            case K_MIC: case K_POMO: c = D2D1::ColorF(1.f, 0.45f, 0.45f); break;
-            case K_DND: c = D2D1::ColorF(0.72f, 0.58f, 1.f); break;
-            case K_CPU: case K_NET: case K_WEATHER: case K_AI: c = LiveTint(k); break;
-            case K_LAUNCH: c = D2D1::ColorF(1.f, 0.62f, 0.32f); break;
-            case K_MEET: c = D2D1::ColorF(0.40f, 0.80f, 0.95f); break;
-            case K_WALL: c = D2D1::ColorF(0.55f, 0.75f, 1.f); break;
-            case K_GAME: c = D2D1::ColorF(0.45f, 0.90f, 0.45f); break;
-            case K_MEDIA: case K_MEDPREV: case K_MEDNEXT: c = D2D1::ColorF(0.45f, 0.88f, 0.70f); break;
-            default: own = false; break;
-        }
-    }
-    ID2D1SolidColorBrush *tb = nullptr, *aux = nullptr;
-    c = Ink(c, 4.5f);
-    if (own) { rt->CreateSolidColorBrush(c, &tb); if (!tb) own = false; }
-    ID2D1Brush* use = own ? (ID2D1Brush*)tb : br;
-    if (own && g_s.iconColor == 3) {  // neon: a wide, faint copy underneath
-        c.a = 0.22f;
-        rt->CreateSolidColorBrush(c, &aux);
-        if (aux) { g_iconGlow = true; MacIconDraw(rt, k, rf, aux, muted, pct, charging, 3.2f); g_iconGlow = false; }
-        Rel(aux);
-    }
-    MacIconDraw(rt, k, rf, use, muted, pct, charging, 1.f);
-    Rel(tb);
 }
 
 // ---- animated positions: damped springs, so icons and the highlight pill glide instead of jumping
@@ -6145,8 +5960,8 @@ static void DrawStrip(Strip& st) {
         const int dotN = g_s.showWork ? std::min(g_deskN, 12) : 0;
         const float pLen = dotN ? dotN * ds + ds : 0.f;  // the dots and the +
         struct Ring { Kind k; bool show; int pct; UINT col; PCWSTR name; } rings[] = {
-            {K_CPU, hy, (int)(g_cpu + .5f), 0xcba6f7, L"CPU"}, {K_RAM, hy, (int)(g_ram + .5f), 0xfab387, L"Memory"},
-            {K_BAT, hy && g_bat.present, g_bat.pct, lowBat ? 0xf38ba8u : 0xa6e3a1u, g_bat.charging ? L"Charging" : L"Battery"}, {K_DISK, hy, hy ? DiskPct() : 0, 0x89dceb, L"Disk"}};
+            {K_CPU, hy && g_s.hyprCpu, (int)(g_cpu + .5f), 0xcba6f7, L"CPU"}, {K_RAM, hy && g_s.hyprRam, (int)(g_ram + .5f), 0xfab387, L"Memory"},
+            {K_BAT, hy && g_bat.present && g_s.hyprBat, g_bat.pct, lowBat ? 0xf38ba8u : 0xa6e3a1u, g_bat.charging ? L"Charging" : L"Battery"}, {K_DISK, hy && g_s.hyprDisk, hy ? DiskPct() : 0, 0x89dceb, L"Disk"}};
         const float ringW = std::min(btn, B - 4) + 2, vLen = hy && hz && g_vol[0] >= 0 ? 92.f : 0.f;
         float ringL[4] = {}, hLen = hy ? ringW : 0.f;  // the power button, then each gauge with its label (open while the pointer is on it)
         for (int i = 0; i < 4; i++) {
@@ -6349,7 +6164,7 @@ static void DrawStrip(Strip& st) {
             ID2D1SolidColorBrush* pb = nullptr;
             rt->CreateSolidColorBrush(Ink(D2D1::ColorF(0xf38ba8), 4.5f), &pb);  // a thin sign: stronger than the rings
             if (hot) Tint(rt, Rc(m + 1, cx - ringW / 2 + 1, m + ringW - 1, cx + ringW / 2 - 1), gCol(0xf38ba8), 0.22f, ringW / 2);
-            GlyphText(rt, g_glyphFmt, L"\xE7E8", Rc(m, 0, m + ringW, B), pb);
+            if (pb) DrawIco(rt, IC_POWER, Pt(m + ringW / 2, cx), pb, std::min(1.f, btn / 28.f));
             Rel(pb);
         }
         const float yStack = y;
@@ -6394,17 +6209,17 @@ static void DrawStrip(Strip& st) {
                 rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s, D2D1::Point2F((r.left + r.right) / 2, (r.top + r.bottom) / 2)) * old);
                 ID2D1SolidColorBrush* lt = nullptr;  // "icon only" style: tinted by load / weather
                 if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) rt->CreateSolidColorBrush(Ink(LiveTint(b.k), 4.5f), &lt);
-                MacIcon(rt, b.k, r, lt ? (ID2D1Brush*)lt : col, muted, g_bat.pct, g_bat.charging, filled || lt);
+                MacIcon(rt, b.k, r, lt ? (ID2D1Brush*)lt : col, muted, g_bat.pct, g_bat.charging);
                 Rel(lt);
                 rt->SetTransform(old);
             };
             if (b.label) {
                 if (mac) icon(Rc(y, cx - btn / 2, y + 30, cx + btn / 2));
-                else GlyphText(rt, b.fmt, b.glyph, Rc(y, cx - btn / 2, y + 30, cx + btn / 2), col);
+                else Text(rt, b.fmt, b.glyph, Rc(y, cx - btn / 2, y + 30, cx + btn / 2), col);
                 Text(rt, g_smallFmt, b.label, Rc(y + 28, cx - btn / 2, y + bh, cx + btn / 2), col);
             } else {
                 if (mac) icon(rf);
-                else GlyphText(rt, b.fmt, b.glyph, rf, col);
+                else Text(rt, b.fmt, b.glyph, rf, col);
             }
             if (b.slash && !mac)
                 rt->DrawLine(D2D1::Point2F(rf.left + 9, rf.top + 9), D2D1::Point2F(rf.right - 9, rf.bottom - 9), tx, 2);
@@ -6462,9 +6277,7 @@ static void DrawStrip(Strip& st) {
             int sid = AddHit(srf, K_SEARCH, 0);
             at(bA.at, bA.at + sw);
             if (box || g_hover == sid) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
-            const float mr = isz * 0.24f, ca = bA.at + item / 2 - mr * 0.3f, cc = cx - mr * 0.3f;
-            rt->DrawEllipse(D2D1::Ellipse(Pt(ca, cc), mr, mr), tx, 1.6f);
-            rt->DrawLine(Pt(ca + mr * 0.72f, cc + mr * 0.72f), Pt(ca + mr * 1.55f, cc + mr * 1.55f), tx, 1.8f);
+            DrawIco(rt, IC_SEARCH, Pt(bA.at + item / 2, cx), tx, std::min(1.f, isz / 24));
             if (box) Text(rt, g_smallFmt, L"Search", Rc(bA.at + item - 4, cx - item / 2, bA.at + sw - 6, cx + item / 2), tx);
         }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
@@ -8501,8 +8314,11 @@ static std::vector<Row> BuildRows() {
                 if (unit == 1) { Row& u = add(R_ITEM, L"Speed units"); u.sub = g_s.netBits ? L"Mbps" : L"MB/s"; u.act = A_OPTUNIT; u.arg = 0; }
                 if (unit == 2) { Row& u = add(R_ITEM, L"Temperature unit"); u.sub = g_s.wxF ? L"\xB0" L"F" : L"\xB0" L"C"; u.act = A_OPTUNIT; u.arg = 1; }
                 if (rate) { Row& rr = add(R_ITEM, L"Refresh every"); swprintf_s(b, L"%d s", g_s.liveRate); rr.sub = b; rr.act = A_OPTRATE; }
-                Row& hd = add(R_ITEM, L"Hide this button");
-                hd.act = A_HIDEBTN; hd.arg = (int)hide;
+                auto hideRow = [&](PCWSTR t, Kind k) { Row& hd = add(R_ITEM, t); hd.act = A_HIDEBTN; hd.arg = (int)k; };
+                if (hide == K_CPU && g_s.hypr) {  // two gauges share this flyout
+                    if (g_s.hyprCpu) hideRow(L"Hide the CPU gauge", K_CPU);
+                    if (g_s.hyprRam) hideRow(L"Hide the memory gauge", K_RAM);
+                } else hideRow(L"Hide this button", hide);
             };
             auto gb = [](ULONGLONG v) {
                 WCHAR t[32];
@@ -9086,7 +8902,7 @@ static void DrawPanel() {
                 if (g_s.macIcons && (r.act == A_VOL || r.act == A_MIC || r.act == A_BRI))
                     MacIcon(rt, r.act == A_VOL ? K_VOL : r.act == A_MIC ? K_MIC : K_BRI, D2D1::RectF(10, r.y, 46, r.y + r.h), dim,
                             r.act == A_VOL ? g_mute[0] : r.act == A_MIC ? g_mute[1] : false, 0, false);
-                else GlyphText(rt, g_glyphFmt, r.glyph, D2D1::RectF(10, r.y, 46, r.y + r.h), dim);
+                else Text(rt, g_glyphFmt, r.glyph, D2D1::RectF(10, r.y, 46, r.y + r.h), dim);
                 rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tl, cy - 4, tr, cy + 4), 4, 4), track);
                 float x = tl + (tr - tl) * std::clamp(r.val, 0.f, 1.f);
                 rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tl, cy - 4, x, cy + 4), 4, 4), ac);
@@ -9188,13 +9004,13 @@ static void DrawPanel() {
                 if (!r.sub.empty()) Text(rt, g_panelFmt, r.sub.c_str(), D2D1::RectF(16, r.y + 30, W - 16, r.y + 52), dim);
                 float cy = r.y + 84, mx = W / 2;
                 rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, cy), 26, 26), ac);
-                if (g_s.macIcons) MacIcon(rt, K_MEDIA, D2D1::RectF(mx - 26, cy - 26, mx + 26, cy + 26), bg, false, 0, false, true);  // reads the play state itself
-                else GlyphText(rt, g_glyphFmt, r.on ? L"\xE769" : L"\xE768", D2D1::RectF(mx - 26, cy - 26, mx + 26, cy + 26), bg);
+                if (g_s.macIcons) MacIcon(rt, K_MEDIA, D2D1::RectF(mx - 26, cy - 26, mx + 26, cy + 26), bg, false, 0, false);  // reads the play state itself
+                else Text(rt, g_glyphFmt, r.on ? L"\xE769" : L"\xE768", D2D1::RectF(mx - 26, cy - 26, mx + 26, cy + 26), bg);
                 for (int s = -1; s <= 1; s += 2) {
                     D2D1_RECT_F br = D2D1::RectF(mx + s * 76 - 22, cy - 22, mx + s * 76 + 22, cy + 22);
                     if (g_rowHover == (int)i && g_medHot == s) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx + s * 76, cy), 22, 22), hov);
                     if (g_s.macIcons) MacIcon(rt, s < 0 ? K_MEDPREV : K_MEDNEXT, br, tx, false, 0, false);
-                    else GlyphText(rt, g_glyphFmt, s < 0 ? L"\xE892" : L"\xE893", br, tx);
+                    else Text(rt, g_glyphFmt, s < 0 ? L"\xE892" : L"\xE893", br, tx);
                 }
                 break;
             }
@@ -9423,8 +9239,9 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             break;
         case A_HIDEBTN: {
             Kind k = (Kind)r.arg;
-            PCWSTR key = k == K_CPU ? L"showCpu" : k == K_NET ? L"showNet" : k == K_WEATHER ? L"showWeather" : k == K_AI ? L"showAi" : L"showLaunch";
-            bool& flag = k == K_CPU ? g_s.showCpu : k == K_NET ? g_s.showNet : k == K_WEATHER ? g_s.showWeather : k == K_AI ? g_s.showAi : g_s.showLaunch;
+            const bool g = k == K_CPU && g_s.hypr;
+            PCWSTR key = g ? L"hyprCpu" : k == K_RAM ? L"hyprRam" : k == K_CPU ? L"showCpu" : k == K_NET ? L"showNet" : k == K_WEATHER ? L"showWeather" : k == K_AI ? L"showAi" : L"showLaunch";
+            bool& flag = g ? g_s.hyprCpu : k == K_RAM ? g_s.hyprRam : k == K_CPU ? g_s.showCpu : k == K_NET ? g_s.showNet : k == K_WEATHER ? g_s.showWeather : k == K_AI ? g_s.showAi : g_s.showLaunch;
             OvrSave(key, std::to_wstring(Wh_GetIntSetting(key) != 0), L"0");
             flag = false;
             HidePanel();

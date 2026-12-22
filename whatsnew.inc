@@ -1,6 +1,3 @@
-{1, L"v1.31.6"},
-{2, L"New"},
-{3, L"The three-finger window switcher is back. Swipe three fingers left or right and the switcher appears with your chosen style, the cards following your fingers; lift them to pick. \"Next window\" and \"Previous window\" are still there if you would rather switch straight away: choose them under Gestures in Settings."},
 {1, L"v1.31.5"},
 {2, L"Changed"},
 {3, L"Smoothness comes before saving resources. FrameShell no longer hands memory back to Windows once a minute, which could make it hitch the next time it was needed, and the charging glow runs at its earlier, smoother rate."},

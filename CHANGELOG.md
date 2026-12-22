@@ -1,9 +1,3 @@
-# FrameShell v1.31.6
-
-## New
-
-- **The three-finger window switcher is back.** Swipe three fingers left or right and the switcher appears with your chosen style, the cards following your fingers; lift them to pick. "Next window" and "Previous window" are still there if you would rather switch straight away: choose them under Gestures in Settings.
-
 # FrameShell v1.31.5
 
 ## Changed

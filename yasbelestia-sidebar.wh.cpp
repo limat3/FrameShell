@@ -94,37 +94,30 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - glyph: Windows
 - accentButtons: true
   $name: Accent buttons behind the bar icons (filled when on)
-- activeBarStyle: particles
-  $name: Activity glow behind the quick-settings icons (shown while charging, downloading, copying or a program runs)
+- activeBarStyle: fill
+  $name: Activity bubbles beside the quick-settings icons (one for each job - charging, a download, a copy, a busy program)
   $options:
   - off: Off
-  - particles: Glow and particles
-  - progress: Progress fill with sparks
-  - pulse: Pulse only
-- activeFillMotion: glow
-  $name: Progress fill motion (progress style only; the fill length is the real percentage when known - charge level, Explorer copies, terminal output)
-  $options:
-  - simple: Simple solid fill
-  - liquid: Liquid wave with bubbles
-  - glow: Glow with particles
+  - fill: Filling bubble (fills up like water)
+  - ring: Ring bubble (a ring shows how far it is)
 - activeCharge: true
-  $name: Activity glow - battery charging (green)
+  $name: Activity bubble - battery charging (green)
 - activeDownload: true
-  $name: Activity glow - downloads (blue)
+  $name: Activity bubble - downloads (blue)
 - activeCopy: true
-  $name: Activity glow - file copy and heavy disk use (amber)
+  $name: Activity bubble - file copy and heavy disk use (amber)
 - activeBusy: true
-  $name: Activity glow - a terminal, editor or server is working hard (violet)
+  $name: Activity bubble - a terminal, editor or server is working hard (violet)
 - activeChargeColor: "#a6e3a1"
-  $name: Glow colour - charging
+  $name: Bubble colour - charging
 - activeDownloadColor: "#89b4fa"
-  $name: Glow colour - downloads
+  $name: Bubble colour - downloads
 - activeCopyColor: "#f9e2af"
-  $name: Glow colour - file copy
+  $name: Bubble colour - file copy
 - activeBusyColor: "#cba6f7"
-  $name: Glow colour - busy terminal / editor / server
+  $name: Bubble colour - busy terminal / editor / server
 - activeBusyApps: "WindowsTerminal.exe,cmd.exe,powershell.exe,pwsh.exe,Code.exe,node.exe,python.exe,claude.exe"
-  $name: Programs that count for the busy glow (exe names, commas)
+  $name: Programs that count for the busy bubble (exe names, commas)
 - wallpaperOn: false
   $name: Wallpaper engine - draw your own wallpapers behind the desktop icons, with transitions
 - wallpaperFolder: ""
@@ -495,7 +488,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - barCharReact: true
   $name: The traveller reacts (naps when you are away, hops when a download or copy finishes or the charger goes in)
 - lowResource: false
-  $name: Low resource mode (turns off the traveller, cursor trail, sound bars and the charging glow)
+  $name: Low resource mode (turns off the traveller, cursor trail, sound bars and the charging bubble)
 - cursorTrail: false
   $name: Cursor trail (a fading line behind the pointer)
 - trailStyle: line
@@ -877,9 +870,8 @@ struct Settings {
     bool vividText = true;  // text pushed to bright or dark by the background
     bool autoCol = false;  // colours follow the wallpaper
     int glassFx = 0, glassBlur = 60, glassTint = 50, glassEdge = 50;  // glass: 0 off 1 frosted 2 clear 3 liquid 4 mica
-    int actStyle = 1;  // 0 off 1 particles 2 progress 3 pulse
-    int actMotion = 2;  // progress fill: 0 simple 1 liquid 2 glow
-    D2D1_COLOR_F actCol[5];  // glow colour per activity: [1] charge [2] download [3] copy [4] busy
+    int actStyle = 1;  // the activity bubbles: 0 off 1 filling 2 ring
+    D2D1_COLOR_F actCol[5];  // bubble colour per activity: [1] charge [2] download [3] copy [4] busy
     bool actCharge, actDownload, actCopy, actBusy;
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
@@ -1231,9 +1223,7 @@ static void LoadSettings() {
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
     {
         std::wstring as = StrSetting(L"activeBarStyle");
-        g_s.actStyle = as == L"off" ? 0 : as == L"progress" ? 2 : as == L"pulse" ? 3 : 1;
-        std::wstring am = StrSetting(L"activeFillMotion");
-        g_s.actMotion = am == L"simple" ? 0 : am == L"liquid" ? 1 : 2;
+        g_s.actStyle = as == L"off" ? 0 : as == L"ring" ? 2 : 1;  // the glow styles of older versions become the filling bubble
         g_s.actCol[1] = ParseColor(StrSetting(L"activeChargeColor").c_str(), D2D1::ColorF(0xa6e3a1));
         g_s.actCol[2] = ParseColor(StrSetting(L"activeDownloadColor").c_str(), D2D1::ColorF(0x89b4fa));
         g_s.actCol[3] = ParseColor(StrSetting(L"activeCopyColor").c_str(), D2D1::ColorF(0xf9e2af));
@@ -3330,28 +3320,29 @@ static void FillCorner(ID2D1RenderTarget* rt, ID2D1Brush* br, float cx, float cy
     Rel(g);
 }
 
-// ---------------------------------------------------------------- activity glow
-// A soft glow behind the quick-settings icons while something is going on. Everything is a cheap heuristic:
+// ---------------------------------------------------------------- activity bubbles
+// A round bubble beside the quick-settings icons for each thing that is going on. Everything is a cheap heuristic:
 // charging from the battery state, downloads from partial files in Downloads, copies from disk throughput,
 // "busy" from the CPU time of a list of programs. Detection runs from the 500 ms refresh tick, throttled.
-enum Activity { ACT_NONE, ACT_CHARGE, ACT_DOWNLOAD, ACT_COPY, ACT_BUSY };  // a higher value wins
-static Activity g_act = ACT_NONE;
-static float g_actA;  // eased opacity 0..1
+enum Activity { ACT_NONE, ACT_CHARGE, ACT_DOWNLOAD, ACT_COPY, ACT_BUSY, ACT_N };
 static bool g_actTimer, g_dlOn, g_dlPaused, g_cpOn, g_cpWin, g_busyOn;
 static ULONGLONG g_actTick;
 static std::wstring g_dlPath;  // the newest partial download
 static float g_copyPct = -1;   // real progress of an Explorer copy window, -1 unknown
 static volatile LONG g_termPctBits, g_termBusy;  // terminal percentage (float bits) written by TermThread
 static volatile bool g_termErr;  // the terminal text looked like a failure
-// What the glow is doing: running, stalled (yellow, breathing), failed (red, shaking), finished (flash and check), canceled (drains)
+// What a bubble shows: running, stalled (yellow, breathing), failed (red, shaking), finished (a check mark), canceled (drains)
 enum ActState { AS_RUN, AS_PAUSED, AS_ERROR, AS_DONE, AS_CANCEL };
-static ActState g_as = AS_RUN;
-static ULONGLONG g_asT0, g_runSince;
-static Activity g_prevAct = ACT_NONE, g_endAct = ACT_NONE;
-static float g_pct = -1, g_lastPct = -1, g_fill;  // real progress now / last seen in this run / the eased fill that is drawn
-static D2D1_COLOR_F g_actCol = {0.65f, 0.89f, 0.63f, 1};
-
-static bool ActAnimated() { return !g_bat.present || g_bat.ac; }  // on battery: a static glow, no particles, no timer
+struct Job {
+    ActState st = AS_RUN;
+    bool on = false, show = false;             // detected now / its bubble is wanted (also while it plays its end)
+    ULONGLONG since = 0, endT = 0;
+    float target = -1, last = -1, fill = 0;    // real progress (-1 unknown), the last one seen in this run, the eased one that is drawn
+    float a = 0;                               // eased 0..1: the bubble's size, its opacity and the room it takes
+    int lost = 0, lostPct = 0;
+    bool Ending() const { return st == AS_DONE || st == AS_ERROR || st == AS_CANCEL; }
+};
+static Job g_job[ACT_N];
 
 // The checks that can take 10-100 ms (Wi-Fi, sound, downloads, copies, busy programs) run on one worker thread, so they never hold up a frame.
 struct ScanJob { bool wifi = false, audio = false, dl = false, busy = false, copy = false; std::wstring apps; ULONGLONG t = 0; };
@@ -3664,107 +3655,85 @@ static void ScanTake(const ScanOut& o) {
     if (o.did.copy) { g_cpOn = o.cpOn; g_cpWin = o.cpWin; g_copyPct = o.copyPct; }
 }
 
-// The glow lives in the rectangle (m0..m1 along the bar, c0..c1 across) behind the quick-settings icons.
-static float g_fillTarget = -1;  // the real progress to fill to, or -1 when unknown (a sweeping segment is drawn instead)
-
-static void DrawActivity(ID2D1RenderTarget* rt, bool hz, float m0, float m1, float c0, float c1) {
-    if (g_actA <= 0.01f || !g_s.actStyle || m1 <= m0) return;
-    ULONGLONG nowT = GetTickCount64();
-    float t = (float)(nowT % 600000) / 1000.f, a = g_actA, len = m1 - m0, rad = (c1 - c0) / 2;
-    float el = g_as == AS_RUN || g_as == AS_PAUSED ? 0.f : (float)(nowT - g_asT0) / 1000.f;  // seconds into an end state
-    bool anim = ActAnimated();
-    if (g_as == AS_ERROR) {  // shakes across the bar, settling down
-        float sh = sinf(t * 45) * 2.5f * std::max(0.f, 1 - el / 1.8f);
-        c0 += sh;
-        c1 += sh;
-    }
-    float cc = (c0 + c1) / 2;
-    if (g_as == AS_PAUSED) a *= 0.45f + 0.55f * (anim ? 0.5f + 0.5f * sinf(t * 1.8f) : 0.5f);  // breathes
-    auto Rc = [&](float a0, float b0, float a1, float b1) { return hz ? D2D1::RectF(a0, b0, a1, b1) : D2D1::RectF(b0, a0, b1, a1); };
-    auto Pt = [&](float m, float c) { return hz ? D2D1::Point2F(m, c) : D2D1::Point2F(c, m); };
-    ID2D1SolidColorBrush *br = nullptr, *wh = nullptr;
-    rt->CreateSolidColorBrush(g_actCol, &br);
-    rt->CreateSolidColorBrush(D2D1::ColorF(0xffffff), &wh);
-    if (!br || !wh) { Rel(br); Rel(wh); return; }
-    auto Fill = [&](D2D1_RECT_F r, float al, float rd) {
-        br->SetOpacity(std::clamp(al, 0.f, 1.f));
-        rt->FillRoundedRectangle(D2D1::RoundedRect(r, rd, rd), br);
+static IDWriteTextFormat* NumFmt();
+static ID2D1StrokeStyle* RoundStroke();
+// One bubble around c. The number is the percent; a job that reports none shows its sign instead, and keeps moving.
+static void DrawBubble(ID2D1RenderTarget* rt, Activity k, const Job& j, D2D1_POINT_2F c, float r, D2D1_COLOR_F col, ID2D1Brush* tx) {
+    const ULONGLONG now = GetTickCount64();
+    const float t = (float)(now % 600000) / 1000.f, el = j.Ending() ? (float)(now - j.endT) / 1000.f : 0.f;
+    float a = j.a;
+    r *= .5f + .5f * a;
+    if (j.st == AS_PAUSED) a *= .7f + .3f * sinf(t * 1.8f);
+    if (j.st == AS_ERROR) c.x += sinf(t * 45) * 2 * std::max(0.f, 1 - el / 1.8f);
+    ID2D1SolidColorBrush* br = nullptr;
+    rt->CreateSolidColorBrush(col, &br);
+    if (!br) return;
+    const D2D1_ELLIPSE ball = D2D1::Ellipse(c, r, r);
+    const bool known = j.target >= 0, ring = g_s.actStyle == 2;
+    const float f = std::clamp(j.fill, 0.f, 1.f);
+    auto sign = [&] {
+        const float s = r / 12;
+        auto line = [&](std::initializer_list<D2D1_POINT_2F> p) {
+            for (auto q = p.begin(); q + 1 != p.end(); q++) rt->DrawLine(D2D1::Point2F(c.x + q->x * s, c.y + q->y * s), D2D1::Point2F(c.x + q[1].x * s, c.y + q[1].y * s), tx, 1.7f, RoundStroke());
+        };
+        if (j.st == AS_DONE) line({{-4.5f, .5f}, {-1.5f, 3.5f}, {4.5f, -3.5f}});
+        else if (j.st == AS_ERROR) { line({{0, -5}, {0, 1}}); line({{0, 4.5f}, {0, 4.6f}}); }
+        else if (known && k != ACT_DOWNLOAD) {
+            WCHAR n[8];
+            swprintf_s(n, L"%d", (int)(f * 100 + .5f));
+            if (IDWriteTextFormat* tf = NumFmt()) rt->DrawText(n, (UINT32)wcslen(n), tf, D2D1::RectF(c.x - r, c.y - 8, c.x + r, c.y + 8), tx);
+        } else if (k == ACT_DOWNLOAD) { line({{0, -5}, {0, 4.5f}}); line({{-3.5f, 1}, {0, 4.5f}, {3.5f, 1}}); }
+        else if (k == ACT_COPY) { line({{-4.5f, -4.5f}, {1.5f, -4.5f}, {1.5f, 1.5f}, {-4.5f, 1.5f}, {-4.5f, -4.5f}}); line({{4.5f, -1.5f}, {4.5f, 4.5f}, {-1.5f, 4.5f}}); }
+        else { line({{-4.5f, -3.5f}, {-1, 0}, {-4.5f, 3.5f}}); line({{1, 3.5f}, {5, 3.5f}}); }
     };
-    auto Dot = [&](ID2D1SolidColorBrush* b, float m, float c, float r, float al) {
-        b->SetOpacity(std::clamp(al, 0.f, 1.f));
-        rt->FillEllipse(D2D1::Ellipse(Pt(m, c), r, r), b);
-    };
-    float pulse = anim ? 0.5f + 0.5f * sinf(t * 2.6f) : 0.5f;
-    {  // every style fills by the real percentage; unknown progress sweeps a short segment instead. The styles differ in look only:
-       // particles = glowing fill with sparks, progress = the chosen motion, pulse = a solid fill that breathes
-        Fill(Rc(m0, c0, m1, c1), 0.04f * a, rad);  // the unfilled part stays dark: only an outline marks the whole length
-        br->SetOpacity(0.28f * a);
-        rt->DrawRoundedRectangle(D2D1::RoundedRect(Rc(m0 + 0.5f, c0 + 0.5f, m1 - 0.5f, c1 - 0.5f), rad, rad), br, 1.f);
-        float f0 = m0, f1;
-        if (g_fillTarget >= 0) f1 = m0 + len * std::clamp(g_fill, 0.f, 1.f);
-        else {
-            float w = len * 0.35f, pos = anim ? (0.5f + 0.5f * sinf(t * 1.6f)) * (len - w) : 0;
-            f0 = m0 + pos;
-            f1 = f0 + w;
+    br->SetOpacity(.22f * a);
+    rt->FillEllipse(ball, br);
+    br->SetOpacity(a);
+    const float txOp = tx->GetOpacity();
+    tx->SetOpacity(txOp * a);
+    if (ring) {
+        const float w = 2.2f, rr = r - w / 2, from = known ? 0.f : t * 1.1f, part = known ? f : .3f;  // unknown: a piece of the ring goes round
+        auto pt = [&](float v) { const float g = (v - .25f) * 6.2831853f; return D2D1::Point2F(c.x + rr * cosf(g), c.y + rr * sinf(g)); };
+        if (part >= .995f) rt->DrawEllipse(D2D1::Ellipse(c, rr, rr), br, w);
+        else if (part > .005f) {
+            ID2D1PathGeometry* g = nullptr;
+            ID2D1GeometrySink* s = nullptr;
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&s))) {
+                s->BeginFigure(pt(from), D2D1_FIGURE_BEGIN_HOLLOW);
+                s->AddArc(D2D1::ArcSegment(pt(from + part), D2D1::SizeF(rr, rr), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, part > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+                s->EndFigure(D2D1_FIGURE_END_OPEN);
+                s->Close();
+                rt->DrawGeometry(g, br, w, RoundStroke());
+            }
+            Rel(s);
+            Rel(g);
         }
-        if (f1 - f0 > 1.5f) {
-            int mo = g_s.actStyle == 1 ? 2 : g_s.actStyle == 3 ? 3 : g_s.actMotion;  // 3: breathing solid fill
-            if (mo == 2)  // glow: a halo around the filled part only
-                for (int k = 3; k >= 1; k--) Fill(Rc(f0 - k * 2, c0 - k * 2, f1 + k * 2, c1 + k * 2), 0.05f * (1 + 0.6f * pulse) * a, rad + k * 2);
-            if (mo == 1) {  // liquid: a wavy surface (thin strips across the bar) and bubbles, clipped to the capsule
-                ID2D1Factory* fac = nullptr;
-                rt->GetFactory(&fac);
-                ID2D1RoundedRectangleGeometry* geo = nullptr;
-                ID2D1Layer* lay = nullptr;
-                if (fac) fac->CreateRoundedRectangleGeometry(D2D1::RoundedRect(Rc(m0, c0, m1, c1), rad, rad), &geo);
-                rt->CreateLayer(nullptr, &lay);
-                bool pushed = geo && lay;
-                if (pushed) rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), geo), lay);
-                float ph0 = anim ? t : 0.f;
-                for (int pass = 0; pass < 2; pass++)  // a pale wave behind the main one
-                    for (float c = c0; c < c1; c += 2) {
-                        float e = f1 + (pass ? 4.f : 0.f) + 2.5f * sinf(c * 0.45f + ph0 * (pass ? 2.1f : 3.2f)) + 1.5f * sinf(c * 0.9f - ph0 * 2.1f);
-                        br->SetOpacity((pass ? 0.35f : 0.85f) * a);
-                        rt->FillRectangle(Rc(f0 - 2, c, std::min(e, m1), c + 2), br);
-                    }
-                if (anim)
-                    for (int i = 0; i < 4; i++) {
-                        float ph = fmodf(t * 0.35f + i * 0.27f, 1.f);
-                        Dot(wh, f0 + ph * (f1 - f0 - 3), c0 + (i + 0.5f) / 4 * (c1 - c0) + sinf(t * 2 + i) * 2, 1.2f + (i & 1), 0.5f * (1 - ph * 0.6f) * a);
-                    }
-                if (pushed) rt->PopLayer();
-                Rel(lay);
-                Rel(geo);
-                if (fac) fac->Release();
-            } else
-                Fill(Rc(f0, c0, f1, c1), (mo == 3 ? 0.40f + 0.45f * pulse : 0.85f) * a, rad);  // solid, so its edge shows exactly how far along it is
-            if (anim && mo == 2)
-                for (int i = 0; i < 5; i++) {  // sparks at the tip
-                    float ph = fmodf(t * 1.1f + i * 0.2f, 1.f);
-                    Dot(br, f1 - 2 - ph * 7, cc + sinf(i * 2.1f + t * 9) * (c1 - c0) * 0.3f, 1.4f * (1 - ph) + 0.3f, (1 - ph) * a);
-                }
-            if (anim && mo == 2)
-                for (int i = 0; i < 6; i++) {  // particles drifting up the filled part
-                    float ph = fmodf(t * (0.2f + 0.1f * fmodf(i * 0.37f, 1.f)) + i * 0.618f, 1.f);
-                    Dot(wh, f0 + ph * (f1 - f0), cc + sinf(t * (1.1f + 0.2f * i) + i * 1.9f) * (c1 - c0) * 0.25f, 1.f, sinf(ph * 3.14159f) * 0.55f * a);
-                }
+    } else {  // water: the part of the circle under a wave
+        const float lv = known ? f : .5f + .12f * sinf(t * 1.6f), top = c.y + r - 2 * r * lv, amp = lv <= .01f || lv >= .99f ? 0.f : r * .1f;
+        ID2D1EllipseGeometry* e = nullptr;
+        ID2D1PathGeometry *g = nullptr, *water = nullptr;
+        ID2D1GeometrySink* s = nullptr;
+        if (SUCCEEDED(g_d2d->CreateEllipseGeometry(ball, &e)) && SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&s))) {
+            s->BeginFigure(D2D1::Point2F(c.x - r - 1, c.y + r + 1), D2D1_FIGURE_BEGIN_FILLED);
+            for (int i = 0; i <= 16; i++) { const float x = -r - 1 + (2 * r + 2) * i / 16; s->AddLine(D2D1::Point2F(c.x + x, top + amp * sinf(x / r * 3.2f + t * 3))); }
+            s->AddLine(D2D1::Point2F(c.x + r + 1, c.y + r + 1));
+            s->EndFigure(D2D1_FIGURE_END_CLOSED);
+            s->Close();
+            Rel(s);
+            if (SUCCEEDED(g_d2d->CreatePathGeometry(&water)) && SUCCEEDED(water->Open(&s))) {
+                e->CombineWithGeometry(g, D2D1_COMBINE_MODE_INTERSECT, nullptr, .1f, s);
+                s->Close();
+                br->SetOpacity(.5f * a);  // soft, so the number in the text colour reads above and below the water line
+                rt->FillGeometry(water, br);
+            }
         }
+        Rel(s); Rel(water); Rel(g); Rel(e);
+        br->SetOpacity(.8f * a);
+        rt->DrawEllipse(D2D1::Ellipse(c, r - .5f, r - .5f), br, 1);
     }
-    if (g_as == AS_DONE) {  // finished: a flash and a check mark
-        float fl = std::max(0.f, 1 - el / 0.9f);
-        Fill(Rc(m0, c0, m1, c1), 0.45f * fl * a, rad);
-        float ck = std::clamp((el - 0.1f) * 6, 0.f, 1.f) * std::clamp((1.5f - el) * 4, 0.f, 1.f);
-        if (ck > 0) {
-            D2D1_POINT_2F o = Pt((m0 + m1) / 2, cc);
-            float s = std::min(1.f, (c1 - c0) / 24.f) * 2.4f;  // large: the icons are drawn over it
-            wh->SetColor(D2D1::ColorF(0x11111b));
-            wh->SetOpacity(0.6f * ck);
-            rt->DrawLine(D2D1::Point2F(o.x - 5 * s, o.y), D2D1::Point2F(o.x - 1.5f * s, o.y + 4 * s), wh, 4.5f);
-            rt->DrawLine(D2D1::Point2F(o.x - 1.5f * s, o.y + 4 * s), D2D1::Point2F(o.x + 6 * s, o.y - 5 * s), wh, 4.5f);
-        }
-    }
+    sign();
+    tx->SetOpacity(txOp);
     Rel(br);
-    Rel(wh);
 }
 
 static void Tint(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F c, float alpha, float radius) {
@@ -3990,6 +3959,10 @@ static void SensSample() {
         if (!_wcsicmp(name, L"sys")) sys = v / 1000;
         else if (StrStrIW(name, L"_PKG")) pkg = std::max(pkg, 0.) + v / 1000;
     });
+    static double lastSys = -1;  // two readings close together can find the meter not yet updated: keep the last value for a moment
+    static ULONGLONG lastAt;
+    if (sys >= 0) { lastSys = sys; lastAt = GetTickCount64(); }
+    else if (GetTickCount64() - lastAt < 5000) sys = lastSys;
     // While the battery runs down it knows best what the whole PC takes; the system meter can leave parts out, such as the screen.
     typedef LONG(WINAPI * PowerFn)(int, void*, ULONG, void*, ULONG);
     static PowerFn info = (PowerFn)GetProcAddress(LoadLibraryW(L"powrprof.dll"), "CallNtPowerInformation");
@@ -6065,7 +6038,7 @@ static void DrawStrip(Strip& st) {
             return TextWidth(g_clockFmt, z);
         };
         float clockLen = !g_s.showClock ? 0 : oneLine ? widest(one) + 20 : hz ? std::max(64.f, widest(clk) + 16) : 44 + 15 * (extraLines + (g_s.showDay ? 1 : 0) + (g_s.showDate ? 1 : 0));
-        float yc = 0;  // the clock's place, set with the other blocks below; it is drawn after the activity glow, which runs under it when the clock follows the stack
+        float yc = 0;  // the clock's place, set with the other blocks below; drawn by drawClock
         auto drawClock = [&]() { if (g_s.showClock) {
             at(yc, yc + clockLen);
             ID2D1SolidColorBrush* ck = nullptr;  // the clock text, bright
@@ -6216,7 +6189,9 @@ static void DrawStrip(Strip& st) {
             ringL[i] = Track(g_ringA[i], hz && hovKind == rings[i].k ? TextWidth(g_smallFmt, t) + 8 : 0.f);
             hLen += ringW + ringL[i];
         }
-        float qLen = (float)g_trayPins.size() * (btn + gap);
+        float bubLen = 0;  // the activity bubbles come first in the quick-settings block; the room opens and closes with them
+        if (!mini && g_s.actStyle) for (const Job& j : g_job) bubLen += j.a * (btn + gap);
+        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen;
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
             qLen += btnLen(b) + gap;
@@ -6262,7 +6237,6 @@ static void DrawStrip(Strip& st) {
         }
         yc = bC.at;
         y = bQ.at + bQ.len;
-        const bool clockAfterQ = g_s.showClock && rC == rQ && rC != 0 && qLen > 0;  // the clock follows the stack: the glow runs on into it
         if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
             struct Sp { float a, b; int r; };
             std::vector<Sp> sp;
@@ -6344,15 +6318,18 @@ static void DrawStrip(Strip& st) {
             if (ID2D1Bitmap* bmp = IconBitmap(rt, ta))
                 rt->DrawBitmap(bmp, Rc(y + (btn - ts) / 2, cx - ts / 2, y + (btn + ts) / 2, cx + ts / 2));
         }
-        if (g_actA > 0.01f && g_s.actStyle) {  // activity glow: only behind the icon group, drawn before the icons
-            float tot = 0;
-            for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
-                if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-                tot += btnLen(b) + gap;
+        if (bubLen > 0) {
+            float m = bQ.at;
+            for (int k = 1; k < ACT_N; k++) {
+                const Job& j = g_job[k];
+                if (j.a <= .01f) continue;
+                const float w = j.a * btn;
+                at(m, m + w);
+                D2D1_COLOR_F col = j.st == AS_PAUSED ? D2D1::ColorF(0xffd866) : j.st == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[k];
+                if (onAcc && fabsf(col.r - g_s.accent.r) + fabsf(col.g - g_s.accent.g) + fabsf(col.b - g_s.accent.b) < .4f) col = D2D1::ColorF(0xffffff);  // its own colour is the bar's
+                DrawBubble(rt, (Activity)k, j, Pt(m + w / 2, cx), std::min(btn / 2, B / 2 - 2), Ink(col, 3), tx);
+                m += j.a * (btn + gap);
             }
-            float half = clockAfterQ ? B / 2 - 4 : std::min(btn / 2 + 2, B / 2 - 1);  // as wide as the clock pill when it is included
-            float end = clockAfterQ ? yc + clockLen + 2 : y - gap + 2;  // runs down to the clock and time, so the fill ends at the very end
-            if (tot > 0) DrawActivity(rt, hz, y - tot - 2, end, cx - half, cx + half);
         }
         drawClock();
         if (pLen > 0) {  // one ring per desktop; the mark of the current one glides between them
@@ -6748,9 +6725,27 @@ static bool RefreshApps() {
     return ch;
 }
 
-// Called from the refresh tick: pick the strongest activity, and run the 30 fps timer only while a glow is visible.
+// Runs the timer as fast as the bubbles need it: every frame while one opens, closes or fills up, half that for the slow movement of
+// the water or a ring that goes round, not at all for a ring that stands still.
+static void ActTimer() {
+    static UINT cur;
+    bool slow = false, fast = false;
+    for (const Job& j : g_job) {
+        if (!j.show && j.a == 0) continue;
+        fast |= j.a != (j.show ? 1.f : 0.f) || j.st == AS_ERROR || (j.target >= 0 && fabsf(j.target - j.fill) > .004f);
+        slow |= g_s.actStyle == 1 || j.target < 0 || j.st == AS_PAUSED;
+    }
+    const UINT iv = fast ? 10 : slow ? 33 : 0;
+    if (!g_strips[0].hwnd || (g_actTimer ? iv == cur : !iv)) return;
+    cur = iv;
+    g_actTimer = iv != 0;
+    if (iv) SetTimer(g_strips[0].hwnd, ID_ACT, iv, nullptr);
+    else KillTimer(g_strips[0].hwnd, ID_ACT);
+}
+
+// Called from the refresh tick: what each job is doing now. The timer runs only while a bubble moves.
 static void ActUpdate(int tick) {
-    ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = GetTickCount64();
     if (!g_s.actStyle) g_dlOn = g_dlPaused = g_cpOn = g_cpWin = g_busyOn = false;
     else {
         if (!g_s.actDownload) g_dlOn = g_dlPaused = false;
@@ -6758,74 +6753,59 @@ static void ActUpdate(int tick) {
         if (!g_s.actCopy) { g_cpOn = g_cpWin = false; g_copyPct = -1; }
         if (g_busyOn && tick % 4 == 2) TermScan();
     }
-    float noPct = -1;
+    float noPct = -1, termPct;
     if (!g_busyOn) memcpy((void*)&g_termPctBits, &noPct, sizeof(LONG));
 #ifdef SIDEBAR_FAKE  // test build: a pretend copy that climbs 0..100% over 20 s, then waits 6 s and repeats
     { ULONGLONG ph = now % 26000; g_cpWin = ph < 20500; g_copyPct = g_cpWin ? std::min(1.f, ph / 20000.f) : -1; }
 #endif
-    Activity a = !g_s.actStyle ? ACT_NONE : g_busyOn ? ACT_BUSY : g_cpOn || g_cpWin ? ACT_COPY : g_dlOn || g_dlPaused ? ACT_DOWNLOAD
-            : g_s.actCharge && g_bat.present && g_bat.charging ? ACT_CHARGE : ACT_NONE;
-    // Anti-flicker: a detector that misses for a tick or two (Explorer busy, a CPU dip, a title without a number) must not
-    // restart the fill or fire a finished flash, so the last activity and percentage are held for a short grace period.
-    static int lost, lostPct;
-    if (a == ACT_NONE && g_prevAct != ACT_NONE && g_prevAct != ACT_CHARGE && g_as == AS_RUN && ++lost <= 3) a = g_prevAct;
-    else if (a != ACT_NONE) lost = 0;
+    { LONG b = g_termPctBits; memcpy(&termPct, &b, sizeof(termPct)); }
+    const bool on[ACT_N] = {false, g_s.actStyle && g_s.actCharge && g_bat.present && g_bat.charging, g_dlOn || g_dlPaused, g_cpOn || g_cpWin, g_busyOn};
     // The real progress, where something reports it: the charge level, an Explorer copy window, the percentage on a terminal screen
-    float pct = -1;
-    if (a == ACT_CHARGE) pct = g_bat.pct / 100.f;
-    else if (a == ACT_COPY) pct = g_copyPct;
-    else if (a == ACT_BUSY) { LONG b = g_termPctBits; memcpy(&pct, &b, sizeof(pct)); }
-    if (pct < 0 && a == g_prevAct && a != ACT_DOWNLOAD && g_lastPct >= 0 && g_lastPct < 1 && ++lostPct <= 6) pct = g_lastPct;
-    else if (pct >= 0) lostPct = 0;
-    bool ending = g_as == AS_DONE || g_as == AS_ERROR || g_as == AS_CANCEL;
-    if (a != ACT_NONE) {
-        if (a != g_prevAct) { g_runSince = now; g_lastPct = -1; lostPct = 0; if (g_prevAct == ACT_NONE) g_fill = 0; }
-        if (pct >= 0) g_lastPct = pct;
-        g_as = a == ACT_DOWNLOAD && !g_dlOn ? AS_PAUSED : AS_RUN;  // a stalled download breathes yellow
-        g_endAct = a;
-        ending = false;
-    } else if (g_prevAct != ACT_NONE && !ending && g_prevAct != ACT_CHARGE && now - g_runSince >= 2500) {
-        // a run that lasted a while is over: finished, failed or canceled (a copy closed early, a partial download that was deleted)
-        bool canceled = (g_prevAct == ACT_COPY && g_lastPct >= 0 && g_lastPct < 0.9f) || (g_prevAct == ACT_DOWNLOAD && !DownloadFinished());
-        g_as = g_prevAct == ACT_BUSY && g_termErr ? AS_ERROR : canceled ? AS_CANCEL : AS_DONE;
-        g_asT0 = now;
-        ending = true;
-        if (g_as == AS_DONE) CharCheer();  // a download, copy or terminal job finished
-    } else if (!ending) g_as = AS_RUN;
-    if (a == ACT_NONE && ending && now - g_asT0 >= (g_as == AS_DONE ? 1500u : g_as == AS_ERROR ? 1800u : 900u)) {
-        g_as = AS_RUN;
-        ending = false;
+    const float pcts[ACT_N] = {-1, g_bat.pct / 100.f, -1, g_copyPct, termPct};
+    for (int k = 1; k < ACT_N; k++) {
+        Job& j = g_job[k];
+        // Anti-flicker: a detector that misses for a tick or two (Explorer busy, a CPU dip, a title without a number) must not
+        // restart the fill or play the end, so the job and its percentage are held for a short grace period.
+        bool is = on[k];
+        if (is) j.lost = 0;
+        else if (j.on && k != ACT_CHARGE && g_s.actStyle && j.st == AS_RUN && ++j.lost <= 3) is = true;
+        float pct = on[k] ? pcts[k] : -1;
+        if (pct >= 0) j.lostPct = 0;
+        else if (is && j.on && j.last >= 0 && j.last < 1 && ++j.lostPct <= 6) pct = j.last;
+        if (is) {
+            if (!j.on) { j.since = now; j.last = -1; j.lostPct = 0; if (j.a < .01f) j.fill = 0; }
+            if (pct >= 0) j.last = pct;
+            j.st = k == ACT_DOWNLOAD && !g_dlOn ? AS_PAUSED : AS_RUN;  // a stalled download breathes yellow
+        } else if (j.on && k != ACT_CHARGE && g_s.actStyle && now - j.since >= 2500) {
+            // a run that lasted a while is over: finished, failed or canceled (a copy closed early, a partial download that was deleted)
+            const bool canceled = (k == ACT_COPY && j.last >= 0 && j.last < .9f) || (k == ACT_DOWNLOAD && !DownloadFinished());
+            j.st = k == ACT_BUSY && g_termErr ? AS_ERROR : canceled ? AS_CANCEL : AS_DONE;
+            j.endT = now;
+            if (j.st == AS_DONE) CharCheer();  // a download, copy or terminal job finished
+        }
+        const bool ending = !is && j.Ending() && now - j.endT < (j.st == AS_DONE ? 1500u : j.st == AS_ERROR ? 1800u : 900u);
+        j.on = is;
+        j.show = is || ending;
+        if (is) j.target = pct;
+        else if (ending) j.target = j.st == AS_CANCEL ? 0.f : 1.f;  // else it fades out as it is
     }
-    g_prevAct = a;
-    g_fillTarget = g_as == AS_DONE ? 1.f : g_as == AS_CANCEL ? 0.f : pct;
-    if (a == ACT_NONE && !ending) g_fillTarget = -1;
-    Activity show = a != ACT_NONE ? a : ending ? g_endAct : ACT_NONE;
-    g_act = show;
-    if (show != ACT_NONE) g_actCol = g_as == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_as == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[show];
-    // Charging can last for hours, so it animates at 15 fps; short-lived activities get 30 (each frame repaints the whole strip).
-    UINT iv = show == ACT_CHARGE ? 66 : 33;
-    static UINT cur;
-    if ((show != ACT_NONE || g_actA > 0.f) && (!g_actTimer || iv != cur) && g_strips[0].hwnd) {
-        if (!g_actTimer) g_actTick = GetTickCount64();
-        g_actTimer = true;
-        cur = iv;
-        SetTimer(g_strips[0].hwnd, ID_ACT, iv, nullptr);
-    }
+    ActTimer();
 }
 
 static void ActStep() {
-    ULONGLONG now = GetTickCount64();
-    float dt = std::min((now - g_actTick) / 1000.f, 0.1f), target = g_act != ACT_NONE ? 1.f : 0.f;
-    g_actTick = now;
-    g_actA += (target - g_actA) * std::min(1.f, dt * 6);
-    if (fabsf(target - g_actA) < 0.01f) g_actA = target;
-    bool filling = g_fillTarget >= 0 && fabsf(g_fillTarget - g_fill) > 0.004f;
-    if (g_fillTarget >= 0) g_fill += (g_fillTarget - g_fill) * std::min(1.f, dt * (g_as == AS_CANCEL ? 5.f : 8.f));  // the fill glides to the real value
-    if (g_shown && !FramesOn()) DrawStrip(g_strips[0]);
-    if (g_actA == target && !filling && (target == 0 || !ActAnimated())) {
-        KillTimer(g_strips[0].hwnd, ID_ACT);
-        g_actTimer = false;
+    static ULONGLONG last;
+    const ULONGLONG now = GetTickCount64();
+    const float dt = std::min((now - last) / 1000.f, .05f);  // the first step after a pause is a short one
+    last = now;
+    for (Job& j : g_job) {
+        const float to = j.show ? 1.f : 0.f;
+        j.a += (to - j.a) * std::min(1.f, dt * 9);
+        if (fabsf(to - j.a) < .01f) j.a = to;
+        if (j.a == 0 && !j.show) j.st = AS_RUN;
+        if (j.target >= 0) j.fill += (j.target - j.fill) * std::min(1.f, dt * (j.st == AS_CANCEL ? 5.f : 8.f));  // glides to the real value
     }
+    if (g_shown && !FramesOn()) DrawStrip(g_strips[0]);
+    ActTimer();
 }
 
 // ---------------------------------------------------------------- strips

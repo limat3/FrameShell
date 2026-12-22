@@ -2,6 +2,7 @@
 
 ## New
 
+- **Activity bubbles instead of the glow.** The glow behind the quick-settings buttons is gone. Each job now has its own round bubble beside the buttons: charging, a download, a file copy and a busy program, all at the same time if need be. A bubble has the percent in it, or a sign when the job reports none. A check mark means finished, a red one failed. Two looks in settings → Icons and bubbles: *Filling bubble*, which fills up like water, and *Ring bubble*.
 - **Live buttons as on a Mac: CPU, memory, disk, temperature and power**, next to network speed and weather (settings → *Live buttons*). Each is an icon with its number beside it, or below it on a bar at the side. The icon is drawn in the icon style you use. Click one for the last minute as a graph, or for every drive; right-click to hide it. Temperature and power need a PC that reports them to Windows; no administrator rights are needed.
 - **Theme, icons and font go together.** A theme now sets the matching font too. Choosing an icon style in the settings brings its font, and switches the accent rounds behind the buttons on or off as that style wants. You can change both again before you save.
 - **The font follows the icon style** (settings → Colours and font → *Font* → Match the icons): Inter with macOS, JetBrains Mono with Hyprland and Pixel art, Fira Code with Arch Linux, Cantarell with GNOME, Nunito with Phosphor, Geist with Lucide, Roboto with Material You and Segoe UI with Windows. The fonts come with FrameShell; nothing is installed on your PC. A font you picked yourself stays.
@@ -9,6 +10,7 @@
 
 ## Changed
 
+- The old glow styles and *Progress fill motion* are removed. If you used one of them, you get the filling bubble.
 - **A new battery icon in the macOS style**: a thin outline with a solid bar inside. A lightning bolt cuts through it while it charges. The bar is green while charging, yellow in battery saver and red at 20 % or less. It lies flat on a top or bottom bar and stands upright on a bar at the side.
 - The percent stands left of the battery, or below it on a bar at the side. The battery has no round background any more. The other battery styles are still in settings → Buttons → *Battery icon style*.
 - The brightness button has the same accent round as Wi-Fi, Bluetooth and volume.

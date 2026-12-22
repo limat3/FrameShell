@@ -125,21 +125,21 @@
   </div>
   <p class="small">The tray chevron lists the running tray apps, an <b>Eject</b> row for each pendrive or USB disk, and a <b>Printers</b> entry. Right-click a tray app to open it, pin it to the bar, open its folder or end it.</p>
 
-  <h3 class="mt">Activity glow</h3>
-  <p>A coloured glow behind the quick-settings icons shows what the PC is busy with.</p>
+  <h3 class="mt">Activity bubbles</h3>
+  <p>A round bubble beside the quick-settings buttons for each thing the PC is busy with, with the percent in it.</p>
   <div class="glow">
-    <figure class="shot"><img src="img/activity-glow-progress.png" alt="The progress style of the activity glow filling a vertical bar from empty to full." width="720" height="1020" loading="lazy"><figcaption>The progress style on a vertical bar, a simulated run from 0 to 100%.</figcaption></figure>
+    <figure class="shot"><img src="img/activity-bubbles.png" alt="Four round bubbles beside the battery button: charging, a download, a file copy and a busy program, in the filling and the ring look." width="840" height="224" loading="lazy"><figcaption>Above the filling look, below the ring.</figcaption></figure>
     <table>
       <thead><tr><th>Activity</th><th>Colour</th><th>Percentage comes from</th></tr></thead>
       <tbody>
         <tr><td>Charging</td><td>green</td><td>battery level</td></tr>
-        <tr><td>Download</td><td>blue</td><td>a sweeping bar (browsers give no percentage)</td></tr>
+        <tr><td>Download</td><td>blue</td><td>an arrow (browsers give no percentage)</td></tr>
         <tr><td>File copy, heavy disk use</td><td>yellow</td><td>the Explorer copy dialog, phone and network copies too</td></tr>
         <tr><td>Busy terminal, editor or server</td><td>violet</td><td>the <code>NN%</code> printed in the terminal</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="small">Three styles: particles, progress and pulse. Progress can be simple, a liquid wave with bubbles, or a glow with particles. It also shows when something is paused (yellow breathing), failed (red shake), finished (a flash and a check mark) or cancelled (it drains away). Every colour is yours to change.</p>
+  <p class="small">Two looks: a bubble that fills up like water, or one with a ring that closes around it. Several can show at once. A bubble also shows when a job is paused (yellow breathing), failed (red shake), finished (a check mark) or cancelled (it drains away). Every colour is yours to change.</p>
 </section>
 
 <section id="look">
@@ -296,7 +296,7 @@
   <div class="strip" id="strip" tabindex="0" role="group" aria-label="Screenshots of the settings pages, scroll sideways">
     <figure><img src="img/settings-theme.png" alt="Settings: theme and colours." width="1235" height="960" loading="lazy"><figcaption>Theme and colours</figcaption></figure>
     <figure><img src="img/settings-barframe.png" alt="Settings: bar and frame." width="1235" height="960" loading="lazy"><figcaption>Bar and frame</figcaption></figure>
-    <figure><img src="img/settings-glow.png" alt="Settings: icons and glow." width="1235" height="960" loading="lazy"><figcaption>Icons and glow</figcaption></figure>
+    <figure><img src="img/settings-glow.png" alt="Settings: icons and bubbles." width="1235" height="960" loading="lazy"><figcaption>Icons and bubbles</figcaption></figure>
     <figure><img src="img/settings-glass.png" alt="Settings: glass and trail." width="1235" height="960" loading="lazy"><figcaption>Glass and trail</figcaption></figure>
     <figure><img src="img/settings-layout.png" alt="Settings: layout and clock." width="1235" height="960" loading="lazy"><figcaption>Layout and clock</figcaption></figure>
     <figure><img src="img/settings-buttons.png" alt="Settings: buttons." width="1235" height="960" loading="lazy"><figcaption>Buttons</figcaption></figure>
@@ -319,6 +319,7 @@
     <article>
       <h3>2.1.8</h3>
       <ul>
+        <li>Activity bubbles instead of the glow: a round bubble with the percent for charging, downloads, file copies and busy programs. It fills up like water, or a ring closes around it.</li>
         <li>Live buttons as on a Mac: CPU, memory, disk, temperature and power, each an icon in your icon style with its number beside it.</li>
         <li>Themes, icons and fonts go together: a theme or an icon style brings its font, and accent rounds only where they belong.</li>
         <li>The network speed is right again on PCs where Windows lists a card more than once, and reading it no longer holds the bar up.</li>

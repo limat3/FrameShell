@@ -40,9 +40,9 @@ All of these were taken on FrameShell v1.13.0 or later, on wallpapers drawn for 
 
 ![The music disc with the visualizer](docs/img/widget-disc-vis.jpg)
 
-**Activity glow, progress style** — the fill length follows the real percentage (a simulated copy from 0 to 100%, on a vertical bar):
+**Activity bubbles** — charging, a download, a file copy and a busy program; above the filling look, below the ring:
 
-![Activity glow progress](docs/img/activity-glow-progress.png)
+![Activity bubbles](docs/img/activity-bubbles.png)
 
 **Glass effects** — frosted, clear, liquid and mica on the bar, frame and flyout panels (the sound flyout in each):
 
@@ -70,9 +70,9 @@ The first time `frameshell.exe` runs with no saved settings, a five-page wizard 
 
 `settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
-| Colours and font | Bar and frame | Icons and glow |
+| Colours and font | Bar and frame | Icons and bubbles |
 |---|---|---|
-| ![Colours and font](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and glow](docs/img/settings-glow.png) |
+| ![Colours and font](docs/img/settings-theme.png) | ![Bar and frame](docs/img/settings-barframe.png) | ![Icons and bubbles](docs/img/settings-glow.png) |
 
 | Glass and trail | Layout and clock | Buttons |
 |---|---|---|
@@ -139,21 +139,20 @@ Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Dist
 - **Mouse wheel and drag** both work on every slider.
 - **Place it where you like**: settings → Bar → *Quick-settings buttons position* puts the stack at the start, centre or end of the bar. The blocks (apps, quick settings, clock) keep clear of each other.
 
-### Activity glow
-A coloured glow behind the quick-settings icons that shows what the PC is busy with:
+### Activity bubbles
+A round bubble beside the quick-settings buttons for each thing the PC is busy with:
 
 | Activity | Default colour | Real percentage from |
 |---|---|---|
 | Charging | green | battery level |
-| Download | blue | (sweeping bar, browsers give no %) |
+| Download | blue | (an arrow, browsers give no %) |
 | File copy / heavy disk use | yellow | the Explorer copy dialog, including phone and network copies |
 | Busy terminal / editor / server | violet | the `NN%` shown in the terminal |
 
-- Priority: busy > copy > download > charge. Colours never blend.
-- Styles: **particles**, **progress** (the fill length is the real percentage, the rest stays dark) and **pulse**.
-- Progress motions: simple, liquid wave with bubbles, glow with particles.
-- States: running, paused (yellow breathing), failed (red shake), finished (flash and check mark), canceled (drains away).
-- Charging stops glowing at 100% or when a charge limit stops charging.
+- Each job has its own bubble, so several can show at once. They make room for themselves and leave when the job ends.
+- Looks: **filling bubble** (fills up like water) and **ring bubble** (a ring closes around it).
+- States: running, paused (yellow breathing), failed (red shake), finished (check mark), canceled (drains away).
+- The charging bubble leaves at 100% or when a charge limit stops charging.
 
 ### Hot corners
 Hold the pointer in a screen corner for the delay you set. Each corner can run: Activities overview (live window grid), Spotlight search, Task View, Show desktop, Start menu, Lock the PC, Turn the display off, Previous app, Screenshot, or the Pinned apps list. They pause while a screenshot overlay is on screen.
@@ -225,7 +224,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Battery and volume on the desktop widget**: click either for its panel.
 - **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget style together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
 - **Dark mode for Settings** (settings → Colours and font → *Dark mode for this window*): pure black with electric purple.
-- **Nine icon styles** (settings → Icons and glow → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
+- **Nine icon styles** (settings → Icons and bubbles → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
 - **Bar and frame on every screen** (settings → Bar and frame → *Other screens*; new, tested with a simulated second screen only): each extra screen gets the frame and a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. The wallpaper transition plays on all screens at once.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
@@ -273,11 +272,11 @@ Inside a flyout, **scroll the mouse wheel** or **click and drag** a slider to ch
 ### Tray apps
 Click the chevron to list running tray apps, plus an **Eject** row for each pendrive or USB disk and a **Printers** entry. Left-click an app to open or focus it. Right-click for **Open / Pin to bar / Open file location / End task**. A pinned tray app shows its icon beside the quick-settings buttons; right-click it to unpin.
 
-### Activity glow
-Turn it on in settings → **Active glow**: pick the style and motion, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
+### Activity bubbles
+In settings → **Icons and bubbles**: pick the look, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages, grouped: **Look** (Themes · Colours and font · Bar and frame · Icons and glow · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
+`settings.exe` pages, grouped: **Look** (Themes · Colours and font · Bar and frame · Icons and bubbles · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
 
 ---
 

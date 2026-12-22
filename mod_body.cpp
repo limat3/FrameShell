@@ -397,6 +397,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - slow: Slow
   - normal: Normal
   - fast: Fast
+  - instant: Instant
 - organiseDownloads: false
   $name: Put new downloads in Date\\Website or App folders
 - downloadsLayout: datesite
@@ -1119,7 +1120,7 @@ static void LoadSettings() {
         g_s.swStyle = styleOf(st);
         g_s.swAltStyle = styleOf(StrSetting(L"swAltStyle"));
         g_s.swAltSame = Wh_GetIntSetting(L"swAltSame") != 0;
-        g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : 1;
+        g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : sp == L"instant" ? 3 : 1;
         g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
         g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
         g_s.swAltTab = Wh_GetIntSetting(L"swAltTab") != 0;
@@ -4941,11 +4942,13 @@ static double NowMs() {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart * f;
 }
+static volatile bool g_ovPump, g_swPump;  // the overview and the window switcher want their next frame
 static volatile bool g_animOn, g_slideRun, g_trailRun, g_charOn;  // what needs a frame each refresh: springs, the auto-hide slide, the cursor trail, the traveller
 static double g_animLast, g_slideLast;
 static HANDLE g_frameEv;
 static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
 static bool CharSeen() { return g_charOn && g_shown && (g_barT > 0 || g_slideRun); }  // not while auto-hide has the bar off the screen
+static bool Moving() { return g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump; }
 static bool FramesOn() { return g_shown && (g_animOn || (CharSeen() && !g_charNap)); }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
@@ -5123,11 +5126,11 @@ static volatile LONG g_charGen, g_charPending;
 static DWORD WINAPI FramePump(void* p) {
     const LONG gen = (LONG)(INT_PTR)p;
     while (g_charGen == gen) {
-        if (!g_animOn && !g_slideRun && !g_trailRun) {
-            if (!CharSeen()) { WaitForSingleObject(g_frameEv, 250); if (!g_animOn && !g_slideRun && !g_trailRun) continue; }
+        if (!Moving()) {
+            if (!CharSeen()) { WaitForSingleObject(g_frameEv, 250); if (!Moving()) continue; }
             else if (g_charNap) WaitForSingleObject(g_frameEv, 200);  // asleep: only the floating z's move
         }
-        if ((!g_charNap || g_animOn || g_slideRun || g_trailRun) && FAILED(DwmFlush())) Sleep(16);
+        if ((!g_charNap || Moving()) && FAILED(DwmFlush())) Sleep(16);
         const HWND bar = g_strips[0].hwnd;
         if (bar && !InterlockedExchange(&g_charPending, 1) && !PostMessageW(bar, WM_APP + 43, 0, 0)) g_charPending = 0;  // one at a time: never queue frames
     }
@@ -9122,7 +9125,7 @@ static HBITMAP g_bgSharp, g_bgBlur, g_ovMemBmp;
 static HDC g_dcSharp, g_dcBlur, g_ovMem;
 static std::wstring g_bgKey;
 static float g_ovBg;  // 0 = sharp wallpaper, 1 = blurred
-static bool g_ovDirty, g_timerRaised, g_ovPump;  // g_ovPump: a frame is queued right after the last refresh
+static bool g_ovDirty, g_timerRaised;
 
 static HBITMAP MakeDib(int w, int h, void** bits) {
     BITMAPINFO bi{};
@@ -9175,23 +9178,22 @@ static void FreeBackgrounds() {
     g_bgKey.clear();
 }
 
-static bool BuildBackgrounds() {
-    int W = g_mon.right - g_mon.left, H = g_mon.bottom - g_mon.top;
-    std::wstring path = WallpaperPath();
+// what the pictures are made of: they are made again only when this changes
+static std::wstring BgKey(std::wstring& path) {
+    path = WallpaperPath();
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa);
     WCHAR key[MAX_PATH + 64];
-    const COLORREF vc = Cr(g_s.bg);
-    swprintf_s(key, L"%s|%lu|%lu|%dx%d|%06lx", path.c_str(), fa.ftLastWriteTime.dwHighDateTime,
-               fa.ftLastWriteTime.dwLowDateTime, W, H, (unsigned long)vc);
-    if (g_bgSharp && g_bgKey == key) return true;
-    FreeBackgrounds();
-
-    auto scaled = [](IWICBitmapSource* src, UINT w, UINT h) -> IWICFormatConverter* {
+    swprintf_s(key, L"%s|%lu|%lu|%dx%d|%06lx", path.c_str(), fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime,
+               (int)(g_mon.right - g_mon.left), (int)(g_mon.bottom - g_mon.top), (unsigned long)Cr(g_s.bg));
+    return key;
+}
+static bool BgMake(IWICImagingFactory* wic, const std::wstring& path, int W, int H, COLORREF vc, HBITMAP& sharp, HBITMAP& blur) {  // any thread
+    auto scaled = [wic](IWICBitmapSource* src, UINT w, UINT h) -> IWICFormatConverter* {
         IWICBitmapScaler* sc = nullptr;
         IWICFormatConverter* cv = nullptr;
-        if (FAILED(g_wic->CreateBitmapScaler(&sc))) return nullptr;
-        if (SUCCEEDED(sc->Initialize(src, w, h, WICBitmapInterpolationModeFant)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+        if (FAILED(wic->CreateBitmapScaler(&sc))) return nullptr;
+        if (SUCCEEDED(sc->Initialize(src, w, h, WICBitmapInterpolationModeFant)) && SUCCEEDED(wic->CreateFormatConverter(&cv)) &&
             FAILED(cv->Initialize(sc, GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0,
                                   WICBitmapPaletteTypeCustom)))
             Rel(cv);
@@ -9202,7 +9204,7 @@ static bool BuildBackgrounds() {
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
     bool ok = false;
-    if (SUCCEEDED(g_wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand,
+    if (SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand,
                                                     &dec)) &&
         SUCCEEDED(dec->GetFrame(0, &fr))) {
         UINT iw = 0, ih = 0;
@@ -9211,23 +9213,23 @@ static bool BuildBackgrounds() {
             float s = std::max((float)W / iw, (float)H / ih);
             UINT sw = (UINT)ceilf(iw * s), sh = (UINT)ceilf(ih * s);
             void *bitsA = nullptr, *bitsB = nullptr;
-            g_bgSharp = MakeDib(W, H, &bitsA);
-            g_bgBlur = MakeDib(W, H, &bitsB);
+            sharp = MakeDib(W, H, &bitsA);
+            blur = MakeDib(W, H, &bitsB);
             IWICFormatConverter* big = scaled(fr, sw, sh);
-            if (g_bgSharp && g_bgBlur && big) {
+            if (sharp && blur && big) {
                 WICRect crop{(INT)(sw - W) / 2, (INT)(sh - H) / 2, W, H};
                 big->CopyPixels(&crop, W * 4, W * 4 * H, (BYTE*)bitsA);
 
                 int bw = std::max(W / 10, 1), bh = std::max(H / 10, 1);
                 IWICBitmap* full = nullptr;
-                if (SUCCEEDED(g_wic->CreateBitmapFromMemory(W, H, GUID_WICPixelFormat32bppBGR, W * 4, W * 4 * H,
+                if (SUCCEEDED(wic->CreateBitmapFromMemory(W, H, GUID_WICPixelFormat32bppBGR, W * 4, W * 4 * H,
                                                             (BYTE*)bitsA, &full))) {
                     if (IWICFormatConverter* small = scaled(full, bw, bh)) {
                         std::vector<DWORD> px((size_t)bw * bh);
                         small->CopyPixels(nullptr, bw * 4, bw * 4 * bh, (BYTE*)px.data());
                         for (int i = 0; i < 3; i++) BoxBlur(px, bw, bh, 3);
                         IWICBitmap* blurred = nullptr;
-                        if (SUCCEEDED(g_wic->CreateBitmapFromMemory(bw, bh, GUID_WICPixelFormat32bppBGR, bw * 4,
+                        if (SUCCEEDED(wic->CreateBitmapFromMemory(bw, bh, GUID_WICPixelFormat32bppBGR, bw * 4,
                                                                     bw * 4 * bh, (BYTE*)px.data(), &blurred))) {
                             if (IWICFormatConverter* up = scaled(blurred, W, H)) {
                                 up->CopyPixels(nullptr, W * 4, W * 4 * H, (BYTE*)bitsB);
@@ -9253,7 +9255,17 @@ static bool BuildBackgrounds() {
     }
     Rel(fr);
     Rel(dec);
-    if (!ok) { FreeBackgrounds(); return false; }
+    if (!ok) {
+        if (sharp) DeleteObject(sharp);
+        if (blur) DeleteObject(blur);
+        sharp = blur = nullptr;
+    }
+    return ok;
+}
+static void BgUse(HBITMAP sharp, HBITMAP blur, const std::wstring& key) {
+    FreeBackgrounds();
+    g_bgSharp = sharp;
+    g_bgBlur = blur;
     HDC dc = GetDC(nullptr);
     g_dcSharp = CreateCompatibleDC(dc);
     g_dcBlur = CreateCompatibleDC(dc);
@@ -9261,7 +9273,51 @@ static bool BuildBackgrounds() {
     SelectObject(g_dcSharp, g_bgSharp);
     SelectObject(g_dcBlur, g_bgBlur);
     g_bgKey = key;
+}
+static bool BuildBackgrounds() {
+    std::wstring path;
+    const std::wstring key = BgKey(path);
+    if (g_bgSharp && g_bgKey == key) return true;
+    HBITMAP a = nullptr, b = nullptr;
+    if (!BgMake(g_wic, path, g_mon.right - g_mon.left, g_mon.bottom - g_mon.top, Cr(g_s.bg), a, b)) { FreeBackgrounds(); return false; }
+    BgUse(a, b, key);
     return true;
+}
+// Made ahead of time on a thread of its own when the wallpaper or theme changes: 200 ms that the overview and the switcher would open late
+struct BgJob { std::wstring path, key; int w, h; COLORREF vc; HBITMAP a = nullptr, b = nullptr; };
+static BgJob g_bgJob;
+static volatile LONG g_bgJobSt;  // 0 idle, 1 working, 2 ready
+static DWORD WINAPI BgThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory* wic = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))))
+        BgMake(wic, g_bgJob.path, g_bgJob.w, g_bgJob.h, g_bgJob.vc, g_bgJob.a, g_bgJob.b);
+    Rel(wic);
+    CoUninitialize();
+    InterlockedExchange(&g_bgJobSt, 2);
+    return 0;
+}
+static void BgPrepare() {  // from the 500 ms refresh, never while the pictures are on screen
+    static std::wstring last, failed;
+    if (g_bgJobSt == 1) return;
+    std::wstring path;
+    const std::wstring key = BgKey(path);
+    if (g_bgJobSt == 2) {
+        if (g_bgJob.a && g_bgJob.key == key && g_bgKey != key) BgUse(g_bgJob.a, g_bgJob.b, key);
+        else {
+            if (!g_bgJob.a) failed = g_bgJob.key;
+            if (g_bgJob.a) DeleteObject(g_bgJob.a);
+            if (g_bgJob.b) DeleteObject(g_bgJob.b);
+        }
+        g_bgJob = BgJob();
+        g_bgJobSt = 0;
+        return;
+    }
+    if (key == g_bgKey || key == failed) return;
+    if (key != last) { last = key; return; }  // still changing (the colours glide after a new wallpaper)
+    g_bgJob = {path, key, (int)(g_mon.right - g_mon.left), (int)(g_mon.bottom - g_mon.top), Cr(g_s.bg)};
+    g_bgJobSt = 1;
+    if (HANDLE t = CreateThread(nullptr, 0, BgThread, nullptr, 0, nullptr)) CloseHandle(t); else g_bgJobSt = 0;
 }
 
 // ---- glass: the wallpaper, blurred and tinted, drawn instead of the flat bar colour. Kept at half size (it is smooth anyway);
@@ -9554,8 +9610,8 @@ static void OverlayTick() {
         InvalidateRect(g_ov, nullptr, FALSE);
         UpdateWindow(g_ov);
         if (p >= 1) { FinishOverlay(); return; }
-        DwmFlush();
-        if (!g_ovPump) { g_ovPump = true; PostMessageW(g_ov, WM_APP + 41, 0, 0); }
+        g_ovPump = true;
+        FrameKick();
         return;
     }
     bool moving = false;
@@ -9582,9 +9638,9 @@ static void OverlayTick() {
     g_ovBg = fading ? g_ovBg + (bt - g_ovBg) * (1 - expf(-dt * (g_ovClosing ? 15.f : 12.f))) : bt;  // closing: done with the tile's glide, not half a second after it
     if (moving || fading || g_ovDirty) { g_ovDirty = false; InvalidateRect(g_ov, nullptr, FALSE); UpdateWindow(g_ov); }  // paint now, in the frame the thumbnails moved: painting after DwmFlush put the plates a frame behind them
     if (g_ovClosing && ((!moving && !fading) || now - g_ovClosedAt > 900)) { FinishOverlay(); return; }
-    if (moving || fading) {  // wait for the next refresh, then start the next frame at once: one frame per refresh, not whenever a 10 ms timer fires
-        DwmFlush();
-        if (!g_ovPump) { g_ovPump = true; PostMessageW(g_ov, WM_APP + 41, 0, 0); }
+    if (moving || fading) {  // one frame per screen refresh, from the frame pump
+        g_ovPump = true;
+        FrameKick();
     }
 }
 
@@ -9998,7 +10054,6 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: PaintOverlay(h); return 0;
         case WM_TIMER: if (w == 1 && !g_ovPump) OverlayTick(); return 0;  // the timer only wakes it while nothing moves
-        case WM_APP + 41: g_ovPump = false; OverlayTick(); return 0;
         case WM_ACTIVATE:
             // Alt+Tab or a click elsewhere closes it, but not while it is still taking focus
             if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_ovOpened > 400) CloseActivities(nullptr);
@@ -12945,7 +13000,8 @@ static float g_swPos, g_swVel, g_swTarget, g_swOpen, g_swOpenV, g_swBg;
 static float g_swMorph, g_swMorphV;  // 0..1: the picked card growing into its real window
 static int g_swPick = -1;
 static RECT g_swTo;  // that window's visible rect, relative to the overlay
-static bool g_swClosing, g_swScrub, g_swPump;
+static bool g_swClosing, g_swScrub;
+static bool g_swGestDone;  // this swipe has picked or cancelled already: fingers still on the pad must not open the switcher again
 static ULONGLONG g_swCloseUs;  // when the pick was made, from the performance counter (GetTickCount64 moves in 15 ms steps)
 static bool g_swViaAlt;  // opened by Alt+Tab: it may have a style of its own
 static int g_swStyleNow;  // the style of the switcher that is up
@@ -13052,6 +13108,7 @@ static void SwRestack(float pos) {
 
 static void SwFinish() {
     if (!g_sw) return;
+    UnregisterHotKey(g_sw, 1);
     KillTimer(g_sw, 1);
     KillTimer(g_sw, 2);
     for (auto& c : g_swc) if (c.th) DwmUnregisterThumbnail(c.th);
@@ -13074,9 +13131,10 @@ static void SwPaint(HWND h) {
     if (!m) { EndPaint(h, &ps); return; }
     int W = g_swW, H = g_swH;
     if (g_bgSharp && g_bgBlur) {  // sharp wallpaper melting into the blurred one
-        BitBlt(m, 0, 0, W, H, g_dcSharp, 0, 0, SRCCOPY);
+        const bool full = g_swBg > .995f;
+        BitBlt(m, 0, 0, W, H, full ? g_dcBlur : g_dcSharp, 0, 0, SRCCOPY);
         BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::clamp(g_swBg * 255.f, 0.f, 255.f), 0};
-        AlphaBlend(m, 0, 0, W, H, g_dcBlur, 0, 0, W, H, bf);
+        if (!full) AlphaBlend(m, 0, 0, W, H, g_dcBlur, 0, 0, W, H, bf);
     } else {
         RECT r{0, 0, W, H};
         HBRUSH b = CreateSolidBrush(Cr(g_s.bg));
@@ -13149,8 +13207,8 @@ static void SwTick() {
     g_swLastUs = us;
     int steps = std::max(1, (int)ceilf(dt / .004f));
     float h = dt / steps;
-    static const float kK[3] = {170.f, 380.f, 760.f};
-    float k = kK[std::clamp(g_s.swSpeed, 0, 2)];
+    static const float kK[4] = {170.f, 380.f, 760.f, 2200.f};
+    float k = kK[std::clamp(g_s.swSpeed, 0, 3)];
     // pos is a little under-damped on purpose: it overshoots a hair and settles, like a card dropping into place
     auto spring = [&](float& x, float& v, float target, float zeta, float kk) {
         float c = 2 * sqrtf(kk) * zeta;
@@ -13160,10 +13218,10 @@ static void SwTick() {
     bool morphing = g_swClosing && g_swPick >= 0 && g_swStyleNow != 2 && g_s.swThumbs;
     spring(g_swOpen, g_swOpenV, g_swClosing && !morphing ? 0.f : 1.f, .85f, k * 1.2f);
     if (morphing) {  // critically damped: the window must not overshoot its real size
-        g_swMorph = std::clamp((us - g_swCloseUs) / 1000.f / 280.f, 0.f, 1.f);  // a fixed 280 ms ease-out, like macOS
+        g_swMorph = std::clamp((us - g_swCloseUs) / 1000.f / (g_s.swSpeed == 3 ? 110.f : 280.f), 0.f, 1.f);  // a fixed 280 ms ease-out, like macOS
         g_swMorph = 1 - (1 - g_swMorph) * (1 - g_swMorph) * (1 - g_swMorph);
         g_swBg = 1 - std::clamp(g_swMorph, 0.f, 1.f);
-    } else g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * 9));
+    } else g_swBg += ((g_swClosing ? 0.f : 1.f) - g_swBg) * (1 - expf(-dt * (g_s.swSpeed == 3 ? 30 : 9)));
     float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
     SwRestack(g_swPos);
     if (g_swStyleNow != 2 && g_s.swThumbs)
@@ -13177,8 +13235,28 @@ static void SwTick() {
     // Wait for the last half pixel, and for the picked window to be in front and painted underneath.
     bool landed = morphing && g_swMorph >= 1.f && (GetForegroundWindow() == g_swc[g_swPick].win || GetTickCount64() - g_swCloseAt > 450);
     if (g_swClosing && ((morphing ? landed : g_swOpen < .02f) || GetTickCount64() - g_swCloseAt > 900)) { SwFinish(); return; }
-    DwmFlush();
-    if (!g_swPump) { g_swPump = true; PostMessageW(g_sw, WM_APP + 42, 0, 0); }  // the next frame right after this refresh
+    // The next frame comes from the frame pump. Waiting for the refresh here and posting the next frame to itself kept a message in the queue at all
+    // times, and Windows hands out touchpad input and timers only when there is none: the fingers lifting was never heard and the switcher stayed up.
+    g_swPump = true;
+    FrameKick();
+}
+
+// close without changing window: glide back to the first card, the window you are on
+static void SwCancel() {
+    if (!g_sw || g_swClosing) return;
+    g_swTarget = (float)lroundf(g_swPos + SwOff(0, g_swPos));
+    SwCommit();
+}
+static int SwCardAt(float x, float y) {  // the card under a point, the front one first; -1 for none
+    std::vector<int> o(g_swc.size());
+    for (size_t i = 0; i < o.size(); i++) o[i] = (int)i;
+    std::stable_sort(o.begin(), o.end(), [](int a, int b) { return fabsf(SwOff(a, g_swPos)) < fabsf(SwOff(b, g_swPos)); });
+    for (int i : o) {
+        if (g_swStyleNow == 2) { if (fabsf(x - (g_swW / 2.f + SwOff(i, g_swPos) * 128)) < 64 && fabsf(y - g_swH / 2.f) < 90) return i; continue; }
+        const SwGeo g = SwPlace(i, g_swPos, 1);
+        if (g.op > .1f && x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h) return i;
+    }
+    return -1;
 }
 
 static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -13190,7 +13268,14 @@ static LRESULT CALLBACK SwProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (w == 1 && !g_swPump) SwTick();
             else if (w == 2) SwCommit();
             return 0;
-        case WM_APP + 42: g_swPump = false; if (g_sw) SwTick(); return 0;
+        case WM_HOTKEY: SwCancel(); return 0;  // Esc
+        case WM_LBUTTONUP: {  // a card picks its window, anywhere else closes the switcher
+            const int i = SwCardAt((float)(short)LOWORD(l), (float)(short)HIWORD(l));
+            if (i < 0) { SwCancel(); return 0; }
+            if (!g_swClosing) g_swTarget = (float)lroundf(g_swPos + SwOff(i, g_swPos));
+            SwCommit();
+            return 0;
+        }
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     }
     return DefWindowProcW(h, m, w, l);
@@ -13228,7 +13313,7 @@ static bool SwOpen() {
     if (wins.size() < 2) return false;
     g_swW = g_mon.right - g_mon.left;
     g_swH = g_mon.bottom - g_mon.top;
-    g_sw = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhSwitcher", L"", WS_POPUP,
+    g_sw = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE, L"WhSwitcher", L"", WS_POPUP,
                            g_mon.left, g_mon.top, g_swW, g_swH, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
     if (!g_sw) return false;
     g_swStyleNow = g_swViaAlt && !g_s.swAltSame ? g_s.swAltStyle : g_s.swStyle;
@@ -13259,6 +13344,7 @@ static bool SwOpen() {
     g_swPick = -1;
     g_swClosing = g_swScrub = g_swPump = false;
     g_swLastUs = 0;
+    RegisterHotKey(g_sw, 1, MOD_NOREPEAT, VK_ESCAPE);
     SwRestack(0);
     timeBeginPeriod(1);
     ShowWindow(g_sw, SW_SHOWNOACTIVATE);
@@ -13275,7 +13361,9 @@ static DWORD WINAPI SwFocusThread(LPVOID p) { Focus((HWND)p); return 0; }
 static void SwCommit() {
     if (!g_sw || g_swClosing) return;
     KillTimer(g_sw, 2);
+    if (g_swScrub) g_swGestDone = true;
     g_swScrub = false;
+    SetWindowLongPtrW(g_sw, GWL_EXSTYLE, GetWindowLongPtrW(g_sw, GWL_EXSTYLE) | WS_EX_TRANSPARENT);  // it is on its way out: clicks belong to the window below
     int i = SwIdx(g_swTarget);
     g_swTarget = (float)lroundf(g_swTarget);
     HWND w = g_swc[i].win;
@@ -13302,10 +13390,14 @@ static void SwCommit() {
 static void SwScrub(float cards) {
     if (!g_sw || g_swClosing) g_swViaAlt = false;
     if (!SwOpen()) return;
+    const bool first = !g_swScrub;
     g_swScrub = true;
-    SetTimer(g_sw, 2, 2000, nullptr);  // the fingers following the cards end it by lifting; if that report is ever lost (a pad that stops reporting, a driver hiccup) this picks the card 2 s after the last move, so the overlay can never stay up
     int n = (int)g_swc.size();
-    g_swTarget = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
+    const float to = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
+    // fingers that rest pick the card after half a second; a pad reports resting fingers too, so only real movement restarts the wait
+    static float still;
+    if (first || fabsf(to - still) > .06f) { still = to; SetTimer(g_sw, 2, 500, nullptr); }
+    g_swTarget = to;
     static int lastCard = -1;
     if (SwIdx(g_swTarget) != lastCard) { lastCard = SwIdx(g_swTarget); Sound(SND_TICK); }  // a tick as each card passes the middle
 }
@@ -13768,8 +13860,7 @@ static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_ov && !g_ovClosing) { if (w) CloseActivities(nullptr); else PickTile(g_sel); }
             return 0;
         }
-        if (g_sw && w) g_swTarget = 0;  // Esc: back to the window you were on
-        SwCommit();
+        if (w) SwCancel(); else SwCommit();  // Esc: back to the window you were on
         return 0;
     }
     if (m == WM_QT_OCR) {
@@ -14294,8 +14385,32 @@ static void GestRun(int code) {
     if (f < 3 || f > 4 || k < 1 || k > 5) return;
     const std::wstring& a = g_s.gestAct[f - 3][k - 1];
     if (a == L"windows" || (k > 1 && GestWindows(f))) return;
-    if (a == L"switcher") { CycleWin(k == 3 ? -1 : 1); return; }  // saved by an older version: the overlay is gone, the swipe switches directly
+    if (a == L"switcher") { SwStep(k == 3 ? -1 : 1); return; }  // a flick too quick to follow: one card, right = back
     if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
+}
+
+// One frame of the pad: n fingers down and their centre, in pad widths
+static void GestFrame(int n, float cx, float cy, float aspect) {
+    const bool was = g_gt.active;
+    const DWORD now = GetTickCount();
+    int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, aspect);
+    // Three fingers moving sideways, with the switcher on a left or right swipe: the cards follow the fingers, lifting picks the middle one
+    static float ax, ay;  // where the last sideways movement ended: moving down from there cancels
+    if (!was && g_gt.active) { g_swGestDone = false; ax = cx; ay = cy; }
+    if (g_gt.active && g_gt.peak == 3 && n == 3 && !g_swGestDone && !GestWindows(3) && (g_s.gestAct[0][1] == L"switcher" || g_s.gestAct[0][2] == L"switcher")) {
+        const float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
+        if (g_swScrub || (!g_gt.fired && fabsf(dx) > g_s.gestSwipe * .2f && fabsf(dx) > 1.5f * fabsf(dy))) {
+            if (!g_swScrub || fabsf(cx - ax) > .03f) { ax = cx; ay = cy; }
+            if (g_swScrub && cy - ay > .07f) SwCancel();
+            else SwScrub(-dx / (g_s.gestSwipe * .9f));
+        }
+    }
+    if (g_swScrub || (g_swGestDone && (was || g_gt.active))) code = 0;  // the swipe is being followed, not fired
+    if (was && !g_gt.active && g_swScrub) SwCommit();
+    if (was && !g_gt.active)
+        Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
+               g_swGestDone ? L"window switcher" : code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");
+    GestRun(code);
 }
 
 static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
@@ -14331,13 +14446,7 @@ static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
     static int lastN = -1;
     if (n != lastN) { Wh_Log(L"touchpad: %d finger(s) down", n); lastN = n; }
     if (n) { cx /= n; cy /= n; }
-    bool was = g_gt.active;
-    DWORD now = GetTickCount();
-    int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, t.aspect);
-    if (was && !g_gt.active)
-        Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
-               code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");
-    GestRun(code);
+    GestFrame(n, cx, cy, t.aspect);
 }
 
 static void GestInput(HRAWINPUT h) {
@@ -14738,8 +14847,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_APP + 48: SnipExpand(w); return 0;  // a snippet key was typed
         case WM_APP + 43:  // the traveller: one frame per screen refresh for everything that moves
-            g_charPending = 0;
             if (!side) return 0;
+            if (g_swPump) { g_swPump = false; if (g_sw) SwTick(); }
+            if (g_ovPump) { g_ovPump = false; if (g_ov) OverlayTick(); }
             if (g_slideRun) BarSlideStep();
             if (g_animOn) {
                 const double now = NowMs();
@@ -14753,6 +14863,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 g_charNap = g_s.barCharReact && !g_charHop && GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
             }
             if (g_trailRun) TrailTick();
+            g_charPending = 0;  // only now, after the work: the pump then always leaves a gap in which input and timers get through
             return 0;
         case WM_SCAN: {  // the worker's answers
             std::unique_ptr<ScanOut> o((ScanOut*)l);
@@ -14796,6 +14907,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ActUpdate(g_tick);
                 WallTick();
                 FolderTick();
+                if (!g_ov && !g_sw && !g_wpk) BgPrepare();  // all three draw these pictures
                 if (!FramesOn()) Redraw();  // also ticks the clock
                 PanelTick();
             } else if (w == ID_ACT) {

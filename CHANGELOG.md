@@ -1,3 +1,19 @@
+# FrameShell v1.31.10
+
+## New
+
+- The three-finger window switcher is back. Set a three-finger swipe left or right to Window switcher on the gestures page: the cards follow your fingers and lifting picks the middle one. Fingers that rest for half a second pick it too.
+- Three ways out of the switcher without changing window: Esc, a click beside the cards, or moving your three fingers down. A click on a card picks that window.
+- A new switcher speed, Instant, with hardly any animation.
+
+## Changed
+
+- The blurred wallpaper behind the switcher and the overview is prepared in the background, so they open without a pause after a new wallpaper.
+
+## Fixed
+
+- The window switcher could stay stuck on screen until a restart. Its own animation kept touchpad input and timers waiting, so it never heard the fingers lift. The overview was drawn the same way and is fixed too.
+
 # FrameShell v1.31.9
 
 ## Changed

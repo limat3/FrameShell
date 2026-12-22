@@ -39,7 +39,7 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"}, \
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
     {L"nextwall", L"Next wallpaper"}, \
-    {L"nextwin", L"Next window (switches straight away)"}, {L"prevwin", L"Previous window (switches straight away)"}, \
+    {L"switcher", L"Window switcher (follows your fingers)"}, {L"nextwin", L"Next window (switches straight away)"}, {L"prevwin", L"Previous window (switches straight away)"}, \
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
     {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
     {L"ocr", L"Screenshot and read its text"}, \
@@ -50,7 +50,7 @@ static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown",
                              {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
     {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"}};
-static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}};
+static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}, {L"instant", L"Instant (hardly any animation)"}};
 static const Opt kWgStyle[] = {{L"bigclock", L"Big clock with the day and date"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
@@ -405,7 +405,7 @@ static PCWSTR kPageDesc[] = {
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
     L"CPU and memory, network speed, weather, AI usage and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb, and the meeting and research modes",
-    L"Files and folders that never show up in Spotlight file search", L"Alt+Tab window switcher",
+    L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
     L"Every release and what it added, newest first"};

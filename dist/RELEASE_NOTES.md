@@ -1,3 +1,9 @@
+# FrameShell v2.1.4
+
+## Changed
+
+- **Explorer folders no longer take the wallpaper's colour.** The feature and its switch are gone. If it was on, the bar puts the normal folder icons back by itself: Windows asks for admin once, and Explorer restarts when no folder is open.
+
 # FrameShell v2.1.3
 
 ## Changed

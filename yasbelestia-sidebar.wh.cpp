@@ -135,8 +135,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Wallpaper transition
 - vividText: true
   $name: Bright text on a dark background, dark text on a light one (picked from the background colour)
-- folderColors: false
-  $name: Colour Explorer folders from the wallpaper (asks for admin when turned on or off; Explorer restarts when the colour changes)
 - autoColors: false
   $name: Pick the background, accent and text colours from the wallpaper (they blend smoothly as it changes)
   $options:
@@ -818,7 +816,7 @@ struct Settings {
     float gestSwipe = .2f;  // swipe length in pad widths
     std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
     int swStyle = 0, swAltStyle = 4, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
-    bool swThumbs = true, swAltTab = false, swAltSame = true, swAltOverview = true, folderColors = false;
+    bool swThumbs = true, swAltTab = false, swAltSame = true, swAltOverview = true;
     bool trail = false;  // cursor trail
     int trailMs = 350, trailW = 6;
     int trailStyle = 0;  // 0 line, 1 ghost cursors, 2 rocket flame
@@ -1331,7 +1329,6 @@ static void LoadSettings() {
         for (auto& t : themes) if (th == t.id) { g_s.bg = D2D1::ColorF(t.bg); g_s.accent = D2D1::ColorF(t.accent); g_s.text = D2D1::ColorF(t.text); }
     }
     g_s.autoCol = Wh_GetIntSetting(L"autoColors") != 0;
-    g_s.folderColors = Wh_GetIntSetting(L"folderColors") != 0;
     g_s.vividText = Wh_GetIntSetting(L"vividText") != 0;
     if (g_s.autoCol && g_acHave) { g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2]; }  // a reload keeps the wallpaper colours
     g_s.text = Vivid(g_s.text, g_s.bg);
@@ -11078,73 +11075,9 @@ static bool PaletteOf(const std::vector<DWORD>& px, D2D1_COLOR_F out[3]) {
     return true;
 }
 
-// ---------------------------------------------------------------- folders in the wallpaper's colour (Explorer)
-// Windows only takes a new folder icon from HKLM, so turning this on or off asks for admin once. The registry points at two icon files
-// of ours; a new wallpaper colour rewrites them (no admin) and restarts Explorer, which is what makes Windows read them again.
-// shortcut: open Explorer windows are not reopened; folders with their own icon (Documents, Downloads...) keep it.
-static volatile LONG g_folBusy;
-
-// The stock folder icon (imageres.dll, resource id) with its yellow turned into colour c, saved as a .ico with all the usual sizes
-static bool FolderIco(int resId, D2D1_COLOR_F c, const std::wstring& out) {
-    WCHAR dll[MAX_PATH];
-    ExpandEnvironmentStringsW(L"%SystemRoot%\\System32\\imageres.dll", dll, MAX_PATH);
-    const float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b}), d = mx - mn;
-    const float th = d < .001f ? 0.f : (mx == c.r ? fmodf((c.g - c.b) / d + 6.f, 6.f) : mx == c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4) * 60.f;
-    const float ts = mx > 0 ? d / mx : 0;
-    static const int sizes[] = {16, 20, 24, 32, 40, 48, 64, 256};
-    std::vector<std::vector<BYTE>> imgs;
-    std::vector<int> dims;
-    for (int s : sizes) {
-        HICON h = nullptr;
-        UINT id = 0;
-        if (PrivateExtractIconsW(dll, -resId, s, s, &h, &id, 1, 0) != 1 || !h) continue;
-        ICONINFO ii{};
-        if (GetIconInfo(h, &ii)) {
-            const size_t px = (size_t)s * s * 4, mask = (size_t)((s + 31) / 32) * 4 * s;
-            std::vector<BYTE> img(sizeof(BITMAPINFOHEADER) + px + mask);
-            BITMAPINFOHEADER bi{sizeof(bi), s, s, 1, 32, BI_RGB};
-            HDC dc = GetDC(nullptr);
-            BYTE* p = img.data() + sizeof(bi);
-            if (GetDIBits(dc, ii.hbmColor, 0, s, p, (BITMAPINFO*)&bi, DIB_RGB_COLORS) == s) {
-                for (size_t i = 0; i < px; i += 4) {
-                    const float b = p[i] / 255.f, g = p[i + 1] / 255.f, r = p[i + 2] / 255.f;
-                    const float hi = std::max({r, g, b}), lo = std::min({r, g, b}), dd = hi - lo;
-                    if (hi <= 0 || dd / hi < .12f) continue;  // whites and greys (the paper inside) stay
-                    const float hue = (hi == r ? fmodf((g - b) / dd + 6.f, 6.f) : hi == g ? (b - r) / dd + 2 : (r - g) / dd + 4) * 60.f;
-                    if (hue < 15 || hue > 75) continue;
-                    const D2D1_COLOR_F n = HsvColor(th, std::min(1.f, dd / hi * ts / .65f), hi);
-                    p[i] = (BYTE)(n.b * 255); p[i + 1] = (BYTE)(n.g * 255); p[i + 2] = (BYTE)(n.r * 255);
-                }
-                bi.biHeight = s * 2;  // an icon image counts its mask in the height
-                bi.biSizeImage = 0;
-                memcpy(img.data(), &bi, sizeof(bi));
-                imgs.push_back(std::move(img));
-                dims.push_back(s);
-            }
-            ReleaseDC(nullptr, dc);
-            DeleteObject(ii.hbmColor);
-            DeleteObject(ii.hbmMask);
-        }
-        DestroyIcon(h);
-    }
-    if (imgs.empty()) return false;
-    std::vector<BYTE> f = {0, 0, 1, 0, (BYTE)imgs.size(), 0};
-    DWORD off = 6 + 16 * (DWORD)imgs.size();
-    auto put = [&](DWORD v, int n) { for (int i = 0; i < n; i++) f.push_back((BYTE)(v >> (8 * i))); };
-    for (size_t i = 0; i < imgs.size(); i++) {
-        put(dims[i] & 255, 1); put(dims[i] & 255, 1); put(0, 2); put(1, 2); put(32, 2);
-        put((DWORD)imgs[i].size(), 4); put(off, 4);
-        off += (DWORD)imgs[i].size();
-    }
-    for (auto& i : imgs) f.insert(f.end(), i.begin(), i.end());
-    HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD w = 0;
-    const bool ok = WriteFile(h, f.data(), (DWORD)f.size(), &w, nullptr) && w == f.size();
-    CloseHandle(h);
-    return ok;
-}
-
+// ---------------------------------------------------------------- normal folder icons back
+// Versions up to 2.1.3 could colour Explorer's folders. Where that is still on, Windows points at two icon files of ours: take that out
+// once (it lives in HKLM, so it asks for admin) and delete the files. Nothing to do on any other PC.
 static std::wstring FolderDir() {
     WCHAR d[MAX_PATH];
     ExpandEnvironmentStringsW(L"%APPDATA%\\FrameShell", d, MAX_PATH);
@@ -11157,12 +11090,9 @@ static bool FolderApplied() {  // does Windows point at our folder icon?
     return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons", L"3",
                         RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, v, &n) == ERROR_SUCCESS && wcsstr(v, L"\\FrameShell\\folder.ico");
 }
-static bool FolderRegistry(bool on) {  // the one step that needs admin
-    const std::wstring key = L"\"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons\"", dir = FolderDir();
-    std::wstring a = L"/c \"";
-    if (on) a += L"reg add " + key + L" /v 3 /t REG_SZ /d \"" + dir + L"\\folder.ico\" /f /reg:64 && reg add " + key + L" /v 4 /t REG_SZ /d \"" + dir + L"\\folderopen.ico\" /f /reg:64";
-    else a += L"reg delete " + key + L" /v 3 /f /reg:64 && reg delete " + key + L" /v 4 /f /reg:64";
-    a += L"\"";
+static bool FolderRegistry() {  // the one step that needs admin
+    const std::wstring key = L"\"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons\"";
+    const std::wstring a = L"/c \"reg delete " + key + L" /v 3 /f /reg:64 && reg delete " + key + L" /v 4 /f /reg:64\"";
     SHELLEXECUTEINFOW ex{sizeof(ex)};
     ex.fMask = SEE_MASK_NOCLOSEPROCESS;
     ex.lpVerb = L"runas";
@@ -11196,54 +11126,24 @@ static void FolderExplorerRestart() {  // Windows keeps icons in a cache: Explor
     if (!GetShellWindow()) ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-struct FolderJob { bool on; std::wstring wallpaper; };
-static DWORD WINAPI FolderThread(LPVOID p) {
-    std::unique_ptr<FolderJob> j((FolderJob*)p);
+static DWORD WINAPI FolderThread(LPVOID) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const std::wstring dir = FolderDir(), note = dir + L"\\folder.txt";
-    if (!j->on) {
-        if (FolderApplied() && FolderRegistry(false)) { DeleteFileW(note.c_str()); FolderExplorerRestart(); }
-    } else {
-        D2D1_COLOR_F pal[3];
-        if (PaletteOf(ThumbOf(g_wic, j->wallpaper), pal)) {
-            const int rgb[3] = {(int)(pal[1].r * 255), (int)(pal[1].g * 255), (int)(pal[1].b * 255)};
-            int old[3] = {-999, -999, -999};
-            if (FILE* f = _wfopen(note.c_str(), L"r")) { fwscanf(f, L"%d %d %d", &old[0], &old[1], &old[2]); fclose(f); }
-            const bool applied = FolderApplied();
-            // a colour close to the one already there is not worth restarting Explorer for
-            const bool same = abs(rgb[0] - old[0]) < 24 && abs(rgb[1] - old[1]) < 24 && abs(rgb[2] - old[2]) < 24;
-            if ((!applied || !same) && FolderIco(3, pal[1], dir + L"\\folder.ico") && FolderIco(4, pal[1], dir + L"\\folderopen.ico") &&
-                (applied || FolderRegistry(true))) {
-                if (FILE* f = _wfopen(note.c_str(), L"w")) { fwprintf(f, L"%d %d %d", rgb[0], rgb[1], rgb[2]); fclose(f); }
-                FolderExplorerRestart();
-            }
-        }
+    const bool on = FolderApplied();
+    if (!on || FolderRegistry()) {  // refused: asked again the next time the bar starts
+        for (auto f : {L"\\folder.ico", L"\\folderopen.ico", L"\\folder.txt"}) DeleteFileW((FolderDir() + f).c_str());
+        if (on) FolderExplorerRestart();
     }
     CoUninitialize();
-    InterlockedExchange(&g_folBusy, 0);
     return 0;
 }
-// from the 500 ms refresh: acts when the switch or the wallpaper changes, and only once per change (a refused admin prompt is not asked again)
-static void FolderTick() {
+static void FolderTick() {  // from the 500 ms refresh, once per start
+    static bool done;
     static int n;
-    static std::wstring seen, done = L"-";
-    if (n++ % 8) return;
-    std::wstring now;
-    if (g_s.folderColors) {
-        const std::wstring w = WallpaperPath();
-        WIN32_FILE_ATTRIBUTE_DATA a{};
-        GetFileAttributesExW(w.c_str(), GetFileExInfoStandard, &a);
-        now = w + L"|" + std::to_wstring(a.ftLastWriteTime.dwLowDateTime);
-    } else if (!FolderApplied()) { done = L"-"; seen.clear(); return; }  // off: turning it on again asks again
-    if (now != seen) { seen = now; if (done != L"-") return; }  // let a new wallpaper settle for one round
-    if (now == done) return;
-    // a new colour restarts Explorer, which closes its windows: wait until no folder is open and no copy is running
-    if (g_s.folderColors && FolderApplied() && (FindWindowW(L"CabinetWClass", nullptr) || FindWindowW(L"OperationStatusWindow", nullptr))) return;
-    if (InterlockedExchange(&g_folBusy, 1)) return;
-    done = now;
-    FolderJob* j = new FolderJob{g_s.folderColors, g_s.folderColors ? WallpaperPath() : L""};
-    if (HANDLE t = CreateThread(nullptr, 0, FolderThread, j, 0, nullptr)) CloseHandle(t);
-    else { delete j; InterlockedExchange(&g_folBusy, 0); }
+    if (done || n++ % 8) return;
+    // restarting Explorer closes its windows: wait until no folder is open and no copy is running
+    if (FolderApplied() && (FindWindowW(L"CabinetWClass", nullptr) || FindWindowW(L"OperationStatusWindow", nullptr))) return;
+    done = true;
+    if (HANDLE t = CreateThread(nullptr, 0, FolderThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
 // ---------------------------------------------------------------- desktop widget

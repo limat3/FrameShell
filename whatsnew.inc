@@ -1,3 +1,6 @@
+{1, L"v2.1.4"},
+{2, L"Changed"},
+{3, L"Explorer folders no longer take the wallpaper's colour. The feature and its switch are gone. If it was on, the bar puts the normal folder icons back by itself: Windows asks for admin once, and Explorer restarts when no folder is open."},
 {1, L"v2.1.3"},
 {2, L"Changed"},
 {3, L"The wallpaper picker scrolls smoothly. The graphics card draws it once per screen refresh, and the small pictures load in the background, nearest first. It used to open every full-size picture while you scrolled, and stood still each time."},

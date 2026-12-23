@@ -15503,6 +15503,12 @@ static void WsPanel(int c) {  // beside its button on the bar, or in the corner 
     else CornerPanel(K_WORK, (g_s.barRight ? 1 : 0) + (g_s.barSide == 3 ? 2 : 0));
     g_panelKeep = true;
 }
+static void VolKeys(BYTE vk, int n) {  // each press is two percent, and Windows shows its own slider
+    for (; n > 0; n--) {
+        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0);
+        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+    }
+}
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
     else if (a == L"activities") OpenActivities();
@@ -15544,11 +15550,8 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
     else if (a == L"volup" || a == L"voldown" || a == L"mute") {  // the volume keys, so Windows shows its own slider
-        const BYTE vk = a == L"volup" ? VK_VOLUME_UP : a == L"voldown" ? VK_VOLUME_DOWN : VK_VOLUME_MUTE;
-        for (int i = a == L"mute" ? 1 : 5; i > 0; i--) {  // each press is two percent
-            keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0);
-            keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-        }
+        if (a == L"mute") VolKeys(VK_VOLUME_MUTE, 1);
+        else VolKeys(a == L"volup" ? VK_VOLUME_UP : VK_VOLUME_DOWN, 5);  // a tap or a sideways swipe: ten percent
     }
     else if (a == L"briup" || a == L"bridown") {
         int cur = Brightness(0), up = a == L"briup" ? 1 : -1;
@@ -16004,6 +16007,29 @@ static void GestFrame(int n, float cx, float cy, float aspect) {
             else SwScrub(-dx / (g_s.gestSwipe * .9f));
         }
     }
+    // Volume on an up or down swipe follows the fingers, as Windows' own gesture does: two percent for each small movement,
+    // back again when they move back, and it starts after a much shorter travel than a swipe
+    static int vol;       // while following: +1 moving up is louder, -1 quieter, 0 not following
+    static float volAt;   // the height the last volume step was taken at
+    if (!was && g_gt.active) vol = 0;
+    if (g_gt.active && n == g_gt.peak && !g_swScrub && !g_swGestDone && !GestWindows(g_gt.peak)) {
+        const float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
+        if (!vol && fabsf(dy) > g_s.gestSwipe * .15f && fabsf(dy) > 1.5f * fabsf(dx)) {
+            const std::wstring& a = g_s.gestAct[g_gt.peak - 3][dy < 0 ? 3 : 4];
+            if (a == L"volup" || a == L"voldown") {
+                vol = (a == L"volup") == (dy < 0) ? 1 : -1;
+                volAt = g_gt.sy;
+                g_gt.fired = true;  // not a swipe or a tap any more
+            }
+        }
+        const float step = g_s.gestSwipe * .08f;  // medium: the height of the pad is about three quarters of the volume
+        if (vol)
+            if (const int by = (int)((volAt - g_gt.cy) / step)) {
+                volAt -= by * step;
+                VolKeys(by * vol > 0 ? VK_VOLUME_UP : VK_VOLUME_DOWN, abs(by));
+            }
+    }
+    if (vol) code = 0;
     if (g_swScrub || (g_swGestDone && (was || g_gt.active))) code = 0;  // the swipe is being followed, not fired
     if (was && !g_gt.active && g_swScrub) SwCommit();
     if (was && !g_gt.active)

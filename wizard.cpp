@@ -29,7 +29,7 @@ static const WzSw kWzSwitch[] = {
     {L"Hide taskbar", nullptr, L"true", L"false", true, {L"hideTaskbar"}},
     // looks
     {L"Clock on the desktop", L"Time, date and weather on your wallpaper.", L"true", L"false", false, {L"widgetOn"}},
-    {L"Colours from the wallpaper", L"The bar takes its colours from your picture.", L"true", L"false", false, {L"autoColors"}},
+    {L"Colours from the wallpaper", L"The bar takes its colours from your picture.", L"true", L"false", true, {L"autoColors"}},
     {L"Matching icons and font", L"The letters follow the icon style you use.", L"match", L"Segoe UI", true, {L"fontName"}},
     {L"Activity bubbles", L"They fill up while the PC charges, copies or loads.", L"fill", L"off", true, {L"activeBarStyle"}},
     {L"Little traveller", L"A small figure rides along the bar.", L"random", L"none", false, {L"barCharacter"}},
@@ -98,7 +98,7 @@ static void WzRead() {
         for (int i = 0; i < 3; i++) { const COLORREF c = ParseHex(Unquote(ShimGet(k[i]))); g_wzSt.col[i] = GetRValue(c) << 16 | GetGValue(c) << 8 | GetBValue(c); }
         static const bool was = WzOn(SW_COLOURS);  // read before the first page
         if (g_wzMine.id && was == WzOn(SW_COLOURS)) g_wzSt.theme = 7;
-        if (!was && WzOn(SW_COLOURS)) { g_wzSt.col[0] = 0x2b1a2e; g_wzSt.col[1] = 0xff9f7a; g_wzSt.col[2] = 0xffeee0; }  // an example: a sunset
+        if (WzOn(SW_COLOURS)) { g_wzSt.col[0] = 0x2b1a2e; g_wzSt.col[1] = 0xff9f7a; g_wzSt.col[2] = 0xffeee0; }  // an example: a sunset
         for (int i = 0; i < 7; i++) if (th == L"custom" && !WzOn(SW_COLOURS) && g_wzSt.col[0] == kWzThemes[i].bg && g_wzSt.col[1] == kWzThemes[i].accent) g_wzSt.theme = i;  // a new install: the first theme, by its colours
     } else { const WzTheme& t = kWzThemes[g_wzSt.theme]; g_wzSt.col[0] = t.bg; g_wzSt.col[1] = t.accent; g_wzSt.col[2] = t.text; }
     for (int i = 0; i < SW_N; i++) g_wzSt.on[i] = WzOn(i);
@@ -685,7 +685,7 @@ static void WzStart(HINSTANCE inst) {  // the state before the first page
     }
     g_wzAutoOrig = AutostartOn();
     WzRead();
-    if (g_wzSt.theme < 0) { g_wzMine = {L"mine", L"Yours", g_wzSt.col[0], g_wzSt.col[1], g_wzSt.col[2]}; g_wzSt.theme = 7; }
+    if (g_wzSt.theme < 0) { g_wzMine = {L"mine", WzOn(SW_COLOURS) ? L"Wallpaper" : L"Yours", g_wzSt.col[0], g_wzSt.col[1], g_wzSt.col[2]}; g_wzSt.theme = 7; }
     BOOL anim = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0);
     g_wzStill = !anim;

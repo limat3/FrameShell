@@ -168,7 +168,7 @@ Settings → **General**:
 Settings → **Glass**: choose **Frosted glass** (acrylic with grain), **Clear glass** (light tint, bright edge), **Liquid glass** (Apple style: livelier colours and an inner glow) or **Mica / tinted glass**, then set the blur amount, tint strength and edge highlight. It applies to the bar, the frame, the flyout panels and Spotlight, and shows a blurred, tinted copy of your wallpaper (not the windows behind the bar).
 
 ### Colours from the wallpaper
-Settings → **Wallpaper → Colours follow the wallpaper** picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
+Settings → **Wallpaper → Colours follow the wallpaper** (on by default) picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
 
 ### Touchpad gestures
 On a Precision Touchpad, three-finger and four-finger taps and swipes can each run an action (settings → **Touchpad**). Pick from: Activities overview, Spotlight, Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot, Next wallpaper, Window switcher, Middle click, Play / pause, the quick tools below, and (four fingers) volume and brightness. Swipe sensitivity is Low, Medium or High.

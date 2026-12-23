@@ -213,6 +213,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Hyprland look: show the app icons after the dots
 - islandAccent: true
   $name: Fill each floating island with the accent colour (text and icons switch to dark or white to stay readable)
+- islandFloat: false
+  $name: Islands float inside a frame that goes all the way round (needs a frame and a bar at least 28 px wider than it)
 - widgetOn: false
   $name: Desktop clock, date and day widget (behind the windows; right-click it to move it)
 - widgetStyle: bigclock
@@ -866,7 +868,7 @@ struct Settings {
     int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
     bool hyprCpu = true, hyprRam = true, hyprBat = true, hyprDisk = true;  // its gauges
     bool hypr = false, hyprApps = false;  // the Hyprland look
-    bool islandAccent = true;
+    bool islandAccent = true, islandFloat = false;
     bool islands = false;  // floating islands instead of one bar
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
@@ -894,6 +896,10 @@ struct Settings {
     std::wstring corner[4];  // TL, TR, BL, BR
     std::vector<std::wstring> pinned;
 } g_s;
+// Islands that float: the frame runs along the bar's edge too, then a gap, the islands, and the same gap again
+static const int kFloatGap = 4;
+static int FloatB() { return g_s.barWidth - g_s.frameWidth - 2 * kFloatGap; }  // how thick the islands are
+static bool Floats() { return g_s.islandFloat && g_s.islands && g_s.frameWidth > 0 && FloatB() >= 20; }
 static D2D1_COLOR_F g_acFrom[3], g_acTo[3];  // wallpaper colours: bg, accent, text; blending from -> to
 static bool g_acHave, g_acAnim;
 static int g_glassGen;  // bumped when the glass settings or the wallpaper change, so cached glass is rebuilt
@@ -1333,6 +1339,8 @@ static void LoadSettings() {
         g_s.hypr = StrSetting(L"barStyle") == L"hyprland";
         g_s.hyprApps = Wh_GetIntSetting(L"hyprApps") != 0;
         g_s.islandAccent = Wh_GetIntSetting(L"islandAccent") != 0;
+        g_s.islandFloat = Wh_GetIntSetting(L"islandFloat") != 0;
+        if (Floats()) g_s.iconSize = std::min(g_s.iconSize, FloatB() - 8);
         g_s.wgOn = Wh_GetIntSetting(L"widgetOn") != 0;
         { std::wstring st = StrSetting(L"widgetStyle"); g_s.wgStyle = st == L"card" ? 1 : st == L"disc" ? 2 : 0; }
         g_s.wgFont = StrSetting(L"widgetFont");
@@ -5458,7 +5466,11 @@ static void CharShuffle() {
     g_charSwapT = GetTickCount64();
 }
 
-static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float m0, float m1, float B) {
+static float CharFade(float gap) {  // how well the traveller shows, that many pixels from the clock: the time stays readable behind it
+    const float k = std::clamp(gap / 36.f, 0.f, 1.f);
+    return .08f + .92f * k * k * (3 - 2 * k);
+}
+static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, float ox, float oy, float m0, float m1, float B, float clk, float clkLen) {
     const float swP = g_charSwapT ? (GetTickCount64() - g_charSwapT) / 800.f : 1.f;
     if (swP >= .5f && g_charSwapTo) { g_s.barChar = kind = g_charSwapTo; g_charSwapTo = 0; }  // the swap happens deep in the portal
     if (swP >= 1) g_charSwapT = 0;
@@ -5480,8 +5492,15 @@ static void DrawBarChar(ID2D1RenderTarget* rt, int kind, bool hz, float cx, floa
     else { pos = 0; dir = -1; }
     const bool moving = (u < leg) || (u >= leg + pause && u < 2 * leg + pause);
     const float travelled = t * speed;  // wheels turn with the ground
-    const D2D1_MATRIX_3X2_F keep = D2D1::Matrix3x2F::Translation(ox, 0);
+    const D2D1_MATRIX_3X2_F keep = D2D1::Matrix3x2F::Translation(ox, oy);
     const D2D1_POINT_2F at = hz ? D2D1::Point2F(m0 + half + pos, cx) : D2D1::Point2F(cx, m0 + half + pos);
+    struct Fade { ID2D1RenderTarget* rt = nullptr; ~Fade() { if (rt) rt->PopLayer(); } } fade;
+    const float mid = m0 + half + pos, op = clkLen > 0 ? CharFade(std::max(clk - mid - half, mid - half - clk - clkLen)) : 1.f;
+    if (op < 1) {
+        const float r = 48 * sc;
+        rt->PushLayer(D2D1::LayerParameters(D2D1::RectF(at.x - r, at.y - r, at.x + r, at.y + r), nullptr, D2D1_ANTIALIAS_MODE_ALIASED, D2D1::IdentityMatrix(), op), nullptr);
+        fade.rt = rt;
+    }
     D2D1_MATRIX_3X2_F loc = D2D1::Matrix3x2F::Identity();  // the basketball bounces across the bar's thickness, squashes on landing and spins
     if (kind == 5) {
         const float ph = fmodf(t / .72f, 1.f), h = 4 * ph * (1 - ph), amp = std::max(1.5f, (B / 2 - 3.f) / sc - 8.5f);
@@ -6008,19 +6027,22 @@ static void DrawStrip(Strip& st) {
     const float B = (float)g_s.barWidth, F = (float)g_s.frameWidth, R = (float)g_s.cornerRadius;
     const int side = st.side;  // the screen edge this window sits on: 0 left, 1 top, 2 right, 3 bottom
     const bool bar = st.edge == 0, hz = bar && (side == 1 || side == 3);
+    const bool flt = Floats();  // the frame goes on under the bar, and the islands sit between it and the windows
     float th[4] = {F, F, F, F};  // thickness of each edge
-    th[g_s.barSide] = B;
-    const float ox = bar && side == 2 ? R : 0;  // a right-hand bar draws its content after the corner area
+    if (!flt) th[g_s.barSide] = B;
+    // where the bar's content starts in its window: a right-hand bar has the corner area first, floating islands the frame and a gap
+    const float ox = !bar ? 0 : (side == 2 ? R : 0) + (!flt || hz ? 0 : side == 0 ? F + kFloatGap : kFloatGap);
+    const float oy = !bar || !flt || !hz ? 0 : side == 1 ? F + kFloatGap : kFloatGap;
     // The left and right windows carry the rounded inner corners; the top and bottom ones are plain
     ID2D1Brush* glass = GlassBrush(st, rt, g_s.barOpacity / 100.f);
     auto paintBar = [&](ID2D1Brush* fb) {
-        if (g_s.islands && bar) return;  // islands: the capsules are painted behind the blocks instead
+        if (g_s.islands && bar && !flt) return;  // islands: the capsules are painted behind the blocks instead
         if (side == 1 || side == 3) {
-            rt->FillRectangle(D2D1::RectF(0, 0, (float)W, (float)H), fb);
+            rt->FillRectangle(side == 1 ? D2D1::RectF(0, 0, (float)W, th[1]) : D2D1::RectF(0, H - th[3], (float)W, (float)H), fb);
         } else if (side == 2) {
-            rt->FillRectangle(D2D1::RectF(R, 0, (float)W, (float)H), fb);
-            FillCorner(rt, fb, 0, th[1] + R, R, 1, -1, true);
-            FillCorner(rt, fb, 0, H - th[3] - R, R, 1, 1, false);
+            rt->FillRectangle(D2D1::RectF(W - th[2], 0, (float)W, (float)H), fb);
+            FillCorner(rt, fb, W - th[2] - R, th[1] + R, R, 1, -1, true);
+            FillCorner(rt, fb, W - th[2] - R, H - th[3] - R, R, 1, 1, false);
         } else {
             rt->FillRectangle(D2D1::RectF(0, 0, th[0], (float)H), fb);
             FillCorner(rt, fb, th[0] + R, th[1] + R, R, -1, -1, false);
@@ -6031,12 +6053,12 @@ static void DrawStrip(Strip& st) {
         if (ID2D1Brush* old = GlassPrev(rt)) paintBar(old);
         paintBar(glass);
     } else paintBar(bg);  // the flat colour
-    if (glass && g_s.glassEdge > 0 && !(g_s.islands && bar)) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
+    if (glass && g_s.glassEdge > 0 && !(g_s.islands && bar && !flt)) {  // a bright line along the inner edge; liquid glass adds a soft inner glow
         ID2D1SolidColorBrush* wb = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.55f * g_s.glassEdge / 100.f), &wb);
         if (wb) {
             const bool vert = side == 0 || side == 2;
-            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? R + 0.6f : side == 1 ? H - 0.6f : 0.6f;
+            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? W - th[2] + 0.6f : side == 1 ? th[1] - 0.6f : H - th[3] + 0.6f;
             const float inward = side == 0 || side == 1 ? -2.5f : 2.5f;
             const float a0 = vert ? th[1] + R : th[0] + R, a1 = vert ? H - th[3] - R : W - th[2] - R;
             auto seg = [&](float off, float wd) {
@@ -6048,13 +6070,13 @@ static void DrawStrip(Strip& st) {
             wb->Release();
         }
     }
-    if (g_s.visF && !bar && g_visBass > 0.01f) {  // the inner edge of the frame glows and swells with the bass
+    if (g_s.visF && (!bar || flt) && g_visBass > 0.01f) {  // the inner edge of the frame glows and swells with the bass
         ID2D1SolidColorBrush* gb = nullptr;
         rt->CreateSolidColorBrush(Bright(g_s.accent), &gb);
         if (gb) {
             const bool vert = side == 0 || side == 2;
             const float b = std::min(g_visBass * 1.4f, 1.f);
-            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? R + 0.6f : side == 1 ? H - 0.6f : 0.6f;
+            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? W - th[2] + 0.6f : side == 1 ? th[1] - 0.6f : H - th[3] + 0.6f;
             const float dir = side == 0 || side == 1 ? -1.f : 1.f;  // from the edge, towards the middle of the frame
             const float a0 = vert ? th[1] + R : th[0] + R, a1 = vert ? H - th[3] - R : W - th[2] - R;
             auto seg = [&](float off, float wd, float op) {
@@ -6067,8 +6089,10 @@ static void DrawStrip(Strip& st) {
             gb->Release();
         }
     }
+    const float contentB = flt ? (float)FloatB() : B;
     if (bar) {
-        rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+        const float B = contentB;  // everything on the bar is laid out in its own strip, from 0 to B
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
         const bool hy = g_s.hypr, noApps = mini ? !g_s.otherApps : hy && !g_s.hyprApps;
         const int hovKind = g_hover >= 0 && g_hover < (int)g_hits.size() ? (int)g_hits[g_hover].kind : -1;
         const bool discs = g_s.accentButtons && !hy;  // Hyprland: bare icons
@@ -6103,7 +6127,7 @@ static void DrawStrip(Strip& st) {
         auto Pt = [&](float m, float c) { return hz ? D2D1::Point2F(m, c) : D2D1::Point2F(c, m); };
         auto AddHit = [&](D2D1_RECT_F rf, Kind k, int idx) {
             int id = (int)g_hits.size();
-            g_hits.push_back({{(LONG)(rf.left + ox), (LONG)rf.top, (LONG)(rf.right + ox), (LONG)rf.bottom}, k, idx});
+            g_hits.push_back({{(LONG)(rf.left + ox), (LONG)(rf.top + oy), (LONG)(rf.right + ox), (LONG)(rf.bottom + oy)}, k, idx});
             return id;
         };
 
@@ -6333,9 +6357,11 @@ static void DrawStrip(Strip& st) {
                 regTot[r] += len;
                 seq[r].push_back(*p);
             }
-        regAt[0] = startM + 8;
-        regAt[2] = M - endM - 8 - regTot[2];
-        const float lo = regTot[0] > 0 ? regAt[0] + regTot[0] + 6 : startM + 8, hi = (regTot[2] > 0 ? regAt[2] - 6 : M - endM - 8) - regTot[1];
+        // floating: a round island needs more room inside, and a gap to the frame's corner and to the next island
+        const float inPad = flt ? 10.f : 7.f, edgeP = flt ? inPad + kFloatGap + std::max(0.f, R - B / 2 - kFloatGap) * .7f : 8.f, midP = flt ? 2 * inPad + 6 : 6.f;
+        regAt[0] = startM + edgeP;
+        regAt[2] = M - endM - edgeP - regTot[2];
+        const float lo = regTot[0] > 0 ? regAt[0] + regTot[0] + midP : startM + edgeP, hi = (regTot[2] > 0 ? regAt[2] - midP : M - endM - edgeP) - regTot[1];
         regAt[1] = hi < lo ? lo : std::clamp(std::round((M - regTot[1]) / 2), lo, hi);
         for (int r = 0; r < 3; r++) {
             float p = regAt[r];
@@ -6355,7 +6381,7 @@ static void DrawStrip(Strip& st) {
             std::vector<Sp> sp;
             const Blk* bl[5] = {&bA, &bQ, &bC, &bM, &bP};
             const int rg[5] = {rA, rQ, rC, rM, rP};
-            for (int k = 0; k < 5; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - 7, bl[k]->at + bl[k]->len + 7, rg[k]});
+            for (int k = 0; k < 5; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - inPad, bl[k]->at + bl[k]->len + inPad, rg[k]});
             std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
             for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
@@ -6365,6 +6391,13 @@ static void DrawStrip(Strip& st) {
             ID2D1SolidColorBrush* accFill = nullptr;
             if (onAcc) { rt->CreateSolidColorBrush(islandFill, &accFill); if (accFill) accFill->SetOpacity(std::max(g_s.barOpacity, 60) / 100.f); }
             for (auto& s : sp) {
+                if (flt) {
+                    const float fr = std::min(B / 2, R);
+                    const D2D1_ROUNDED_RECT cap{Rc(s.a, 0, s.b, B), fr, fr};
+                    if (old) rt->FillRoundedRectangle(cap, old);
+                    rt->FillRoundedRectangle(cap, accFill ? (ID2D1Brush*)accFill : glass ? glass : (ID2D1Brush*)bg);
+                    continue;
+                }
                 // an island that starts or ends at the frame flares into it (the frame is on the other side of a or b)
                 const float fr = 18;
                 const bool fl = s.a - startM < 24, fr2 = M - endM - s.b < 24;
@@ -6413,12 +6446,12 @@ static void DrawStrip(Strip& st) {
             if (hz) DrawVis(rt, D2D1::RectF(a0, 2, a1, B - 2), g_s.visStyle, vc, vc, 0.28f);
             else {  // a vertical bar: draw it sideways and turn it
                 float mx = (B) / 2, my = (a0 + a1) / 2;
-                rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * D2D1::Matrix3x2F::Translation(ox, 0));
+                rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * D2D1::Matrix3x2F::Translation(ox, oy));
                 DrawVis(rt, D2D1::RectF(mx - (a1 - a0) / 2, my - (B - 4) / 2, mx + (a1 - a0) / 2, my + (B - 4) / 2), g_s.visStyle, vc, vc, 0.28f);
-                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
             }
         }
-        if (g_s.barChar && !mini) DrawBarChar(rt, g_s.barChar, hz, cx, ox, startM, M - endM, B);  // behind the icons and the clock
+        if (g_s.barChar && !mini) DrawBarChar(rt, g_s.barChar, hz, cx, ox, oy, startM, M - endM, B, yc, clockLen);  // behind the icons and the clock
         for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
             y -= btn + gap;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
@@ -6608,7 +6641,7 @@ static void DrawStrip(Strip& st) {
         }
         if (noApps) { g_listRect = {}; g_nameSliding = false; } else {
         float ay = bA.at + sLen, listTop = ay;
-        if (hz) g_listRect = {(LONG)appsTop, 0, (LONG)(appsEnd - 4), (LONG)B};
+        if (hz) g_listRect = {(LONG)appsTop, (LONG)oy, (LONG)(appsEnd - 4), (LONG)(B + oy)};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         float activeY = -1, tys[256];
@@ -6729,7 +6762,7 @@ static void DrawStrip(Strip& st) {
                     nr = D2D1::RectF(a0, cx - 16, a0 + w, cx + 16);
                 } else {
                     float mid = a0 + w / 2;
-                    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(cx, mid)) * D2D1::Matrix3x2F::Translation(ox, 0));  // reads bottom to top
+                    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(cx, mid)) * D2D1::Matrix3x2F::Translation(ox, oy));  // reads bottom to top
                     nr = D2D1::RectF(cx - w / 2, mid - 16, cx + w / 2, mid + 16);
                 }
                 for (int ring = g_s.nameGlow && (!hy || LinLum(g_s.text) > .18f) ? 4 : 0; ring >= 1; ring--) {
@@ -6744,7 +6777,7 @@ static void DrawStrip(Strip& st) {
                 glow->SetColor(onAcc ? c : hy ? g_s.text : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
                 glow->SetOpacity(alpha);
                 Text(rt, g_nameFmt, s.c_str(), nr, glow);
-                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, 0));
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
             };
             one(g_nameCur, g_nameW + 14, (e - 1) * 24, e);
             if (p < 1 && !g_namePrev.empty()) one(g_namePrev, g_namePrevW + 14, e * 24, 1 - e);
@@ -12418,7 +12451,7 @@ static void VisTick() {  // the bar's and the frame's own repaint while sound pl
     static bool wasLive;
     if (!live && !wasLive) return;
     wasLive = live;
-    if (g_s.visB && g_shown && !FramesOn()) Redraw();
+    if ((g_s.visB || (g_s.visF && Floats())) && g_shown && !FramesOn()) Redraw();  // floating islands: part of the frame is in the bar's window
     if (g_s.visF) FramesDraw();
 }
 

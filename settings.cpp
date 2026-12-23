@@ -183,6 +183,7 @@ static Field g_fields[] = {
     {L"visStyle", L"Visualizer look", T_CMB, OPTS(kVisStyle), 16},
     {L"visGain", L"Visualizer sensitivity (%)", T_NUM, nullptr, 0, 16, 20, 300},
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
+    {L"islandFloat", L"Islands float inside a full frame", T_CHK, nullptr, 0, 1},
     {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
@@ -409,7 +410,7 @@ static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", 
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
+static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
@@ -1110,7 +1111,7 @@ static void SaveSettings() {
 // A look is the settings below written as key=value;... The ready-made ones start from kLookBase and name only what differs.
 // Your own looks are kept in sidebar.ini under [looks], so exporting the settings takes them along.
 static const WCHAR kLookBase[] =
-    L"barSide=top;barStyle=solid;islandAccent=true;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=fill;"
+    L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=fill;"
     L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
     L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
@@ -1121,7 +1122,7 @@ static const Theme kThemes[] = {
     {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;accentButtons=false;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
     {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;nameGlow=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
     {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
-    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;barWidth=46;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
+    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;islandFloat=true;barWidth=58;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
     {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetColors=accent"}};
 
 typedef std::vector<std::pair<std::wstring, std::wstring>> Look;
@@ -1166,7 +1167,9 @@ static std::wstring LookKey(int i) { return i < 0 ? L"before" : L"look" + std::t
 static Look LoadLook(int i) {
     WCHAR b[2048];
     GetPrivateProfileStringW(L"looks", LookKey(i).c_str(), L"", b, ARRAYSIZE(b), ShimIni().c_str());
-    return ParseLook(b);
+    Look l = ParseLook(b);
+    if (!l.empty() && std::none_of(l.begin(), l.end(), [](auto& x) { return x.first == L"islandFloat"; })) l.push_back({L"islandFloat", L"false"});  // saved before there was a choice
+    return l;
 }
 static void StoreLook(int i, PCWSTR v) { WritePrivateProfileStringW(L"looks", LookKey(i).c_str(), v, ShimIni().c_str()); }
 static RECT CardRect(const Card& c) { return Dr(c.x, c.y, c.x + kCardW, c.y + kCardH); }
@@ -1234,8 +1237,9 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
     const COLORREF bgc = ParseHex(get(L"backgroundColor")), acc = ParseHex(get(L"accentColor"));
     const std::wstring side = get(L"barSide"), style = get(L"barStyle");
     const float u = Sc(100) / 100.f, X = (float)box.left, Y = (float)box.top, W = (float)(box.right - box.left), H = (float)(box.bottom - box.top);
-    const float B = std::clamp(num(L"barWidth") * .3f, 8.f, 17.f) * u, F = num(L"frameWidth") * .35f * u, R = num(L"cornerRadius") * .4f * u;
-    const bool hz = side == L"top" || side == L"bottom", far_ = side == L"right" || side == L"bottom", isl = style == L"islands", hy = style == L"hyprland", glass = get(L"glassEffect") != L"off";
+    float B = std::clamp(num(L"barWidth") * .3f, 8.f, 17.f) * u, shift = 0;
+    const float F = num(L"frameWidth") * .35f * u, R = num(L"cornerRadius") * .4f * u;
+    const bool hz = side == L"top" || side == L"bottom", far_ = side == L"right" || side == L"bottom", isl = style == L"islands", hy = style == L"hyprland", flt = isl && F > 0 && get(L"islandFloat") == L"true", glass = get(L"glassEffect") != L"off";
     Graphics g(dc);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
@@ -1262,10 +1266,10 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
         q.FillEllipse(&hill, -W * .2f, H * .62f, W * .9f, H * .9f);
         q.FillEllipse(&hill, W * .35f, H * .72f, W, H * .8f);
         const float along = hz ? W : H, across = hz ? H : W;
-        auto rc = [&](float a, float c, float la, float lc) { if (far_) c = across - c - lc; return hz ? RectF(a, c, la, lc) : RectF(c, a, lc, la); };  // along the bar, across from its edge
+        auto rc = [&](float a, float c, float la, float lc) { c += shift; if (far_) c = across - c - lc; return hz ? RectF(a, c, la, lc) : RectF(c, a, lc, la); };  // along the bar, across from its edge
         auto blob = [&](RectF r, const Color& c, float rad) { GraphicsPath p; rounded(p, r.X, r.Y, r.Width, r.Height, rad); SolidBrush b(c); q.FillPath(&b, &p); };
         {   // the frame and a full bar: all of the screen but the opening in the middle
-            const float edge = isl ? 0 : B;
+            const float edge = flt ? F : isl ? 0 : B;
             GraphicsPath p(FillModeAlternate);
             p.AddRectangle(RectF(-1, -1, W + 2, H + 2));
             const RectF in = rc(F, edge, along - 2 * F, across - edge - F);
@@ -1273,18 +1277,19 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
             SolidBrush b(col(bgc, glass ? 135 : 255));
             q.FillPath(&b, &p);
         }
+        if (flt) { shift = F + 1.5f * u; B -= F + 3 * u; }  // the islands, between the frame and the windows
         const bool fill = isl && get(L"islandAccent") == L"true";
         const COLORREF on = fill ? acc : bgc;
         const bool light = !glass && GetRValue(on) * 299 + GetGValue(on) * 587 + GetBValue(on) * 114 > 140000;
         const Color ink = light ? Color(230, 25, 25, 32) : Color(235, 255, 255, 255), hot = fill ? ink : col(acc);
-        const float s = B * .5f, c0 = (B - s) / 2, gap = s * .5f, pad = std::max(F, 3 * u) + 3 * u;
+        const float s = B * .5f, c0 = (B - s) / 2, gap = s * .5f, pad = std::max(F, 3 * u) + (flt ? 6 : 3) * u;
         const int n = hz ? 4 : 3;  // a bar on the side is shorter
         const float lA = s * n + gap * (n - 1), lQ = s * .8f * n + gap * (n - 1), lC = hz ? 24 * u : 15 * u, lD = hy ? s * 3 : 0;
         auto place = [&](const std::wstring& p, float len, float before, float after) { return p == L"center" ? (along - len) / 2 : p == L"end" ? along - pad - after - len : pad + before; };
         const std::wstring aP = get(L"appsPos"), qP = get(L"qsPos"), cP = get(L"clockPos");
         const float c = place(cP, lC, 0, 0), qx = place(qP, lQ, cP == L"start" ? lC + gap * 2 : 0, cP == L"end" ? lC + gap * 2 : 0), ax = place(aP, lA, lD + (cP == L"start" ? lC + gap * 2 : 0), 0);
         if (isl) {
-            auto cap = [&](float a, float len) { blob(rc(a - 4 * u, 0, len + 8 * u, B), col(on, glass ? 150 : 255), B * .4f); };
+            auto cap = [&](float a, float len) { blob(rc(a - 4 * u, 0, len + 8 * u, B), col(on, glass ? 150 : 255), B * (flt ? .5f : .4f)); };
             cap(ax, lA);
             if (qP == cP) cap(std::min(c, qx), lC + lQ + gap * 2); else { cap(c, lC); cap(qx, lQ); }
         }

@@ -58,6 +58,7 @@
 {L"hyprDisk", L"true"},
 {L"hyprApps", L"false"},
 {L"islandAccent", L"true"},
+{L"islandFloat", L"false"},
 {L"widgetOn", L"false"},
 {L"widgetStyle", L"bigclock"},
 {L"widgetSeconds", L"true"},

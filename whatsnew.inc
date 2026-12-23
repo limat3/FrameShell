@@ -1,6 +1,8 @@
 {1, L"v2.1.10"},
 {2, L"Changed"},
 {3, L"A theme no longer changes the style of the desktop clock. Big clock, Glass card or Music disc stays as you picked it, with the ready-made themes and with your own looks. The clock still takes its colours and font from the theme."},
+{3, L"The Pastel theme has a frame all the way round. The pale frame now runs along the bar's side too, all four corners match, and the purple islands float inside it with a small gap. For your own look: settings → Bar and frame → Islands float inside a full frame. Every other look stays as it was."},
+{3, L"The little traveller fades at the clock. It becomes nearly invisible while it passes behind the time, then comes back."},
 {1, L"v2.1.9"},
 {2, L"New"},
 {3, L"The welcome guide has six pages, sorted into looks and productivity. Make it yours holds the desktop clock, colours from the wallpaper, matching icons and font, activity bubbles, the little traveller and the cursor trail. Get things done holds Spotlight, touchpad gestures, Alt+Tab, live buttons, meetings and sorting your downloads. The picture beside the switches shows what each one does."},

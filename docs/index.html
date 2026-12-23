@@ -37,7 +37,7 @@
   <h1>Make your desktop yours. Then get things done.</h1>
   <p class="lead">FrameShell puts a slim bar and a thin frame where the Windows 11 taskbar was. Change how all of it looks in one click, and find, switch and tidy your windows without hunting for them.</p>
   <p class="cta">
-    <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.9</a>
+    <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.10</a>
     <a class="btn ghost" href="https://github.com/limat3/FrameShell">Source on GitHub</a>
   </p>
   <p class="note">Free. Unzip it and run <code>frameshell.exe</code>; nothing to install. <a href="https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4">Watch the demo video</a> (an early version).</p>
@@ -60,7 +60,7 @@
     </figcaption>
   </figure>
   <dl class="facts">
-    <div><dt>Version</dt><dd>2.1.9</dd></div>
+    <div><dt>Version</dt><dd>2.1.10</dd></div>
     <div><dt>Built with</dt><dd>C++ and Direct2D, no runtime</dd></div>
     <div><dt>Files</dt><dd>frameshell, settings, fsindex</dd></div>
     <div><dt>Runs on</dt><dd>Windows 11, three CPU types</dd></div>
@@ -80,7 +80,7 @@
       <ul>
         <li>Eight ready-made themes, and room for twelve of your own.</li>
         <li>The bar goes on any edge: solid, floating islands, or the Hyprland look with workspace dots and ring gauges.</li>
-        <li>Background, accent and text colours can follow your wallpaper.</li>
+        <li>Background, accent and text colours follow your wallpaper, unless you pick your own.</li>
       </ul>
     </div>
     <figure><img src="img/set-themes.webp" alt="The Themes page in settings, in black and purple, with small pictures of the eight themes." width="900" height="700" loading="lazy"></figure>
@@ -137,7 +137,7 @@
     <div><dt>Colours</dt><dd>Your own accent and background, or all three taken from the wallpaper.</dd></div>
     <div><dt>Bright or dark text</dt><dd>Keeps every label readable on any background.</dd></div>
     <div><dt>Glass</dt><dd>Frosted, clear, liquid or mica, with blur, tint and edge.</dd></div>
-    <div><dt>Active app name</dt><dd>A neon glow that slowly changes colour, or plain text.</dd></div>
+    <div><dt>Active app name</dt><dd>Morphs into the next name when you switch apps: slow, medium or fast.</dd></div>
     <div><dt>Accent buttons</dt><dd>Coloured rounds behind the icons that are switched on.</dd></div>
     <div><dt>Battery</dt><dd>Eight looks, with the percent beside it.</dd></div>
     <div><dt>Activity bubbles</dt><dd>Filling or ring, for charging, downloads, copies and busy programs. Your colours.</dd></div>
@@ -160,7 +160,7 @@
 
   <article class="wide">
     <h3>Swipe or Alt+Tab through your windows</h3>
-    <p>Three fingers on the touchpad, or Alt+Tab. The windows follow your fingers, and the one you pick grows into place. There are 19 styles; the clip shows seven. Recent browser tabs can join in.</p>
+    <p>Three fingers on the touchpad, or Alt+Tab. The windows follow your fingers, and the one you pick grows into place. There are 19 styles; the clip shows seven.</p>
     <figure class="clip"><video src="img/switcher.mp4" poster="img/switcher.webp" width="1280" height="800" muted loop playsinline controls preload="none" aria-label="Clip: six windows move through seven switcher styles, from the carousel to the grid."></video></figure>
   </article>
 
@@ -180,9 +180,9 @@
   <article class="row flip">
     <div class="txt">
       <h3>See every window at once</h3>
-      <p>The Activities overview spreads your windows and recent browser tabs over the screen. Type to filter, click to go there, or close one with its X. Open it from a hot corner, a gesture or Alt+Tab.</p>
+      <p>The Activities overview spreads your windows over the screen. Type to filter, click to go there, or close one with its X. Open it from a hot corner or a gesture.</p>
     </div>
-    <figure><img src="img/overview.webp" alt="The Activities overview: six windows and two browser tabs in a grid, with a search box on top." width="1440" height="900" loading="lazy"></figure>
+    <figure><img src="img/overview.webp" alt="The Activities overview: six windows in a grid, with a search box on top." width="1440" height="900" loading="lazy"></figure>
   </article>
 
   <article class="row">
@@ -317,6 +317,16 @@
   <h2>What’s new</h2>
   <div class="news">
     <article>
+      <h3>2.1.10</h3>
+      <div><ul>
+        <li>The Pastel theme has a frame all the way round, with its islands floating inside.</li>
+        <li>The active app's name morphs into the next one, slow, medium or fast. The neon glow is gone.</li>
+        <li>Colours from the wallpaper are the default. A theme no longer changes the desktop clock's style.</li>
+        <li>The little traveller fades at the clock, and the settings menu has Restart FrameShell.</li>
+        <li>Resting fingers in the window switcher wait 2 seconds. The Alt+Tab overview and its browser tabs are removed.</li>
+      </ul></div>
+    </article>
+    <article>
       <h3>2.1.9</h3>
       <div><ul>
         <li>A program that stopped answering no longer freezes the bar when you click its icon, its tray entry or its Spotlight result.</li>
@@ -347,6 +357,10 @@
         <li>Saving settings no longer blinks: the old look melts softly into the new one.</li>
       </ul></div>
     </article>
+  </div>
+  <details>
+    <summary>Older releases</summary>
+    <div class="news">
     <article>
       <h3>2.1.6</h3>
       <div><ul>
@@ -355,10 +369,6 @@
         <li>Fixed: a full-screen program on another screen no longer hides the main bar.</li>
       </ul></div>
     </article>
-  </div>
-  <details>
-    <summary>Older releases</summary>
-    <div class="news">
     <article>
       <h3>2.1.5</h3>
       <div><ul>
@@ -834,7 +844,7 @@
 <section id="get">
   <h2>Try it. It is a folder you can delete.</h2>
   <p>FrameShell does not install anything. Run it, see if you like it, and quit it from the tray if you do not.</p>
-  <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.9</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>
+  <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.10</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>
 </section>
 
 <section id="credits">

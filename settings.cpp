@@ -33,6 +33,7 @@ static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
 static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
+static const Opt kNameSpeed[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
     {L"none", L"Nothing"}, {L"windows", L"Windows default (app switcher; Windows takes all swipes of these fingers)"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
@@ -211,9 +212,8 @@ static Field g_fields[] = {
     {L"hotCornerDelayMs", L"Dwell time (ms)", T_NUM, nullptr, 0, 3, 0, 1000},
     {L"buttonOrder", L"Button order (names, commas)", T_TXT, nullptr, 0, 2},
     {L"barBlur", L"Blur behind a see-through bar", T_CHK, nullptr, 0, 1},
-    {L"nameSlideMs", L"App name slide time (ms)", T_NUM, nullptr, 0, 1, 0, 2000},
+    {L"nameSpeed", L"App name morph speed", T_CMB, OPTS(kNameSpeed), 1},
     {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 1},
-    {L"nameGlow", L"Neon glow on the active app name", T_CHK, nullptr, 0, 1},
     {L"overviewBackground", L"Overview backdrop", T_CMB, OPTS(kOverview), 1},
     {L"wheelCycle", L"Wheel over apps cycles windows", T_CHK, nullptr, 0, 4},
     {L"wheelSkipMinimized", L"Skip minimized windows", T_CHK, nullptr, 0, 4},
@@ -415,7 +415,7 @@ static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimi
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
     L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
-static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameGlow", L"nameSlideMs", L"#ACTIVITY BUBBLES", L"activeBarStyle", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
+static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameSpeed", L"#ACTIVITY BUBBLES", L"activeBarStyle", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
@@ -1110,18 +1110,18 @@ static void SaveSettings() {
 // A look is the settings below written as key=value;... The ready-made ones start from kLookBase and name only what differs.
 // Your own looks are kept in sidebar.ini under [looks], so exporting the settings takes them along.
 static const WCHAR kLookBase[] =
-    L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=fill;"
+    L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;activeBarStyle=fill;"
     L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
     L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {
-    {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;nameGlow=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
-    {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;nameGlow=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
+    {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
+    {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
     {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;accentButtons=false;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
-    {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;nameGlow=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
+    {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
     {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
-    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;islandFloat=true;barWidth=58;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
+    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;islandFloat=true;barWidth=58;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
     {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetColors=accent"}};
 
 typedef std::vector<std::pair<std::wstring, std::wstring>> Look;

@@ -140,12 +140,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Transition time in milliseconds
 - wallpaperShuffle: true
   $name: Shuffle the pictures
-- nameGlow: true
-  $name: Neon glow on the active app name
 - autoHide: false
   $name: Auto-hide the bar (it slides back in when the pointer touches its screen edge)
-- nameSlideMs: 250
-  $name: Slide time of the app name beside the active icon, in milliseconds (0 = instant)
+- nameSpeed: medium
+  $name: How fast the app name beside the active icon morphs into the next one
+  $options:
+  - slow: Slow
+  - medium: Medium
+  - fast: Fast
 - hideOnDesktop: false
   $name: Hide the bar on the empty desktop (no app windows); it comes back as soon as an app window is open, or when the pointer touches its edge
 - smartHide: false
@@ -829,10 +831,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 struct Settings {
     bool otherScreens = true, otherDots = true, otherApps = true, otherClock = true;
     int otherStyle = 0;  // 0 same as the main bar, 1 solid, 2 islands, 3 Hyprland
-    int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameSlideMs;
+    int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameMorphMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
-    bool autoHide, smartHide, hideOnDesktop, barBlur, nameGlow, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
+    bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconSet = 0;  // a row of kIcons, or kWinGlyphs
     bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
@@ -1110,7 +1112,7 @@ static void LoadSettings() {
     g_s.autoHide = Wh_GetIntSetting(L"autoHide") != 0;
     g_s.smartHide = Wh_GetIntSetting(L"smartHide") != 0;
     g_s.hideOnDesktop = Wh_GetIntSetting(L"hideOnDesktop") != 0;
-    g_s.nameSlideMs = std::clamp((int)Wh_GetIntSetting(L"nameSlideMs"), 0, 2000);
+    { const std::wstring v = StrSetting(L"nameSpeed"); g_s.nameMorphMs = v == L"slow" ? 700 : v == L"fast" ? 220 : 400; }
     g_s.barBlur = Wh_GetIntSetting(L"barBlur") != 0;
     g_s.buttonSize = std::clamp((int)Wh_GetIntSetting(L"buttonSize"), 16, 48);
     g_s.barOpacity = std::clamp((int)Wh_GetIntSetting(L"barOpacity"), 10, 100);
@@ -1229,7 +1231,6 @@ static void LoadSettings() {
         g_s.dlSiteFirst = StrSetting(L"downloadsLayout") == L"sitedate";
         g_s.dlOther = Wh_GetIntSetting(L"downloadsOther") != 0;
     }
-    g_s.nameGlow = Wh_GetIntSetting(L"nameGlow") != 0;
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
     g_s.squeeze = Wh_GetIntSetting(L"squeezeBar") != 0;
     {
@@ -1388,7 +1389,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_GLOW = 4, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -5168,7 +5169,7 @@ static bool StepAnims(float dt) {
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_deskA, dt);
     for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
-    moving |= SpringAnim(g_nameLen, dt) | g_nameSliding;
+    moving |= SpringAnim(g_nameLen, dt * 300.f / std::max(g_s.nameMorphMs, 1)) | g_nameSliding;  // the gap keeps pace with the name
     return moving;
 }
 
@@ -6736,50 +6737,38 @@ static void DrawStrip(Strip& st) {
                 ay += item + gap;
             }
         }
-        // The active app's name sits beside its icon (icons after it make room) and slides when the app changes:
-        // the new name comes in from the icon's side while the old one leaves the other way. Neon halo as before.
+        // The active app's name sits beside its icon (icons after it make room). When the app changes, the old name morphs
+        // into the new one: both are stretched to one in-between width while one fades into the other.
         if (gi >= 0 && extra > 6 && g_nameFmt) {
             float ns = nameY + item + 2;
             at(ns, ns + extra);
             AddHit(Rc(ns, cx - 16, ns + extra - 2, cx + 16), K_APP, gi);  // the title is a target too: right-click opens the app menu
-            float p = g_s.nameSlideMs > 0 ? std::clamp((float)(NowMs() - g_nameT0) / g_s.nameSlideMs, 0.f, 1.f) : 1.f;
+            float p = std::clamp((float)(NowMs() - g_nameT0) / g_s.nameMorphMs, 0.f, 1.f);
             g_nameSliding = p < 1;
-            float e = 1 - (1 - p) * (1 - p);
-            float phase = (GetTickCount64() % 7000) / 7000.f;
-            float mix = g_s.nameGlow && !onAcc && !hy ? 0.5f + 0.5f * sinf(phase * 6.2832f) : 0.f;
-            D2D1_COLOR_F a = pillCol, b = D2D1::ColorF(a.b, a.r, a.g);
-            D2D1_COLOR_F c = D2D1::ColorF(a.r + (b.r - a.r) * mix, a.g + (b.g - a.g) * mix, a.b + (b.b - a.b) * mix);
-            ID2D1SolidColorBrush* glow = nullptr;
-            rt->CreateSolidColorBrush(c, &glow);
+            float e = p * p * (3 - 2 * p);
+            const D2D1_COLOR_F c = pillCol;
+            ID2D1SolidColorBrush* ink2 = nullptr;
+            rt->CreateSolidColorBrush(c, &ink2);
             rt->PushAxisAlignedClip(Rc(ns, 0, ns + extra - 2, B), D2D1_ANTIALIAS_MODE_ALIASED);
-            auto one = [&](const std::wstring& s, float w, float off, float alpha) {
-                float a0 = ns + off;
-                D2D1_RECT_F nr;
-                if (hz) {
-                    nr = D2D1::RectF(a0, cx - 16, a0 + w, cx + 16);
-                } else {
-                    float mid = a0 + w / 2;
-                    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(cx, mid)) * D2D1::Matrix3x2F::Translation(ox, oy));  // reads bottom to top
-                    nr = D2D1::RectF(cx - w / 2, mid - 16, cx + w / 2, mid + 16);
-                }
-                for (int ring = g_s.nameGlow && (!hy || LinLum(g_s.text) > .18f) ? 4 : 0; ring >= 1; ring--) {
-                    float rr = ring * 1.5f;
-                    glow->SetColor(c);
-                    glow->SetOpacity((0.16f / ring + 0.02f) * alpha);
-                    for (int k = 0; k < 8; k++) {
-                        float ang = k * 0.7854f, dx = cosf(ang) * rr, dy = sinf(ang) * rr;
-                        Text(rt, g_nameFmt, s.c_str(), D2D1::RectF(nr.left + dx, nr.top + dy, nr.right + dx, nr.bottom + dy), glow);
-                    }
-                }
-                glow->SetColor(onAcc ? c : hy ? g_s.text : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
-                glow->SetOpacity(alpha);
-                Text(rt, g_nameFmt, s.c_str(), nr, glow);
+            const bool from = p < 1 && !g_namePrev.empty();
+            const float wCur = g_nameW + 14, wPrev = from ? g_namePrevW + 14 : wCur, wNow = wPrev + (wCur - wPrev) * e;
+            const float squash = 1 - .3f * sinf(p * 3.14159f);  // thinnest half way, where the two shapes meet
+            auto one = [&](const std::wstring& s, float w, float alpha) {
+                const float mid = ns + wNow / 2;
+                const D2D1_POINT_2F at2 = hz ? D2D1::Point2F(mid, cx) : D2D1::Point2F(cx, mid);
+                const D2D1_RECT_F nr = D2D1::RectF(at2.x - w / 2, at2.y - 16, at2.x + w / 2, at2.y + 16);
+                D2D1_MATRIX_3X2_F m = D2D1::Matrix3x2F::Scale(std::clamp(wNow / w, .4f, 2.5f), squash, at2);
+                if (!hz) m = m * D2D1::Matrix3x2F::Rotation(-90, at2);  // reads bottom to top
+                rt->SetTransform(m * D2D1::Matrix3x2F::Translation(ox, oy));
+                ink2->SetColor(onAcc ? c : hy ? g_s.text : D2D1::ColorF(c.r * 0.35f + 0.65f, c.g * 0.35f + 0.65f, c.b * 0.35f + 0.65f));
+                ink2->SetOpacity(alpha);
+                Text(rt, g_nameFmt, s.c_str(), nr, ink2);
                 rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
             };
-            one(g_nameCur, g_nameW + 14, (e - 1) * 24, e);
-            if (p < 1 && !g_namePrev.empty()) one(g_namePrev, g_namePrevW + 14, e * 24, 1 - e);
+            one(g_nameCur, wCur, from || p >= 1 ? e : p);
+            if (from) one(g_namePrev, wPrev, 1 - e);
             rt->PopAxisAlignedClip();
-            Rel(glow);
+            Rel(ink2);
         } else {
             g_nameSliding = false;
         }
@@ -14920,9 +14909,9 @@ static void SwScrub(float cards) {
     g_swScrub = true;
     int n = (int)g_swc.size();
     const float to = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
-    // fingers that rest pick the card after half a second; a pad reports resting fingers too, so only real movement restarts the wait
+    // fingers that rest pick the card after 2 seconds; a pad reports resting fingers too, so only real movement restarts the wait
     static float still;
-    if (first || fabsf(to - still) > .06f) { still = to; SetTimer(g_sw, 2, 500, nullptr); }
+    if (first || fabsf(to - still) > .06f) { still = to; SetTimer(g_sw, 2, 2000, nullptr); }
     g_swTarget = to;
     static int lastCard = -1;
     if (SwIdx(g_swTarget) != lastCard) { lastCard = SwIdx(g_swTarget); Sound(SND_TICK); }  // a tick as each card passes the middle
@@ -16574,8 +16563,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 PollHotCorner();
             } else if (w == ID_VIS) {
                 VisTick();
-            } else if (w == ID_GLOW) {
-                if (g_s.nameGlow && g_shown && !g_fgName.empty() && !FramesOn()) Redraw();  // animates the name's colour drift (only the glow uses it)
             }
             return 0;
     }
@@ -16755,7 +16742,6 @@ static void BuildStrips() {
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
     SetTimer(g_strips[0].hwnd, ID_HOT, 40, nullptr);
-    SetTimer(g_strips[0].hwnd, ID_GLOW, 100, nullptr);  // a 7 s colour cycle needs no more than 10 fps
 }
 
 static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and the space they reserve stay for the next BuildStrips; noTaskbar: Windows' own stays hidden
@@ -16778,7 +16764,6 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
         if (!s.hwnd) continue;
         KillTimer(s.hwnd, ID_REFRESH);
         KillTimer(s.hwnd, ID_HOT);
-        KillTimer(s.hwnd, ID_GLOW);
         KillTimer(s.hwnd, ID_VIS);
         g_animOn = false;
         KillTimer(s.hwnd, ID_ACT);

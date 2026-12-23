@@ -120,7 +120,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ### Apps
 - Pinned apps first, then running apps, one icon per window.
 - A dot marks a running app, a pill the focused one, a dimmed icon a minimized one.
-- The active app's name sits beside its icon with a neon glow that slowly changes colour.
+- The active app's name sits beside its icon and morphs into the next one when you switch: slow, medium or fast.
 - Mouse wheel over the icons cycles through windows.
 - Right-click menu with CPU / memory, pin, window controls, always on top and more.
 - Drag and drop to pin programs, shortcuts, files and folders.

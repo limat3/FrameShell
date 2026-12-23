@@ -41,14 +41,15 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
     {L"nextwall", L"Next wallpaper"}, \
     {L"switcher", L"Window switcher (follows your fingers)"}, {L"nextwin", L"Next window (switches straight away)"}, {L"prevwin", L"Previous window (switches straight away)"}, \
+    {L"volup", L"Volume up (Windows volume)"}, {L"voldown", L"Volume down (Windows volume)"}, {L"mute", L"Mute or unmute"}, \
+    {L"desknext", L"Next virtual desktop"}, {L"deskprev", L"Previous virtual desktop"}, \
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
     {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
     {L"ocr", L"Screenshot and read its text"}, \
     {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}, {L"workspaces", L"Workspaces (saved sets of windows)"}
 
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
-static const Opt kGest4[] = {GEST_COMMON, {L"volup", L"Volume up"}, {L"voldown", L"Volume down"}, {L"mute", L"Mute or unmute"},
-                             {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
+static const Opt kGest4[] = {GEST_COMMON, {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
     {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"},
     {L"tunnel", L"Time tunnel"}, {L"orbit", L"Orbit"}, {L"wheel", L"Vertical wheel"}, {L"stairs", L"Staircase"}, {L"spotlight", L"Spotlight stage"}, {L"sidestage", L"Side stage"}, {L"cinema", L"Cinema"}, {L"duo", L"Then and now"}, {L"grid", L"Grid"}, {L"mosaic", L"Mosaic"}, {L"list", L"Title list"}, {L"dock", L"Magnifying dock"}};

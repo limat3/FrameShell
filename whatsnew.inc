@@ -1,3 +1,7 @@
+{1, L"v2.1.11"},
+{2, L"New"},
+{3, L"Volume on three fingers. Volume up, volume down and mute were only for four-finger gestures; three fingers have them now too, with the Windows volume slider."},
+{3, L"Virtual desktops on three and four fingers. Any swipe or tap can go to the next or previous virtual desktop (settings → Touchpad)."},
 {1, L"v2.1.10"},
 {2, L"Changed"},
 {3, L"A theme no longer changes the style of the desktop clock. Big clock, Glass card or Music disc stays as you picked it, with the ready-made themes and with your own looks. The clock still takes its colours and font from the theme."},

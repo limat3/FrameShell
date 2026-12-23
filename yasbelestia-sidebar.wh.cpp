@@ -15540,6 +15540,7 @@ static void FireAction(const std::wstring& a, int c) {
         keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, 0);
         keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
     }
+    else if (a == L"desknext" || a == L"deskprev") SendChord({VK_LWIN, VK_CONTROL, (WORD)(a == L"desknext" ? VK_RIGHT : VK_LEFT)});  // Windows' own shortcut and animation
     else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
     else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
     else if (a == L"volup" || a == L"voldown" || a == L"mute") {  // the volume keys, so Windows shows its own slider

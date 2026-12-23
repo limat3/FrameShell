@@ -18,7 +18,7 @@ Drawn by FrameShell itself, with made-up apps and wallpapers. The [website](http
 
 ### Make it yours
 
-**Themes** — one click changes the bar, frame, icons, font, colours, glass and widget together:
+**Themes** — one click changes the bar, frame, icons, font, colours and glass together. The style of the desktop clock stays as you set it:
 
 | AMOLED | macOS | Ubuntu | Hyprland |
 |---|---|---|---|
@@ -214,7 +214,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
-- **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget style together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
+- **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget colours together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
 - **Dark mode for Settings** (settings → Colours and font → *Dark mode for this window*): pure black with electric purple.
 - **Nine icon styles** (settings → Icons and bubbles → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.

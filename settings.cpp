@@ -450,7 +450,7 @@ static PCWSTR kPageDesc[] = {
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
     L"Every release and what it added, newest first",
-    L"One click changes the bar, frame, icons, colours and widget together. Your pinned apps, buttons and wallpaper stay"};
+    L"One click changes the bar, frame, icons and colours together. Your clock style, pinned apps, buttons and wallpaper stay"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
 static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771};
 // "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
@@ -1112,17 +1112,17 @@ static void SaveSettings() {
 static const WCHAR kLookBase[] =
     L"barSide=top;barStyle=solid;islandAccent=true;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;nameGlow=true;activeBarStyle=fill;"
     L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
-    L"appsPos=start;qsPos=end;clockPos=end;widgetStyle=bigclock;widgetColors=wallpaper;fontName=match;widgetFont=";
+    L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {
-    {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;nameGlow=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20;widgetStyle=card"},
+    {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;nameGlow=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
     {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;nameGlow=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
     {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;accentButtons=false;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
     {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;nameGlow=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
     {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
-    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;barWidth=46;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center;widgetStyle=card"},
-    {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetStyle=disc;widgetColors=accent"}};
+    {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;barWidth=46;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;nameGlow=false;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
+    {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetColors=accent"}};
 
 typedef std::vector<std::pair<std::wstring, std::wstring>> Look;
 static Look ParseLook(const std::wstring& t) {  // a later value replaces an earlier one; a name that is not part of a look is left out
@@ -1247,7 +1247,8 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
     // everything is drawn into a picture first, so its own corners come out smooth
     // and is kept: a hover repaints the page, not the previews
     static std::map<std::wstring, std::unique_ptr<Bitmap>> made;
-    std::wstring key;
+    const std::wstring wg = FieldNow(g_fields[FieldIdx(L"widgetStyle")]);  // the clock style picked for it: no look changes that
+    std::wstring key = wg;
     for (auto& [k, v] : l) key += v + L";";
     if (made.size() > 60) made.clear();
     auto& pic = made[key];
@@ -1302,7 +1303,6 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
         }
         for (int i = 0; i < 2; i++) if (hz) blob(rc(c + i * lC * .55f, (B - 2.6f * u) / 2, lC * .42f, 2.6f * u), ink, 2 * u); else blob(rc(c + i * lC * .45f, B * .25f, 2.6f * u, B * .5f), ink, 2 * u);
         // the desktop widget
-        const std::wstring wg = get(L"widgetStyle");
         const Color wc = get(L"widgetColors") == L"accent" ? col(acc) : Color(235, 255, 255, 255);
         const float mx = W / 2 + (hz ? 0 : far_ ? -B / 2 : B / 2), my = H / 2 + (hz ? far_ ? -B / 2 : B / 2 : 0);
         if (wg == L"disc") {

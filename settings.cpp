@@ -1633,6 +1633,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 POINT p{b.left, b.bottom + Sc(4)};
                 ClientToScreen(h, &p);
                 HMENU pm = CreatePopupMenu();
+                AppendMenuW(pm, MF_STRING, 4, L"Restart FrameShell");
                 AppendMenuW(pm, MF_STRING, 1, L"Quit FrameShell");
                 AppendMenuW(pm, MF_STRING, 2, L"Uninstall FrameShell...");
                 AppendMenuW(pm, MF_SEPARATOR, 0, nullptr);
@@ -1643,7 +1644,8 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr);
                     if (t) PostMessageW(t, WM_APP + 26, 0, 0);
                     CloseWin(h);
-                } else if (id == 2) Uninstall(h);
+                } else if (id == 4) TellSidebar(WM_APP + 23);
+                else if (id == 2) Uninstall(h);
                 else if (id == 3) ShellExecuteW(nullptr, L"open", kSiteUrl, nullptr, nullptr, SW_SHOWNORMAL);
                 return 0;
             }

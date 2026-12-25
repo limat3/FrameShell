@@ -2,9 +2,10 @@
 
 ## New
 
-- **Downloads button.** Next to the shelf: your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
+- **One search button.** It opens search with two more tabs, **Shelf** and **Downloads**, in the middle of the screen. Click a tab or press Tab; start typing to search. Alt+Space stays plain search.
 - **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Buttons to turn it off.)
-- **Shelf.** Drag files onto the shelf button on the bar to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
+- **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
+- **Downloads tab.** Your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
 
 ## Changed
 

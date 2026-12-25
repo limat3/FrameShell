@@ -280,9 +280,9 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - quickLook: true
   $name: Quick Look (press Space on a file in Explorer or on the desktop to preview it)
 - showDownloads: true
-  $name: Show the Downloads button (your newest downloads; open, drag out or send them)
+  $name: Downloads tab in the search button's panel (your newest downloads; open, drag out or send them)
 - showShelf: true
-  $name: Show the shelf button (hold files on the bar and send them to your phone with LocalSend)
+  $name: Shelf tab in the search button's panel (drop files on the button; open, drag out, zip or send them)
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
 - showWorkspaces: true
@@ -912,6 +912,12 @@ static std::vector<std::wstring> g_files;
 static std::vector<std::wstring> g_shelf;  // the files on the shelf, newest first
 static HWND g_shelfWnd;  // its popup, which also shows the newest downloads
 static bool g_shelfDl;
+static bool g_shelfDragging;  // the panel stays up while a file is dragged out of it
+static bool g_spotHub;        // the search box was opened from the bar button, with the Shelf and Downloads tabs
+static int g_spotTab;         // 0 Search, 1 Shelf, 2 Downloads
+static void DrawSpot(float anim = 1);
+static void HideSpot();
+static void OpenSpot(bool hub = false);
 static void ShelfLoad();
 namespace ql { static void Start(); }  // Quick Look
 
@@ -1023,7 +1029,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_SHELF, K_DOWNLOADS };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -5927,10 +5933,9 @@ static void DrawStrip(Strip& st) {
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
-        const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 || mini ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
-        const float dlLen = g_s.showDownloads ? item + gap : 0.f;
-        const float shLen = (g_s.showShelf ? item + gap : 0.f) + dlLen;  // Downloads and the shelf, right after search
-        aLen += sLen + shLen;
+        const bool finder = g_s.showShelf || g_s.showDownloads;  // the search button also opens the Shelf and Downloads
+        const float sBoxW = 96.f, sLen = !finder && (g_s.searchBtn == 0 || mini) ? 0.f : g_s.searchBtn == 2 && hz && !mini ? sBoxW + gap : item + gap;  // the search button before the apps
+        aLen += sLen;
         if (aLen > 0) aLen -= gap;
         if (noApps) aLen = 0;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
@@ -6233,7 +6238,7 @@ static void DrawStrip(Strip& st) {
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
         }
         if (noApps) { g_listRect = {}; g_nameSliding = false; } else {
-        float ay = bA.at + sLen + shLen, listTop = ay;
+        float ay = bA.at + sLen, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, (LONG)oy, (LONG)(appsEnd - 4), (LONG)(B + oy)};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -6265,25 +6270,17 @@ static void DrawStrip(Strip& st) {
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         if (sLen > 0) {  // search: a magnifier, alone or in a wide box; either opens Spotlight
-            const bool box = g_s.searchBtn == 2 && hz;
+            const bool box = g_s.searchBtn == 2 && hz && sLen > item + gap;
             const float sw = box ? sBoxW : item;
             D2D1_RECT_F srf = Rc(bA.at, cx - item / 2, bA.at + sw, cx + item / 2);
             int sid = AddHit(srf, K_SEARCH, 0);
             at(bA.at, bA.at + sw);
-            if (box || g_hover == sid) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
+            if (box || g_hover == sid || (g_spot.hwnd && g_spotHub)) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
             DrawIco(rt, IC_SEARCH, Pt(bA.at + item / 2, cx), tx, std::min(1.f, isz / 24));
             if (box) Text(rt, g_smallFmt, L"Search", Rc(bA.at + item - 4, cx - item / 2, bA.at + sw - 6, cx + item / 2), tx);
-        }
-        if (g_s.showShelf) {  // the shelf, next to search: drop files on it, click it for the list
-            const float y0 = bA.at + sLen;
-            D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-            int id = AddHit(rf, K_SHELF, 0);
-            at(y0, y0 + item);
-            if (g_hover == id || (g_shelfWnd && !g_shelfDl)) Tint(rt, rf, g_s.text, 0.12f, 12);
-            Text(rt, g_glyphFmt, L"\xE7B8", rf, tx);
-            if (!g_shelf.empty()) {
+            if (g_s.showShelf && !g_shelf.empty()) {  // how many files wait on the shelf
                 const float br = std::max(6.f, isz * 0.24f);
-                const D2D1_POINT_2F bc = Pt(y0 + 5 + isz - br + 1, cx + isz / 2 - br + 1);
+                const D2D1_POINT_2F bc = Pt(bA.at + 5 + isz - br + 1, cx + isz / 2 - br + 1);
                 ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
                 rt->CreateSolidColorBrush(g_s.accent, &fill);
                 rt->CreateSolidColorBrush(g_s.bg, &num);
@@ -6293,14 +6290,6 @@ static void DrawStrip(Strip& st) {
                 Rel(fill);
                 Rel(num);
             }
-        }
-        if (g_s.showDownloads) {  // the newest downloads, a click away
-            const float y0 = bA.at + sLen + shLen - dlLen;
-            D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-            int id = AddHit(rf, K_DOWNLOADS, 0);
-            at(y0, y0 + item);
-            if (g_hover == id || (g_shelfWnd && g_shelfDl)) Tint(rt, rf, g_s.text, 0.12f, 12);
-            Text(rt, g_glyphFmt, L"\xE896", rf, tx);
         }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
@@ -9740,6 +9729,7 @@ static void ShelfChanged() {
     ShelfSave();
     ShelfFill();
     Redraw();
+    if (g_spot.hwnd) DrawSpot();  // its tab shows the count
 }
 static std::vector<int> ShelfSelected(bool allIfNone) {
     std::vector<int> v;
@@ -9838,14 +9828,15 @@ static void ShelfDragOut() {  // to Explorer, an email, anywhere: always a copy,
     if (!ids.empty() && SUCCEEDED(SHCreateShellItemArrayFromIDLists((UINT)ids.size(), (PCIDLIST_ABSOLUTE_ARRAY)ids.data(), &arr)) &&
         SUCCEEDED(arr->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data)))) {
         DWORD effect = 0;
+        g_shelfDragging = true;
         SHDoDragDrop(g_shelfWnd, data, nullptr, DROPEFFECT_COPY | DROPEFFECT_LINK, &effect);
+        g_shelfDragging = false;
     }
     if (data) data->Release();
     if (arr) arr->Release();
     for (auto id : ids) CoTaskMemFree(id);
 }
 static void ShelfAct(int id) {
-    if (id == SH_CLOSE) { DestroyWindow(g_shelfWnd); return; }
     if (id == SH_SEND) ShelfSend(ShelfSelected(true));
     else if (id == SH_ZIP) ShelfZip(ShelfSelected(true));
     else if (id == SH_OPEN || id == SH_FOLDER) {
@@ -9865,6 +9856,17 @@ static void ShelfAct(int id) {
         for (int k = (int)v.size() - 1; k >= 0; k--) g_shelf.erase(g_shelf.begin() + v[k]);
         ShelfChanged();
     }
+}
+// Typing while a list has the focus goes to the search box; Tab moves to the next tab.
+static LRESULT CALLBACK ShelfKeys(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (g_spot.hwnd && m == WM_CHAR && (w == 8 || (w >= 32 && w != 127))) {
+        const HWND box = g_spot.hwnd;
+        SetForegroundWindow(box);
+        PostMessageW(box, WM_CHAR, w, l);
+        return 0;
+    }
+    if (g_spot.hwnd && m == WM_KEYDOWN && w == VK_TAB) { PostMessageW(g_spot.hwnd, WM_KEYDOWN, VK_TAB, l); return 0; }
+    return DefSubclassProc(h, m, w, l);
 }
 static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
@@ -9923,11 +9925,13 @@ static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ShelfChanged();
             return 0;
         }
-        case WM_NCHITTEST: {  // the top strip drags the window
-            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-            ScreenToClient(h, &p);
-            return p.y < MdS(44) ? HTCAPTION : HTCLIENT;
-        }
+        case WM_ACTIVATE:  // clicking away closes the whole panel
+            if (LOWORD(w) == WA_INACTIVE && g_spot.hwnd && (HWND)l != g_spot.hwnd && !g_shelfDragging) PostMessageW(h, WM_CLOSE, 0, 0);
+            return 0;
+        case WM_CLOSE:
+            HideSpot();
+            if (g_shelfWnd) DestroyWindow(g_shelfWnd);
+            return 0;
         case WM_DESTROY:
             g_shelfWnd = nullptr;
             DeleteObject(g_shelfFont);
@@ -9937,12 +9941,9 @@ static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProcW(h, m, w, l);
 }
-static void ShelfToggle(bool downloads = false) {
-    if (g_shelfWnd) {
-        const bool same = g_shelfDl == downloads;
-        DestroyWindow(g_shelfWnd);
-        if (same) return;
-    }
+static void ShelfShow(bool downloads) {  // the list under the search box
+    if (g_shelfWnd) DestroyWindow(g_shelfWnd);
+    if (!g_spot.hwnd) return;
     g_shelfDl = downloads;
     OleInitialize(nullptr);  // drag-out needs it
     INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_LISTVIEW_CLASSES};
@@ -9962,14 +9963,9 @@ static void ShelfToggle(bool downloads = false) {
     g_mdDpi = (int)GetDpiForSystem();
     g_shelfFont = CreateFontW(-MulDiv(10, g_mdDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_shelfBg = CreateSolidBrush(QtRgb(g_s.bg));
-    const int W = MdS(360), H = MdS(400);
-    POINT at{};
-    GetCursorPos(&at);
-    MONITORINFO mon{sizeof mon};
-    GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mon);
-    const int x = std::clamp((int)at.x + MdS(12), (int)mon.rcWork.left + MdS(8), (int)mon.rcWork.right - W - MdS(8));
-    const int y = std::clamp((int)at.y - H / 2, (int)mon.rcWork.top + MdS(8), (int)mon.rcWork.bottom - H - MdS(8));
-    g_shelfWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES, L"FsShelf", L"Shelf", WS_POPUP, x, y, W, H, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    const int W = g_spot.rc.right - g_spot.rc.left, H = MdS(256), lw = MulDiv(W, 96, g_mdDpi);  // as wide as the box above
+    g_shelfWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES, L"FsShelf", downloads ? L"Downloads" : L"Shelf", WS_POPUP,
+                                 g_spot.rc.left, g_spot.rc.bottom + 8, W, H, g_spot.hwnd, nullptr, GetModuleHandle(nullptr), nullptr);
     if (!g_shelfWnd) return;
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_shelfWnd, 20, &dark, sizeof(dark));
@@ -9979,10 +9975,9 @@ static void ShelfToggle(bool downloads = false) {
         SendMessageW(c, WM_SETFONT, (WPARAM)g_shelfFont, TRUE);
         return c;
     };
-    mk(L"STATIC", downloads ? L"Downloads" : L"Shelf", 0, 16, 14, 200, 22, 0);
-    mk(L"BUTTON", L"\x2715", BS_OWNERDRAW, 316, 8, 34, 30, SH_CLOSE);
-    mk(L"STATIC", downloads ? L"Nothing in Downloads yet." : L"Drag files here, or onto the shelf button.", SS_CENTER, 30, 150, 300, 40, SH_HINT);
-    HWND list = mk(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS, 10, 46, 340, 260, SH_LIST);
+    mk(L"STATIC", downloads ? L"Nothing in Downloads yet." : L"Drop files on the search button to keep them here.", SS_CENTER, 30, 110, lw - 60, 40, SH_HINT);
+    HWND list = mk(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS, 10, 10, lw - 20, 196, SH_LIST);
+    SetWindowSubclass(list, ShelfKeys, 1, 0);
     SHFILEINFOW fi{};
     ListView_SetImageList(list, (HIMAGELIST)SHGetFileInfoW(L"C:\\", 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON), LVSIL_SMALL);
     ListView_SetBkColor(list, QtRgb(g_s.bg));
@@ -9992,14 +9987,15 @@ static void ShelfToggle(bool downloads = false) {
     SetWindowTheme(list, L"DarkMode_Explorer", nullptr);
     LVCOLUMNW col{};
     col.mask = LVCF_WIDTH;
-    col.cx = MdS(318);
+    col.cx = MdS(lw - 42);
     SendMessageW(list, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
     SetWindowPos(GetDlgItem(g_shelfWnd, SH_HINT), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-    mk(L"BUTTON", L"Send to phone", WS_TABSTOP | BS_OWNERDRAW, 10, 314, 340, 36, SH_SEND);
-    mk(L"BUTTON", L"Zip", WS_TABSTOP | BS_OWNERDRAW, 10, 356, 80, 34, SH_ZIP);
-    mk(L"BUTTON", L"Open", WS_TABSTOP | BS_OWNERDRAW, 96, 356, 80, 34, SH_OPEN);
-    mk(L"BUTTON", L"Folder", WS_TABSTOP | BS_OWNERDRAW, 182, 356, 80, 34, SH_FOLDER);
-    mk(L"BUTTON", L"Clear", WS_TABSTOP | BS_OWNERDRAW, 268, 356, 82, 34, SH_REMOVE);
+    const int bw = (lw - 20 - 180 - 4 * 6) / 4;
+    mk(L"BUTTON", L"Send to phone", WS_TABSTOP | BS_OWNERDRAW, 10, 212, 180, 34, SH_SEND);
+    mk(L"BUTTON", L"Zip", WS_TABSTOP | BS_OWNERDRAW, 196, 212, bw, 34, SH_ZIP);
+    mk(L"BUTTON", L"Open", WS_TABSTOP | BS_OWNERDRAW, 196 + (bw + 6), 212, bw, 34, SH_OPEN);
+    mk(L"BUTTON", L"Folder", WS_TABSTOP | BS_OWNERDRAW, 196 + 2 * (bw + 6), 212, bw, 34, SH_FOLDER);
+    mk(L"BUTTON", L"Clear", WS_TABSTOP | BS_OWNERDRAW, 196 + 3 * (bw + 6), 212, bw, 34, SH_REMOVE);
     ShelfFill();
     ShowWindow(g_shelfWnd, SW_SHOW);
     SetForegroundWindow(g_shelfWnd);
@@ -12116,11 +12112,19 @@ static void ClearSpotIcons() {
     g_spotBmp.clear();
 }
 
-static void DrawSpot(float anim = 1) {
+static std::vector<int> SpotTabs() {
+    std::vector<int> v{0};
+    if (g_s.showShelf) v.push_back(1);
+    if (g_s.showDownloads) v.push_back(2);
+    return v;
+}
+
+static void DrawSpot(float anim) {
     if (!g_spot.hwnd) return;
     int total = (int)g_spotRes.size();
     int rows = std::min(total, kSpotVis);
-    int H = 66 + (rows ? rows * kSpotRow + 10 : 0);
+    const int top = g_spotHub && g_spotQ.empty() ? 110 : 66;  // the tabs show until you type
+    int H = top + (rows ? rows * kSpotRow + 10 : 0);
     if (H != g_spot.rc.bottom - g_spot.rc.top) {
         ClearSpotIcons();
         FreeBuffers(g_spot);
@@ -12161,6 +12165,17 @@ static void DrawSpot(float anim = 1) {
         float cx = std::min(62 + tm.widthIncludingTrailingWhitespace + 2, (float)kSpotW - 24);
         rt->DrawLine(D2D1::Point2F(cx, 21), D2D1::Point2F(cx, 45), ac, 2);
     }
+    if (top > 66) {
+        int n = 0;
+        for (int t : SpotTabs()) {
+            const float x = 16.f + 128.f * n++;
+            const D2D1_RECT_F r = D2D1::RectF(x, 68, x + 120, 100);
+            if (t == g_spotTab) rt->FillRoundedRectangle(D2D1::RoundedRect(r, 10, 10), sel);
+            std::wstring name = t == 0 ? L"Search" : t == 1 ? L"Shelf" : L"Downloads";
+            if (t == 1 && !g_shelf.empty()) name += L"  " + std::to_wstring(g_shelf.size());
+            Text(rt, g_panelFmt, name.c_str(), D2D1::RectF(x + 16, 68, x + 120, 100), t == g_spotTab ? tx : dim);
+        }
+    }
     if (rows) rt->DrawLine(D2D1::Point2F(16, 66), D2D1::Point2F(kSpotW - 16, 66), edge, 1);
     for (int i = 0; i < rows; i++) {
         const Entry& e = g_spotRes[g_spotTop + i];
@@ -12200,6 +12215,7 @@ static void DrawSpot(float anim = 1) {
 
 static void HideSpot() {
     if (!g_spot.hwnd) return;
+    if (g_shelfWnd) DestroyWindow(g_shelfWnd);
     KillTimer(g_spot.hwnd, 3);
     ClearSpotIcons();
     FreeBuffers(g_spot);
@@ -12207,9 +12223,17 @@ static void HideSpot() {
     g_spot.hwnd = nullptr;
 }
 
-static void OpenSpot() {
-    if (g_s.spotEverything && !g_spot.hwnd) { SendWinKey('S'); return; }  // the Start-menu search mod answers Win+S
+// Shows the list that goes with the tab; none while you are typing.
+static void SpotList() {
+    if (g_spotHub && g_spotQ.empty() && g_spotTab) ShelfShow(g_spotTab == 2);
+    else if (g_shelfWnd) { SetForegroundWindow(g_spot.hwnd); DestroyWindow(g_shelfWnd); }
+}
+
+static void OpenSpot(bool hub) {
+    if (!hub && g_s.spotEverything && !g_spot.hwnd) { SendWinKey('S'); return; }  // the Start-menu search mod answers Win+S
     if (g_spot.hwnd) { HideSpot(); return; }
+    g_spotHub = hub;
+    g_spotTab = 0;
     IndexApps();
     g_spotQ.clear();
     g_spotRes.clear();
@@ -12259,10 +12283,16 @@ static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_ACTIVATE:
-            if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_spotOpened > 400) HideSpot();
+            if (LOWORD(w) == WA_INACTIVE && GetTickCount64() - g_spotOpened > 400 && !(g_shelfWnd && (HWND)l == g_shelfWnd) && !g_shelfDragging) HideSpot();
             return 0;
         case WM_KEYDOWN:
             if (w == VK_ESCAPE) HideSpot();
+            else if (w == VK_TAB && g_spotHub && g_spotQ.empty()) {
+                const std::vector<int> t = SpotTabs();
+                g_spotTab = t[(std::find(t.begin(), t.end(), g_spotTab) - t.begin() + 1) % t.size()];
+                DrawSpot();
+                SpotList();
+            }
             else if (w == VK_DOWN && !g_spotRes.empty()) { g_spotSel = (g_spotSel + 1) % (int)g_spotRes.size(); SpotClamp(); DrawSpot(); }
             else if (w == VK_UP && !g_spotRes.empty()) { g_spotSel = (g_spotSel + (int)g_spotRes.size() - 1) % (int)g_spotRes.size(); SpotClamp(); DrawSpot(); }
             return 0;
@@ -12281,8 +12311,15 @@ static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             else return 0;
             SpotSearch();
             DrawSpot();
+            SpotList();
             return 0;
         case WM_LBUTTONDOWN: {
+            if (g_spotHub && g_spotQ.empty() && (short)HIWORD(l) >= 66 && (short)HIWORD(l) < 110) {  // a tab
+                const std::vector<int> t = SpotTabs();
+                const int n = ((short)LOWORD(l) - 16) / 128;
+                if ((short)LOWORD(l) >= 16 && n < (int)t.size()) { g_spotTab = t[n]; DrawSpot(); SpotList(); }
+                return 0;
+            }
             int row = ((short)HIWORD(l) - 72) / kSpotRow + g_spotTop;
             if ((short)HIWORD(l) >= 72 && row >= 0 && row < (int)g_spotRes.size()) { g_spotSel = row; SpotRun(); }
             return 0;
@@ -17329,8 +17366,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
                         else ClickApp(g_apps[hit.idx], false);
                     }
-                } else if (hit.kind == K_SHELF || hit.kind == K_DOWNLOADS) {
-                    ShelfToggle(hit.kind == K_DOWNLOADS);
                 } else if (hit.kind == K_FILE) {
                     if (hit.idx < (int)g_files.size()) {
                         const std::wstring& f = g_files[hit.idx];
@@ -17354,7 +17389,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (m == WM_LBUTTONUP && hit.kind == K_RAM) {
                     TogglePanelD(K_CPU, HitAnchor(hit.r), false);  // one flyout shows both
                 } else if (m == WM_LBUTTONUP && hit.kind == K_SEARCH) {
-                    OpenSpot();
+                    OpenSpot(g_s.showShelf || g_s.showDownloads);
                 } else if (m == WM_LBUTTONUP && hit.kind == K_WALL) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
@@ -17503,7 +17538,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 DragQueryPoint(d, &dp);
                 UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
                 const int on = HitTest(dp);
-                if (on >= 0 && g_hits[on].kind == K_SHELF) {  // dropped on the shelf: held there, not pinned
+                if (on >= 0 && g_s.showShelf && g_hits[on].kind == K_SEARCH) {  // dropped on the button: held there, not pinned
                     for (UINT i = 0; i < n; i++) {
                         WCHAR p[MAX_PATH];
                         if (DragQueryFileW(d, i, p, ARRAYSIZE(p))) ShelfAdd(p);

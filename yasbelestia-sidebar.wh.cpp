@@ -279,6 +279,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
 - quickLook: true
   $name: Quick Look (press Space on a file in Explorer or on the desktop to preview it)
+- showDownloads: true
+  $name: Show the Downloads button (your newest downloads; open, drag out or send them)
 - showShelf: true
   $name: Show the shelf button (hold files on the bar and send them to your phone with LocalSend)
 - showWallpaper: false
@@ -838,7 +840,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -908,7 +910,8 @@ static std::wstring StrSetting(PCWSTR name) {
 // Drop a file or folder on the sidebar to pin it, right-click to unpin.
 static std::vector<std::wstring> g_files;
 static std::vector<std::wstring> g_shelf;  // the files on the shelf, newest first
-static HWND g_shelfWnd;  // its popup
+static HWND g_shelfWnd;  // its popup, which also shows the newest downloads
+static bool g_shelfDl;
 static void ShelfLoad();
 namespace ql { static void Start(); }  // Quick Look
 
@@ -1020,7 +1023,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_SHELF };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_SHELF, K_DOWNLOADS };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1118,6 +1121,7 @@ static void LoadSettings() {
     g_s.notesKeep = flag(L"notesKeep");
     g_s.showShelf = flag(L"showShelf");
     g_s.quickLook = flag(L"quickLook");
+    g_s.showDownloads = flag(L"showDownloads");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
@@ -5924,7 +5928,8 @@ static void DrawStrip(Strip& st) {
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 || mini ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
-        const float shLen = g_s.showShelf ? item + gap : 0.f;  // the shelf button, right after search
+        const float dlLen = g_s.showDownloads ? item + gap : 0.f;
+        const float shLen = (g_s.showShelf ? item + gap : 0.f) + dlLen;  // Downloads and the shelf, right after search
         aLen += sLen + shLen;
         if (aLen > 0) aLen -= gap;
         if (noApps) aLen = 0;
@@ -6274,7 +6279,7 @@ static void DrawStrip(Strip& st) {
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
             int id = AddHit(rf, K_SHELF, 0);
             at(y0, y0 + item);
-            if (g_hover == id || g_shelfWnd) Tint(rt, rf, g_s.text, 0.12f, 12);
+            if (g_hover == id || (g_shelfWnd && !g_shelfDl)) Tint(rt, rf, g_s.text, 0.12f, 12);
             Text(rt, g_glyphFmt, L"\xE7B8", rf, tx);
             if (!g_shelf.empty()) {
                 const float br = std::max(6.f, isz * 0.24f);
@@ -6288,6 +6293,14 @@ static void DrawStrip(Strip& st) {
                 Rel(fill);
                 Rel(num);
             }
+        }
+        if (g_s.showDownloads) {  // the newest downloads, a click away
+            const float y0 = bA.at + sLen + shLen - dlLen;
+            D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
+            int id = AddHit(rf, K_DOWNLOADS, 0);
+            at(y0, y0 + item);
+            if (g_hover == id || (g_shelfWnd && g_shelfDl)) Tint(rt, rf, g_s.text, 0.12f, 12);
+            Text(rt, g_glyphFmt, L"\xE896", rf, tx);
         }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
@@ -9660,22 +9673,61 @@ static void ShelfLoad() {
         line.clear();
     }
 }
+static std::vector<std::wstring> g_dl;  // the newest downloads, read when the popup opens
+static std::vector<std::wstring>& ShelfList() { return g_shelfDl ? g_dl : g_shelf; }
+static std::wstring DownloadsDir() {
+    PWSTR p = nullptr;
+    std::wstring r;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) r = p;
+    CoTaskMemFree(p);
+    return r;
+}
+// Files only, newest first; half-finished ones are left out. depth: into the month and website folders when downloads are sorted.
+static void DownloadsScan(const std::wstring& dir, int depth, std::vector<std::pair<ULONGLONG, std::wstring>>& out, int& left) {
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (f.cFileName[0] == L'.' || (f.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+        const std::wstring p = dir + L"\\" + f.cFileName;
+        if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (depth > 0) DownloadsScan(p, depth - 1, out, left); continue; }
+        PCWSTR e = PathFindExtensionW(f.cFileName);
+        if (!_wcsicmp(e, L".crdownload") || !_wcsicmp(e, L".part") || !_wcsicmp(e, L".partial") || !_wcsicmp(e, L".tmp")) continue;
+        auto t = [](FILETIME x) { return ((ULONGLONG)x.dwHighDateTime << 32) | x.dwLowDateTime; };
+        out.push_back({std::max(t(f.ftCreationTime), t(f.ftLastWriteTime)), p});
+    } while (--left > 0 && FindNextFileW(h, &f));  // shortcut: looks at 5000 entries at most, so a huge folder cannot stall the bar
+    FindClose(h);
+}
+static void DownloadsLoad(const std::wstring& dir) {
+    std::vector<std::pair<ULONGLONG, std::wstring>> all;
+    int left = 5000;
+    DownloadsScan(dir, g_s.dlOrg ? 2 : 0, all, left);
+    std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first > b.first; });
+    g_dl.clear();
+    for (size_t i = 0; i < all.size() && i < 20; i++) g_dl.push_back(all[i].second);
+}
+static void ShelfButton() {  // the last button: take off the shelf, or (on Downloads) put on it
+    const bool none = ListView_GetNextItem(GetDlgItem(g_shelfWnd, SH_LIST), -1, LVNI_SELECTED) < 0;
+    SetDlgItemTextW(g_shelfWnd, SH_REMOVE, g_shelfDl ? L"To shelf" : none ? L"Clear" : L"Remove");
+    EnableWindow(GetDlgItem(g_shelfWnd, SH_REMOVE), !g_shelfDl || (!none && g_s.showShelf));
+}
 static void ShelfFill() {  // the list in the popup follows the shelf
     if (!g_shelfWnd) return;
     HWND l = GetDlgItem(g_shelfWnd, SH_LIST);
     ListView_DeleteAllItems(l);
-    for (int i = 0; i < (int)g_shelf.size(); i++) {
+    const std::vector<std::wstring>& v = ShelfList();
+    for (int i = 0; i < (int)v.size(); i++) {
         SHFILEINFOW fi{};
-        SHGetFileInfoW(g_shelf[i].c_str(), 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
+        SHGetFileInfoW(v[i].c_str(), 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
         LVITEMW it{};
         it.mask = LVIF_TEXT | LVIF_IMAGE;
         it.iItem = i;
         it.iImage = fi.iIcon;
-        it.pszText = (LPWSTR)PathFindFileNameW(g_shelf[i].c_str());
+        it.pszText = (LPWSTR)PathFindFileNameW(v[i].c_str());
         SendMessageW(l, LVM_INSERTITEMW, 0, (LPARAM)&it);
     }
-    ShowWindow(GetDlgItem(g_shelfWnd, SH_HINT), g_shelf.empty() ? SW_SHOW : SW_HIDE);
-    SetDlgItemTextW(g_shelfWnd, SH_REMOVE, L"Clear");
+    ShowWindow(GetDlgItem(g_shelfWnd, SH_HINT), v.empty() ? SW_SHOW : SW_HIDE);
+    ShelfButton();
 }
 static void ShelfAdd(const std::wstring& path) {
     if (path.empty() || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
@@ -9692,8 +9744,8 @@ static void ShelfChanged() {
 static std::vector<int> ShelfSelected(bool allIfNone) {
     std::vector<int> v;
     HWND l = GetDlgItem(g_shelfWnd, SH_LIST);
-    for (int i = -1; (i = ListView_GetNextItem(l, i, LVNI_SELECTED)) >= 0;) if (i < (int)g_shelf.size()) v.push_back(i);
-    if (v.empty() && allIfNone) for (int i = 0; i < (int)g_shelf.size(); i++) v.push_back(i);
+    for (int i = -1; (i = ListView_GetNextItem(l, i, LVNI_SELECTED)) >= 0;) if (i < (int)ShelfList().size()) v.push_back(i);
+    if (v.empty() && allIfNone && !g_shelfDl) for (int i = 0; i < (int)ShelfList().size(); i++) v.push_back(i);  // never all of Downloads at once
     return v;
 }
 static std::wstring LocalSendExe() {
@@ -9753,7 +9805,7 @@ static void ShelfSend(const std::vector<int>& v) {
     const std::wstring exe = LocalSendExe();
     if (exe.empty()) { ToastText(L"LocalSend is not installed. Click to get it.", L"https://localsend.org/download"); return; }
     std::wstring cmd = L"\"" + exe + L"\"";
-    for (int i : v) cmd += L" \"" + g_shelf[i] + (g_shelf[i].back() == L'\\' ? L"\\\"" : L"\"");  // a drive's trailing \ must not eat the quote
+    for (int i : v) cmd += L" \"" + ShelfList()[i] + (ShelfList()[i].back() == L'\\' ? L"\\\"" : L"\"");  // a drive's trailing \ must not eat the quote
     if (!ShelfRun(cmd)) ToastText(L"LocalSend could not be started. Too many files? Try zipping them.");
 }
 static std::wstring PsQuote(const std::wstring& s) {  // a PowerShell 'literal'; curly single quotes end it too
@@ -9771,7 +9823,7 @@ static void ShelfZip(const std::vector<int>& v) {
     swprintf_s(name, L"\\Shelf-%04d%02d%02d-%02d%02d%02d.zip", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     g_shelfZipPath = std::wstring(dir) + name;
     std::wstring cmd = L"powershell.exe -NoProfile -WindowStyle Hidden -Command \"Compress-Archive -DestinationPath " + PsQuote(g_shelfZipPath) + L" -LiteralPath ";
-    for (size_t i = 0; i < v.size(); i++) cmd += (i ? L"," : L"") + PsQuote(g_shelf[v[i]]);
+    for (size_t i = 0; i < v.size(); i++) cmd += (i ? L"," : L"") + PsQuote(ShelfList()[v[i]]);
     cmd += L"\"";
     if (!ShelfRun(cmd, &g_shelfZip, CREATE_NO_WINDOW)) ToastText(L"The zip could not be made. Try fewer files.");
 }
@@ -9779,7 +9831,7 @@ static void ShelfDragOut() {  // to Explorer, an email, anywhere: always a copy,
     std::vector<PIDLIST_ABSOLUTE> ids;
     for (int i : ShelfSelected(false)) {
         PIDLIST_ABSOLUTE id = nullptr;
-        if (SUCCEEDED(SHParseDisplayName(g_shelf[i].c_str(), nullptr, &id, 0, nullptr))) ids.push_back(id);
+        if (SUCCEEDED(SHParseDisplayName(ShelfList()[i].c_str(), nullptr, &id, 0, nullptr))) ids.push_back(id);
     }
     IShellItemArray* arr = nullptr;
     IDataObject* data = nullptr;
@@ -9798,10 +9850,16 @@ static void ShelfAct(int id) {
     else if (id == SH_ZIP) ShelfZip(ShelfSelected(true));
     else if (id == SH_OPEN || id == SH_FOLDER) {
         const std::vector<int> v = ShelfSelected(true);
+        if (id == SH_FOLDER && g_shelfDl && ShelfSelected(false).empty()) { ShellExecuteW(nullptr, L"open", DownloadsDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
         if (v.empty()) return;
-        const std::wstring f = g_shelf[v[0]], arg = L"/select,\"" + f + L"\"";
+        const std::wstring f = ShelfList()[v[0]], arg = L"/select,\"" + f + L"\"";
         if (id == SH_OPEN) ShellExecuteW(nullptr, L"open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         else ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+    } else if (id == SH_REMOVE && g_shelfDl) {  // onto the shelf
+        const std::vector<int> v = ShelfSelected(false);
+        for (int k = (int)v.size() - 1; k >= 0; k--) ShelfAdd(g_dl[v[k]]);
+        ShelfSave();
+        Redraw();
     } else if (id == SH_REMOVE) {  // off the shelf only: the files themselves are not touched
         const std::vector<int> v = ShelfSelected(true);
         for (int k = (int)v.size() - 1; k >= 0; k--) g_shelf.erase(g_shelf.begin() + v[k]);
@@ -9847,11 +9905,11 @@ static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (n->idFrom != SH_LIST) return 0;
             if (n->code == LVN_BEGINDRAG) ShelfDragOut();
             else if (n->code == NM_DBLCLK) { if (!ShelfSelected(false).empty()) ShelfAct(SH_OPEN); }
-            else if (n->code == LVN_ITEMCHANGED) SetDlgItemTextW(h, SH_REMOVE, ShelfSelected(false).empty() ? L"Clear" : L"Remove");
+            else if (n->code == LVN_ITEMCHANGED) ShelfButton();
             else if (n->code == LVN_KEYDOWN) {
                 const WORD key = ((const NMLVKEYDOWN*)l)->wVKey;
                 if (key == VK_ESCAPE) PostMessageW(h, WM_CLOSE, 0, 0);
-                else if (key == VK_DELETE && !ShelfSelected(false).empty()) ShelfAct(SH_REMOVE);
+                else if (key == VK_DELETE && !g_shelfDl && !ShelfSelected(false).empty()) ShelfAct(SH_REMOVE);  // never on Downloads
             }
             return 0;
         }
@@ -9879,8 +9937,13 @@ static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProcW(h, m, w, l);
 }
-static void ShelfToggle() {
-    if (g_shelfWnd) { DestroyWindow(g_shelfWnd); return; }
+static void ShelfToggle(bool downloads = false) {
+    if (g_shelfWnd) {
+        const bool same = g_shelfDl == downloads;
+        DestroyWindow(g_shelfWnd);
+        if (same) return;
+    }
+    g_shelfDl = downloads;
     OleInitialize(nullptr);  // drag-out needs it
     INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_LISTVIEW_CLASSES};
     InitCommonControlsEx(&ic);
@@ -9895,6 +9958,7 @@ static void ShelfToggle() {
         reg = true;
     }
     ShelfLoad();
+    if (downloads) DownloadsLoad(DownloadsDir());
     g_mdDpi = (int)GetDpiForSystem();
     g_shelfFont = CreateFontW(-MulDiv(10, g_mdDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     g_shelfBg = CreateSolidBrush(QtRgb(g_s.bg));
@@ -9915,9 +9979,9 @@ static void ShelfToggle() {
         SendMessageW(c, WM_SETFONT, (WPARAM)g_shelfFont, TRUE);
         return c;
     };
-    mk(L"STATIC", L"Shelf", 0, 16, 14, 200, 22, 0);
+    mk(L"STATIC", downloads ? L"Downloads" : L"Shelf", 0, 16, 14, 200, 22, 0);
     mk(L"BUTTON", L"\x2715", BS_OWNERDRAW, 316, 8, 34, 30, SH_CLOSE);
-    mk(L"STATIC", L"Drag files here, or onto the shelf button.", SS_CENTER, 30, 150, 300, 40, SH_HINT);
+    mk(L"STATIC", downloads ? L"Nothing in Downloads yet." : L"Drag files here, or onto the shelf button.", SS_CENTER, 30, 150, 300, 40, SH_HINT);
     HWND list = mk(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS, 10, 46, 340, 260, SH_LIST);
     SHFILEINFOW fi{};
     ListView_SetImageList(list, (HIMAGELIST)SHGetFileInfoW(L"C:\\", 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON), LVSIL_SMALL);
@@ -9990,6 +10054,7 @@ static void ShelfTick() {
         GetExitCodeProcess(g_shelfZip, &code);
         CloseHandle(g_shelfZip);
         g_shelfZip = nullptr;
+        if (g_shelfWnd && g_shelfDl) DownloadsLoad(DownloadsDir());
         if (!code && GetFileAttributesW(g_shelfZipPath.c_str()) != INVALID_FILE_ATTRIBUTES) { ShelfAdd(g_shelfZipPath); ShelfChanged(); }
         else ToastText(L"The zip could not be made.");
     }
@@ -17264,8 +17329,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
                         else ClickApp(g_apps[hit.idx], false);
                     }
-                } else if (hit.kind == K_SHELF) {
-                    ShelfToggle();
+                } else if (hit.kind == K_SHELF || hit.kind == K_DOWNLOADS) {
+                    ShelfToggle(hit.kind == K_DOWNLOADS);
                 } else if (hit.kind == K_FILE) {
                     if (hit.idx < (int)g_files.size()) {
                         const std::wstring& f = g_files[hit.idx];

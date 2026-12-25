@@ -82,6 +82,7 @@
 {L"showWeather", L"false"},
 {L"notesKeep", L"false"},
 {L"quickLook", L"true"},
+{L"showDownloads", L"true"},
 {L"showShelf", L"true"},
 {L"showWallpaper", L"false"},
 {L"showWorkspaces", L"true"},

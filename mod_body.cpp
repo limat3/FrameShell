@@ -292,6 +292,13 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: LocalSend button on the bar (opens LocalSend; shown when it is installed)
 - localSendStart: true
   $name: Start LocalSend with FrameShell, hidden in the tray
+- genie: medium
+  $name: Genie (a minimised window pours into its icon, and back out)
+  $options:
+  - off: Off (the Windows animation)
+  - slow: Slow
+  - medium: Medium
+  - fast: Fast
 - island: true
   $name: Dynamic Island (a pill at the top centre for music, volume, brightness, timers, meetings and battery)
 - quickLook: true
@@ -888,6 +895,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
+    int genie = 0;  // the minimise animation: how long it takes in ms, 0 off
     int dock = 0;  // the apps dock: 0 off, 1 left, 2 bottom
     int batStyle = 0, searchBtn = 1;  // 0 off, 1 icon, 2 box
     bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
@@ -1123,6 +1131,7 @@ static void LoadSettings() {
         g_s.barSide = bs == L"right" ? 2 : bs == L"top" ? 1 : bs == L"bottom" ? 3 : 0;
         { const std::wstring d = StrSetting(L"dock"); g_s.dock = d == L"left" ? 1 : d == L"bottom" ? 2 : 0; }
         g_s.dockPlank = StrSetting(L"dockStyle") == L"plank";
+        { const std::wstring m = StrSetting(L"genie"); g_s.genie = m == L"off" ? 0 : m == L"slow" ? 750 : m == L"fast" ? 320 : 500; }
         if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
         g_s.barRight = g_s.barSide == 2;
         g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
@@ -3292,6 +3301,7 @@ static void CycleWindows(int dir) {
     SetEvent(g_jobEv);
 }
 
+static bool GeniePour(HWND h);
 static void ClickApp(const App& a, bool middle) {
     if (a.wins.empty() || middle) {
         if (!a.exe.empty()) {
@@ -3302,7 +3312,7 @@ static void ClickApp(const App& a, bool middle) {
     }
     HWND top = a.wins[0];
     if (a.active && !IsIconic(top)) ShowWindowAsync(GetForegroundWindow(), SW_MINIMIZE);
-    else FocusSoon(top);
+    else if (!GeniePour(top)) FocusSoon(top);
 }
 
 // ---------------------------------------------------------------- drawing
@@ -17797,6 +17807,197 @@ static void Tick() {
 }
 }  // namespace dk
 
+// ---------------------------------------------------------------- the genie
+// A window that is minimised pours into its icon on the dock or bar, and pours back out when you click it. Windows has no
+// way to swap its own animation, so that is switched off meanwhile and the window's live preview (which Windows keeps for
+// minimised windows too) is drawn in thin strips on a see-through sheet of our own: nothing is captured or copied.
+namespace gn {
+static bool full;
+static const int kStrips = 60, kMost = 4;
+struct Anim { HWND src, over; RECT from; POINT to; int size; ULONGLONG start; bool back, hold; HTHUMBNAIL th[kStrips]; SIZE z; };
+static std::vector<Anim*> running;
+static std::map<HWND, RECT> seen;  // where each window was last seen, on the screen
+static HWINEVENTHOOK hook;
+static ANIMATIONINFO was;
+static UINT_PTR timer;
+static void CALLBACK Step(HWND, UINT, UINT_PTR, DWORD);
+
+static void Note(HWND h) {  // remembered while it is still open: a minimised window no longer says where it was
+    RECT r;
+    if (h && !IsIconic(h) && IsWindowVisible(h) && SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) && r.right > r.left) seen[h] = r;
+}
+static RECT WhereWas(HWND h) {
+    if (auto it = seen.find(h); it != seen.end()) return it->second;
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi);
+    WINDOWPLACEMENT wp{sizeof wp};
+    if (!GetWindowPlacement(h, &wp) || (wp.flags & WPF_RESTORETOMAXIMIZED)) return mi.rcWork;
+    RECT r = wp.rcNormalPosition;
+    OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    return r;
+}
+// The middle of the app's icon on the dock, else on the bar, else the bottom of the screen; size is the icon's width.
+static POINT IconOf(HWND h, int& size) {
+    const float sc = std::max(GetDpiForSystem() / 96.f, 1.f);
+    int idx = -1;
+    for (size_t i = 0; i < g_apps.size(); i++)
+        for (HWND x : g_apps[i].wins) if (x == h) idx = (int)i;
+    size = (int)(36 * sc);
+    if (idx >= 0 && dk::st.hwnd)
+        for (auto& c : dk::cells)
+            if (c.key == g_apps[idx].key) {
+                const float m = (c.a + c.b) / 2 * dk::scale;
+                const int in = (int)(32 * dk::scale) + g_s.frameWidth;
+                size = (int)(40 * dk::scale);
+                return dk::bottom ? POINT{dk::st.rc.left + (LONG)m, g_mon.bottom - in} : POINT{g_mon.left + in, dk::st.rc.top + (LONG)m};
+            }
+    if (idx >= 0)
+        for (auto& t : g_hits)
+            if (t.kind == K_APP && t.idx == idx)
+                return {g_strips[0].rc.left + (t.r.left + t.r.right) / 2, g_strips[0].rc.top + (t.r.top + t.r.bottom) / 2};
+    return {(g_mon.left + g_mon.right) / 2, g_mon.bottom - 4};
+}
+static float Smooth(float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); }
+// One picture of the pour: t 0 is the window where it stands, 1 is all of it gone into the icon.
+static void Draw(Anim& a, float t) {
+    RECT o;
+    GetWindowRect(a.over, &o);
+    const float cx = (a.from.left + a.from.right) / 2.f, cy = (a.from.top + a.from.bottom) / 2.f;
+    const bool up = fabsf(a.to.y - cy) >= fabsf(a.to.x - cx);  // the icon is mostly below or above, else to a side
+    const float sign = (up ? a.to.y - cy : a.to.x - cx) >= 0 ? 1.f : -1.f;
+    const float far_ = up ? (sign > 0 ? a.from.top : a.from.bottom) : (sign > 0 ? a.from.left : a.from.right);
+    const float len = up ? a.from.bottom - a.from.top : a.from.right - a.from.left;
+    const float dist = std::max(1.f, fabsf((up ? a.to.y : a.to.x) - far_));
+    const float lo = up ? a.from.left : a.from.top, hi = up ? a.from.right : a.from.bottom;
+    const float aim = up ? a.to.x : a.to.y, half = a.size / 2.f;
+    const float bend = Smooth(t / .45f), slide = Smooth((t - .25f) / .75f);  // first the sides curve in, then it goes down the funnel
+    const int src = up ? a.z.cy : a.z.cx;
+    for (int i = 0; i < kStrips; i++) {
+        if (!a.th[i]) continue;
+        const float u0 = (float)i / kStrips, u1 = (float)(i + 1) / kStrips;  // 0 = the end farthest from the icon
+        const float p0 = std::min(u0 * len + slide * dist, dist), p1 = std::min(u1 * len + slide * dist, dist);
+        DWM_THUMBNAIL_PROPERTIES tp{};
+        tp.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_RECTSOURCE | DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY;
+        const float k = bend * Smooth((p0 + p1) / 2 / dist);
+        const float q0 = lo + (aim - half - lo) * k, q1 = hi + (aim + half - hi) * k;
+        const float m0 = far_ + sign * p0, m1 = far_ + sign * p1;
+        const LONG d0 = lroundf(std::min(m0, m1)), d1 = lroundf(std::max(m0, m1));
+        const float shown = (p1 - p0) / len;  // the part of this slice that has not gone in yet
+        float s0 = u0 * src, s1 = (u0 + shown) * src;
+        if (sign < 0) { const float x = src - s1; s1 = src - s0; s0 = x; }
+        tp.fVisible = d1 > d0 && s1 - s0 >= .5f;
+        tp.opacity = (BYTE)(255 * (1 - Smooth((t - .85f) / .15f) * .7f));
+        const LONG a0 = lroundf(s0), a1 = std::max(a0 + 1, (LONG)lroundf(s1));
+        tp.rcSource = up ? RECT{0, a0, a.z.cx, a1} : RECT{a0, 0, a1, a.z.cy};
+        tp.rcDestination = up ? RECT{lroundf(q0) - o.left, d0 - o.top, lroundf(q1) - o.left, d1 - o.top}
+                              : RECT{d0 - o.left, lroundf(q0) - o.top, d1 - o.left, lroundf(q1) - o.top};
+        DwmUpdateThumbnailProperties(a.th[i], &tp);
+    }
+}
+static void End(Anim* a) {
+    for (HTHUMBNAIL t : a->th) if (t) DwmUnregisterThumbnail(t);
+    DestroyWindow(a->over);
+    delete a;
+}
+// false: not taken on, so the caller does what it would have done anyway
+static bool Begin(HWND h, bool back) {
+    if (!g_s.genie || (int)running.size() >= kMost || full || !IsWindow(h)) return false;
+    for (Anim* a : running) if (a->src == h) return true;
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = DefWindowProcW;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsGenie";
+        wc.hbrBackground = CreateSolidBrush(RGB(1, 0, 1));  // the colour that is seen through
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    Anim* a = new Anim{};
+    a->src = h;
+    a->back = back;
+    a->from = WhereWas(h);
+    a->to = IconOf(h, a->size);
+    a->over = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, L"FsGenie", L"", WS_POPUP,
+                              0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!a->over) { delete a; return false; }
+    SetLayeredWindowAttributes(a->over, RGB(1, 0, 1), 255, LWA_COLORKEY);
+    RECT all{a->to.x - a->size, a->to.y - a->size, a->to.x + a->size, a->to.y + a->size};
+    UnionRect(&all, &all, &a->from);
+    SetWindowPos(a->over, HWND_TOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOACTIVATE);
+    bool ok = true;
+    for (int i = 0; ok && i < kStrips; i++) ok = SUCCEEDED(DwmRegisterThumbnail(a->over, h, &a->th[i]));
+    ok = ok && SUCCEEDED(DwmQueryThumbnailSourceSize(a->th[0], &a->z)) && a->z.cx > 0 && a->z.cy > 0;
+    if (!ok) { End(a); return false; }
+    // the preview is the window's own size: centred on where it stood, its top where the top was
+    const int left = (a->from.left + a->from.right - a->z.cx) / 2;
+    a->from = {left, a->from.top, left + a->z.cx, a->from.top + a->z.cy};
+    Draw(*a, back ? 1.f : 0.f);
+    ShowWindow(a->over, SW_SHOWNA);
+    UpdateWindow(a->over);
+    a->start = GetTickCount64();
+    running.push_back(a);
+    if (!timer) timer = SetTimer(nullptr, 0, 10, Step);
+    return true;
+}
+static void CALLBACK Step(HWND, UINT, UINT_PTR, DWORD) {
+    const ULONGLONG now = GetTickCount64();
+    for (size_t i = 0; i < running.size();) {
+        Anim* a = running[i];
+        const float t = (now - a->start) / (float)std::max(1, g_s.genie);
+        if (a->hold) {  // held a moment so nothing blinks
+            if (now - a->start < 90) { i++; continue; }
+            End(a);
+            running.erase(running.begin() + i);
+            continue;
+        }
+        if (t < 1 && IsWindow(a->src)) { Draw(*a, a->back ? 1 - t : t); i++; continue; }
+        if (a->back && IsWindow(a->src) && IsIconic(a->src)) {  // now the real window, under the last picture of it
+            FocusSoon(a->src);
+            Draw(*a, 0);
+            a->back = false;
+            a->hold = true;
+            a->start = now;
+            i++;
+            continue;
+        }
+        End(a);
+        running.erase(running.begin() + i);
+    }
+    if (running.empty() && timer) { KillTimer(nullptr, timer); timer = 0; }
+}
+static void CALLBACK Event(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG child, DWORD, DWORD) {
+    if (obj != OBJID_WINDOW || child != CHILDID_SELF || !h) return;
+    if (ev == EVENT_SYSTEM_MINIMIZESTART && IsTaskbarWindow(h)) Begin(h, false);
+    else if (ev == EVENT_SYSTEM_FOREGROUND || ev == EVENT_SYSTEM_MOVESIZEEND) Note(h);
+}
+static void Stop() {
+    if (!hook) return;
+    UnhookWinEvent(hook);
+    hook = nullptr;
+    for (Anim* a : running) { if (a->back && IsWindow(a->src)) FocusSoon(a->src); End(a); }
+    running.clear();
+    if (timer) { KillTimer(nullptr, timer); timer = 0; }
+    seen.clear();
+    SystemParametersInfoW(SPI_SETANIMATION, sizeof was, &was, 0);  // Windows' own animation back
+}
+static void Tick() {  // once a second from the bar
+    if (!g_s.genie) { Stop(); return; }
+    if (!hook) {
+        hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, Event, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        if (!hook) return;
+        was = {sizeof was};
+        SystemParametersInfoW(SPI_GETANIMATION, sizeof was, &was, 0);
+        ANIMATIONINFO off{sizeof off, 0};
+        SystemParametersInfoW(SPI_SETANIMATION, sizeof off, &off, 0);  // not saved: signing out brings it back whatever happens
+    }
+    Note(GetForegroundWindow());
+    for (auto it = seen.begin(); it != seen.end();) it = IsWindow(it->first) ? std::next(it) : seen.erase(it);
+}
+static bool Pour(HWND h) { return hook && IsIconic(h) && Begin(h, true); }
+}  // namespace gn
+
+static bool GeniePour(HWND h) { return gn::Pour(h); }
 static void PollHotCorner() {
     BarAutoHide();
     static int tb;
@@ -18238,7 +18439,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ShowMore(fs);
                 ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
-                dk::full = full;
+                dk::full = gn::full = full;
+                gn::Tick();
                 dk::Tick();
                 isl::full = full || g_sw;  // and not over the window switcher
                 isl::Tick();
@@ -18582,6 +18784,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     isl::Stop();
+    gn::Stop();
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

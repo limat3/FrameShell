@@ -37,7 +37,7 @@
   <h1>Make your desktop yours. Then get things done.</h1>
   <p class="lead">FrameShell puts a slim bar and a thin frame where the Windows 11 taskbar was. Change how all of it looks in one click, and find, switch and tidy your windows without hunting for them.</p>
   <p class="cta">
-    <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.11</a>
+    <a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.12</a>
     <a class="btn ghost" href="https://github.com/limat3/FrameShell">Source on GitHub</a>
   </p>
   <p class="note">Free. Unzip it and run <code>frameshell.exe</code>; nothing to install. <a href="https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4">Watch the demo video</a> (an early version).</p>
@@ -60,7 +60,7 @@
     </figcaption>
   </figure>
   <dl class="facts">
-    <div><dt>Version</dt><dd>2.1.11</dd></div>
+    <div><dt>Version</dt><dd>2.1.12</dd></div>
     <div><dt>Built with</dt><dd>C++ and Direct2D, no runtime</dd></div>
     <div><dt>Files</dt><dd>frameshell, settings, fsindex</dd></div>
     <div><dt>Runs on</dt><dd>Windows 11, three CPU types</dd></div>
@@ -105,10 +105,10 @@
 
   <article class="wide">
     <h3>A clock on your wallpaper that dances to your music</h3>
-    <p>A big clock, a glass card or a round music disc, with the date, weather, battery and volume. The music visualizer listens to what the PC plays, never to the microphone, and can also run on the bar or along the frame.</p>
+    <p>A date poster, a glass card or a round music disc, with the date, weather, battery and volume. The music visualizer listens to what the PC plays, never to the microphone, and can also run on the bar or along the frame.</p>
     <div class="g3">
       <figure><img src="img/widget-disc.webp" alt="The music disc: clock, song, play buttons and a ring of moving bars." width="840" height="560" loading="lazy"><figcaption>Music disc</figcaption></figure>
-      <figure><img src="img/widget-bigclock.webp" alt="The big clock with the date, the temperature and music bars under it." width="840" height="560" loading="lazy"><figcaption>Big clock</figcaption></figure>
+      <figure><img src="img/widget-bigclock.webp" alt="The date poster: a tall day number with the month across it, the time under it and music bars above." width="840" height="560" loading="lazy"><figcaption>Date poster</figcaption></figure>
       <figure><img src="img/widget-card.webp" alt="The glass card with the clock and music bars." width="840" height="560" loading="lazy"><figcaption>Glass card</figcaption></figure>
     </div>
   </article>
@@ -144,11 +144,11 @@
     <div><dt>Little traveller</dt><dd>18 figures, a random one, or your own PNG pictures.</dd></div>
     <div><dt>Cursor trail</dt><dd>16 styles, or a random one each start.</dd></div>
     <div><dt>Wallpaper engine</dt><dd>Changes the wallpaper on a timer with a fade, wipe, grow or slide. Pick by hand from a filmstrip.</dd></div>
-    <div><dt>Desktop clock</dt><dd>Big clock, glass card or music disc, with weather, battery, volume and your pins.</dd></div>
+    <div><dt>Desktop clock</dt><dd>Date poster, glass card or music disc, with weather, battery, volume and your pins.</dd></div>
     <div><dt>Music visualizer</dt><dd>Rounded bars, mirrored bars, waveform, filled wave or dots; in the clock, on the bar or on the frame.</dd></div>
     <div><dt>Switcher styles</dt><dd>19 ways for your windows to fly past.</dd></div>
     <div><dt>Sounds</dt><dd>Soft, glass or retro, and a typing sound. Off by default.</dd></div>
-    <div><dt>Dark settings</dt><dd>The settings window in pure black and electric purple, or light.</dd></div>
+    <div><dt>Dark settings</dt><dd>The settings window light in a macOS-like look, or pure black.</dd></div>
   </dl>
 </section>
 
@@ -222,11 +222,16 @@
 
   <h3 class="all">Everything for getting work done</h3>
   <dl class="list">
+    <div><dt>Dock</dt><dd>Your apps at the left or bottom: full length or a floating plank, with magnifying icons.</dd></div>
+    <div><dt>Genie</dt><dd>A minimised window pours into its icon, and back out when you click it.</dd></div>
+    <div><dt>Dynamic Island</dt><dd>Music, volume, timers and meeting reminders in a pill at the top of the screen.</dd></div>
+    <div><dt>Shelf and Downloads</dt><dd>Hold files, zip them or send them to your phone with LocalSend. Your newest downloads, one click away.</dd></div>
+    <div><dt>Quick Look</dt><dd>Press Space on a file in Explorer or on the desktop to see it.</dd></div>
     <div><dt>Apps on the bar</dt><dd>Pin by dragging. Scroll to cycle windows and browser tabs, middle-click to close.</dd></div>
     <div><dt>App menu</dt><dd>CPU and memory use, always on top, end task and window controls.</dd></div>
     <div><dt>Pinned files and folders</dt><dd>Drag them onto the bar, or open them from one menu.</dd></div>
     <div><dt>Quick settings</dt><dd>Sound, microphone, brightness, Wi-Fi, Bluetooth, battery and media, each with its own menu.</dd></div>
-    <div><dt>Live buttons</dt><dd>CPU, memory, disk, temperature, power, network with totals for this Wi-Fi connection, weather, AI usage, quick launch.</dd></div>
+    <div><dt>Live buttons</dt><dd>CPU, memory, disk, temperature, power, network with totals for this Wi-Fi connection, weather, quick launch.</dd></div>
     <div><dt>Window switcher</dt><dd>Three fingers or Alt+Tab, live previews, all windows or this desktop only.</dd></div>
     <div><dt>Activities overview</dt><dd>Every window and recent tabs in a grid you can filter.</dd></div>
     <div><dt>Spotlight</dt><dd>Apps, windows, files, maths and notes in one box.</dd></div>
@@ -316,6 +321,16 @@
 <section id="new">
   <h2>What’s new</h2>
   <div class="news">
+    <article>
+      <h3>2.1.12</h3>
+      <div><ul>
+        <li>A dock for your apps, at the left or the bottom, and a genie animation that pours minimised windows into it.</li>
+        <li>A Dynamic Island, Quick Look on the Space key, and a Shelf and Downloads tab under one search button.</li>
+        <li>The settings window is redesigned in eight sections, and every change applies at once.</li>
+        <li>LocalSend starts with FrameShell and has its own button. Notes work like Keep, or open Google Keep.</li>
+        <li>The Big clock widget is now a date poster. The AI usage button is removed.</li>
+      </ul></div>
+    </article>
     <article>
       <h3>2.1.11</h3>
       <div><ul>
@@ -852,7 +867,7 @@
 <section id="get">
   <h2>Try it. It is a folder you can delete.</h2>
   <p>FrameShell does not install anything. Run it, see if you like it, and quit it from the tray if you do not.</p>
-  <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.11</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>
+  <p class="cta"><a class="btn" href="https://github.com/limat3/FrameShell/releases/latest/download/FrameShell-all-platforms.zip">Download v2.1.12</a><a class="btn ghost" href="https://github.com/limat3/FrameShell/releases">All releases and notes</a></p>
 </section>
 
 <section id="credits">

@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.11** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.12** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -40,9 +40,9 @@ Drawn by FrameShell itself, with made-up apps and wallpapers. The [website](http
 
 **Desktop widget and music visualizer:**
 
-| Music disc | Big clock | Glass card |
+| Music disc | Date poster | Glass card |
 |---|---|---|
-| ![Music disc](docs/img/widget-disc.webp) | ![Big clock](docs/img/widget-bigclock.webp) | ![Glass card](docs/img/widget-card.webp) |
+| ![Music disc](docs/img/widget-disc.webp) | ![Date poster](docs/img/widget-bigclock.webp) | ![Glass card](docs/img/widget-card.webp) |
 
 **Activity bubbles** — charging, a download, a file copy and a busy program:
 
@@ -112,10 +112,10 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ### Bar decoration
 - **Genie.** A minimised window pours into its icon on the dock or bar, and pours back out when you click the icon. On by default; choose slow, medium, fast or off in Settings → Bar and Dock → Dock.
 - **LocalSend at hand.** If [LocalSend](https://localsend.org) is installed, FrameShell starts it hidden in the tray, and a send button on the bar brings it up. Both can be turned off in Settings → Buttons.
-- **Dock.** Move your apps into a dock at the left or the bottom (Settings → Bar layout): a full-length strip that windows stop beside, or a floating plank that hides until you touch the edge. Icons magnify under the pointer and hop when an app starts. The bar becomes a top bar with the clock in the middle.
-- **Dynamic Island.** A black pill at the top centre of the screen. It shows music with its cover, volume and brightness changes, timers, meeting reminders, battery and sound-device changes, and opens into player controls when you point at it. It stays hidden when nothing is happening and over full-screen apps. (Settings → Buttons to turn it off.)
+- **Dock.** Move your apps into a dock at the left or the bottom (Settings → Bar and Dock → Dock): a full-length strip that windows stop beside, or a floating plank that hides until you touch the edge. Icons magnify under the pointer and hop when an app starts. The bar becomes a top bar with the clock in the middle.
+- **Dynamic Island.** A black pill at the top centre of the screen. It shows music with its cover, volume and brightness changes, timers, meeting reminders, battery and sound-device changes, and opens into player controls when you point at it. It stays hidden when nothing is happening and over full-screen apps. (Settings → Bar and Dock to turn it off.)
 - **One search button.** It opens search with two more tabs, **Shelf** and **Downloads**, in the middle of the screen. Click a tab or press Tab; start typing to search. Alt+Space stays plain search.
-- **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Buttons to turn it off.)
+- **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Search to turn it off.)
 - **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
 - **Downloads tab.** Your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
 - **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet**, **hearts and confetti**, **snow**, **blossom petals**, **matrix rain**, **music notes** or **retro pixels** that follows the pointer, or **Random** (a new one each time the bar restarts). Settings -> Glass and trail, where **Surprise me** picks a random trail and traveller at once.

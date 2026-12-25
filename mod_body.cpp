@@ -5914,9 +5914,9 @@ static void DrawStrip(Strip& st) {
             {K_TEMP, 0, L"", g_glyphFmt, false, false, g_s.showTemp, num(K_TEMP, 6), ac},
             {K_WATT, 0, L"", g_glyphFmt, false, false, g_s.showWatt, num(K_WATT, 7), ac},
             {K_TRAY, 0, L"\xE70E", g_glyphFmt, false, false, g_s.showTray, nullptr, ac},
-            {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
-            {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_mHas && g_s.showMedia, nullptr, ac},
-            {K_MEDPREV, 0, L"\xE892", g_glyphFmt, false, false, g_mHas && g_s.showMedia, nullptr, ac},
+            {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_s.showMedia && !mini, nullptr, ac},
+            {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_s.showMedia && !mini, nullptr, ac},
+            {K_MEDPREV, 0, L"\xE892", g_glyphFmt, false, false, g_s.showMedia && !mini, nullptr, ac},
             {K_POMO, 0, L"\xE916", g_glyphFmt, g_phase != PH_IDLE && g_pRun, false, g_s.showPomo, nullptr, ac},
             {K_DND, 0, L"\xE708", g_glyphFmt, g_dnd, false, g_s.showDnd, nullptr, ac},
             {K_CAF, 0, L"\x2615", g_symFmt, g_caffeine, false, g_s.showCaf, nullptr, ac},
@@ -8686,7 +8686,7 @@ static std::vector<Row> BuildRows() {
         bool playing = g_mPlaying;
         LeaveCriticalSection(&g_mCs);
         auto cut = [](std::wstring s) { return s.size() > 34 ? s.substr(0, 33) + L"\x2026" : s; };
-        Row& card = add(R_MEDIA, cut(t.empty() ? L"Unknown title" : t), cut(a));
+        Row& card = add(R_MEDIA, cut(!g_mHas ? L"No player is listed by Windows" : t.empty() ? L"Unknown title" : t), cut(a));
         card.on = playing;
         card.act = A_MEDPLAY;
     };
@@ -8825,7 +8825,7 @@ static std::vector<Row> BuildRows() {
             break;
         }
         case K_MEDIA: {
-            add(R_TITLE, L"Now playing", g_mPlaying ? L"Playing" : L"Paused");
+            add(R_TITLE, L"Now playing", !g_mHas ? L"" : g_mPlaying ? L"Playing" : L"Paused");
             mediaCard();
             break;
         }

@@ -1,3 +1,6 @@
+{1, L"v2.1.13"},
+{2, L"Fixed"},
+{3, L"Music buttons missing from the bar. Previous, play and next now always show. With a player that does not tell Windows what it is playing, they work like the keyboard's media keys."},
 {1, L"v2.1.12"},
 {2, L"New"},
 {3, L"Genie. A minimised window pours into its icon on the dock or bar, and pours back out when you click the icon. On by default; choose slow, medium, fast or off in Settings → Bar and Dock → Dock."},

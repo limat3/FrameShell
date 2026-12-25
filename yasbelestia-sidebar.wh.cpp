@@ -5910,10 +5910,10 @@ static void DrawStrip(Strip& st) {
         }
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
-        const size_t nPin = g_files.size() + (g_s.showShelf ? 1 : 0);  // pinned files, then the shelf
-        if (nPin) aLen += (nA ? 14.f : 0.f) + nPin * (item + gap);
+        if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 || mini ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
-        aLen += sLen;
+        const float shLen = g_s.showShelf ? item + gap : 0.f;  // the shelf button, right after search
+        aLen += sLen + shLen;
         if (aLen > 0) aLen -= gap;
         if (noApps) aLen = 0;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
@@ -6216,7 +6216,7 @@ static void DrawStrip(Strip& st) {
             else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
         }
         if (noApps) { g_listRect = {}; g_nameSliding = false; } else {
-        float ay = bA.at + sLen, listTop = ay;
+        float ay = bA.at + sLen + shLen, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, (LONG)oy, (LONG)(appsEnd - 4), (LONG)(B + oy)};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -6257,6 +6257,26 @@ static void DrawStrip(Strip& st) {
             DrawIco(rt, IC_SEARCH, Pt(bA.at + item / 2, cx), tx, std::min(1.f, isz / 24));
             if (box) Text(rt, g_smallFmt, L"Search", Rc(bA.at + item - 4, cx - item / 2, bA.at + sw - 6, cx + item / 2), tx);
         }
+        if (g_s.showShelf) {  // the shelf, next to search: drop files on it, click it for the list
+            const float y0 = bA.at + sLen;
+            D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
+            int id = AddHit(rf, K_SHELF, 0);
+            at(y0, y0 + item);
+            if (g_hover == id || g_shelfWnd) Tint(rt, rf, g_s.text, 0.12f, 12);
+            Text(rt, g_glyphFmt, L"\xE7B8", rf, tx);
+            if (!g_shelf.empty()) {
+                const float br = std::max(6.f, isz * 0.24f);
+                const D2D1_POINT_2F bc = Pt(y0 + 5 + isz - br + 1, cx + isz / 2 - br + 1);
+                ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
+                rt->CreateSolidColorBrush(g_s.accent, &fill);
+                rt->CreateSolidColorBrush(g_s.bg, &num);
+                rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
+                const std::wstring n = g_shelf.size() > 9 ? L"9+" : std::to_wstring(g_shelf.size());
+                Text(rt, g_smallFmt, n.c_str(), D2D1::RectF(bc.x - br - 2, bc.y - br, bc.x + br + 2, bc.y + br), num);
+                Rel(fill);
+                Rel(num);
+            }
+        }
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
@@ -6295,7 +6315,7 @@ static void DrawStrip(Strip& st) {
             ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
         // pinned files and folders, after a divider
-        if (!g_files.empty() || g_s.showShelf) {
+        if (!g_files.empty()) {
             if (!g_apps.empty()) {
                 ay += 4;
                 rt->DrawLine(Pt(ay, cx - 12), Pt(ay, cx + 12), tx, 1);
@@ -6312,27 +6332,6 @@ static void DrawStrip(Strip& st) {
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
                 if (ID2D1Bitmap* bmp = IconBitmap(rt, fa))
                     rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), 0.9f);
-                ay += item + gap;
-            }
-            if (g_s.showShelf) {  // the shelf: drop files on it, click it for the list
-                float y0 = listTop + Track(g_ay[L"shelf"], ay - listTop);
-                D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-                int id = AddHit(rf, K_SHELF, 0);
-                at(y0, y0 + item);
-                if (g_hover == id || g_shelfWnd) Tint(rt, rf, g_s.text, 0.12f, 12);
-                Text(rt, g_glyphFmt, L"\xE7B8", rf, tx);
-                if (!g_shelf.empty()) {
-                    const float br = std::max(6.f, isz * 0.24f);
-                    const D2D1_POINT_2F bc = Pt(y0 + 5 + isz - br + 1, cx + isz / 2 - br + 1);
-                    ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
-                    rt->CreateSolidColorBrush(g_s.accent, &fill);
-                    rt->CreateSolidColorBrush(g_s.bg, &num);
-                    rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
-                    const std::wstring n = g_shelf.size() > 9 ? L"9+" : std::to_wstring(g_shelf.size());
-                    Text(rt, g_smallFmt, n.c_str(), D2D1::RectF(bc.x - br - 2, bc.y - br, bc.x + br + 2, bc.y + br), num);
-                    Rel(fill);
-                    Rel(num);
-                }
                 ay += item + gap;
             }
         }

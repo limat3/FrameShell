@@ -73,6 +73,8 @@ static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits",
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bubble"}, {L"off", L"Off"}};
 
+static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
+static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
 static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
     {L"gruvbox", L"Gruvbox"}, {L"dracula", L"Dracula"}, {L"tokyonight", L"Tokyo Night"}, {L"rosepine", L"Rose Pine"},
@@ -119,6 +121,9 @@ static Field g_fields[] = {
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
     {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
+    {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
+    {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
+    {L"stageButton", L"Stage Manager button on the bar, and Ctrl+Alt+S", T_CHK, nullptr, 0, 11},
     {L"island", L"Dynamic Island (music, volume, brightness, timers, battery)", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},
@@ -403,7 +408,7 @@ static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", 
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
+static const PCWSTR kR3[] = {L"#DOCK", L"dock", L"dockStyle", L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};

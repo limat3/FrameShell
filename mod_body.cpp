@@ -277,6 +277,19 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - notesKeep: false
   $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
+- dock: off
+  $name: Dock for your apps (the bar moves to the top and keeps everything else)
+  $options:
+  - off: Off (apps stay on the bar)
+  - left: At the left
+  - bottom: At the bottom
+- dockStyle: full
+  $name: Dock shape
+  $options:
+  - full: Full length (always there, windows stop beside it)
+  - plank: Floating plank (hides until you touch the edge)
+- stageButton: true
+  $name: Stage Manager button on the bar, and Ctrl+Alt+S
 - island: true
   $name: Dynamic Island (a pill at the top centre for music, volume, brightness, timers, meetings and battery)
 - quickLook: true
@@ -842,7 +855,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showDownloads = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showStage = true, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -873,6 +886,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
+    int dock = 0;  // the apps dock: 0 off, 1 left, 2 bottom
     int batStyle = 0, searchBtn = 1;  // 0 off, 1 icon, 2 box
     bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
@@ -1031,14 +1045,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_STAGE };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_STAGE, L"stage"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1103,6 +1117,10 @@ static void LoadSettings() {
     {
         std::wstring bs = StrSetting(L"barSide");
         g_s.barSide = bs == L"right" ? 2 : bs == L"top" ? 1 : bs == L"bottom" ? 3 : 0;
+        { const std::wstring d = StrSetting(L"dock"); g_s.dock = d == L"left" ? 1 : d == L"bottom" ? 2 : 0; }
+        g_s.dockPlank = StrSetting(L"dockStyle") == L"plank";
+        g_s.showStage = Wh_GetIntSetting(L"stageButton") != 0;
+        if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
         g_s.barRight = g_s.barSide == 2;
         g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
     }
@@ -1295,6 +1313,7 @@ static void LoadSettings() {
     {
         std::wstring cp = StrSetting(L"clockPos");
         g_s.clockPos = cp == L"start" ? 1 : cp == L"center" ? 2 : 0;
+    if (g_s.dock) g_s.clockPos = 2;  // and the clock is in its middle
         std::wstring ap = StrSetting(L"appsPos"), qp = StrSetting(L"qsPos");
         g_s.appsPos = ap == L"center" ? 1 : ap == L"end" ? 2 : 0;
         g_s.qsPos = qp == L"start" ? 0 : qp == L"center" ? 1 : 2;
@@ -2039,6 +2058,7 @@ static void MediaCmd(LONG c) {
 static bool g_dnd;
 static void GameToggle();
 static bool g_game;  // gaming mode is on
+static bool g_stageOn;  // Stage Manager is on
 static const WCHAR kNotifKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
 static void ReadDnd() {
     DWORD v = 1, n = sizeof(v);
@@ -5872,6 +5892,7 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
+            {K_STAGE, 0, L"\xE7C4", g_glyphFmt, g_stageOn, false, g_s.showStage && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
@@ -5910,7 +5931,8 @@ static void DrawStrip(Strip& st) {
             for (int i = 0; i < pillN; i++) pillLen += pill[i]->k == K_BAT ? pBat : pSlot;
         }
         int ai = -1;  // the active app: its name opens a gap after its icon
-        for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
+        const bool docked = g_s.dock && !mini;  // the apps are in the dock, not here
+        for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
         if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
             g_namePrev = g_nameCur;
             g_namePrevW = g_nameW;
@@ -5945,12 +5967,12 @@ static void DrawStrip(Strip& st) {
         }
         float bubLen = 0;  // the activity bubbles come first in the quick-settings block; the room opens and closes with them
         if (!mini && g_s.actStyle) for (const Job& j : g_job) bubLen += j.a * (btn + gap);
-        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen + (pillN ? pillLen + gap : 0.f);
+        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen + (pillN ? pillLen + gap : 0.f), lLen = 0;
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-            qLen += btnLen(b) + gap;
+            (docked && IsLiveKind(b.k) ? lLen : qLen) += btnLen(b) + gap;
         }
-        const int nA = (int)std::min<size_t>(g_apps.size(), 256);
+        const int nA = docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const bool finder = g_s.showShelf || g_s.showDownloads;  // the search button also opens the Shelf and Downloads
@@ -5959,16 +5981,16 @@ static void DrawStrip(Strip& st) {
         if (aLen > 0) aLen -= gap;
         if (noApps) aLen = 0;
         const bool meetAlone = g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
-        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bP{pLen, 0}, bV{vLen, 0}, bH{hLen, 0};
+        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bL{lLen, 0}, bP{pLen, 0}, bV{vLen, 0}, bH{hLen, 0};
         const int rA = hy ? 0 : g_s.appsPos, rQ = hy ? 2 : g_s.qsPos, rC = hy ? 1 : g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
         const int rP = 0;  // the dots come first on the bar
-        auto blk = [&](char c) -> Blk& { return c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'P' ? bP : c == 'V' ? bV : c == 'H' ? bH : bC; };
-        auto regOf = [&](char c) { return c == 'A' ? rA : c == 'Q' ? rQ : c == 'M' ? rM : c == 'P' ? rP : c == 'V' || c == 'H' ? 2 : rC; };
+        auto blk = [&](char c) -> Blk& { return c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'L' ? bL : c == 'P' ? bP : c == 'V' ? bV : c == 'H' ? bH : bC; };
+        auto regOf = [&](char c) { return c == 'A' ? rA : c == 'Q' ? rQ : c == 'M' ? rM : c == 'P' || c == 'L' ? rP : c == 'V' || c == 'H' ? 2 : rC; };
         auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
         float regTot[3] = {0, 0, 0}, regAt[3];
         std::vector<char> seq[3];
         for (int r = 0; r < 3; r++)
-            for (const char* p = r == 0 ? "PMCAQ" : "VAQCMH"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
+            for (const char* p = r == 0 ? "PLMCAQ" : "VAQCMH"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
                 const float len = blk(*p).len;
                 if (regOf(*p) != r || len <= 0) continue;
                 if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
@@ -5997,9 +6019,9 @@ static void DrawStrip(Strip& st) {
         if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
             struct Sp { float a, b; int r; };
             std::vector<Sp> sp;
-            const Blk* bl[5] = {&bA, &bQ, &bC, &bM, &bP};
-            const int rg[5] = {rA, rQ, rC, rM, rP};
-            for (int k = 0; k < 5; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - inPad, bl[k]->at + bl[k]->len + inPad, rg[k]});
+            const Blk* bl[6] = {&bA, &bQ, &bC, &bM, &bP, &bL};
+            const int rg[6] = {rA, rQ, rC, rM, rP, rP};
+            for (int k = 0; k < 6; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - inPad, bl[k]->at + bl[k]->len + inPad, rg[k]});
             std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
             for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
@@ -6183,12 +6205,15 @@ static void DrawStrip(Strip& st) {
                 m += bat ? pBat : pSlot;
             }
         }
+        float yL = bL.at + bL.len;
         for (int pass = 0; pass < 3; pass++) {  // pass 1 draws the Meetings button, pass 2 the phone and Drop buttons, when they sit apart from the stack
         if (pass == 1) { if (!meetAlone) continue; y = bM.at + btn + gap; }
         if (pass == 2) break;
         for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
             if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
             if (pass == 0 ? !b.show : b.k != K_MEET) continue;
+            struct Aside { float &y, &o; bool on; Aside(float& y, float& o, bool on) : y(y), o(o), on(on) { if (on) std::swap(y, o); } ~Aside() { if (on) std::swap(y, o); } };
+            const Aside left(y, yL, docked && IsLiveKind(b.k));  // drawn at the left end instead
             const float bh = btnLen(b);
             const bool batPc = b.k == K_BAT && batMac;
             const float tl = bh - btn;
@@ -6200,7 +6225,7 @@ static void DrawStrip(Strip& st) {
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
-                          b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI;  // brightness is always on
+                          b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI || b.k == K_STAGE;  // brightness is always on
             bool filled = discs && toggle && b.on;
             if (discs) {
                 float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
@@ -6217,7 +6242,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging && !(g_s.macIcons && !g_s.batStyle) ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
-            bool mac = g_s.macIcons || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            bool mac = (g_s.macIcons && b.k != K_STAGE) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -6311,7 +6336,7 @@ static void DrawStrip(Strip& st) {
                 Rel(num);
             }
         }
-        for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
+        for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
             // applied as they are (both already smooth), so icons never trail the island's edges when it grows or shrinks.
@@ -6350,7 +6375,7 @@ static void DrawStrip(Strip& st) {
         }
         // pinned files and folders, after a divider
         if (!g_files.empty()) {
-            if (!g_apps.empty()) {
+            if (!g_apps.empty() && !docked) {
                 ay += 4;
                 rt->DrawLine(Pt(ay, cx - 12), Pt(ay, cx + 12), tx, 1);
                 ay += 10;
@@ -17533,6 +17558,415 @@ static void GestRegister(HWND h) {
     g_gExpect = 0;
 }
 
+// ---------------------------------------------------------------- the dock
+// The apps in a dock of their own, at the left or bottom edge: a full-length strip that keeps its space, or a floating
+// plank that hides until the edge is touched. The bar goes to the top and keeps everything else.
+namespace dk {
+static Strip st;
+static std::map<std::wstring, ID2D1Bitmap*> icons;
+static std::map<std::wstring, float> grow;          // each icon's magnification, easing
+static std::map<std::wstring, ULONGLONG> launched;  // apps that were just started: they hop
+struct Cell { float a, b; std::wstring key; };      // along the edge, in units
+static std::vector<Cell> cells;
+static float scale = 1, slide = 0;                  // slide: 0 shown, 1 hidden
+static bool full, strip, bottom, reserved;
+static ULONGLONG awayAt;
+static UINT interval;
+static const float kIcon = 40, kCell = 48, kThick = 56, kWin = 100;  // units at 96 dpi
+
+static void Tick();
+static void Stop() {
+    if (!st.hwnd) return;
+    if (reserved) UnregisterBar(st);
+    reserved = false;
+    for (auto& [k, b] : icons) b->Release();
+    icons.clear();
+    grow.clear();
+    launched.clear();
+    cells.clear();
+    FreeBuffers(st);
+    DestroyWindow(st.hwnd);
+    st.hwnd = nullptr;
+    interval = 0;
+}
+static const App* At(float m) {
+    for (auto& c : cells)
+        if (m >= c.a && m < c.b)
+            for (auto& a : g_apps) if (a.key == c.key) return &a;
+    return nullptr;
+}
+static float Along(LPARAM l) { return (bottom ? (short)LOWORD(l) : (short)HIWORD(l)) / scale; }
+static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    switch (msg) {
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_TIMER: Tick(); return 0;
+        case WM_LBUTTONUP:
+        case WM_MBUTTONUP: {
+            const App* a = At(Along(l));
+            if (!a) return 0;
+            if (msg == WM_MBUTTONUP) { for (HWND x : a->wins) PostMessageW(x, WM_CLOSE, 0, 0); return 0; }
+            if (a->wins.empty()) launched[a->key] = GetTickCount64();
+            const App copy = *a;
+            ClickApp(copy, false);
+            Tick();
+            return 0;
+        }
+        case WM_RBUTTONUP: {  // the bar's own app menu, opened beside the dock
+            const App* a = At(Along(l));
+            if (!a) return 0;
+            g_menuKey = a->key;
+            HidePanel();
+            GetCursorPos(&g_menuOrigin);
+            g_menuAway = 0;
+            const int off = (int)((kThick + 14) * scale);
+            if (bottom) TogglePanel(K_APP, 0, std::max((int)g_menuOrigin.x - (int)kPanelW / 2, (int)g_mon.left + 8), 2);
+            else TogglePanel(K_APP, g_menuOrigin.y, g_mon.left + off);
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, msg, w, l);
+}
+// Where the dock's window goes, in pixels: along the whole edge, thick enough for a magnified, hopping icon.
+static RECT Place() {
+    const int F = g_s.frameWidth, T = (int)(kWin * scale);
+    const int top = g_strips[0].rc.bottom;
+    if (bottom) return {g_mon.left + F, g_mon.bottom - F - T, g_mon.right - F, g_mon.bottom - F};
+    return {g_mon.left + F, top, g_mon.left + F + T, g_mon.bottom - F};
+}
+static void Start() {
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsDock";
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    scale = std::max(GetDpiForSystem() / 96.f, 1.f);
+    bottom = g_s.dock == 2;
+    strip = !g_s.dockPlank;
+    st.edge = 9;
+    st.rc = Place();
+    st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"FsDock", L"", WS_POPUP,
+                              st.rc.left, st.rc.top, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!st.hwnd) return;
+    CreateBuffers(st);
+    if (strip) {  // windows stop beside the full-length dock
+        RegisterBar(st, bottom ? ABE_BOTTOM : ABE_LEFT, g_s.frameWidth + (int)(kThick * scale));
+        reserved = true;
+    }
+    slide = strip ? 0.f : 1.f;
+}
+static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
+    ID2D1DCRenderTarget* rt = st.rt;
+    const int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
+    RECT all{0, 0, W, H};
+    rt->BindDC(st.mdc, &all);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *ac = nullptr, *edge = nullptr;
+    rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.8f), &bg);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(Bright(g_s.accent), &ac);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.14f), &edge);
+    // d counts inward from the screen edge, m along it
+    const auto R = [&](float m, float d, float m2, float d2) { return bottom ? D2D1::RectF(m, kWin - d2, m2, kWin - d) : D2D1::RectF(d, m, d2, m2); };
+    const int n = (int)std::min<size_t>(g_apps.size(), 64);
+    const float gap = kCell - kIcon;
+    std::vector<float> s(n, 1.f);
+    float total = 0, extra = 0;
+    for (int i = 0; i < n; i++) total += kCell;
+    float start = strip && !bottom ? 10.f : (len - total) / 2;
+    const float m = (bottom ? cur.x : cur.y) / scale;
+    for (int i = 0; i < n; i++) {  // magnify: the nearer the pointer, the bigger
+        const float c = start + i * kCell + kCell / 2, f = over ? std::max(0.f, 1 - fabsf(m - c) / (2.4f * kCell)) : 0.f;
+        float& g = grow.try_emplace(g_apps[i].key, 1.f).first->second;
+        g += (1 + 0.55f * f * f * (3 - 2 * f) - g) * 0.35f;
+        if (fabsf(g - 1) < .005f) g = 1;
+        s[i] = g;
+        extra += (g - 1) * kIcon;
+    }
+    float at = std::max(4.f, start - extra / 2);
+    if (strip) {
+        const D2D1_RECT_F r = bottom ? R(0, 0, len, kThick) : R(0, 0, len, kThick);
+        rt->FillRectangle(r, bg);
+    } else if (n) {
+        const D2D1_RECT_F r = R(at - 8, 6, at + total + extra + 8, 6 + kThick);
+        rt->FillRoundedRectangle(D2D1::RoundedRect(r, 18, 18), bg);
+        rt->DrawRoundedRectangle(D2D1::RoundedRect(r, 18, 18), edge, 1);
+    }
+    cells.clear();
+    const float base = strip ? 8.f : 14.f;
+    for (int i = 0; i < n; i++) {
+        const App& a = g_apps[i];
+        const float z = kIcon * s[i], cell = z + gap;
+        cells.push_back({at, at + cell, a.key});
+        float hop = 0;
+        auto it = launched.find(a.key);
+        if (it != launched.end()) {
+            if (now - it->second > 6000 || (!a.wins.empty() && now - it->second > 700)) launched.erase(it);
+            else hop = 14 * fabsf(sinf((now - it->second) % 100000 * 3.14159f / 420));
+        }
+        if (ID2D1Bitmap* b = IconBitmap(rt, a, icons))
+            rt->DrawBitmap(b, R(at + gap / 2, base + hop, at + gap / 2 + z, base + hop + z), a.wins.empty() ? 0.85f : a.minimized ? 0.5f : 1.f);
+        if (!a.wins.empty()) {  // the dot of a running app, at the edge
+            const float mm = at + cell / 2, dd = base - 4;
+            rt->FillEllipse(D2D1::Ellipse(bottom ? D2D1::Point2F(mm, kWin - dd) : D2D1::Point2F(dd, mm), a.active ? 3.f : 2.f, a.active ? 3.f : 2.f), a.active ? ac : tx);
+        }
+        at += cell;
+    }
+    Rel(bg); Rel(tx); Rel(ac); Rel(edge);
+    rt->EndDraw();
+}
+static void Tick() {
+    if (!g_s.dock || !g_strips[0].hwnd) { Stop(); return; }
+    if (st.hwnd && (bottom != (g_s.dock == 2) || strip == g_s.dockPlank)) Stop();
+    if (!st.hwnd) Start();
+    if (!st.hwnd) return;
+    const ULONGLONG now = GetTickCount64();
+    const RECT w = st.rc;
+    const float len = (bottom ? w.right - w.left : w.bottom - w.top) / scale;
+    const bool hidden = full || (g_ov && IsWindowVisible(g_ov));
+    POINT p;
+    const bool have = GetCursorPos(&p) != 0;
+    const POINT cur{p.x - w.left, p.y - w.top};
+    // how far in from the edge the pointer is, and whether it is beside the icons
+    const float in = have ? (bottom ? w.bottom - p.y : p.x - w.left) / scale : 1e6f, m = (bottom ? cur.x : cur.y) / scale;
+    const bool beside = !cells.empty() && m >= cells.front().a - 12 && m < cells.back().b + 12;
+    const bool over = !hidden && have && beside && in >= -g_s.frameWidth - 1 && in < (slide < .5f ? kThick + 14 : 3);
+    if (!strip) {  // the plank comes out at the edge and leaves 400 ms after the pointer does
+        const bool menu = g_panel.hwnd && g_panelKind == K_APP;
+        const bool edgeHit = have && (bottom ? p.y >= g_mon.bottom - 2 : p.x <= g_mon.left + 1) && (cells.empty() || beside);
+        bool want = !hidden && (edgeHit || (over && slide < .5f) || menu || !launched.empty());
+        if (want) awayAt = 0;
+        else if (slide < 1) {
+            if (!awayAt) awayAt = now;
+            if (!hidden && now - awayAt < 400) want = true;
+        }
+        slide += ((want ? 0.f : 1.f) - slide) * 0.3f;
+        if (slide < .01f) slide = 0;
+        if (slide > .99f) slide = 1;
+    }
+    bool moving = slide > 0 && slide < 1;
+    for (auto& [k, g] : grow) moving |= g != 1 && !over;
+    const UINT want = moving || over || !launched.empty() ? 10 : strip ? 150 : 50;
+    if (want != interval) SetTimer(st.hwnd, 1, interval = want, nullptr);
+    if (hidden || slide >= 1) {
+        if (cells.empty() && !hidden) Draw(len, cur, false, now);  // so the edge knows where the icons will be
+        if (IsWindowVisible(st.hwnd)) ShowWindow(st.hwnd, SW_HIDE);
+        return;
+    }
+    Draw(len, cur, over, now);
+    POINT pos{w.left, w.top}, src{0, 0};
+    if (bottom) pos.y += (int)(slide * (kThick + 14) * scale);
+    else pos.x -= (int)(slide * (kThick + 14) * scale);
+    SIZE sz{w.right - w.left, w.bottom - w.top};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * (1 - slide * .5f)), AC_SRC_ALPHA};
+    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+    if (!IsWindowVisible(st.hwnd)) SetWindowPos(st.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+}  // namespace dk
+
+// ---------------------------------------------------------------- Stage Manager
+// The window in use sits in the middle; the other apps wait as live previews down the left side. Windows are never
+// minimised or hidden: they are only placed, on top of each other, and put back where they were when it is turned off.
+namespace sm {
+static bool loaded, full;
+static HWND wnd;
+static std::map<HWND, WINDOWPLACEMENT> saved;
+struct Tile { HWND win; HTHUMBNAIL th; int count; };
+static std::vector<Tile> tiles;
+static std::wstring shown;  // what the strip was built from
+static HBRUSH back;
+static const int kStripW = 176, kTileH = 112;  // units at 96 dpi
+static float scale = 1;
+static void Tick();
+static RECT Area() {
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromPoint({g_mon.left + 1, g_mon.top + 1}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    return mi.rcWork;
+}
+static RECT Stage() {
+    RECT r = Area();
+    const int pad = (int)(16 * scale);
+    r.left += (int)(kStripW * scale) + pad;
+    r.right -= pad;
+    r.top += pad;
+    r.bottom -= pad;
+    return r;
+}
+static void Place(HWND h) {
+    if (saved.count(h) || !IsTaskbarWindow(h) || IsIconic(h) || h == wnd) return;
+    WINDOWPLACEMENT wp{sizeof wp};
+    if (!GetWindowPlacement(h, &wp)) return;
+    saved[h] = wp;
+    if (IsZoomed(h)) ShowWindow(h, SW_SHOWNOACTIVATE);  // a maximised window would cover the strip
+    RECT w, f, s = Stage();
+    GetWindowRect(h, &w);
+    if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &f, sizeof f))) f = w;
+    const int l = std::max(0L, f.left - w.left), r = std::max(0L, w.right - f.right), b = std::max(0L, w.bottom - f.bottom);  // the unseen resize borders
+    if (GetWindowLongW(h, GWL_STYLE) & WS_THICKFRAME)
+        SetWindowPos(h, nullptr, s.left - l, s.top, s.right - s.left + l + r, s.bottom - s.top + b, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    else  // a window of one size goes to the middle as it is
+        SetWindowPos(h, nullptr, (s.left + s.right - (w.right - w.left)) / 2, (s.top + s.bottom - (w.bottom - w.top)) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+static void DropTiles() {
+    for (auto& t : tiles) if (t.th) DwmUnregisterThumbnail(t.th);
+    tiles.clear();
+    shown.clear();
+}
+static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_TIMER: Tick(); return 0;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            RECT rc;
+            GetClientRect(h, &rc);
+            FillRect(dc, &rc, back);
+            const int th = (int)(kTileH * scale), ic = (int)(32 * scale);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, QtRgb(g_s.text));
+            for (size_t i = 0; i < tiles.size(); i++) {
+                const int y = (int)i * th;
+                const bool mini = IsIconic(tiles[i].win);
+                if (HICON icon = WindowIcon(tiles[i].win))  // a corner badge on the preview; alone and centred when minimised
+                    DrawIconEx(dc, mini ? (rc.right - ic) / 2 : (int)(6 * scale), y + (th - ic) / 2, icon, ic, ic, 0, nullptr, DI_NORMAL);
+                if (tiles[i].count > 1) {
+                    RECT n{(int)(6 * scale), y + (th + ic) / 2, (int)(6 * scale) + ic, y + th};
+                    DrawTextW(dc, std::to_wstring(tiles[i].count).c_str(), -1, &n, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                }
+            }
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            const int i = (int)((short)HIWORD(l) / (int)(kTileH * scale));
+            if (i >= 0 && i < (int)tiles.size()) {
+                const HWND t = tiles[i].win;
+                if (IsIconic(t)) ShowWindowAsync(t, SW_RESTORE);
+                FocusSoon(t);
+            }
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void Strip_() {  // the previews: one for each app that has a window besides the one in front
+    const HWND fg = GetForegroundWindow();
+    static HWND front;
+    if (fg && IsTaskbarWindow(fg)) front = fg;
+    std::vector<std::pair<HWND, int>> want;
+    for (auto& a : g_apps) {
+        HWND first = nullptr;
+        int n = 0;
+        for (HWND x : a.wins) if (x != front && IsWindow(x)) { if (!first) first = x; n++; }
+        if (first) want.push_back({first, n});
+    }
+    const RECT area = Area();
+    const int th = (int)(kTileH * scale), W = (int)(kStripW * scale);
+    const size_t fit = std::max(1, (int)(area.bottom - area.top - 16) / th);
+    if (want.size() > fit) want.resize(fit);  // shortcut: apps past what fits are reached from the dock or bar
+    std::wstring key;
+    for (auto& [x, n] : want) key += std::to_wstring((UINT_PTR)x) + (IsIconic(x) ? L"m" : L"") + L":" + std::to_wstring(n) + L" ";
+    if (want.empty() || full || (g_ov && IsWindowVisible(g_ov))) {
+        if (IsWindowVisible(wnd)) ShowWindow(wnd, SW_HIDE);
+        DropTiles();
+        return;
+    }
+    const int H = (int)want.size() * th;
+    if (key != shown) {
+        DropTiles();
+        shown = key;
+        SetWindowPos(wnd, HWND_TOPMOST, area.left + 4, area.top + (area.bottom - area.top - H) / 2, W, H, SWP_NOACTIVATE);
+        for (auto& [x, n] : want) {
+            Tile t{x, nullptr, n};
+            if (!IsIconic(x) && SUCCEEDED(DwmRegisterThumbnail(wnd, x, &t.th))) {
+                SIZE z{};
+                DwmQueryThumbnailSourceSize(t.th, &z);
+                const int left = (int)(44 * scale), bw = W - left - (int)(8 * scale), bh = th - (int)(14 * scale), y = (int)tiles.size() * th + (int)(7 * scale);
+                const float k = z.cx > 0 && z.cy > 0 ? std::min((float)bw / z.cx, (float)bh / z.cy) : 1;
+                const int tw = z.cx > 0 ? (int)(z.cx * k) : bw, tht = z.cy > 0 ? (int)(z.cy * k) : bh, x0 = left + (bw - tw) / 2;
+                DWM_THUMBNAIL_PROPERTIES tp{};
+                tp.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE;
+                tp.rcDestination = {x0, y + (bh - tht) / 2, x0 + tw, y + (bh - tht) / 2 + tht};
+                tp.fVisible = TRUE;
+                DwmUpdateThumbnailProperties(t.th, &tp);
+            }
+            tiles.push_back(t);
+        }
+        InvalidateRect(wnd, nullptr, TRUE);
+    }
+    if (!IsWindowVisible(wnd)) ShowWindow(wnd, SW_SHOWNOACTIVATE);
+}
+static void Restore() {
+    for (auto& [h, wp] : saved)
+        if (IsWindow(h)) {
+            WINDOWPLACEMENT p = wp;
+            p.flags |= WPF_ASYNCWINDOWPLACEMENT;
+            if (IsIconic(h)) p.showCmd = SW_SHOWMINNOACTIVE;  // one you have since minimised stays down
+            else if (p.showCmd == SW_SHOWNORMAL) p.showCmd = SW_SHOWNOACTIVATE;
+            SetWindowPlacement(h, &p);
+        }
+    saved.clear();
+}
+static void Close() {  // the windows go back; whether it was on is remembered
+    if (!wnd) return;
+    DropTiles();
+    Restore();
+    DestroyWindow(wnd);
+    wnd = nullptr;
+    DeleteObject(back);
+}
+static void Open() {
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsStage";
+        wc.hCursor = LoadCursor(nullptr, IDC_HAND);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    scale = std::max(GetDpiForSystem() / 96.f, 1.f);
+    back = CreateSolidBrush(QtRgb(g_s.bg));
+    wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"FsStage", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!wnd) return;
+    int round = 2;
+    DwmSetWindowAttribute(wnd, 33, &round, sizeof round);
+    std::vector<HWND> all;
+    EnumWindows(EnumAllProc, (LPARAM)&all);
+    for (HWND h : all) Place(h);
+    SetTimer(wnd, 1, 250, nullptr);
+}
+static void Tick() {
+    if (!loaded) {
+        loaded = true;
+        WCHAR b[4] = L"";
+        Wh_GetStringValue(L"stageOn", b, ARRAYSIZE(b));
+        g_stageOn = b[0] == L'1';
+    }
+    if (!g_stageOn) { Close(); return; }
+    if (!wnd) Open();
+    if (!wnd) return;
+    const HWND fg = GetForegroundWindow();
+    if (fg && !full) Place(fg);
+    Strip_();
+}
+static void Toggle() {
+    Tick();
+    g_stageOn = !g_stageOn;
+    Wh_SetStringValue(L"stageOn", g_stageOn ? L"1" : L"0");
+    Tick();
+    Redraw();
+}
+}  // namespace sm
+
 static void PollHotCorner() {
     BarAutoHide();
     static int tb;
@@ -17731,6 +18165,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
                     GameToggle();
+                } else if (m == WM_LBUTTONUP && hit.kind == K_STAGE) {
+                    sm::Toggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
@@ -17972,6 +18408,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ShowMore(fs);
                 ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
+                dk::full = sm::full = full;
+                dk::Tick();
+                sm::Tick();
                 isl::full = full || g_sw;  // and not over the window switcher
                 isl::Tick();
                 RefreshApps();
@@ -18174,6 +18613,8 @@ static void BuildStrips() {
         Wh_Log(L"Alt+Space is taken by another program");
     if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
         Wh_Log(L"Win+Ctrl+W is taken by another program");
+    if (g_s.showStage && !RegisterHotKey(nullptr, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'S'))
+        Wh_Log(L"Ctrl+Alt+S is taken by another program");
     GestHandOff(false);
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
@@ -18191,10 +18632,12 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     if (!noTaskbar) HideTaskbars(false);
     HidePanel();
     HideSpot();
+    dk::Stop();
     g_ovFocus = nullptr;
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
     UnregisterHotKey(nullptr, 2);
+    UnregisterHotKey(nullptr, 3);
     GestRegister(nullptr);
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
@@ -18283,7 +18726,7 @@ static DWORD WINAPI UiThread(void*) {
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
         if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
-        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); else if (msg.wParam == 3) sm::Toggle(); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
@@ -18313,6 +18756,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     isl::Stop();
+    sm::Close();  // the windows go back where they were
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

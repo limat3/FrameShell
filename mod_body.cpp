@@ -7344,10 +7344,138 @@ static void KillApp(const App& a) {
         if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 1); CloseHandle(h); }
 }
 
+static std::wstring QtNotesPath();
+static std::wstring QtReadNotes();
+// ---------------------------------------------------------------- Notes
+// One file per note in %APPDATA%\FrameShell\notes (UTF-8): a few "name: value" lines, an empty line, then the text. The first
+// line of the text is the title. A deleted note stays as an empty file marked deleted, so a later sync can pass that on.
+static HWND g_meetDlg;
+struct Note { std::wstring id, body, rem; long long upd = 0; int colour = 0; bool pin = false, del = false; };
+static std::vector<Note> g_notes;
+static std::vector<int> g_nView;  // the notes the list shows, as indexes into g_notes
+static std::wstring g_nCur;       // the id of the note in the editor
+static const WCHAR kBox = 0x2610, kTick = 0x2611;
+static const D2D1_COLOR_F kNoteCol[] = {{0, 0, 0, 0}, {.95f, .45f, .45f, 1}, {.97f, .70f, .30f, 1}, {.45f, .80f, .50f, 1}, {.40f, .68f, .98f, 1}, {.72f, .55f, .98f, 1}};
+static long long NoteNow() {  // unix milliseconds
+    FILETIME f;
+    GetSystemTimeAsFileTime(&f);
+    return (long long)((((unsigned long long)f.dwHighDateTime << 32) | f.dwLowDateTime) / 10000 - 11644473600000ULL);
+}
+static std::wstring NoteStamp() {  // now, as reminders are written: 2026-12-25 18:00 (they compare as text)
+    SYSTEMTIME s;
+    GetLocalTime(&s);
+    WCHAR b[24];
+    swprintf_s(b, L"%04d-%02d-%02d %02d:%02d", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute);
+    return b;
+}
+static std::wstring NotesDir() {
+    std::wstring d = QtNotesPath();
+    d.resize(d.size() - 4);  // ...\notes.txt -> ...\notes
+    CreateDirectoryW(d.c_str(), nullptr);
+    return d;
+}
+static void NoteWrite(const Note& n) {
+    std::wstring t = L"updated: " + std::to_wstring(n.upd) + L"\npinned: " + (n.pin ? L"1" : L"0") + L"\ncolour: " + std::to_wstring(n.colour) +
+                     L"\nremind: " + n.rem + L"\ndeleted: " + (n.del ? L"1" : L"0") + L"\n\n";
+    for (WCHAR c : n.body) if (c != L'\r') t += c;
+    const int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), nullptr, 0, nullptr, nullptr);
+    std::string b(u, 0);
+    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), b.data(), u, nullptr, nullptr);
+    const std::wstring path = NotesDir() + L"\\" + n.id + L".md", tmp = path + L".new";  // never a half-written note
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD w = 0;
+    const bool ok = WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr) && w == b.size();
+    CloseHandle(h);
+    if (ok) MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+static Note NoteParse(const std::wstring& id, const std::wstring& t) {  // t has CR LF line ends
+    Note n;
+    n.id = id;
+    size_t p = 0;
+    while (p < t.size()) {
+        size_t e = t.find(L"\r\n", p);
+        if (e == std::wstring::npos) e = t.size();
+        const std::wstring line = t.substr(p, e - p);
+        p = std::min(t.size(), e + 2);
+        if (line.empty()) break;
+        const size_t c = line.find(L": ");
+        const std::wstring k = line.substr(0, line.find(L':')), v = c == std::wstring::npos ? L"" : line.substr(c + 2);
+        if (k == L"updated") n.upd = _wtoi64(v.c_str());
+        else if (k == L"pinned") n.pin = v == L"1";
+        else if (k == L"colour") n.colour = std::clamp(_wtoi(v.c_str()), 0, (int)ARRAYSIZE(kNoteCol) - 1);
+        else if (k == L"remind") n.rem = v;
+        else if (k == L"deleted") n.del = v == L"1";
+    }
+    n.body = t.substr(p);
+    return n;
+}
+static std::wstring NoteReadFile(const std::wstring& path) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    DWORD n = GetFileSize(h, nullptr), got = 0;
+    std::string b(n, 0);
+    if (n) ReadFile(h, b.data(), n, &got, nullptr);
+    CloseHandle(h);
+    const int w = MultiByteToWideChar(CP_UTF8, 0, b.data(), (int)got, nullptr, 0);
+    std::wstring t(w, 0), r;
+    MultiByteToWideChar(CP_UTF8, 0, b.data(), (int)got, t.data(), w);
+    for (size_t i = 0; i < t.size(); i++) { if (t[i] == L'\n' && (i == 0 || t[i - 1] != L'\r')) r += L'\r'; r += t[i]; }
+    return r;
+}
+static void NotesLoad() {
+    g_notes.clear();
+    const std::wstring dir = NotesDir();
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((dir + L"\\*.md").c_str(), &f);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring id = f.cFileName;
+            id.resize(id.size() - 3);
+            g_notes.push_back(NoteParse(id, NoteReadFile(dir + L"\\" + f.cFileName)));
+        } while (FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    if (g_notes.empty()) {  // the notepad of earlier versions becomes the first note; notes.txt itself is left where it is
+        const std::wstring old = QtReadNotes();
+        if (!old.empty()) { g_notes.push_back({L"quick", old, L"", NoteNow()}); NoteWrite(g_notes.back()); }
+    }
+}
+static std::wstring NoteTitle(const std::wstring& body) {
+    size_t a = 0;
+    while (a < body.size() && (iswspace(body[a]) || body[a] == kBox || body[a] == kTick)) a++;
+    const std::wstring t = body.substr(a, body.find_first_of(L"\r\n", a) - a);
+    return t.empty() ? L"New note" : t;
+}
+static int NoteFind(const std::wstring& id) {
+    for (int i = 0; i < (int)g_notes.size(); i++) if (g_notes[i].id == id) return i;
+    return -1;
+}
+static int NoteAdd(const std::wstring& body) {  // in memory only: it is written once there is something in it
+    static int k;
+    WCHAR id[40];
+    swprintf_s(id, L"%llx-%x%x", NoteNow(), (unsigned)GetTickCount() & 0xffff, ++k);
+    g_notes.push_back({id, body, L"", NoteNow()});
+    return (int)g_notes.size() - 1;
+}
+static void NoteRemindTick() {
+    static ULONGLONG last;
+    if (GetTickCount64() - last < 15000) return;
+    last = GetTickCount64();
+    if (!g_meetDlg) NotesLoad();
+    const std::wstring now = NoteStamp();
+    for (auto& n : g_notes)
+        if (!n.del && !n.rem.empty() && n.rem <= now) {
+            n.rem.clear();
+            n.upd = NoteNow();
+            NoteWrite(n);
+            ToastText(L"Note: " + NoteTitle(n.body));
+        }
+}
+
 // ---------------------------------------------------------------- the meetings editor (opened from the meeting flyout)
 // A small window of its own with a nested message loop, so the bar keeps working while it is open.
 enum { MD_LIST = 101, MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD, MD_SAVE, MD_NEW, MD_DEL, MD_JOIN, MD_CLOSE };
-static HWND g_meetDlg;
 static int g_mdSel = -1;
 
 static std::wstring MeetLabel(const Meet& m) {
@@ -7449,21 +7577,199 @@ static void MdEnable() {  // Delete and Join need a selected meeting (Join also 
     EnableWindow(GetDlgItem(g_meetDlg, MD_JOIN), has && !g_meets[g_mdSel].link.empty());
     ShowWindow(GetDlgItem(g_meetDlg, MD_EMPTY), g_meets.empty() ? SW_SHOW : SW_HIDE);
 }
-static void MdSaveNotes() {
-    HWND e = g_meetDlg ? GetDlgItem(g_meetDlg, MD_NOTES) : nullptr;
-    if (!e) return;
-    int n = GetWindowTextLengthW(e);
-    std::wstring t(n + 1, 0);
-    GetWindowTextW(e, t.data(), n + 1);
-    t.resize(n);
-    int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, nullptr, 0, nullptr, nullptr);
-    std::string b(u, 0);
-    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, b.data(), u, nullptr, nullptr);
-    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w;
-    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
-    CloseHandle(h);
+// ---- the Notes tab: the list on the left, the open note on the right
+enum { MD_NFIND = 140, MD_NLIST, MD_NNEW, MD_NDEL, MD_NPIN, MD_NCOL, MD_NCHK, MD_NLBL, MD_NDATE, MD_NTIME, MD_NSET, MD_NCLR };
+static bool MdIsNote(int id) { return id == MD_NOTES || (id >= MD_NFIND && id <= MD_NCLR); }
+static std::wstring MdText(int id) {
+    HWND e = GetDlgItem(g_meetDlg, id);
+    std::wstring t(GetWindowTextLengthW(e) + 1, 0);
+    t.resize(GetWindowTextW(e, t.data(), (int)t.size()));
+    return t;
+}
+static void NotesList() {  // pinned first, then the newest; the search box narrows it
+    std::wstring q = MdText(MD_NFIND);
+    CharLowerW(q.data());
+    g_nView.clear();
+    for (int i = 0; i < (int)g_notes.size(); i++) {
+        if (g_notes[i].del) continue;
+        std::wstring b = g_notes[i].body;
+        CharLowerW(b.data());
+        if (q.empty() || b.find(q) != std::wstring::npos) g_nView.push_back(i);
+    }
+    std::stable_sort(g_nView.begin(), g_nView.end(), [](int a, int b) { return g_notes[a].pin != g_notes[b].pin ? g_notes[a].pin : g_notes[a].upd > g_notes[b].upd; });
+    HWND l = GetDlgItem(g_meetDlg, MD_NLIST);
+    SendMessageW(l, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(l, LB_RESETCONTENT, 0, 0);
+    for (int i : g_nView) SendMessageW(l, LB_ADDSTRING, 0, (LPARAM)NoteTitle(g_notes[i].body).c_str());
+    for (int k = 0; k < (int)g_nView.size(); k++) if (g_notes[g_nView[k]].id == g_nCur) SendMessageW(l, LB_SETCURSEL, k, 0);
+    SendMessageW(l, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(l, nullptr, TRUE);
+}
+static void NoteFields() {
+    const int i = NoteFind(g_nCur);
+    if (i < 0) return;
+    const Note& n = g_notes[i];
+    SetDlgItemTextW(g_meetDlg, MD_NPIN, n.pin ? L"Unpin" : L"Pin");
+    std::wstring d = n.rem.substr(0, 10), t = n.rem.size() > 11 ? n.rem.substr(11) : L"";
+    if (n.rem.empty()) { d = NoteStamp().substr(0, 10); t = L"18:00"; }
+    SetDlgItemTextW(g_meetDlg, MD_NDATE, d.c_str());
+    SetDlgItemTextW(g_meetDlg, MD_NTIME, t.c_str());
+    SetDlgItemTextW(g_meetDlg, MD_NLBL, n.rem.empty() ? L"Remind me" : L"Reminder set");
+}
+static void MdSaveNotes() {  // what is in the editor goes into its note
+    if (!g_meetDlg || g_mdLoading) return;
+    const int i = NoteFind(g_nCur);
+    if (i < 0) return;
+    const std::wstring t = MdText(MD_NOTES);
+    if (t == g_notes[i].body) return;
+    g_notes[i].body = t;
+    g_notes[i].upd = NoteNow();
+    NoteWrite(g_notes[i]);
+    NotesList();
+}
+static void NoteShow(int i) {  // puts a note in the editor
+    g_nCur = g_notes[i].id;
+    g_mdLoading = true;
+    SetDlgItemTextW(g_meetDlg, MD_NOTES, g_notes[i].body.c_str());
+    g_mdLoading = false;
+    NoteFields();
+    NotesList();
+}
+static void NoteOpenFirst() {  // the top note of the list, or a fresh one
+    g_nCur.clear();
+    NotesList();
+    NoteShow(g_nView.empty() ? NoteAdd(L"") : g_nView[0]);
+}
+static void NoteNew(const std::wstring& body) {
+    MdSaveNotes();
+    SetDlgItemTextW(g_meetDlg, MD_NFIND, L"");
+    const int i = NoteAdd(body);
+    if (!body.empty()) NoteWrite(g_notes[i]);
+    NoteShow(i);
+    HWND e = GetDlgItem(g_meetDlg, MD_NOTES);
+    SetFocus(e);
+    SendMessageW(e, EM_SETSEL, body.size(), body.size());
+}
+static void NoteChange(int id) {  // the buttons under the editor
+    MdSaveNotes();
+    int i = NoteFind(g_nCur);
+    if (i < 0) return;
+    Note& n = g_notes[i];
+    if (id == MD_NDEL) {
+        const bool saved = !n.body.empty() || GetFileAttributesW((NotesDir() + L"\\" + n.id + L".md").c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (!n.body.empty() && MessageBoxW(g_meetDlg, (L"Delete \x201C" + NoteTitle(n.body) + L"\x201D?").c_str(), L"Notes", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+        n.del = true; n.body.clear(); n.rem.clear(); n.upd = NoteNow();
+        if (saved) NoteWrite(n);
+        NoteOpenFirst();
+        return;
+    }
+    if (id == MD_NPIN) n.pin = !n.pin;
+    else if (id == MD_NCOL) n.colour = (n.colour + 1) % (int)ARRAYSIZE(kNoteCol);
+    else if (id == MD_NCLR) n.rem.clear();
+    else if (id == MD_NSET) {
+        int y = 0, mo = 0, d = 0, hh = 0, mi = 0;
+        const std::wstring ds = MdText(MD_NDATE), ts = MdText(MD_NTIME);
+        SYSTEMTIME s{};
+        FILETIME probe;
+        bool ok = swscanf_s(ds.c_str(), L"%d-%d-%d", &y, &mo, &d) == 3 && swscanf_s(ts.c_str(), L"%d:%d", &hh, &mi) == 2;
+        if (const WCHAR* ap = wcspbrk(ts.c_str(), L"AaPp")) { if ((*ap == L'P' || *ap == L'p') && hh < 12) hh += 12; if ((*ap == L'A' || *ap == L'a') && hh == 12) hh = 0; }
+        s.wYear = (WORD)y; s.wMonth = (WORD)mo; s.wDay = (WORD)d; s.wHour = (WORD)hh; s.wMinute = (WORD)mi;
+        WCHAR b[24];
+        swprintf_s(b, L"%04d-%02d-%02d %02d:%02d", y, mo, d, hh, mi);
+        if (!ok || y < 2000 || !SystemTimeToFileTime(&s, &probe) || std::wstring(b) <= NoteStamp() || n.body.empty()) { MessageBeep(MB_ICONWARNING); return; }  // a time still to come, on a note with something in it
+        n.rem = b;
+    }
+    n.upd = NoteNow();
+    if (!n.body.empty()) NoteWrite(n);
+    NoteFields();
+    NotesList();
+}
+// check boxes: a line that starts with one; a click on the box ticks it, Enter carries it to the next line
+static size_t NoteLineStart(const std::wstring& t, size_t at) {
+    const size_t p = at ? t.rfind(L'\n', at - 1) : std::wstring::npos;
+    return p == std::wstring::npos ? 0 : p + 1;
+}
+static void NoteCheckLine() {  // the Checklist button: puts a box on the caret's line, or takes it off
+    HWND e = GetDlgItem(g_meetDlg, MD_NOTES);
+    DWORD a = 0;
+    SendMessageW(e, EM_GETSEL, (WPARAM)&a, 0);
+    const std::wstring t = MdText(MD_NOTES);
+    const size_t s = NoteLineStart(t, a);
+    const bool has = s < t.size() && (t[s] == kBox || t[s] == kTick);
+    const std::wstring add = {kBox, L' '};
+    SendMessageW(e, EM_SETSEL, s, has ? s + (s + 1 < t.size() && t[s + 1] == L' ' ? 2 : 1) : s);
+    SendMessageW(e, EM_REPLACESEL, TRUE, (LPARAM)(has ? L"" : add.c_str()));
+    const size_t c = has ? (a >= s + 2 ? a - 2 : s) : a + 2;
+    SendMessageW(e, EM_SETSEL, c, c);
+    SetFocus(e);
+}
+static WNDPROC g_nEditProc;
+static LRESULT CALLBACK NoteEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_LBUTTONDOWN) {
+        const LRESULT r = SendMessageW(h, EM_CHARFROMPOS, 0, l);
+        const size_t at = LOWORD(r);
+        const std::wstring t = MdText(MD_NOTES);
+        const POINTL p{(short)LOWORD(l), (short)HIWORD(l)};
+        const LRESULT xy = at < t.size() ? SendMessageW(h, EM_POSFROMCHAR, at, 0) : -1;
+        if (at < t.size() && (t[at] == kBox || t[at] == kTick) && at == NoteLineStart(t, at) && p.x >= (short)LOWORD(xy) - MdS(4) && p.x <= (short)LOWORD(xy) + MdS(16)) {
+            const WCHAR c[2] = {t[at] == kBox ? kTick : kBox, 0};
+            SendMessageW(h, EM_SETSEL, at, at + 1);
+            SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)c);
+            return 0;
+        }
+    }
+    if (m == WM_CHAR && w == L'\r') {
+        DWORD a = 0, b = 0;
+        SendMessageW(h, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+        const std::wstring t = MdText(MD_NOTES);
+        const size_t s = NoteLineStart(t, a);
+        if (a == b && s < t.size() && (t[s] == kBox || t[s] == kTick)) {
+            size_t e = t.find(L'\r', s);
+            if (e == std::wstring::npos) e = t.size();
+            if (e - s <= 2) { SendMessageW(h, EM_SETSEL, s, e); SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)L""); return 0; }  // Enter on an empty box ends the list
+            const std::wstring add = {L'\r', L'\n', kBox, L' '};
+            SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)add.c_str());
+            return 0;
+        }
+    }
+    return CallWindowProcW(g_nEditProc, h, m, w, l);
+}
+static void MdPaintNote(const DRAWITEMSTRUCT* d) {
+    if (d->itemID == (UINT)-1 || d->itemID >= g_nView.size()) return;
+    const Note& n = g_notes[g_nView[d->itemID]];
+    FillRect(d->hDC, &d->rcItem, g_mdBg);
+    RECT r = d->rcItem;
+    InflateRect(&r, -MdS(2), -MdS(2));
+    auto plate = [&](const RECT& q, COLORREF c, int round) {
+        HBRUSH b = CreateSolidBrush(c);
+        HGDIOBJ op = SelectObject(d->hDC, GetStockObject(NULL_PEN)), ob = SelectObject(d->hDC, b);
+        RoundRect(d->hDC, q.left, q.top, q.right, q.bottom, MdS(round), MdS(round));
+        SelectObject(d->hDC, op);
+        SelectObject(d->hDC, ob);
+        DeleteObject(b);
+    };
+    const bool sel = d->itemState & ODS_SELECTED;
+    if (n.colour) plate(r, QtMixC(g_s.bg, kNoteCol[n.colour], sel ? .42f : .24f), 16);
+    else if (sel) plate(r, QtMixC(g_s.bg, g_s.text, .14f), 16);
+    if (n.colour && sel) { RECT bar{r.left + MdS(3), r.top + MdS(9), r.left + MdS(7), r.bottom - MdS(9)}; plate(bar, QtRgb(kNoteCol[n.colour]), 4); }
+    SetBkMode(d->hDC, TRANSPARENT);
+    r.left += MdS(12);
+    r.right -= MdS(8);
+    RECT t1 = r, t2 = r;
+    t1.bottom = r.top + (r.bottom - r.top) * 11 / 20;
+    t2.top = t1.bottom - MdS(2);
+    SelectObject(d->hDC, g_mdFont);
+    SetTextColor(d->hDC, QtRgb(g_s.text));
+    DrawTextW(d->hDC, NoteTitle(n.body).c_str(), -1, &t1, DT_SINGLELINE | DT_BOTTOM | DT_NOPREFIX | DT_END_ELLIPSIS);
+    std::wstring sub = n.pin ? L"Pinned" : L"";
+    if (!n.rem.empty()) sub += (sub.empty() ? L"" : L"  \x2022  ") + (L"Remind " + n.rem.substr(5));
+    if (sub.empty()) {  // else the start of the second line
+        const size_t a = n.body.find(L'\n');
+        if (a != std::wstring::npos) sub = n.body.substr(a + 1, n.body.find(L'\r', a + 1) - a - 1);
+    }
+    SelectObject(d->hDC, g_mdFontS);
+    SetTextColor(d->hDC, QtMixC(g_s.bg, g_s.text, .65f));
+    DrawTextW(d->hDC, sub.c_str(), -1, &t2, DT_SINGLELINE | DT_TOP | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 // ---------------------------------------------------------------- Rewrite tab: offline AI writing help
 // Uses llama.cpp (a small program that runs a language model on the CPU) and Qwen2.5 1.5B Instruct, both downloaded once from
@@ -7816,7 +8122,7 @@ static void MdTab(int t) {
     if (g_mdTab == 0 && t != 0) MdSaveNotes();
     g_mdTab = t;
     for (HWND c = GetWindow(g_meetDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
-        { int id = GetDlgCtrlID(c); ShowWindow(c, (id == MD_NOTES ? 0 : MdIsRw(id) ? 2 : 1) == t ? SW_SHOW : SW_HIDE); }
+        { int id = GetDlgCtrlID(c); ShowWindow(c, (MdIsNote(id) ? 0 : MdIsRw(id) ? 2 : 1) == t ? SW_SHOW : SW_HIDE); }
     if (t == 1) MdEnable();
     if (t == 2) RwRefresh();  // the empty-list hint follows the list
     InvalidateRect(g_meetDlg, nullptr, TRUE);
@@ -7824,15 +8130,8 @@ static void MdTab(int t) {
     SetFocus(f);
     if (t == 0) { int n = GetWindowTextLengthW(f); SendMessageW(f, EM_SETSEL, n, n); }
 }
-static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a dated heading at the end of the notes
-    HWND e = GetDlgItem(g_meetDlg, MD_NOTES);
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    WCHAR b[96];
-    swprintf_s(b, L"\r\n\r\n--- %s %04d-%02d-%02d %02d:%02d ---\r\n", what, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    int n = GetWindowTextLengthW(e);
-    SendMessageW(e, EM_SETSEL, n, n);
-    SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)(n ? b : b + 4));
+static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a new note with a dated title
+    NoteNew(std::wstring(what) + L" " + NoteStamp() + L"\r\n");
 }
 static bool g_mdXHot;
 static RECT MdCloseRect(int right) { return {right - MdS(36), MdS(6), right - MdS(8), MdS(34)}; }
@@ -7894,7 +8193,7 @@ static void MdPaintItem(const DRAWITEMSTRUCT* d) {
 }
 static void MdTracks(HDC dc) {  // a lighter rounded track behind each text field, like the clipboard search box
     HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, g_mdField);
-    std::vector<int> ids = g_mdTab == 0 ? std::vector<int>{MD_NOTES} : g_mdTab == 2 ? std::vector<int>{MD_RWIN, MD_RWOUT} : std::vector<int>{MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD};
+    std::vector<int> ids = g_mdTab == 0 ? std::vector<int>{MD_NOTES, MD_NFIND, MD_NDATE, MD_NTIME} : g_mdTab == 2 ? std::vector<int>{MD_RWIN, MD_RWOUT} : std::vector<int>{MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD};
     for (int id : ids) {
         RECT r;
         GetWindowRect(GetDlgItem(g_meetDlg, id), &r);
@@ -8168,6 +8467,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_DRAWITEM: {
             auto* d = (DRAWITEMSTRUCT*)l;
             if (d->CtlType == ODT_BUTTON) MdPaintButton(d);
+            else if (d->CtlID == MD_NLIST) MdPaintNote(d);
             else MdPaintItem(d);
             return TRUE;
         }
@@ -8236,6 +8536,16 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_COMMAND:
             switch (LOWORD(w)) {
                 case MD_NOTES: if (HIWORD(w) == EN_CHANGE && !g_mdLoading) SetTimer(h, 1, 800, nullptr); break;  // saved a moment after typing stops
+                case MD_NFIND: if (HIWORD(w) == EN_CHANGE) NotesList(); break;
+                case MD_NLIST:
+                    if (HIWORD(w) == LBN_SELCHANGE) {
+                        const int k = (int)SendDlgItemMessageW(h, MD_NLIST, LB_GETCURSEL, 0, 0);
+                        if (k >= 0 && k < (int)g_nView.size()) { const std::wstring id = g_notes[g_nView[k]].id; MdSaveNotes(); NoteShow(NoteFind(id)); }
+                    }
+                    break;
+                case MD_NNEW: NoteNew(L""); break;
+                case MD_NCHK: NoteCheckLine(); break;
+                case MD_NDEL: case MD_NPIN: case MD_NCOL: case MD_NSET: case MD_NCLR: NoteChange(LOWORD(w)); break;
                 case MD_LIST:
                     if (HIWORD(w) == LBN_SELCHANGE) { g_mdSel = (int)SendDlgItemMessageW(h, MD_LIST, LB_GETCURSEL, 0, 0); if (g_mdSel == LB_ERR) g_mdSel = -1; MdFields(); MdEnable(); }
                     break;
@@ -8357,14 +8667,27 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"BUTTON", L"Copy", WS_TABSTOP | BS_OWNERDRAW, 24, 332, 100, 34, MD_RWCOPY);
     mk(L"BUTTON", L"Use as input", WS_TABSTOP | BS_OWNERDRAW, 132, 332, 130, 34, MD_RWUSE);
     mk(L"BUTTON", L"Download model (1.1 GB)", WS_TABSTOP | BS_OWNERDRAW, 392, 332, 184, 34, MD_RWDL);
-    HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 24, 62, 552, 294, MD_NOTES);
-    g_mdLoading = true;
-    SetWindowTextW(notes, QtReadNotes().c_str());
-    g_mdLoading = false;
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 22, 52, 164, 20, MD_NFIND);
+    SendDlgItemMessageW(g_meetDlg, MD_NFIND, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search notes");
+    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 10, 84, 188, 236, MD_NLIST);
+    HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 218, 56, 358, 224, MD_NOTES);
+    g_nEditProc = (WNDPROC)SetWindowLongPtrW(notes, GWLP_WNDPROC, (LONG_PTR)NoteEditProc);
+    mk(L"STATIC", L"Remind me", 0, 208, 298, 84, 18, MD_NLBL, g_mdFontS);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 304, 297, 84, 20, MD_NDATE);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 414, 297, 52, 20, MD_NTIME);
+    mk(L"BUTTON", L"Set", WS_TABSTOP | BS_OWNERDRAW, 484, 290, 50, 34, MD_NSET);
+    mk(L"BUTTON", L"Clear", WS_TABSTOP | BS_OWNERDRAW, 538, 290, 52, 34, MD_NCLR);
+    mk(L"BUTTON", L"New note", WS_TABSTOP | BS_OWNERDRAW, 10, 332, 100, 34, MD_NNEW);
+    mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_OWNERDRAW, 118, 332, 80, 34, MD_NDEL);
+    mk(L"BUTTON", L"Pin", WS_TABSTOP | BS_OWNERDRAW, 208, 332, 90, 34, MD_NPIN);
+    mk(L"BUTTON", L"Colour", WS_TABSTOP | BS_OWNERDRAW, 306, 332, 90, 34, MD_NCOL);
+    mk(L"BUTTON", L"Checklist", WS_TABSTOP | BS_OWNERDRAW, 404, 332, 110, 34, MD_NCHK);
+    NotesLoad();
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
-        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), notes, GetDlgItem(g_meetDlg, MD_RWIN), GetDlgItem(g_meetDlg, MD_RWOUT)}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
+        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), GetDlgItem(g_meetDlg, MD_NLIST), notes, GetDlgItem(g_meetDlg, MD_RWIN), GetDlgItem(g_meetDlg, MD_RWOUT)}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     MdList(g_meets.empty() ? -1 : 0);
     MdFields();
+    NoteOpenFirst();
     g_mdTab = -1;
     MdTab(tab);
     if (stamp) MdStamp(stamp);
@@ -8382,7 +8705,8 @@ static void MeetDialog(int tab, PCWSTR stamp) {
             if (msg.wParam == 'A') { if (edit && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(msg.hwnd, EM_SETSEL, 0, -1); continue; } }
             else if (msg.wParam == VK_ESCAPE) { DestroyWindow(g_meetDlg); continue; }
             else if (edit && GetDlgCtrlID(msg.hwnd) == MD_RWIN) { if (GetKeyState(VK_CONTROL) & 0x8000) { RwStart(); continue; } }  // Ctrl+Enter rewrites; Enter is a new line
-            else if (edit && GetDlgCtrlID(msg.hwnd) != MD_NOTES && !MdIsRw(GetDlgCtrlID(msg.hwnd))) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
+            else if (edit && (GetDlgCtrlID(msg.hwnd) == MD_NDATE || GetDlgCtrlID(msg.hwnd) == MD_NTIME)) { NoteChange(MD_NSET); continue; }
+            else if (edit && !MdIsNote(GetDlgCtrlID(msg.hwnd)) && !MdIsRw(GetDlgCtrlID(msg.hwnd))) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
         }
         if (IsDialogMessageW(g_meetDlg, &msg)) continue;
         TranslateMessage(&msg);
@@ -9731,6 +10055,7 @@ static void LaunchShowDir() {
 // (g_s.meetLead). The links are fetched on their own thread at most every 10 minutes (CalRefresh). shortcut: remembered in memory
 // only, a restart inside the lead time notifies again; all-day events never notify.
 static void MeetingTick() {
+    NoteRemindTick();
     static ULONGLONG last;
     static std::vector<size_t> done;
     if (!g_s.meetNotify) return;
@@ -12028,7 +12353,7 @@ static void WgPoster(ID2D1RenderTarget* rt, float ox, float oy, float W, D2D1_CO
     IDWriteTextLayout* d = make(caps(day), 17, DWRITE_FONT_WEIGHT_NORMAL, wD, bD);
     const float cw = std::max({side + wN, mx + wM, mx + wT});
     const float x0 = ox + (W - cw) / 2, top = oy + 8 + waveRoom;
-    put(n, x0 + side, top + capN - bN, .55f, false);
+    put(n, x0 + side, top + capN - bN, .42f, false);
     put(m, x0 + mx, top + capN * .56f - bM, 1.f);
     put(tl, x0 + mx + 2, top + capN * .56f + 36 - bT, .9f);
     ink->SetOpacity(.7f);
@@ -15095,26 +15420,18 @@ static void QtSaveNotes() {
 // "note …" in Spotlight: adds a line to the quick notes. When a notes editor is open the line goes into it (and is saved), so
 // that editor does not later save over the file without it.
 static void NoteAppend(const std::wstring& line) {
-    HWND md = g_meetDlg ? GetDlgItem(g_meetDlg, MD_NOTES) : nullptr;
-    HWND e = g_qtKind == QT_NOTES && g_qtEdit ? g_qtEdit : md;
-    if (e) {
-        const int n = GetWindowTextLengthW(e);
-        const std::wstring add = (n ? L"\r\n" : L"") + line;
-        SendMessageW(e, EM_SETSEL, n, n);
-        SendMessageW(e, EM_REPLACESEL, FALSE, (LPARAM)add.c_str());
-        if (e == g_qtEdit) QtSaveNotes(); else MdSaveNotes();
-        return;
+    MdSaveNotes();
+    if (!g_meetDlg) NotesLoad();
+    int i = NoteFind(L"quick");
+    if (i < 0) { g_notes.push_back({L"quick", L"Quick notes", L"", 0}); i = (int)g_notes.size() - 1; }
+    Note& n = g_notes[i];
+    if (n.del) { n.del = false; n.body = L"Quick notes"; }
+    n.body += (n.body.empty() ? L"" : L"\r\n") + line;
+    n.upd = NoteNow();
+    NoteWrite(n);
+    if (g_meetDlg) {
+        if (g_nCur == L"quick") NoteShow(i); else NotesList();
     }
-    std::wstring t = QtReadNotes();
-    if (!t.empty() && t.back() != L'\n') t += L"\r\n";
-    t += line;
-    std::string b(WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), nullptr, 0, nullptr, nullptr), 0);
-    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), (int)t.size(), b.data(), (int)b.size(), nullptr, nullptr);
-    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w;
-    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
-    CloseHandle(h);
 }
 static void QtClose() {
     if (!g_qtWnd) return;

@@ -299,6 +299,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - slow: Slow
   - medium: Medium
   - fast: Fast
+- musicPlayer: true
+  $name: Music player (the play button on the bar opens search and songs)
 - island: true
   $name: Dynamic Island (a pill at the top centre for music, volume, brightness, timers, meetings and battery)
 - quickLook: true
@@ -787,6 +789,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <exdisp.h>
 #include <shlguid.h>
 #include <mfplay.h>
+#include <set>
 #include <atomic>
 #include <winhttp.h>
 #include <wbemidl.h>
@@ -895,6 +898,7 @@ struct Settings {
     std::wstring actApps;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
+    bool musicPlayer = true;
     int genie = 0;  // the minimise animation: how long it takes in ms, 0 off
     int dock = 0;  // the apps dock: 0 off, 1 left, 2 bottom
     int batStyle = 0, searchBtn = 1;  // 0 off, 1 icon, 2 box
@@ -1130,6 +1134,7 @@ static void LoadSettings() {
         std::wstring bs = StrSetting(L"barSide");
         g_s.barSide = bs == L"right" ? 2 : bs == L"top" ? 1 : bs == L"bottom" ? 3 : 0;
         { const std::wstring d = StrSetting(L"dock"); g_s.dock = d == L"left" ? 1 : d == L"bottom" ? 2 : 0; }
+        g_s.musicPlayer = Wh_GetIntSetting(L"musicPlayer") != 0;
         g_s.dockPlank = StrSetting(L"dockStyle") == L"plank";
         { const std::wstring m = StrSetting(L"genie"); g_s.genie = m == L"off" ? 0 : m == L"slow" ? 750 : m == L"fast" ? 320 : 500; }
         if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
@@ -2047,7 +2052,9 @@ static void StopMedia() {
     CloseHandle(g_mEv);
     g_mThread = nullptr;
 }
+namespace mp { static bool Owns(); static bool Playing(); static void Cmd(int c); static void Toggle(const RECT& b); static void Stop(); }
 static void MediaCmd(LONG c) {
+    if (mp::Owns()) { mp::Cmd((int)c); return; }  // our own player, not another app
     if (c == 2) {  // flip the button now; the session confirms (or corrects it) within a moment
         EnterCriticalSection(&g_mCs);
         g_mHoldVal = !g_mPlaying;
@@ -4749,7 +4756,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         }
         case K_VOL: DrawIco(rt, muted ? IC_MUTE : g_vol[0] < 0.5f ? IC_VOLLOW : IC_VOL, P(0, 0), br); break;
         case K_MIC: DrawIco(rt, muted ? IC_MICOFF : IC_MIC, P(0, 0), br); break;
-        case K_MEDIA: DrawIco(rt, g_mPlaying ? IC_PAUSE : IC_PLAY, P(0, 0), br); break;
+        case K_MEDIA: DrawIco(rt, g_mPlaying || mp::Playing() ? IC_PAUSE : IC_PLAY, P(0, 0), br); break;
         case K_WEATHER: DrawIco(rt, IC_WX + std::clamp(WxKind(WxGet().code), 0, 6), P(0, 0), br); break;
         default:
             static const struct { Kind k; Ico i; } kMap[] = {{K_WIFI, IC_WIFI}, {K_BT, IC_BT}, {K_BRI, IC_BRI}, {K_CAF, IC_CAF}, {K_DND, IC_DND}, {K_TRAY, IC_TRAY}, {K_MEDPREV, IC_PREV},
@@ -5915,7 +5922,7 @@ static void DrawStrip(Strip& st) {
             {K_WATT, 0, L"", g_glyphFmt, false, false, g_s.showWatt, num(K_WATT, 7), ac},
             {K_TRAY, 0, L"\xE70E", g_glyphFmt, false, false, g_s.showTray, nullptr, ac},
             {K_MEDNEXT, 0, L"\xE893", g_glyphFmt, false, false, g_s.showMedia && !mini, nullptr, ac},
-            {K_MEDIA, 0, g_mPlaying ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying, false, g_s.showMedia && !mini, nullptr, ac},
+            {K_MEDIA, 0, g_mPlaying || mp::Playing() ? L"\xE769" : L"\xE768", g_glyphFmt, g_mPlaying || mp::Playing(), false, g_s.showMedia && !mini, nullptr, ac},
             {K_MEDPREV, 0, L"\xE892", g_glyphFmt, false, false, g_s.showMedia && !mini, nullptr, ac},
             {K_POMO, 0, L"\xE916", g_glyphFmt, g_phase != PH_IDLE && g_pRun, false, g_s.showPomo, nullptr, ac},
             {K_DND, 0, L"\xE708", g_glyphFmt, g_dnd, false, g_s.showDnd, nullptr, ac},
@@ -17998,6 +18005,512 @@ static bool Pour(HWND h) { return hook && IsIconic(h) && Begin(h, true); }
 }  // namespace gn
 
 static bool GeniePour(HWND h) { return gn::Pour(h); }
+// ---------------------------------------------------------------- the music player
+// The play button on the bar opens a small panel: search your own music and the free recordings of the Internet Archive,
+// click to play (lossless FLAC where there is one), and when the list runs out, similar songs follow by themselves.
+namespace mp {
+namespace wdj = winrt::Windows::Data::Json;
+// kind: 0 heading, 1 song, 2 album on archive.org, 3 back
+struct Row { int kind; std::wstring title, sub, src, album, by; };
+struct Result { int what, gen; std::vector<Row> rows; };  // what: 0 search, 1 an album's songs, 2 similar songs
+static HWND wnd, edit;
+static std::vector<Row> found, queue;
+static std::set<std::wstring> heard;  // albums and files already played, so similar songs are new ones
+static std::wstring status, nowTitle, nowSub;
+static int cur = -1, gen, scroll, hover = -1;
+static bool loaded, playing, searching, fetchingMore, mute;
+static float scale = 1;
+static HFONT font, fontB, fontS, fontI;
+static IMFPMediaPlayer* player;
+static const int kW = 430, kH = 540, kTop = 52, kRowH = 44, kFoot = 92;  // units at 96 dpi
+enum { WM_RESULT = WM_APP + 1, ID_QUERY = 1, ID_TICK = 2 };
+static void Play(int i);
+static void Start(int what, const std::wstring& arg, const std::wstring& by);
+
+static bool Playing() { return playing; }
+static bool Owns() { return loaded && (playing || !g_mHas); }  // the bar's buttons are ours while we play, or nobody else is there
+static void Repaint() { if (wnd && IsWindowVisible(wnd)) InvalidateRect(wnd, nullptr, FALSE); }
+static void Changed() { Repaint(); MediaChanged(); }
+
+struct Events : IMFPMediaPlayerCallback {  // Windows calls back on this thread as the song is opened, starts and ends
+    STDMETHODIMP QueryInterface(REFIID id, void** p) override {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IMFPMediaPlayerCallback)) { *p = this; return S_OK; }
+        *p = nullptr;
+        return E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return 1; }
+    STDMETHODIMP_(ULONG) Release() override { return 1; }
+    void STDMETHODCALLTYPE OnMediaPlayerEvent(MFP_EVENT_HEADER* e) override {
+        if (!player) return;
+        if (e->eEventType == MFP_EVENT_TYPE_MEDIAITEM_CREATED) {
+            auto* c = (MFP_MEDIAITEM_CREATED_EVENT*)e;
+            if ((int)c->dwUserData != cur) return;  // another song was chosen meanwhile
+            if (FAILED(e->hrEvent) || !c->pMediaItem) { status = L"Could not open that song"; playing = loaded = false; Changed(); return; }
+            player->SetMediaItem(c->pMediaItem);
+        } else if (e->eEventType == MFP_EVENT_TYPE_MEDIAITEM_SET) {
+            player->SetMute(mute);
+            player->Play();
+            status.clear();
+            playing = true;
+            Changed();
+        } else if (e->eEventType == MFP_EVENT_TYPE_PLAYBACK_ENDED) {
+            if (cur + 1 < (int)queue.size()) Play(cur + 1);
+            else { playing = false; Changed(); }
+        } else if (FAILED(e->hrEvent)) { status = L"Could not play that song"; playing = false; Changed(); }
+    }
+};
+static Events events;
+
+static std::wstring Enc(const std::wstring& s, bool slash = false) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string u(n > 0 ? n - 1 : 0, 0);
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, s.c_str(), -1, u.data(), n, nullptr, nullptr);
+    std::wstring o;
+    for (unsigned char c : u)
+        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || (slash && c == '/')) o += (wchar_t)c;
+        else { WCHAR b[4]; swprintf_s(b, L"%%%02X", c); o += b; }
+    return o;
+}
+static void Play(int i) {
+    if (i < 0 || i >= (int)queue.size()) return;
+    if (!player && FAILED(MFPCreateMediaPlayer(nullptr, FALSE, MFP_OPTION_NONE, &events, nullptr, &player))) { player = nullptr; status = L"Windows could not start a player"; Changed(); return; }
+    cur = i;
+    const Row& r = queue[i];
+    nowTitle = r.title;
+    nowSub = r.sub;
+    heard.insert(r.album.empty() ? r.src : r.album);
+    loaded = true;
+    playing = false;
+    status = L"Opening...";
+    player->ClearMediaItem();
+    player->CreateMediaItemFromURL(r.src.c_str(), FALSE, (DWORD_PTR)i, nullptr);
+    if (cur == (int)queue.size() - 1 && !fetchingMore) {  // the last one: look for what follows it
+        fetchingMore = true;
+        Start(2, r.album.empty() ? r.src : r.album, r.by);
+    }
+    Changed();
+}
+static void Cmd(int c) {  // 1 previous, 2 play or pause, 3 next
+    if (!loaded || !player) return;
+    if (c == 1) Play(std::max(cur - 1, 0));
+    else if (c == 3) Play(cur + 1);
+    else {
+        MFP_MEDIAPLAYER_STATE s = MFP_MEDIAPLAYER_STATE_EMPTY;
+        player->GetState(&s);
+        if (s == MFP_MEDIAPLAYER_STATE_PLAYING) { player->Pause(); playing = false; }
+        else { player->Play(); playing = true; }
+        Changed();
+    }
+}
+
+// ---- finding songs (on a thread of its own)
+static std::vector<std::wstring> Roots() {  // where your own songs are
+    std::vector<std::wstring> v;
+    for (const GUID* g : {&FOLDERID_Music, &FOLDERID_Downloads}) {
+        PWSTR p = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(*g, 0, nullptr, &p))) v.push_back(std::wstring(p) + (g == &FOLDERID_Downloads ? L"\\Telegram Desktop" : L""));
+        CoTaskMemFree(p);
+    }
+    return v;
+}
+static void Scan(const std::wstring& dir, std::vector<std::wstring>& out, int depth) {
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (f.cFileName[0] == L'.' || (f.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+        const std::wstring p = dir + L"\\" + f.cFileName;
+        if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (depth < 6) Scan(p, out, depth + 1); continue; }
+        PCWSTR x = PathFindExtensionW(f.cFileName);
+        for (PCWSTR e : {L".flac", L".mp3", L".m4a", L".wav", L".aac", L".wma"})
+            if (!_wcsicmp(x, e)) { out.push_back(p); break; }
+    } while (out.size() < 5000 && FindNextFileW(h, &f));
+    FindClose(h);
+}
+static Row Own(const std::wstring& p) {
+    std::wstring name = p.substr(p.find_last_of(L'\\') + 1), dir = p.substr(0, p.find_last_of(L'\\'));
+    PCWSTR x = PathFindExtensionW(name.c_str());
+    std::wstring ext = *x ? x + 1 : L"";
+    for (auto& c : ext) c = towupper(c);
+    name = name.substr(0, name.size() - (ext.size() + (ext.empty() ? 0 : 1)));
+    return {1, name, dir.substr(dir.find_last_of(L'\\') + 1) + L"  " + ext, p, L"", L""};
+}
+static std::wstring Str(const wdj::JsonObject& o, PCWSTR k) {  // a field that may be a text, a list of them, or absent
+    if (!o.HasKey(k)) return L"";
+    auto v = o.GetNamedValue(k);
+    if (v.ValueType() == wdj::JsonValueType::String) return v.GetString().c_str();
+    if (v.ValueType() == wdj::JsonValueType::Array && v.GetArray().Size() && v.GetArray().GetAt(0).ValueType() == wdj::JsonValueType::String)
+        return v.GetArray().GetStringAt(0).c_str();
+    return L"";
+}
+// Only what is openly licensed, or in a collection the artists allow: the archive also holds uploads nobody had the right to share.
+static std::vector<Row> Albums(const std::wstring& q) {  // q is an archive.org query
+    std::vector<Row> out;
+    const std::string body = HttpGet(L"https://archive.org/advancedsearch.php?q=" + Enc(q + L" AND mediatype:audio AND format:Flac AND (licenseurl:* OR collection:(etree OR netlabels OR musopen))") +
+                                     L"&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&sort%5B%5D=downloads+desc&rows=20&output=json");
+    try {
+        auto docs = wdj::JsonObject::Parse(winrt::to_hstring(body)).GetNamedObject(L"response").GetNamedArray(L"docs");
+        for (auto v : docs) {
+            auto o = v.GetObject();
+            const std::wstring id = Str(o, L"identifier"), by = Str(o, L"creator");
+            if (!id.empty()) out.push_back({2, Str(o, L"title"), by.empty() ? L"archive.org album" : by + L"  \x2013  archive.org", L"", id, by});
+        }
+    } catch (...) {}
+    return out;
+}
+static std::vector<Row> Tracks(const std::wstring& id, const std::wstring& by) {  // one song each, the FLAC if there is one, else the MP3
+    std::map<std::wstring, std::pair<int, Row>> best;  // by file name without its extension, so the order is the album's
+    const std::string body = HttpGet(L"https://archive.org/metadata/" + Enc(id));
+    try {
+        for (auto v : wdj::JsonObject::Parse(winrt::to_hstring(body)).GetNamedArray(L"files")) {
+            auto o = v.GetObject();
+            const std::wstring name = Str(o, L"name"), format = Str(o, L"format");
+            const size_t dot = name.find_last_of(L'.');
+            if (dot == std::wstring::npos) continue;
+            const bool flac = !_wcsicmp(name.c_str() + dot, L".flac"), mp3 = !_wcsicmp(name.c_str() + dot, L".mp3");
+            if (!flac && !mp3) continue;
+            std::wstring title = Str(o, L"title");
+            if (title.empty()) title = name.substr(0, dot);
+            auto& slot = best[name.substr(0, dot)];
+            const int rank = flac ? 2 : 1;
+            if (rank > slot.first)
+                slot = {rank, {1, title, (by.empty() ? L"archive.org" : by) + (flac ? (format.find(L"24") != std::wstring::npos ? L"  24-bit FLAC" : L"  FLAC") : L"  MP3"),
+                               L"https://archive.org/download/" + Enc(id) + L"/" + Enc(name, true), id, by}};
+        }
+    } catch (...) {}
+    std::vector<Row> out;
+    for (auto& [k, v] : best) out.push_back(v.second);
+    if (out.size() > 200) out.resize(200);
+    return out;
+}
+struct Job { int what, gen; std::wstring arg, by; std::set<std::wstring> heard; HWND to; };
+static DWORD WINAPI Worker(void* p) {
+    std::unique_ptr<Job> j((Job*)p);
+    try { winrt::init_apartment(winrt::apartment_type::multi_threaded); } catch (...) {}
+    auto* r = new Result{j->what, j->gen, {}};
+    if (j->what == 1) r->rows = Tracks(j->arg, j->by);
+    else {
+        std::vector<std::wstring> files;
+        for (auto& d : Roots()) Scan(d, files, 0);
+        if (j->what == 0) {  // your own songs that have every word, then albums
+            std::vector<std::wstring> words;
+            std::wstring w;
+            for (wchar_t c : j->arg + L" ")
+                if (c != L' ') w += c;
+                else if (!w.empty()) { words.push_back(w); w.clear(); }
+            std::vector<Row> mine;
+            for (auto& f : files) {
+                bool all = true;
+                for (auto& x : words) all &= StrStrIW(f.c_str(), x.c_str()) != nullptr;
+                if (all && mine.size() < 30) mine.push_back(Own(f));
+            }
+            if (!mine.empty()) { r->rows.push_back({0, L"Your music"}); r->rows.insert(r->rows.end(), mine.begin(), mine.end()); }
+            std::wstring q;
+            for (auto& x : words) {
+                std::wstring clean;
+                for (wchar_t c : x) if (iswalnum(c) || c > 127) clean += c;
+                if (!clean.empty()) q += (q.empty() ? L"" : L" AND ") + clean;
+            }
+            if (!q.empty()) {
+                auto a = Albums(L"(" + q + L")");
+                if (!a.empty()) { r->rows.push_back({0, L"Internet Archive"}); r->rows.insert(r->rows.end(), a.begin(), a.end()); }
+            }
+        } else if (j->arg.find(L'\\') != std::wstring::npos) {  // similar to your own song: its folder, then the folder above, then any
+            const std::wstring dir = j->arg.substr(0, j->arg.find_last_of(L'\\')), up = dir.substr(0, dir.find_last_of(L'\\'));
+            for (const std::wstring& near_ : {dir + L"\\", up + L"\\", std::wstring()}) {
+                for (auto& f : files)
+                    if (r->rows.size() < 20 && !j->heard.count(f) && f != j->arg && (near_.empty() || !_wcsnicmp(f.c_str(), near_.c_str(), near_.size()))) r->rows.push_back(Own(f));
+                if (!r->rows.empty()) break;
+            }
+        } else {  // similar to an archive.org album: another by the same artist, else one on the same subject
+            std::wstring by = j->by;
+            std::erase(by, L'"');
+            std::vector<Row> a;
+            if (!by.empty()) a = Albums(L"creator:\"" + by + L"\"");
+            auto fresh = [&] { for (auto& x : a) if (!j->heard.count(x.album) && x.album != j->arg) return &x; return (Row*)nullptr; };
+            if (!fresh()) {
+                std::wstring subject;
+                try { subject = Str(wdj::JsonObject::Parse(winrt::to_hstring(HttpGet(L"https://archive.org/metadata/" + Enc(j->arg) + L"/metadata"))).GetNamedObject(L"result"), L"subject"); } catch (...) {}
+                subject = subject.substr(0, subject.find_first_of(L";,"));
+                std::erase(subject, L'"');
+                if (!subject.empty()) a = Albums(L"subject:\"" + subject + L"\"");
+            }
+            if (Row* x = fresh()) r->rows = Tracks(x->album, x->by);
+        }
+    }
+    if (!PostMessageW(j->to, WM_RESULT, 0, (LPARAM)r)) delete r;
+    return 0;
+}
+static void Start(int what, const std::wstring& arg, const std::wstring& by) {
+    auto* j = new Job{what, what == 2 ? 0 : ++gen, arg, by, heard, wnd};
+    if (what != 2) searching = true;
+    if (HANDLE t = CreateThread(nullptr, 0, Worker, j, 0, nullptr)) CloseHandle(t);
+    else delete j;
+}
+
+// ---- the panel
+static int S(int v) { return (int)(v * scale); }
+static std::vector<Row> Shown() {  // what was found; with nothing typed, the songs lined up
+    if (edit && GetWindowTextLengthW(edit)) return found;
+    std::vector<Row> v;
+    if (!queue.empty()) {
+        v.push_back({0, L"Playing now and next"});
+        for (size_t i = std::max(cur, 0); i < queue.size(); i++) v.push_back(queue[i]);
+    }
+    return v;
+}
+static int MaxScroll() { return std::max(0, (int)Shown().size() * S(kRowH) - (S(kH) - S(kTop) - S(kFoot))); }
+static RECT Btn(int i) { return {S(14 + i * 40), S(kH - 46), S(50 + i * 40), S(kH - 10)}; }  // previous, play, next
+static RECT Bar() { return {S(146), S(kH - 32), S(kW - 90), S(kH - 24)}; }
+static void Text(HDC dc, const std::wstring& t, RECT r, COLORREF c, HFONT f, UINT how = DT_LEFT) {
+    SelectObject(dc, f);
+    SetTextColor(dc, c);
+    DrawTextW(dc, t.c_str(), -1, &r, how | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+}
+static COLORREF Mix(COLORREF a, COLORREF b, int pc) {
+    return RGB((GetRValue(a) * (100 - pc) + GetRValue(b) * pc) / 100, (GetGValue(a) * (100 - pc) + GetGValue(b) * pc) / 100, (GetBValue(a) * (100 - pc) + GetBValue(b) * pc) / 100);
+}
+static void Fill(HDC dc, RECT r, COLORREF c, int round = 0) {
+    HBRUSH b = CreateSolidBrush(c);
+    if (round) {
+        HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+        RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, round, round);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+    } else FillRect(dc, &r, b);
+    DeleteObject(b);
+}
+static void Paint(HDC dc) {
+    const COLORREF bg = QtRgb(g_s.bg), tx = QtRgb(g_s.text), ac = QtRgb(Bright(g_s.accent)), dim = Mix(tx, bg, 40), soft = Mix(bg, tx, 10);
+    SetBkMode(dc, TRANSPARENT);
+    Fill(dc, {0, 0, S(kW), S(kH)}, bg);
+    Fill(dc, {S(10), S(10), S(kW - 10), S(42)}, soft, S(12));
+    Text(dc, L"\xE721", {S(16), S(10), S(40), S(42)}, dim, fontI, DT_CENTER);
+    const std::vector<Row> v = Shown();
+    const int saved = SaveDC(dc);
+    IntersectClipRect(dc, 0, S(kTop), S(kW), S(kH - kFoot));
+    for (size_t i = 0; i < v.size(); i++) {
+        const int y = S(kTop) + (int)i * S(kRowH) - scroll;
+        if (y + S(kRowH) < S(kTop) || y > S(kH - kFoot)) continue;
+        const Row& r = v[i];
+        if (r.kind == 0) { Text(dc, r.title, {S(16), y + S(12), S(kW - 16), y + S(kRowH)}, ac, fontB); continue; }
+        const bool on = loaded && cur >= 0 && cur < (int)queue.size() && queue[cur].src == r.src && !r.src.empty();
+        if ((int)i == hover) Fill(dc, {S(8), y + S(2), S(kW - 8), y + S(kRowH - 2)}, soft, S(10));
+        Text(dc, r.kind == 2 ? L"\xE8D6" : r.kind == 3 ? L"\xE72B" : on && playing ? L"\xE769" : L"\xE768", {S(12), y, S(44), y + S(kRowH)}, on ? ac : dim, fontI, DT_CENTER);
+        if (r.kind == 3) { Text(dc, r.title, {S(50), y, S(kW - 16), y + S(kRowH)}, tx, font); continue; }
+        Text(dc, r.title, {S(50), y + S(3), S(kW - 16), y + S(25)}, on ? ac : tx, font);
+        Text(dc, r.sub, {S(50), y + S(23), S(kW - 16), y + S(41)}, dim, fontS);
+    }
+    RestoreDC(dc, saved);
+    if (v.empty())
+        Text(dc, searching ? L"Searching..." : GetWindowTextLengthW(edit) ? L"Nothing found" : L"Type a song, album or artist", {S(16), S(kTop + 40), S(kW - 16), S(kTop + 70)}, dim, font, DT_CENTER);
+    else if (searching) Text(dc, L"Searching...", {S(16), S(kH - kFoot - 20), S(kW - 16), S(kH - kFoot)}, dim, fontS, DT_RIGHT);
+    Fill(dc, {0, S(kH - kFoot), S(kW), S(kH - kFoot) + 1}, soft);
+    std::wstring t = nowTitle, sub = !status.empty() ? status : nowSub;
+    double pos = 0, dur = 0;
+    if (loaded && player) {
+        PROPVARIANT a, b;
+        PropVariantInit(&a);
+        PropVariantInit(&b);
+        if (SUCCEEDED(player->GetPosition(MFP_POSITIONTYPE_100NS, &a))) pos = a.hVal.QuadPart / 1e7;
+        if (SUCCEEDED(player->GetDuration(MFP_POSITIONTYPE_100NS, &b))) dur = b.hVal.QuadPart / 1e7;
+    } else {
+        t = L"Nothing playing here";
+        sub = L"The buttons control your other players";
+    }
+    Text(dc, t, {S(16), S(kH - kFoot + 6), S(kW - 16), S(kH - kFoot + 28)}, tx, fontB);
+    Text(dc, sub, {S(16), S(kH - kFoot + 26), S(kW - 16), S(kH - kFoot + 44)}, dim, fontS);
+    const bool pl = loaded ? playing : g_mPlaying;
+    for (int i = 0; i < 3; i++) Text(dc, i == 0 ? L"\xE892" : i == 2 ? L"\xE893" : pl ? L"\xE769" : L"\xE768", Btn(i), tx, fontI, DT_CENTER);
+    if (dur > 0) {
+        RECT br = Bar(), done = br;
+        Fill(dc, br, soft, S(8));
+        done.right = br.left + (int)((br.right - br.left) * std::clamp(pos / dur, 0.0, 1.0));
+        Fill(dc, done, ac, S(8));
+        WCHAR b[32];
+        swprintf_s(b, L"%d:%02d / %d:%02d", (int)pos / 60, (int)pos % 60, (int)dur / 60, (int)dur % 60);
+        Text(dc, b, {br.right + S(6), S(kH - 46), S(kW - 8), S(kH - 10)}, dim, fontS, DT_CENTER);
+    }
+}
+static int RowAt(int y) {
+    if (y < S(kTop) || y >= S(kH - kFoot)) return -1;
+    const int i = (y - S(kTop) + scroll) / S(kRowH);
+    return i < (int)Shown().size() ? i : -1;
+}
+static void Click(int x, int y) {
+    const POINT p{x, y};
+    for (int i = 0; i < 3; i++) {
+        const RECT b = Btn(i);
+        if (!PtInRect(&b, p)) continue;
+        if (loaded) Cmd(i + 1);
+        else MediaCmd(i + 1);
+        Repaint();
+        return;
+    }
+    RECT br = Bar();
+    InflateRect(&br, 0, S(8));
+    if (loaded && player && PtInRect(&br, p)) {
+        PROPVARIANT d, to;
+        PropVariantInit(&d);
+        PropVariantInit(&to);
+        if (SUCCEEDED(player->GetDuration(MFP_POSITIONTYPE_100NS, &d))) {
+            to.vt = VT_I8;
+            to.hVal.QuadPart = (LONGLONG)(d.hVal.QuadPart * (double)(x - br.left) / (br.right - br.left));
+            player->SetPosition(MFP_POSITIONTYPE_100NS, &to);
+        }
+        return;
+    }
+    const std::vector<Row> v = Shown();
+    const int i = RowAt(y);
+    if (i < 0) return;
+    const Row r = v[i];
+    if (r.kind == 2) { status = L"Opening the album..."; Start(1, r.album, r.by); }
+    else if (r.kind == 3) { scroll = 0; SendMessageW(wnd, WM_TIMER, ID_QUERY, 0); }
+    else if (r.kind == 1) {  // this song, and the others of its list after it
+        std::vector<Row> q;
+        int at = 0, from = i;
+        while (from > 0 && v[from - 1].kind == 1) from--;
+        for (int k = from; k < (int)v.size() && v[k].kind == 1; k++) { if (k == i) at = (int)q.size(); q.push_back(v[k]); }
+        queue = q;
+        fetchingMore = false;
+        Play(at);
+    }
+    Repaint();
+}
+static LRESULT CALLBACK EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (m == WM_KEYDOWN && w == VK_ESCAPE) { ShowWindow(GetParent(h), SW_HIDE); return 0; }
+    if (m == WM_KEYDOWN && w == VK_RETURN) { SendMessageW(GetParent(h), WM_TIMER, ID_QUERY, 0); return 0; }
+    if (m == WM_CHAR && (w == VK_ESCAPE || w == VK_RETURN)) return 0;
+    return DefSubclassProc(h, m, w, l);
+}
+static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    static HBRUSH back;
+    switch (m) {
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            HDC mem = CreateCompatibleDC(dc);
+            HBITMAP bm = CreateCompatibleBitmap(dc, S(kW), S(kH));
+            HGDIOBJ old = SelectObject(mem, bm);
+            Paint(mem);
+            BitBlt(dc, 0, 0, S(kW), S(kH), mem, 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            DeleteObject(bm);
+            DeleteDC(mem);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_ERASEBKGND: return 1;
+        case WM_CTLCOLOREDIT: {
+            const COLORREF bg = QtRgb(g_s.bg), tx = QtRgb(g_s.text), soft = Mix(bg, tx, 10);
+            SetTextColor((HDC)w, tx);
+            SetBkColor((HDC)w, soft);
+            if (back) DeleteObject(back);
+            back = CreateSolidBrush(soft);
+            return (LRESULT)back;
+        }
+        case WM_COMMAND:
+            if (HIWORD(w) == EN_CHANGE) { scroll = 0; SetTimer(h, ID_QUERY, 450, nullptr); Repaint(); }
+            return 0;
+        case WM_TIMER:
+            if (w == ID_QUERY) {
+                KillTimer(h, ID_QUERY);
+                WCHAR q[200];
+                GetWindowTextW(edit, q, ARRAYSIZE(q));
+                if (q[0]) Start(0, q, L"");
+                else { searching = false; gen++; found.clear(); }
+            }
+            Repaint();
+            return 0;
+        case WM_RESULT: {
+            std::unique_ptr<Result> r((Result*)l);
+            if (r->what == 2) {  // what follows the last song
+                fetchingMore = false;
+                if (!r->rows.empty() && loaded) {
+                    const bool ended = !playing && cur == (int)queue.size() - 1 && status.empty();
+                    queue.insert(queue.end(), r->rows.begin(), r->rows.end());
+                    if (ended) Play(cur + 1);
+                }
+            } else if (r->gen == gen) {
+                searching = false;
+                status.clear();
+                scroll = 0;
+                if (r->what == 1) {
+                    r->rows.insert(r->rows.begin(), {3, L"Back to the search"});
+                    if (r->rows.size() == 1) status = L"That album has no song that can be played";
+                }
+                found = std::move(r->rows);
+            }
+            Repaint();
+            return 0;
+        }
+        case WM_MOUSEMOVE: {
+            const int i = RowAt((short)HIWORD(l));
+            if (i != hover) { hover = i; Repaint(); }
+            return 0;
+        }
+        case WM_LBUTTONUP: Click((short)LOWORD(l), (short)HIWORD(l)); return 0;
+        case WM_MOUSEWHEEL: scroll = std::clamp(scroll - GET_WHEEL_DELTA_WPARAM(w) * S(kRowH) / 120, 0, MaxScroll()); hover = -1; Repaint(); return 0;
+        case WM_KEYDOWN: if (w == VK_ESCAPE) ShowWindow(h, SW_HIDE); return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(w) == WA_INACTIVE) ShowWindow(h, SW_HIDE);
+            return 0;
+        case WM_SHOWWINDOW:
+            if (w) SetTimer(h, ID_TICK, 500, nullptr);  // the position moves
+            else KillTimer(h, ID_TICK);
+            break;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static bool Create() {
+    if (wnd) return true;
+    scale = std::max(GetDpiForSystem() / 96.f, 1.f);
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = Proc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.lpszClassName = L"FsMusic";
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&wc);
+    wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"FsMusic", L"Music", WS_POPUP | WS_CLIPCHILDREN, 0, 0, S(kW), S(kH), nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!wnd) return false;
+    const int round = 2;
+    DwmSetWindowAttribute(wnd, 33, &round, sizeof round);
+    auto mk = [](int px, int wt, PCWSTR face) { return CreateFontW(-S(px), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face); };
+    font = mk(14, FW_NORMAL, L"Segoe UI"); fontB = mk(14, FW_SEMIBOLD, L"Segoe UI"); fontS = mk(12, FW_NORMAL, L"Segoe UI"); fontI = mk(15, FW_NORMAL, L"Segoe Fluent Icons");
+    edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, S(44), S(16), S(kW - 60), S(20), wnd, nullptr, GetModuleHandle(nullptr), nullptr);
+    SendMessageW(edit, WM_SETFONT, (WPARAM)font, TRUE);
+    SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)L"Search your music and the Internet Archive");
+    SetWindowSubclass(edit, EditProc, 1, 0);
+    return true;
+}
+// Opens beside the button (its box in screen pixels), or closes if it is open.
+static void Toggle(const RECT& b) {
+    if (!Create()) return;
+    static ULONGLONG hidden;
+    if (IsWindowVisible(wnd)) { ShowWindow(wnd, SW_HIDE); return; }
+    const int w = S(kW), h = S(kH), side = g_s.barSide, gap = S(8);
+    int x = (b.left + b.right - w) / 2, y = (b.top + b.bottom - h) / 2;
+    if (side == 1) y = g_strips[0].rc.bottom + gap;
+    else if (side == 3) y = g_strips[0].rc.top - h - gap;
+    else if (side == 2) x = g_strips[0].rc.left - w - gap;
+    else x = g_strips[0].rc.right + gap;
+    x = std::max((int)g_mon.left + gap, std::min(x, (int)g_mon.right - w - gap));
+    y = std::max((int)g_mon.top + gap, std::min(y, (int)g_mon.bottom - h - gap));
+    scroll = 0;
+    hover = -1;
+    SetWindowPos(wnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
+    SetForegroundWindow(wnd);
+    SetFocus(edit);
+    Repaint();
+}
+static void Stop() {
+    if (player) { player->Shutdown(); player->Release(); player = nullptr; }
+    loaded = playing = false;
+    if (wnd) DestroyWindow(wnd);
+    wnd = edit = nullptr;
+}
+}  // namespace mp
+
 static void PollHotCorner() {
     BarAutoHide();
     static int tb;
@@ -18181,7 +18694,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (hit.kind == K_TRAYPIN) {
                     if (m == WM_LBUTTONUP && hit.idx < (int)g_trayPins.size()) OpenTrayApp(g_trayPins[hit.idx]);
                 } else if (m == WM_LBUTTONUP && (hit.kind == K_MEDPREV || hit.kind == K_MEDIA || hit.kind == K_MEDNEXT)) {
-                    MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
+                    if (hit.kind == K_MEDIA && g_s.musicPlayer) {  // play opens the player; previous and next stay one click
+                        RECT b = hit.r;
+                        OffsetRect(&b, g_strips[0].rc.left, g_strips[0].rc.top);
+                        mp::Toggle(b);
+                    } else MediaCmd(hit.kind == K_MEDPREV ? 1 : hit.kind == K_MEDIA ? 2 : 3);  // right click opens the flyout
                 } else if (hit.kind == K_WORK) {
                     if (m == WM_LBUTTONUP && hit.idx >= 0) DeskGo(hit.idx);
                     else if (m == WM_LBUTTONUP) SendChord({VK_LWIN, VK_CONTROL, 'D'});  // the +: a new desktop
@@ -18785,6 +19302,7 @@ static DWORD WINAPI UiThread(void*) {
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     isl::Stop();
     gn::Stop();
+    mp::Stop();
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

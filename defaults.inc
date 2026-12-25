@@ -85,6 +85,7 @@
 {L"dockStyle", L"full"},
 {L"localSendStart", L"true"},
 {L"genie", L"medium"},
+{L"musicPlayer", L"true"},
 {L"island", L"true"},
 {L"quickLook", L"true"},
 {L"showDownloads", L"true"},

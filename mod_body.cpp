@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi -luxtheme
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi -luxtheme -lmfplay
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -277,6 +277,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - notesKeep: false
   $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
+- quickLook: true
+  $name: Quick Look (press Space on a file in Explorer or on the desktop to preview it)
 - showShelf: true
   $name: Show the shelf button (hold files on the bar and send them to your phone with LocalSend)
 - showWallpaper: false
@@ -753,6 +755,13 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <shlobj.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <winrt/Windows.Data.Pdf.h>
+#include <winrt/Windows.Storage.h>
+#include <shobjidl.h>
+#include <exdisp.h>
+#include <shlguid.h>
+#include <mfplay.h>
+#include <atomic>
 #include <winhttp.h>
 #include <wbemidl.h>
 #include <highlevelmonitorconfigurationapi.h>
@@ -829,7 +838,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -901,6 +910,7 @@ static std::vector<std::wstring> g_files;
 static std::vector<std::wstring> g_shelf;  // the files on the shelf, newest first
 static HWND g_shelfWnd;  // its popup
 static void ShelfLoad();
+namespace ql { static void Start(); }  // Quick Look
 
 static void LoadFiles() {
     g_files.clear();
@@ -1107,6 +1117,7 @@ static void LoadSettings() {
     g_s.showWeather = flag(L"showWeather");
     g_s.notesKeep = flag(L"notesKeep");
     g_s.showShelf = flag(L"showShelf");
+    g_s.quickLook = flag(L"quickLook");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
@@ -1320,6 +1331,7 @@ static void LoadSettings() {
     g_s.corner[3] = StrSetting(L"hotCornerBottomRight");
     LoadFiles();
     ShelfLoad();
+    ql::Start();
     LoadTrayPins();
     g_s.pinned.clear();
     for (int i = 0; i < 64; i++) {
@@ -9986,6 +9998,593 @@ static void ShelfTick() {
     last = GetTickCount64();
     ShelfIncoming();
 }
+
+// ---------------------------------------------------------------- Quick Look: Space on a selected file shows it
+// Its own thread, with its own keyboard hook and window: a slow previewer must never make typing or the bar stutter.
+// The window never takes focus, so Explorer keeps the arrow keys and the preview follows the selection.
+namespace ql {
+enum Kind { PICTURE, PDF, TEXT, MEDIA, HANDLER, OTHER };
+enum { MSG_OPEN = WM_APP + 1, MSG_CLOSE };
+static DWORD tid;
+static std::atomic<HWND> wnd{nullptr}, src{nullptr};  // the preview, and the Explorer it came from
+static HHOOK hook;
+static HWND child;  // the text box, or the host of a previewer or a video
+static std::wstring path;
+static Kind kind;
+static HBITMAP picture;
+static SIZE pictureSize;
+static IPreviewHandler* handler;
+static IMFPMediaPlayer* player;
+static HFONT font, fontB, mono;
+static HBRUSH bg;
+static int dpi = 96, scroll;
+static winrt::Windows::Data::Pdf::PdfDocument doc{nullptr};
+struct Page { HBITMAP bmp; int w, h; };
+static std::vector<Page> pages;
+static int S(int v) { return MulDiv(v, dpi, 96); }
+
+static std::wstring ClassOf(HWND h) {
+    WCHAR c[64]{};
+    GetClassNameW(h, c, 64);
+    return c;
+}
+// Only when the focus is on the files themselves: not while renaming, searching or typing an address.
+static bool FileView(HWND fg) {
+    const std::wstring top = ClassOf(fg);
+    if (top != L"CabinetWClass" && top != L"Progman" && top != L"WorkerW") return false;
+    GUITHREADINFO gi{sizeof(gi)};
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(fg, nullptr), &gi) || !gi.hwndFocus || (gi.flags & GUI_INMENUMODE)) return false;
+    const std::wstring f = ClassOf(gi.hwndFocus);
+    return (f == L"DirectUIHWND" || f == L"SysListView32") && ClassOf(GetParent(gi.hwndFocus)) == L"SHELLDLL_DefView";
+}
+static std::wstring ItemPath(IShellBrowser* b) {
+    std::wstring r;
+    IShellView* view = nullptr;
+    IFolderView2* fv = nullptr;
+    IShellItemArray* arr = nullptr;
+    IShellItem* item = nullptr;
+    PWSTR p = nullptr;
+    if (SUCCEEDED(b->QueryActiveShellView(&view)) && SUCCEEDED(view->QueryInterface(IID_PPV_ARGS(&fv))) && SUCCEEDED(fv->GetSelection(FALSE, &arr)) && arr &&
+        SUCCEEDED(arr->GetItemAt(0, &item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)))
+        r = p;
+    if (p) CoTaskMemFree(p);
+    if (item) item->Release();
+    if (arr) arr->Release();
+    if (fv) fv->Release();
+    if (view) view->Release();
+    return r;
+}
+// The selected file of that Explorer window (its front tab) or of the desktop.
+static std::wstring Selected(HWND from) {
+    std::wstring r;
+    IShellWindows* all = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&all)))) return r;
+    auto use = [&](IDispatch* d, HWND tab) {
+        IServiceProvider* sp = nullptr;
+        IShellBrowser* b = nullptr;
+        if (SUCCEEDED(d->QueryInterface(IID_PPV_ARGS(&sp))) && SUCCEEDED(sp->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&b)))) {
+            HWND own = nullptr;
+            b->GetWindow(&own);
+            if (!tab || own == tab) r = ItemPath(b);
+        }
+        if (b) b->Release();
+        if (sp) sp->Release();
+    };
+    if (ClassOf(from) != L"CabinetWClass") {
+        VARIANT where{}, none{};
+        where.vt = VT_I4;
+        where.lVal = CSIDL_DESKTOP;
+        long h = 0;
+        IDispatch* d = nullptr;
+        if (all->FindWindowSW(&where, &none, SWC_DESKTOP, &h, SWFO_NEEDDISPATCH, &d) == S_OK && d) use(d, nullptr);
+        if (d) d->Release();
+    } else {
+        const HWND tab = FindWindowExW(from, nullptr, L"ShellTabWindowClass", nullptr);  // Windows 11 tabs: the first is the one showing
+        long n = 0;
+        all->get_Count(&n);
+        for (long i = 0; i < n && r.empty(); i++) {
+            VARIANT v{};
+            v.vt = VT_I4;
+            v.lVal = i;
+            IDispatch* d = nullptr;
+            if (all->Item(v, &d) != S_OK || !d) continue;
+            IWebBrowserApp* app = nullptr;
+            SHANDLE_PTR h = 0;
+            if (SUCCEEDED(d->QueryInterface(IID_PPV_ARGS(&app))) && SUCCEEDED(app->get_HWND(&h)) && (HWND)h == from) use(d, tab);
+            if (app) app->Release();
+            d->Release();
+        }
+    }
+    all->Release();
+    return r;
+}
+
+static std::wstring Ext(const std::wstring& p) {
+    std::wstring e = PathFindExtensionW(p.c_str());
+    CharLowerW(e.data());
+    return e;
+}
+static bool In(const std::wstring& e, PCWSTR list) { return !e.empty() && (L" " + std::wstring(list) + L" ").find(L" " + e + L" ") != std::wstring::npos; }
+static bool HandlerFor(const std::wstring& ext, CLSID* id) {
+    WCHAR g[64];
+    DWORD n = ARRAYSIZE(g);
+    return SUCCEEDED(AssocQueryStringW(ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_SHELLEXTENSION, ext.c_str(), L"{8895b1c6-b41f-4c1c-a562-0d564250836f}", g, &n)) && SUCCEEDED(CLSIDFromString(g, id));
+}
+static Kind KindOf(const std::wstring& p) {
+    const DWORD a = GetFileAttributesW(p.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY)) return OTHER;
+    const std::wstring e = Ext(p);
+    CLSID id;
+    if (In(e, L".jpg .jpeg .png .webp .gif .bmp .heic .heif .tif .tiff .ico .avif")) return PICTURE;
+    if (e == L".pdf") return PDF;
+    if (In(e, L".txt .md .log .csv .json .xml .yaml .yml .ini .cfg .toml .c .cpp .h .hpp .cs .js .mjs .ts .tsx .jsx .py .rs .go .java .kt .html .css .sh .ps1 .bat .cmd .sql .rc .gitignore")) return TEXT;
+    if (In(e, L".mp4 .mkv .mov .avi .wmv .webm .m4v .mp3 .m4a .wav .flac .aac .wma .ogg")) return MEDIA;
+    if (HandlerFor(e, &id)) return HANDLER;
+    return OTHER;
+}
+
+static HBITMAP Dib(int w, int h, void** bits) {
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB};
+    return CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, bits, nullptr, 0);
+}
+// A picture decoded by Windows (WIC) and scaled to fit maxW x maxH (never enlarged), ready to blend.
+static HBITMAP Decode(IWICImagingFactory* f, IWICBitmapDecoder* dec, int maxW, int maxH, SIZE* out) {
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    HBITMAP bmp = nullptr;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(dec->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h) {
+        const double k = std::min({1.0, (double)maxW / w, (double)maxH / h});
+        const UINT nw = std::max(1u, (UINT)(w * k + .5)), nh = std::max(1u, (UINT)(h * k + .5));
+        void* bits = nullptr;
+        if (SUCCEEDED(f->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(frame, nw, nh, WICBitmapInterpolationModeFant)) && SUCCEEDED(f->CreateFormatConverter(&cv)) &&
+            SUCCEEDED(cv->Initialize(sc, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) && (bmp = Dib(nw, nh, &bits))) {
+            if (FAILED(cv->CopyPixels(nullptr, nw * 4, nw * 4 * nh, (BYTE*)bits))) { DeleteObject(bmp); bmp = nullptr; }
+            else *out = {(LONG)nw, (LONG)nh};
+        }
+    }
+    if (cv) cv->Release();
+    if (sc) sc->Release();
+    if (frame) frame->Release();
+    return bmp;
+}
+static HBITMAP Picture(const std::wstring& p, int maxW, int maxH, SIZE* out) {
+    IWICImagingFactory* f = nullptr;
+    IWICBitmapDecoder* dec = nullptr;
+    HBITMAP bmp = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) &&
+        SUCCEEDED(f->CreateDecoderFromFilename(p.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)))
+        bmp = Decode(f, dec, maxW, maxH, out);
+    if (dec) dec->Release();
+    if (f) f->Release();
+    return bmp;
+}
+static Page PdfPage(int i, int width) {  // Windows draws the page itself (Windows.Data.Pdf)
+    Page r{nullptr, 0, 0};
+    try {
+        using namespace winrt::Windows::Storage::Streams;
+        auto page = doc.GetPage(i);
+        InMemoryRandomAccessStream mem;
+        winrt::Windows::Data::Pdf::PdfPageRenderOptions o;
+        o.DestinationWidth(width);
+        page.RenderToStreamAsync(mem, o).get();
+        std::vector<BYTE> bytes((size_t)mem.Size());
+        DataReader rd(mem.GetInputStreamAt(0));
+        rd.LoadAsync((uint32_t)bytes.size()).get();
+        rd.ReadBytes(bytes);
+        IWICImagingFactory* f = nullptr;
+        IWICStream* st = nullptr;
+        IWICBitmapDecoder* dec = nullptr;
+        SIZE s{};
+        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) && SUCCEEDED(f->CreateStream(&st)) &&
+            SUCCEEDED(st->InitializeFromMemory(bytes.data(), (DWORD)bytes.size())) && SUCCEEDED(f->CreateDecoderFromStream(st, nullptr, WICDecodeMetadataCacheOnDemand, &dec)))
+            r.bmp = Decode(f, dec, width, 20000, &s);
+        r.w = s.cx;
+        r.h = s.cy;
+        if (dec) dec->Release();
+        if (st) st->Release();
+        if (f) f->Release();
+    } catch (...) {}
+    return r;
+}
+static std::wstring ReadText(const std::wstring& p) {  // the first 256 KB, as UTF-8 or UTF-16
+    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"This file cannot be read.";
+    std::string b(256 * 1024, 0);
+    DWORD got = 0;
+    ReadFile(h, b.data(), (DWORD)b.size(), &got, nullptr);
+    CloseHandle(h);
+    b.resize(got);
+    std::wstring w;
+    if (b.size() > 1 && (BYTE)b[0] == 0xFF && (BYTE)b[1] == 0xFE) w.assign((const wchar_t*)(b.data() + 2), (b.size() - 2) / 2);
+    else {
+        const int skip = b.size() > 2 && !b.compare(0, 3, "\xEF\xBB\xBF") ? 3 : 0;
+        w.resize(MultiByteToWideChar(CP_UTF8, 0, b.data() + skip, (int)b.size() - skip, nullptr, 0));
+        MultiByteToWideChar(CP_UTF8, 0, b.data() + skip, (int)b.size() - skip, w.data(), (int)w.size());
+    }
+    std::wstring r;
+    for (size_t i = 0; i < w.size(); i++) { if (w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r')) r += L'\r'; if (w[i]) r += w[i]; }
+    return r;
+}
+
+static void Unload() {
+    if (handler) { handler->Unload(); handler->Release(); handler = nullptr; }
+    if (player) { player->Shutdown(); player->Release(); player = nullptr; }
+    if (child) { DestroyWindow(child); child = nullptr; }
+    if (picture) { DeleteObject(picture); picture = nullptr; }
+    for (auto& p : pages) if (p.bmp) DeleteObject(p.bmp);
+    pages.clear();
+    doc = nullptr;
+    scroll = 0;
+}
+static RECT Body() {  // under the header, above the media controls
+    RECT r;
+    GetClientRect(wnd, &r);
+    r.top += S(44);
+    if (kind == MEDIA) r.bottom -= S(48);
+    return r;
+}
+static RECT CloseRect() { return {S(8), S(8), S(36), S(36)}; }
+static RECT OpenRect() { RECT r; GetClientRect(wnd, &r); return {r.right - S(84), S(8), r.right - S(8), S(36)}; }
+static std::wstring SizeText(const std::wstring& p) {
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    WCHAR b[32] = L"";
+    if (GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) StrFormatByteSizeW(((LONGLONG)a.nFileSizeHigh << 32) | a.nFileSizeLow, b, 32);
+    else wcscpy_s(b, L"Folder");
+    return b;
+}
+static std::wstring Clock(double sec) {
+    const int s = (int)std::max(0.0, sec);
+    WCHAR b[16];
+    swprintf_s(b, L"%d:%02d", s / 60, s % 60);
+    return b;
+}
+static double Seconds(bool length) {
+    if (!player) return 0;
+    PROPVARIANT v;
+    PropVariantInit(&v);
+    const HRESULT hr = length ? player->GetDuration(MFP_POSITIONTYPE_100NS, &v) : player->GetPosition(MFP_POSITIONTYPE_100NS, &v);
+    const double r = SUCCEEDED(hr) && (v.vt == VT_I8 || v.vt == VT_UI8) ? v.hVal.QuadPart / 1e7 : 0;  // the length comes unsigned
+    PropVariantClear(&v);
+    return r;
+}
+static RECT SeekRect() { RECT r; GetClientRect(wnd, &r); return {S(96), r.bottom - S(27), r.right - S(64), r.bottom - S(21)}; }
+static void Paint(HDC out) {
+    RECT all;
+    GetClientRect(wnd, &all);
+    HDC dc = CreateCompatibleDC(out);
+    HBITMAP back = CreateCompatibleBitmap(out, all.right, all.bottom);
+    HGDIOBJ was = SelectObject(dc, back);
+    FillRect(dc, &all, bg);
+    SetBkMode(dc, TRANSPARENT);
+    const RECT body = Body();
+    auto plate = [&](RECT r, COLORREF c) {
+        HBRUSH b = CreateSolidBrush(c);
+        HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, S(10), S(10));
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        DeleteObject(b);
+    };
+    auto blend = [&](HBITMAP bmp, int x, int y, int w, int h) {
+        HDC m = CreateCompatibleDC(dc);
+        HGDIOBJ o = SelectObject(m, bmp);
+        AlphaBlend(dc, x, y, w, h, m, 0, 0, w, h, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
+        SelectObject(m, o);
+        DeleteDC(m);
+    };
+    if (kind == PDF && doc) {
+        IntersectClipRect(dc, body.left, body.top, body.right, body.bottom);
+        const int width = body.right - body.left - S(24);
+        int y = body.top + S(8) - scroll;
+        for (int i = 0; i < (int)doc.PageCount() && y < body.bottom; i++) {
+            if (i == (int)pages.size()) pages.push_back(PdfPage(i, width));  // drawn when first scrolled to
+            const Page& p = pages[i];
+            if (p.bmp && y + p.h > body.top) blend(p.bmp, body.left + (body.right - body.left - p.w) / 2, y, p.w, p.h);
+            y += (p.h ? p.h : width) + S(10);
+        }
+        SelectClipRgn(dc, nullptr);
+    } else if (picture) {
+        const int extra = kind == OTHER ? S(30) : 0;
+        const int y = body.top + (body.bottom - body.top - extra - pictureSize.cy) / 2;
+        blend(picture, body.left + (body.right - body.left - pictureSize.cx) / 2, y, pictureSize.cx, pictureSize.cy);
+        if (kind == OTHER) {
+            RECT t{body.left, body.bottom - S(40), body.right, body.bottom - S(12)};
+            SelectObject(dc, font);
+            SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .65f));
+            const std::wstring s = SizeText(path);
+            DrawTextW(dc, s.c_str(), -1, &t, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        }
+    } else if (!child) {
+        RECT t = body;
+        SelectObject(dc, font);
+        SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .65f));
+        DrawTextW(dc, L"No preview for this file.", -1, &t, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+    }
+    // the header: close, the name, open
+    SelectObject(dc, fontB);
+    SetTextColor(dc, QtRgb(g_s.text));
+    RECT name{S(44), 0, all.right - S(92), S(44)};
+    DrawTextW(dc, PathFindFileNameW(path.c_str()), -1, &name, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    plate(CloseRect(), QtMixC(g_s.bg, g_s.text, .12f));
+    plate(OpenRect(), QtMixC(g_s.bg, g_s.text, .12f));
+    SelectObject(dc, font);
+    RECT c = CloseRect(), o = OpenRect();
+    DrawTextW(dc, L"\x2715", -1, &c, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+    DrawTextW(dc, L"Open", -1, &o, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+    if (kind == MEDIA) {  // play or pause, where we are, the bar to click, the length
+        MFP_MEDIAPLAYER_STATE st = MFP_MEDIAPLAYER_STATE_EMPTY;
+        if (player) player->GetState(&st);
+        const double at = Seconds(false), len = Seconds(true);
+        RECT btn{S(10), all.bottom - S(40), S(46), all.bottom - S(8)}, a{S(50), btn.top, S(92), btn.bottom}, z{all.right - S(60), btn.top, all.right - S(8), btn.bottom};
+        plate(btn, QtMixC(g_s.bg, g_s.text, .12f));
+        DrawTextW(dc, st == MFP_MEDIAPLAYER_STATE_PLAYING ? L"\x2759\x2759" : L"\x25B6", -1, &btn, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        const std::wstring sa = Clock(at), sz = Clock(len);
+        DrawTextW(dc, sa.c_str(), -1, &a, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        DrawTextW(dc, sz.c_str(), -1, &z, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        RECT bar = SeekRect();
+        plate(bar, QtMixC(g_s.bg, g_s.text, .2f));
+        if (len > 0) { bar.right = bar.left + (LONG)((bar.right - bar.left) * std::min(1.0, at / len)); plate(bar, QtRgb(g_s.accent)); }
+    }
+    BitBlt(out, 0, 0, all.right, all.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, was);
+    DeleteObject(back);
+    DeleteDC(dc);
+}
+static void Hide() {
+    if (!wnd) return;
+    const HWND h = wnd;
+    KillTimer(h, 1);
+    Unload();
+    wnd = nullptr;
+    DestroyWindow(h);
+}
+static void Show(const std::wstring& p);
+static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            if (wnd) Paint(dc);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_PRINTCLIENT: if (wnd) Paint((HDC)w); return 0;
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLOREDIT:
+            SetTextColor((HDC)w, QtRgb(g_s.text));
+            SetBkColor((HDC)w, QtRgb(g_s.bg));
+            return (LRESULT)bg;
+        case WM_MOUSEWHEEL:
+            if (kind == PDF && doc) {
+                int total = S(16);
+                for (auto& p : pages) total += p.h + S(10);
+                if ((int)pages.size() < (int)doc.PageCount()) total += S(2000);  // more below, not drawn yet
+                const RECT b = Body();
+                scroll = std::clamp(scroll - GET_WHEEL_DELTA_WPARAM(w) * S(90) / WHEEL_DELTA, 0, std::max(0, total - (int)(b.bottom - b.top)));
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        case WM_LBUTTONUP: {
+            const POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            const RECT c = CloseRect(), o = OpenRect(), seek = SeekRect();
+            RECT all;
+            GetClientRect(h, &all);
+            if (PtInRect(&c, p)) Hide();
+            else if (PtInRect(&o, p)) {
+                ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                Hide();
+            } else if (kind == MEDIA && player && p.y > all.bottom - S(48)) {
+                if (p.x < S(48)) {
+                    MFP_MEDIAPLAYER_STATE st = MFP_MEDIAPLAYER_STATE_EMPTY;
+                    player->GetState(&st);
+                    if (st == MFP_MEDIAPLAYER_STATE_PLAYING) player->Pause();
+                    else player->Play();
+                } else if (p.x >= seek.left && p.x <= seek.right) {
+                    PROPVARIANT v;
+                    PropVariantInit(&v);
+                    v.vt = VT_I8;
+                    v.hVal.QuadPart = (LONGLONG)(Seconds(true) * 1e7 * (p.x - seek.left) / std::max(1L, seek.right - seek.left));
+                    player->SetPosition(MFP_POSITIONTYPE_100NS, &v);
+                }
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_TIMER: {
+            const HWND fg = GetForegroundWindow(), from = src;
+            if (from && fg != from && fg != h && !IsChild(h, fg)) { Hide(); return 0; }  // moved on to something else
+            if (from && fg == from) {
+                const std::wstring s = Selected(from);
+                if (!s.empty() && s != path) { Show(s); return 0; }  // the arrows moved the selection
+            }
+            if (kind == MEDIA) { RECT r; GetClientRect(h, &r); r.top = r.bottom - S(48); InvalidateRect(h, &r, FALSE); }
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void Show(const std::wstring& p) {
+    const HWND from = src;
+    MONITORINFO mon{sizeof mon};
+    POINT pt{};
+    GetCursorPos(&pt);
+    GetMonitorInfoW(from ? MonitorFromWindow(from, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mon);
+    dpi = from ? (int)GetDpiForWindow(from) : (int)GetDpiForSystem();
+    const int ww = mon.rcWork.right - mon.rcWork.left, wh = mon.rcWork.bottom - mon.rcWork.top;
+    const bool fresh = !wnd;
+    if (!fresh) Unload();
+    path = p;
+    kind = KindOf(p);
+    if (font) { DeleteObject(font); DeleteObject(fontB); DeleteObject(mono); DeleteObject(bg); }
+    auto mk = [&](int pt10, int weight, PCWSTR face) { return CreateFontW(-MulDiv(pt10, dpi, 72), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face); };
+    font = mk(10, FW_NORMAL, L"Segoe UI");
+    fontB = mk(10, FW_SEMIBOLD, L"Segoe UI");
+    mono = mk(10, FW_NORMAL, L"Consolas");
+    bg = CreateSolidBrush(QtRgb(g_s.bg));
+    // the card is sized to what it holds
+    int w = std::min(S(760), ww * 7 / 10), h = wh * 3 / 4;
+    if (kind == PICTURE) {
+        picture = Picture(p, ww * 7 / 10, wh * 3 / 4 - S(44), &pictureSize);
+        if (picture) { w = std::max((int)pictureSize.cx, S(360)); h = std::max((int)pictureSize.cy, S(220)) + S(44); }
+    } else if (kind == MEDIA) {
+        const bool audio = In(Ext(p), L".mp3 .m4a .wav .flac .aac .wma .ogg");
+        w = audio ? S(460) : std::min(S(860), ww * 7 / 10);
+        h = audio ? S(200) : w * 9 / 16 + S(92);
+    } else if (kind == OTHER) {
+        w = S(420);
+        h = S(360);
+    }
+    const int x = mon.rcWork.left + (ww - w) / 2, y = mon.rcWork.top + (wh - h) / 2;
+    if (fresh) {
+        static bool reg;
+        if (!reg) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = Proc;
+            wc.hInstance = GetModuleHandle(nullptr);
+            wc.lpszClassName = L"FsQuickLook";
+            wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+            RegisterClassW(&wc);
+            reg = true;
+        }
+        const HWND made = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"FsQuickLook", L"Quick Look", WS_POPUP | WS_CLIPCHILDREN, x, y, w, h, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        if (!made) return;
+        wnd = made;
+        int dark = 1, round = 2;
+        DwmSetWindowAttribute(made, 20, &dark, sizeof(dark));
+        DwmSetWindowAttribute(made, 33, &round, sizeof(round));
+        const HBITMAP keep = picture;
+        picture = nullptr;
+        const Kind real = kind;
+        kind = OTHER;
+        for (int i = 1; i <= 8; i++) {  // the card grows from the middle, then fills
+            const float e = 1 - powf(1 - i / 8.f, 3), k = .9f + .1f * e;
+            SetWindowPos(made, HWND_TOPMOST, x + (int)(w * (1 - k) / 2), y + (int)(h * (1 - k) / 2), (int)(w * k), (int)(h * k), SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            HDC dc = GetDC(made);
+            RECT rc;
+            GetClientRect(made, &rc);
+            FillRect(dc, &rc, bg);
+            ReleaseDC(made, dc);
+            DwmFlush();
+        }
+        kind = real;
+        picture = keep;
+    } else SetWindowPos(wnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+    const RECT b = Body();
+    auto host = [&](PCWSTR cls, DWORD style) {
+        child = CreateWindowExW(0, cls, L"", WS_CHILD | WS_VISIBLE | style, b.left, b.top, b.right - b.left, b.bottom - b.top, wnd, nullptr, GetModuleHandle(nullptr), nullptr);
+    };
+    if (kind == TEXT) {
+        host(L"EDIT", WS_VSCROLL | ES_MULTILINE | ES_READONLY);
+        SendMessageW(child, WM_SETFONT, (WPARAM)mono, TRUE);
+        SendMessageW(child, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(12), S(12)));
+        SetWindowTheme(child, L"DarkMode_Explorer", nullptr);
+        SetWindowTextW(child, ReadText(p).c_str());
+    } else if (kind == PDF) {
+        try {
+            auto file = winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(p).get();
+            doc = winrt::Windows::Data::Pdf::PdfDocument::LoadFromFileAsync(file).get();
+        } catch (...) { kind = OTHER; }  // locked with a password, or damaged
+    } else if (kind == MEDIA) {
+        const bool audio = In(Ext(p), L".mp3 .m4a .wav .flac .aac .wma .ogg");
+        if (!audio) host(L"STATIC", 0);
+        if (FAILED(MFPCreateMediaPlayer(p.c_str(), TRUE, MFP_OPTION_NONE, nullptr, audio ? nullptr : child, &player))) player = nullptr;
+        if (audio) picture = nullptr;
+    } else if (kind == HANDLER) {
+        CLSID id;
+        IUnknown* u = nullptr;
+        if (HandlerFor(Ext(p), &id) && SUCCEEDED(CoCreateInstance(id, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&u))) && SUCCEEDED(u->QueryInterface(IID_PPV_ARGS(&handler)))) {
+            IInitializeWithFile* f = nullptr;
+            IInitializeWithStream* s = nullptr;
+            bool ok = false;
+            if (SUCCEEDED(u->QueryInterface(IID_PPV_ARGS(&s)))) {
+                IStream* st = nullptr;
+                ok = SUCCEEDED(SHCreateStreamOnFileEx(p.c_str(), STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, nullptr, &st)) && SUCCEEDED(s->Initialize(st, STGM_READ));
+                if (st) st->Release();
+                s->Release();
+            } else if (SUCCEEDED(u->QueryInterface(IID_PPV_ARGS(&f)))) {
+                ok = SUCCEEDED(f->Initialize(p.c_str(), STGM_READ));
+                f->Release();
+            }
+            if (ok) {
+                host(L"STATIC", WS_CLIPCHILDREN);
+                RECT in{0, 0, b.right - b.left, b.bottom - b.top};
+                if (FAILED(handler->SetWindow(child, &in)) || FAILED(handler->DoPreview())) ok = false;
+            }
+            if (!ok) { handler->Unload(); handler->Release(); handler = nullptr; if (child) { DestroyWindow(child); child = nullptr; } kind = OTHER; }
+        } else kind = OTHER;
+        if (u) u->Release();
+    }
+    if (kind == OTHER || (kind == PICTURE && !picture) || (kind == MEDIA && !child)) {  // the file's own icon or thumbnail
+        IShellItemImageFactory* f = nullptr;
+        HBITMAP hb = nullptr;
+        const int side = kind == MEDIA ? S(72) : S(200);
+        if (SUCCEEDED(SHCreateItemFromParsingName(p.c_str(), nullptr, IID_PPV_ARGS(&f)))) f->GetImage({side, side}, SIIGBF_RESIZETOFIT, &hb);
+        if (f) f->Release();
+        BITMAP bm{};
+        if (hb && GetObjectW(hb, sizeof(bm), &bm)) { picture = hb; pictureSize = {bm.bmWidth, bm.bmHeight}; }
+    }
+    SetTimer(wnd, 1, 200, nullptr);
+    RedrawWindow(wnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+}
+static LRESULT CALLBACK Keys(int n, WPARAM w, LPARAM l) {
+    static bool held;
+    static DWORD typed;
+    const auto* k = (const KBDLLHOOKSTRUCT*)l;
+    if (n == HC_ACTION && g_s.quickLook) {
+        const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+        const DWORD vk = k->vkCode;
+        if (!down) { if (vk == VK_SPACE) held = false; }
+        else if (vk == VK_SPACE || vk == VK_ESCAPE) {
+            auto is = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+            if (!is(VK_CONTROL) && !is(VK_SHIFT) && !is(VK_MENU) && !is(VK_LWIN) && !is(VK_RWIN)) {
+                const HWND fg = GetForegroundWindow(), open = wnd;
+                const bool ours = open && (fg == src || fg == open || IsChild(open, fg));
+                if (ours) {
+                    if (vk != VK_SPACE || !held) PostThreadMessageW(tid, MSG_CLOSE, 0, 0);
+                    if (vk == VK_SPACE) held = true;
+                    return 1;
+                }
+                // a space in the middle of typing a name to jump to it stays a space
+                if (vk == VK_SPACE && k->time - typed > 1000 && FileView(fg)) {
+                    if (!held) PostThreadMessageW(tid, MSG_OPEN, (WPARAM)fg, 0);
+                    held = true;
+                    return 1;
+                }
+            }
+        } else if ((vk >= '0' && vk <= 'Z') || (vk >= VK_NUMPAD0 && vk <= VK_DIVIDE) || (vk >= VK_OEM_1 && vk <= VK_OEM_8)) typed = k->time;
+    }
+    return CallNextHookEx(nullptr, n, w, l);
+}
+static DWORD WINAPI Thread(void*) {
+    OleInitialize(nullptr);
+    MSG msg;
+    PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
+    hook = SetWindowsHookExW(WH_KEYBOARD_LL, Keys, GetModuleHandleW(nullptr), 0);
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!msg.hwnd && msg.message == MSG_OPEN) {
+            src = (HWND)msg.wParam;
+            const std::wstring p = Selected(src);
+            if (!p.empty()) Show(p);
+        } else if (!msg.hwnd && msg.message == MSG_CLOSE) Hide();
+        else { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    }
+    Hide();
+    UnhookWindowsHookEx(hook);
+    OleUninitialize();
+    return 0;
+}
+static void Start() {  // once; the setting is read by the hook itself
+    static bool done;
+    if (done || !g_s.quickLook) return;
+    done = true;
+    if (HANDLE t = CreateThread(nullptr, 0, Thread, nullptr, 0, &tid)) CloseHandle(t);
+}
+}  // namespace ql
 
 static void MeetingTick() {
     NoteRemindTick();

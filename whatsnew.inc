@@ -1,5 +1,6 @@
 {1, L"v2.1.12"},
 {2, L"New"},
+{3, L"Quick Look. Select a file in File Explorer or on the desktop and press Space to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Buttons to turn it off.)"},
 {3, L"Shelf. Drag files onto the shelf button on the bar to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice."},
 {2, L"Changed"},
 {3, L"Simple notes or Google Keep. The welcome guide (Get things done) has a switch: keep notes on this PC, or have the notes button open Google Keep in your browser."},

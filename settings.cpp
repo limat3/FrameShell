@@ -119,6 +119,7 @@ static Field g_fields[] = {
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
     {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
+    {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showShelf", L"Shelf button (send files to your phone with LocalSend)", T_CHK, nullptr, 0, 11},
     {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
     {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},

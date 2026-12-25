@@ -1,4 +1,6 @@
 {1, L"v2.1.12"},
+{2, L"New"},
+{3, L"Shelf. Drag files onto the shelf button on the bar to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice."},
 {2, L"Changed"},
 {3, L"Simple notes or Google Keep. The welcome guide (Get things done) has a switch: keep notes on this PC, or have the notes button open Google Keep in your browser."},
 {3, L"Notes like Keep. The Notes tab is now a list of notes with search, an editor, check boxes you click to tick, pinning, colours and reminders that pop up on the PC. Your old notepad becomes the first note, and notes.txt is left where it is."},

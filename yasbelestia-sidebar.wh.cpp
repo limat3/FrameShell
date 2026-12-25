@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi -luxtheme
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -277,6 +277,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - notesKeep: false
   $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
+- showShelf: true
+  $name: Show the shelf button (hold files on the bar and send them to your phone with LocalSend)
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
 - showWorkspaces: true
@@ -745,6 +747,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <winrt/Windows.Media.Ocr.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <tlhelp32.h>
+#include <shlobj.h>
+#include <commctrl.h>
+#include <uxtheme.h>
 #include <winhttp.h>
 #include <wbemidl.h>
 #include <highlevelmonitorconfigurationapi.h>
@@ -821,7 +829,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -890,6 +898,9 @@ static std::wstring StrSetting(PCWSTR name) {
 // Pinned files and folders live in the mod's storage (settings can't be written by a mod), one path per line.
 // Drop a file or folder on the sidebar to pin it, right-click to unpin.
 static std::vector<std::wstring> g_files;
+static std::vector<std::wstring> g_shelf;  // the files on the shelf, newest first
+static HWND g_shelfWnd;  // its popup
+static void ShelfLoad();
 
 static void LoadFiles() {
     g_files.clear();
@@ -999,7 +1010,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_SHELF };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1095,6 +1106,7 @@ static void LoadSettings() {
     g_s.showNet = flag(L"showNet");
     g_s.showWeather = flag(L"showWeather");
     g_s.notesKeep = flag(L"notesKeep");
+    g_s.showShelf = flag(L"showShelf");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
@@ -1307,6 +1319,7 @@ static void LoadSettings() {
     g_s.corner[2] = StrSetting(L"hotCornerBottomLeft");
     g_s.corner[3] = StrSetting(L"hotCornerBottomRight");
     LoadFiles();
+    ShelfLoad();
     LoadTrayPins();
     g_s.pinned.clear();
     for (int i = 0; i < 64; i++) {
@@ -5897,7 +5910,8 @@ static void DrawStrip(Strip& st) {
         }
         const int nA = (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
-        if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
+        const size_t nPin = g_files.size() + (g_s.showShelf ? 1 : 0);  // pinned files, then the shelf
+        if (nPin) aLen += (nA ? 14.f : 0.f) + nPin * (item + gap);
         const float sBoxW = 96.f, sLen = g_s.searchBtn == 0 || mini ? 0.f : g_s.searchBtn == 2 && hz ? sBoxW + gap : item + gap;  // the search button before the apps
         aLen += sLen;
         if (aLen > 0) aLen -= gap;
@@ -6281,7 +6295,7 @@ static void DrawStrip(Strip& st) {
             ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
         // pinned files and folders, after a divider
-        if (!g_files.empty()) {
+        if (!g_files.empty() || g_s.showShelf) {
             if (!g_apps.empty()) {
                 ay += 4;
                 rt->DrawLine(Pt(ay, cx - 12), Pt(ay, cx + 12), tx, 1);
@@ -6298,6 +6312,27 @@ static void DrawStrip(Strip& st) {
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
                 if (ID2D1Bitmap* bmp = IconBitmap(rt, fa))
                     rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), 0.9f);
+                ay += item + gap;
+            }
+            if (g_s.showShelf) {  // the shelf: drop files on it, click it for the list
+                float y0 = listTop + Track(g_ay[L"shelf"], ay - listTop);
+                D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
+                int id = AddHit(rf, K_SHELF, 0);
+                at(y0, y0 + item);
+                if (g_hover == id || g_shelfWnd) Tint(rt, rf, g_s.text, 0.12f, 12);
+                Text(rt, g_glyphFmt, L"\xE7B8", rf, tx);
+                if (!g_shelf.empty()) {
+                    const float br = std::max(6.f, isz * 0.24f);
+                    const D2D1_POINT_2F bc = Pt(y0 + 5 + isz - br + 1, cx + isz / 2 - br + 1);
+                    ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
+                    rt->CreateSolidColorBrush(g_s.accent, &fill);
+                    rt->CreateSolidColorBrush(g_s.bg, &num);
+                    rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
+                    const std::wstring n = g_shelf.size() > 9 ? L"9+" : std::to_wstring(g_shelf.size());
+                    Text(rt, g_smallFmt, n.c_str(), D2D1::RectF(bc.x - br - 2, bc.y - br, bc.x + br + 2, bc.y + br), num);
+                    Rel(fill);
+                    Rel(num);
+                }
                 ay += item + gap;
             }
         }
@@ -9580,6 +9615,379 @@ static void LaunchShowDir() {
 // Meeting reminders: a toast once per meeting, `lead` minutes before it starts: your own list (its own lead) and the calendar links
 // (g_s.meetLead). The links are fetched on their own thread at most every 10 minutes (CalRefresh). shortcut: remembered in memory
 // only, a restart inside the lead time notifies again; all-day events never notify.
+// ---------------------------------------------------------------- the shelf: files held on the bar, sent to the phone with LocalSend
+// Only paths are kept; nothing is copied or moved. LocalSend does the transfer: its app takes files on its command line, and
+// notes what it receives in %APPDATA%\LocalSend\settings.json.
+static HFONT g_shelfFont;
+static HBRUSH g_shelfBg;
+static HANDLE g_shelfZip;  // the running zip, if any
+static std::wstring g_shelfZipPath;
+enum { SH_LIST = 1, SH_SEND, SH_ZIP, SH_OPEN, SH_FOLDER, SH_REMOVE, SH_CLOSE, SH_HINT };
+
+static std::wstring ShelfPath() {  // its own UTF-8 file: the settings file would lose names in other scripts
+    std::wstring p = QtNotesPath();
+    return p.empty() ? p : p.substr(0, p.size() - 9) + L"shelf.txt";  // beside notes.txt
+}
+static void ShelfSave() {
+    std::wstring all;
+    for (auto& f : g_shelf) all += f + L"\n";
+    std::string u(WideCharToMultiByte(CP_UTF8, 0, all.c_str(), (int)all.size(), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, all.c_str(), (int)all.size(), u.data(), (int)u.size(), nullptr, nullptr);
+    HANDLE h = CreateFileW(ShelfPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD put = 0;
+    WriteFile(h, u.data(), (DWORD)u.size(), &put, nullptr);
+    CloseHandle(h);
+}
+static void ShelfLoad() {
+    g_shelf.clear();
+    std::wstring line;
+    for (WCHAR c : NoteReadFile(ShelfPath()) + L"\n") {
+        if (c == L'\r') continue;
+        if (c != L'\n') { line += c; continue; }
+        if (!line.empty() && GetFileAttributesW(line.c_str()) != INVALID_FILE_ATTRIBUTES) g_shelf.push_back(line);  // gone files drop off
+        line.clear();
+    }
+}
+static void ShelfFill() {  // the list in the popup follows the shelf
+    if (!g_shelfWnd) return;
+    HWND l = GetDlgItem(g_shelfWnd, SH_LIST);
+    ListView_DeleteAllItems(l);
+    for (int i = 0; i < (int)g_shelf.size(); i++) {
+        SHFILEINFOW fi{};
+        SHGetFileInfoW(g_shelf[i].c_str(), 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
+        LVITEMW it{};
+        it.mask = LVIF_TEXT | LVIF_IMAGE;
+        it.iItem = i;
+        it.iImage = fi.iIcon;
+        it.pszText = (LPWSTR)PathFindFileNameW(g_shelf[i].c_str());
+        SendMessageW(l, LVM_INSERTITEMW, 0, (LPARAM)&it);
+    }
+    ShowWindow(GetDlgItem(g_shelfWnd, SH_HINT), g_shelf.empty() ? SW_SHOW : SW_HIDE);
+    SetDlgItemTextW(g_shelfWnd, SH_REMOVE, L"Clear");
+}
+static void ShelfAdd(const std::wstring& path) {
+    if (path.empty() || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    auto it = std::find(g_shelf.begin(), g_shelf.end(), path);
+    if (it != g_shelf.end()) g_shelf.erase(it);
+    g_shelf.insert(g_shelf.begin(), path);  // newest first
+    if (g_shelf.size() > 100) g_shelf.resize(100);
+}
+static void ShelfChanged() {
+    ShelfSave();
+    ShelfFill();
+    Redraw();
+}
+static std::vector<int> ShelfSelected(bool allIfNone) {
+    std::vector<int> v;
+    HWND l = GetDlgItem(g_shelfWnd, SH_LIST);
+    for (int i = -1; (i = ListView_GetNextItem(l, i, LVNI_SELECTED)) >= 0;) if (i < (int)g_shelf.size()) v.push_back(i);
+    if (v.empty() && allIfNone) for (int i = 0; i < (int)g_shelf.size(); i++) v.push_back(i);
+    return v;
+}
+static std::wstring LocalSendExe() {
+    auto there = [](const std::wstring& p) { return !p.empty() && GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);  // the one that is running, wherever it lives
+    if (snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W e{sizeof(e)};
+        std::wstring found;
+        for (BOOL ok = Process32FirstW(snap, &e); ok && found.empty(); ok = Process32NextW(snap, &e)) {
+            if (_wcsicmp(e.szExeFile, L"localsend_app.exe")) continue;
+            if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID)) {
+                WCHAR path[MAX_PATH];
+                DWORD n = ARRAYSIZE(path);
+                if (QueryFullProcessImageNameW(p, 0, path, &n)) found = path;
+                CloseHandle(p);
+            }
+        }
+        CloseHandle(snap);
+        if (there(found)) return found;
+    }
+    for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {  // where its installer says it is
+        HKEY k;
+        if (RegOpenKeyExW(root, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", 0, KEY_READ, &k)) continue;
+        WCHAR sub[256];
+        std::wstring found;
+        for (DWORD i = 0, n = 256; found.empty() && !RegEnumKeyExW(k, i, sub, &n, nullptr, nullptr, nullptr, nullptr); i++, n = 256) {
+            WCHAR name[256] = L"", dir[MAX_PATH] = L"";
+            DWORD a = sizeof(name), b = sizeof(dir);
+            if (RegGetValueW(k, sub, L"DisplayName", RRF_RT_REG_SZ, nullptr, name, &a) || _wcsnicmp(name, L"LocalSend", 9)) continue;
+            if (!RegGetValueW(k, sub, L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &b) && *dir) {
+                std::wstring p = dir;
+                if (p.back() != L'\\') p += L'\\';
+                p += L"localsend_app.exe";
+                if (there(p)) found = p;
+            }
+        }
+        RegCloseKey(k);
+        if (!found.empty()) return found;
+    }
+    for (PCWSTR g : {L"%ProgramFiles%\\LocalSend\\localsend_app.exe", L"%LOCALAPPDATA%\\Programs\\LocalSend\\localsend_app.exe"}) {
+        WCHAR p[MAX_PATH];
+        if (ExpandEnvironmentStringsW(g, p, ARRAYSIZE(p)) && there(p)) return p;
+    }
+    return L"";
+}
+static bool ShelfRun(std::wstring cmd, HANDLE* proc = nullptr, DWORD flags = 0) {
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    if (proc) *proc = pi.hProcess;
+    else CloseHandle(pi.hProcess);
+    return true;
+}
+static void ShelfSend(const std::vector<int>& v) {
+    if (v.empty()) return;
+    const std::wstring exe = LocalSendExe();
+    if (exe.empty()) { ToastText(L"LocalSend is not installed. Click to get it.", L"https://localsend.org/download"); return; }
+    std::wstring cmd = L"\"" + exe + L"\"";
+    for (int i : v) cmd += L" \"" + g_shelf[i] + (g_shelf[i].back() == L'\\' ? L"\\\"" : L"\"");  // a drive's trailing \ must not eat the quote
+    if (!ShelfRun(cmd)) ToastText(L"LocalSend could not be started. Too many files? Try zipping them.");
+}
+static std::wstring PsQuote(const std::wstring& s) {  // a PowerShell 'literal'; curly single quotes end it too
+    std::wstring o = L"'";
+    for (WCHAR c : s) { o += c; if (c == L'\'' || (c >= 0x2018 && c <= 0x201B)) o += c; }
+    return o + L"'";
+}
+static void ShelfZip(const std::vector<int>& v) {
+    if (v.empty() || g_shelfZip) return;
+    WCHAR dir[MAX_PATH];
+    ExpandEnvironmentStringsW(L"%USERPROFILE%\\Downloads", dir, ARRAYSIZE(dir));
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    WCHAR name[64];
+    swprintf_s(name, L"\\Shelf-%04d%02d%02d-%02d%02d%02d.zip", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    g_shelfZipPath = std::wstring(dir) + name;
+    std::wstring cmd = L"powershell.exe -NoProfile -WindowStyle Hidden -Command \"Compress-Archive -DestinationPath " + PsQuote(g_shelfZipPath) + L" -LiteralPath ";
+    for (size_t i = 0; i < v.size(); i++) cmd += (i ? L"," : L"") + PsQuote(g_shelf[v[i]]);
+    cmd += L"\"";
+    if (!ShelfRun(cmd, &g_shelfZip, CREATE_NO_WINDOW)) ToastText(L"The zip could not be made. Try fewer files.");
+}
+static void ShelfDragOut() {  // to Explorer, an email, anywhere: always a copy, the originals stay
+    std::vector<PIDLIST_ABSOLUTE> ids;
+    for (int i : ShelfSelected(false)) {
+        PIDLIST_ABSOLUTE id = nullptr;
+        if (SUCCEEDED(SHParseDisplayName(g_shelf[i].c_str(), nullptr, &id, 0, nullptr))) ids.push_back(id);
+    }
+    IShellItemArray* arr = nullptr;
+    IDataObject* data = nullptr;
+    if (!ids.empty() && SUCCEEDED(SHCreateShellItemArrayFromIDLists((UINT)ids.size(), (PCIDLIST_ABSOLUTE_ARRAY)ids.data(), &arr)) &&
+        SUCCEEDED(arr->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data)))) {
+        DWORD effect = 0;
+        SHDoDragDrop(g_shelfWnd, data, nullptr, DROPEFFECT_COPY | DROPEFFECT_LINK, &effect);
+    }
+    if (data) data->Release();
+    if (arr) arr->Release();
+    for (auto id : ids) CoTaskMemFree(id);
+}
+static void ShelfAct(int id) {
+    if (id == SH_CLOSE) { DestroyWindow(g_shelfWnd); return; }
+    if (id == SH_SEND) ShelfSend(ShelfSelected(true));
+    else if (id == SH_ZIP) ShelfZip(ShelfSelected(true));
+    else if (id == SH_OPEN || id == SH_FOLDER) {
+        const std::vector<int> v = ShelfSelected(true);
+        if (v.empty()) return;
+        const std::wstring f = g_shelf[v[0]], arg = L"/select,\"" + f + L"\"";
+        if (id == SH_OPEN) ShellExecuteW(nullptr, L"open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        else ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+    } else if (id == SH_REMOVE) {  // off the shelf only: the files themselves are not touched
+        const std::vector<int> v = ShelfSelected(true);
+        for (int k = (int)v.size() - 1; k >= 0; k--) g_shelf.erase(g_shelf.begin() + v[k]);
+        ShelfChanged();
+    }
+}
+static LRESULT CALLBACK ShelfProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_ERASEBKGND: {
+            RECT rc;
+            GetClientRect(h, &rc);
+            FillRect((HDC)w, &rc, g_shelfBg);
+            return 1;
+        }
+        case WM_CTLCOLORSTATIC:
+            SetTextColor((HDC)w, QtRgb(g_s.text));
+            SetBkMode((HDC)w, TRANSPARENT);
+            return (LRESULT)g_shelfBg;
+        case WM_DRAWITEM: {
+            auto* d = (DRAWITEMSTRUCT*)l;
+            const bool main = d->CtlID == SH_SEND, down = d->itemState & ODS_SELECTED;
+            FillRect(d->hDC, &d->rcItem, g_shelfBg);
+            HBRUSH b = CreateSolidBrush(main ? QtRgb(g_s.accent) : QtMixC(g_s.bg, g_s.text, down ? .24f : .12f));
+            HGDIOBJ ob = SelectObject(d->hDC, b), op = SelectObject(d->hDC, GetStockObject(NULL_PEN));
+            RoundRect(d->hDC, d->rcItem.left, d->rcItem.top, d->rcItem.right, d->rcItem.bottom, MdS(14), MdS(14));
+            SelectObject(d->hDC, ob);
+            SelectObject(d->hDC, op);
+            DeleteObject(b);
+            WCHAR t[40];
+            GetWindowTextW(d->hwndItem, t, 40);
+            SetBkMode(d->hDC, TRANSPARENT);
+            const float lum = .3f * g_s.accent.r + .59f * g_s.accent.g + .11f * g_s.accent.b;
+            SetTextColor(d->hDC, main ? (lum > .55f ? RGB(17, 17, 27) : RGB(255, 255, 255)) : QtRgb(g_s.text));
+            SelectObject(d->hDC, g_shelfFont);
+            DrawTextW(d->hDC, t, -1, &d->rcItem, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+            return TRUE;
+        }
+        case WM_COMMAND:
+            if (HIWORD(w) == BN_CLICKED) ShelfAct(LOWORD(w));
+            return 0;
+        case WM_NOTIFY: {
+            const NMHDR* n = (const NMHDR*)l;
+            if (n->idFrom != SH_LIST) return 0;
+            if (n->code == LVN_BEGINDRAG) ShelfDragOut();
+            else if (n->code == NM_DBLCLK) { if (!ShelfSelected(false).empty()) ShelfAct(SH_OPEN); }
+            else if (n->code == LVN_ITEMCHANGED) SetDlgItemTextW(h, SH_REMOVE, ShelfSelected(false).empty() ? L"Clear" : L"Remove");
+            else if (n->code == LVN_KEYDOWN) {
+                const WORD key = ((const NMLVKEYDOWN*)l)->wVKey;
+                if (key == VK_ESCAPE) PostMessageW(h, WM_CLOSE, 0, 0);
+                else if (key == VK_DELETE && !ShelfSelected(false).empty()) ShelfAct(SH_REMOVE);
+            }
+            return 0;
+        }
+        case WM_DROPFILES: {
+            HDROP d = (HDROP)w;
+            for (UINT i = 0, n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); i < n; i++) {
+                WCHAR p[MAX_PATH];
+                if (DragQueryFileW(d, i, p, ARRAYSIZE(p))) ShelfAdd(p);
+            }
+            DragFinish(d);
+            ShelfChanged();
+            return 0;
+        }
+        case WM_NCHITTEST: {  // the top strip drags the window
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            ScreenToClient(h, &p);
+            return p.y < MdS(44) ? HTCAPTION : HTCLIENT;
+        }
+        case WM_DESTROY:
+            g_shelfWnd = nullptr;
+            DeleteObject(g_shelfFont);
+            DeleteObject(g_shelfBg);
+            Redraw();
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void ShelfToggle() {
+    if (g_shelfWnd) { DestroyWindow(g_shelfWnd); return; }
+    OleInitialize(nullptr);  // drag-out needs it
+    INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_LISTVIEW_CLASSES};
+    InitCommonControlsEx(&ic);
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = ShelfProc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsShelf";
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    ShelfLoad();
+    g_mdDpi = (int)GetDpiForSystem();
+    g_shelfFont = CreateFontW(-MulDiv(10, g_mdDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_shelfBg = CreateSolidBrush(QtRgb(g_s.bg));
+    const int W = MdS(360), H = MdS(400);
+    POINT at{};
+    GetCursorPos(&at);
+    MONITORINFO mon{sizeof mon};
+    GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mon);
+    const int x = std::clamp((int)at.x + MdS(12), (int)mon.rcWork.left + MdS(8), (int)mon.rcWork.right - W - MdS(8));
+    const int y = std::clamp((int)at.y - H / 2, (int)mon.rcWork.top + MdS(8), (int)mon.rcWork.bottom - H - MdS(8));
+    g_shelfWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES, L"FsShelf", L"Shelf", WS_POPUP, x, y, W, H, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!g_shelfWnd) return;
+    int dark = 1, round = 2;
+    DwmSetWindowAttribute(g_shelfWnd, 20, &dark, sizeof(dark));
+    DwmSetWindowAttribute(g_shelfWnd, 33, &round, sizeof(round));
+    auto mk = [&](PCWSTR cls, PCWSTR text, DWORD style, int cx, int cy, int cw, int ch, int id) {
+        HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, MdS(cx), MdS(cy), MdS(cw), MdS(ch), g_shelfWnd, (HMENU)(INT_PTR)id, GetModuleHandle(nullptr), nullptr);
+        SendMessageW(c, WM_SETFONT, (WPARAM)g_shelfFont, TRUE);
+        return c;
+    };
+    mk(L"STATIC", L"Shelf", 0, 16, 14, 200, 22, 0);
+    mk(L"BUTTON", L"\x2715", BS_OWNERDRAW, 316, 8, 34, 30, SH_CLOSE);
+    mk(L"STATIC", L"Drag files here, or onto the shelf button.", SS_CENTER, 30, 150, 300, 40, SH_HINT);
+    HWND list = mk(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS, 10, 46, 340, 260, SH_LIST);
+    SHFILEINFOW fi{};
+    ListView_SetImageList(list, (HIMAGELIST)SHGetFileInfoW(L"C:\\", 0, &fi, sizeof(fi), SHGFI_SYSICONINDEX | SHGFI_SMALLICON), LVSIL_SMALL);
+    ListView_SetBkColor(list, QtRgb(g_s.bg));
+    ListView_SetTextBkColor(list, QtRgb(g_s.bg));
+    ListView_SetTextColor(list, QtRgb(g_s.text));
+    ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    SetWindowTheme(list, L"DarkMode_Explorer", nullptr);
+    LVCOLUMNW col{};
+    col.mask = LVCF_WIDTH;
+    col.cx = MdS(318);
+    SendMessageW(list, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
+    SetWindowPos(GetDlgItem(g_shelfWnd, SH_HINT), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    mk(L"BUTTON", L"Send to phone", WS_TABSTOP | BS_OWNERDRAW, 10, 314, 340, 36, SH_SEND);
+    mk(L"BUTTON", L"Zip", WS_TABSTOP | BS_OWNERDRAW, 10, 356, 80, 34, SH_ZIP);
+    mk(L"BUTTON", L"Open", WS_TABSTOP | BS_OWNERDRAW, 96, 356, 80, 34, SH_OPEN);
+    mk(L"BUTTON", L"Folder", WS_TABSTOP | BS_OWNERDRAW, 182, 356, 80, 34, SH_FOLDER);
+    mk(L"BUTTON", L"Clear", WS_TABSTOP | BS_OWNERDRAW, 268, 356, 82, 34, SH_REMOVE);
+    ShelfFill();
+    ShowWindow(g_shelfWnd, SW_SHOW);
+    SetForegroundWindow(g_shelfWnd);
+    SetFocus(list);
+}
+// What LocalSend says it has received: its history is a list of JSON texts inside its settings file.
+static void ShelfIncoming() {
+    static FILETIME was;
+    WCHAR path[MAX_PATH];
+    ExpandEnvironmentStringsW(L"%APPDATA%\\LocalSend\\settings.json", path, ARRAYSIZE(path));
+    std::vector<WCHAR> buf(64);
+    Wh_GetStringValue(L"shelfSeen", buf.data(), buf.size());
+    std::wstring seen = buf.data();  // the time of the newest file already handled
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &fa)) { if (seen.empty()) Wh_SetStringValue(L"shelfSeen", L"0"); return; }
+    if (!CompareFileTime(&fa.ftLastWriteTime, &was) || fa.nFileSizeHigh || fa.nFileSizeLow > 8u << 20) return;
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    std::string raw(fa.nFileSizeLow, 0);
+    DWORD got = 0;
+    ReadFile(f, raw.data(), (DWORD)raw.size(), &got, nullptr);
+    CloseHandle(f);
+    raw.resize(got);
+    try {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject all = JsonObject::Parse(winrt::to_hstring(raw));
+        PCWSTR key = all.HasKey(L"flutter.ls_receive_history") ? L"flutter.ls_receive_history" : L"ls_receive_history";
+        std::wstring newest = seen.empty() ? L"0" : seen, from;
+        std::vector<std::wstring> fresh;
+        if (all.HasKey(key)) for (auto v : all.GetNamedArray(key)) {
+            JsonObject e = JsonObject::Parse(v.GetString());
+            const std::wstring when = e.GetNamedString(L"timestamp", L"").c_str();
+            if (!seen.empty() && when <= seen) continue;
+            if (when > newest) newest = when;
+            if (seen.empty()) continue;  // first look: what came before the shelf stays where it is
+            if (!e.HasKey(L"path") || e.GetNamedValue(L"path").ValueType() != JsonValueType::String) continue;  // a text message
+            fresh.push_back(e.GetNamedString(L"path").c_str());
+            from = e.GetNamedString(L"senderAlias", L"your phone").c_str();
+        }
+        was = fa.ftLastWriteTime;
+        if (newest != seen) Wh_SetStringValue(L"shelfSeen", newest.c_str());
+        if (fresh.empty()) return;
+        for (auto it = fresh.rbegin(); it != fresh.rend(); ++it) ShelfAdd(*it);
+        ShelfChanged();
+        ToastText(fresh.size() == 1 ? std::wstring(PathFindFileNameW(fresh[0].c_str())) + L" from " + from + L" is in your shelf"
+                                    : std::to_wstring(fresh.size()) + L" files from " + from + L" are in your shelf");
+    } catch (...) {}  // half written: the next look reads it again
+}
+static void ShelfTick() {
+    if (g_shelfZip && WaitForSingleObject(g_shelfZip, 0) == WAIT_OBJECT_0) {
+        DWORD code = 1;
+        GetExitCodeProcess(g_shelfZip, &code);
+        CloseHandle(g_shelfZip);
+        g_shelfZip = nullptr;
+        if (!code && GetFileAttributesW(g_shelfZipPath.c_str()) != INVALID_FILE_ATTRIBUTES) { ShelfAdd(g_shelfZipPath); ShelfChanged(); }
+        else ToastText(L"The zip could not be made.");
+    }
+    static ULONGLONG last;
+    if (!g_s.showShelf || GetTickCount64() - last < 2000) return;
+    last = GetTickCount64();
+    ShelfIncoming();
+}
+
 static void MeetingTick() {
     NoteRemindTick();
     static ULONGLONG last;
@@ -9631,6 +10039,7 @@ static void LiveTick() {
     if ((g_s.showCpu || g_s.showRam || g_s.showNet || SensUsed() || g_s.hypr || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
     MeetingTick();
+    ShelfTick();
 }
 
 static int PanelRowAt(float y) {
@@ -16257,6 +16666,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
                         else ClickApp(g_apps[hit.idx], false);
                     }
+                } else if (hit.kind == K_SHELF) {
+                    ShelfToggle();
                 } else if (hit.kind == K_FILE) {
                     if (hit.idx < (int)g_files.size()) {
                         const std::wstring& f = g_files[hit.idx];
@@ -16428,6 +16839,16 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 POINT dp{};
                 DragQueryPoint(d, &dp);
                 UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
+                const int on = HitTest(dp);
+                if (on >= 0 && g_hits[on].kind == K_SHELF) {  // dropped on the shelf: held there, not pinned
+                    for (UINT i = 0; i < n; i++) {
+                        WCHAR p[MAX_PATH];
+                        if (DragQueryFileW(d, i, p, ARRAYSIZE(p))) ShelfAdd(p);
+                    }
+                    DragFinish(d);
+                    ShelfChanged();
+                    return 0;
+                }
                 // Programs (.exe, or a shortcut to one) are pinned as apps; everything else (files, folders) as pinned files.
                 for (UINT i = 0; i < n; i++) {
                     WCHAR p[MAX_PATH];

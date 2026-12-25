@@ -81,6 +81,7 @@
 {L"showNet", L"false"},
 {L"showWeather", L"false"},
 {L"notesKeep", L"false"},
+{L"showShelf", L"true"},
 {L"showWallpaper", L"false"},
 {L"showWorkspaces", L"true"},
 {L"workspaceHotkey", L"true"},

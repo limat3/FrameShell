@@ -1,5 +1,9 @@
 # FrameShell v2.1.12
 
+## New
+
+- **Shelf.** Drag files onto the shelf button on the bar to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
+
 ## Changed
 
 - **Simple notes or Google Keep.** The welcome guide (Get things done) has a switch: keep notes on this PC, or have the notes button open Google Keep in your browser.

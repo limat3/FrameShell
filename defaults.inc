@@ -81,6 +81,7 @@
 {L"showNet", L"false"},
 {L"showWeather", L"false"},
 {L"notesKeep", L"false"},
+{L"island", L"true"},
 {L"quickLook", L"true"},
 {L"showDownloads", L"true"},
 {L"showShelf", L"true"},

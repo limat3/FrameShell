@@ -277,6 +277,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - notesKeep: false
   $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
+- island: true
+  $name: Dynamic Island (a pill at the top centre for music, volume, brightness, timers, meetings and battery)
 - quickLook: true
   $name: Quick Look (press Space on a file in Explorer or on the desktop to preview it)
 - showDownloads: true
@@ -840,7 +842,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, showDownloads = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -1127,6 +1129,7 @@ static void LoadSettings() {
     g_s.notesKeep = flag(L"notesKeep");
     g_s.showShelf = flag(L"showShelf");
     g_s.quickLook = flag(L"quickLook");
+    g_s.island = flag(L"island");
     g_s.showDownloads = flag(L"showDownloads");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
@@ -1876,13 +1879,15 @@ static void ToggleBluetooth() {
 // One worker thread owns every WinRT call; the UI reads the strings under g_mCs and sends commands through g_mCmd.
 namespace wmc = winrt::Windows::Media::Control;
 static CRITICAL_SECTION g_mCs;
-static bool MediaWanted() { return g_s.showMedia || (g_s.wgOn && g_s.wgStyle == 2); }  // the bar buttons, or the music disc
+static bool MediaWanted() { return g_s.showMedia || g_s.island || (g_s.wgOn && g_s.wgStyle == 2); }  // the bar buttons, the island, or the music disc
 static HANDLE g_mEv, g_mThread;
 static bool g_mStop, g_mHas, g_mPlaying;
 static std::wstring g_mTitle, g_mArtist;
 static double g_mPos, g_mDur;  // seconds: where the song was at g_mPosAt, and how long it is (0 when the app does not say)
 static ULONGLONG g_mPosAt;
 static LONG g_mCmd;  // 1 previous, 2 play/pause, 3 next
+static std::vector<BYTE> g_mArt;  // the cover picture of what is playing, as the player gave it
+static unsigned g_mArtVer;
 static CRITICAL_SECTION g_calCs;  // the calendar events, below
 
 // After a play/pause press the button flips at once (the app takes a moment to confirm); the worker keeps that
@@ -1943,6 +1948,21 @@ static DWORD WINAPI MediaThread(void*) {
                             t = p.Title().c_str();
                             a = p.Artist().c_str();
                         }
+                        std::vector<BYTE> pic;
+                        if (p && g_s.island) try {
+                            if (auto th = p.Thumbnail()) {
+                                auto in = th.OpenReadAsync().get();
+                                const uint32_t n = (uint32_t)std::min<uint64_t>(in.Size(), 4u << 20);
+                                if (n) {
+                                    winrt::Windows::Storage::Streams::Buffer buf(n);
+                                    auto got = in.ReadAsync(buf, n, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
+                                    pic.assign(got.data(), got.data() + got.Length());
+                                }
+                            }
+                        } catch (...) {}
+                        EnterCriticalSection(&g_mCs);
+                        if (pic != g_mArt) { g_mArt = std::move(pic); g_mArtVer++; }
+                        LeaveCriticalSection(&g_mCs);
                         auto pi = s.GetPlaybackInfo();
                         playing = pi && pi.PlaybackStatus() == wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
                         try {
@@ -10647,6 +10667,322 @@ static void Start() {  // once; the setting is read by the hook itself
 }
 }  // namespace ql
 
+// ---------------------------------------------------------------- the island
+// A black pill at the top centre. Hidden until something happens; while music plays or a timer runs it stays small,
+// and it opens into a card under the pointer. Everything runs on the bar's own thread.
+namespace isl {
+static const GUID kBrightness = {0x8FFEE2C6, 0x2D01, 0x46BE, {0xAD, 0xB9, 0x39, 0x8A, 0xDD, 0xC5, 0xB4, 0xFF}};
+static const PROPERTYKEY kDevName = {{0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
+static const float kMaxW = 380, kMaxH = 176;
+struct Notice { std::wstring glyph, title, url; float level = -1; ULONGLONG until = 0; };
+static Strip st;
+static Notice note;
+static HPOWERNOTIFY pn;
+static IAudioEndpointVolume* vol;
+static std::wstring devId;
+static float lastVol = -1;
+static BOOL lastMute;
+static int lastBri = -1, lastAc = -1, lastPct = -1;
+static bool full, card;
+static ULONGLONG devAt, leftAt;
+static float scale = 1, cw = 120, ch = 0;  // the size on screen now, in units at 96 dpi
+static UINT interval;
+static ID2D1Bitmap* art;
+static unsigned artVer;
+static IDWriteTextFormat *fTitle, *fSub, *fGlyph;
+
+static void Say(PCWSTR glyph, const std::wstring& title, float level = -1, int ms = 1600, const std::wstring& url = L"") {
+    note = {glyph, title, url, level, GetTickCount64() + ms};
+}
+static void Tick();
+static void Watch() {  // the volume, and which output is in use
+    const ULONGLONG now = GetTickCount64();
+    if (!vol || now - devAt > 1000) {
+        devAt = now;
+        IMMDeviceEnumerator* en = nullptr;
+        IMMDevice* dev = nullptr;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))) && SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev))) {
+            LPWSTR id = nullptr;
+            dev->GetId(&id);
+            if (id && devId != id) {
+                Rel(vol);
+                dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&vol);
+                IPropertyStore* ps = nullptr;
+                PROPVARIANT v;
+                PropVariantInit(&v);
+                if (!devId.empty() && SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &ps)) && SUCCEEDED(ps->GetValue(kDevName, &v)) && v.vt == VT_LPWSTR)
+                    Say(L"\xE7F6", std::wstring(L"Sound: ") + v.pwszVal, -1, 3000);
+                PropVariantClear(&v);
+                Rel(ps);
+                devId = id;
+                lastVol = -1;  // the new device's level is not a change
+            }
+            CoTaskMemFree(id);
+        }
+        Rel(dev);
+        Rel(en);
+    }
+    float l = 0;
+    BOOL m = FALSE;
+    if (!vol || FAILED(vol->GetMasterVolumeLevelScalar(&l)) || FAILED(vol->GetMute(&m))) return;
+    if (lastVol >= 0 && (fabsf(l - lastVol) > .004f || m != lastMute) && !g_panel.hwnd)  // not while our own slider is open
+        Say(m ? L"\xE74F" : L"\xE767", L"", m ? 0 : l);
+    lastVol = l;
+    lastMute = m;
+}
+static void Battery() {
+    if (!g_bat.present) return;
+    const int ac = g_bat.ac, pct = g_bat.pct;
+    WCHAR b[64];
+    if (lastAc >= 0 && ac != lastAc) {
+        swprintf_s(b, ac ? L"Charging  %d%%" : L"On battery  %d%%", pct);
+        Say(ac ? L"\xE83E" : L"\xE83F", b, -1, 3000);
+    } else if (!ac && lastPct >= 0 && ((pct <= 20 && lastPct > 20) || (pct <= 10 && lastPct > 10))) {
+        swprintf_s(b, L"Battery low  %d%%", pct);
+        Say(L"\xE83F", b, -1, 6000);
+    }
+    lastAc = ac;
+    lastPct = pct;
+}
+static std::wstring Clock(ULONGLONG s) {
+    WCHAR b[16];
+    swprintf_s(b, L"%llu:%02llu", s / 60, s % 60);
+    return b;
+}
+static std::wstring TimerText() {  // empty when neither a focus session nor a timer is on
+    if (g_phase != PH_IDLE) return std::wstring(g_phase == PH_WORK ? L"Focus " : L"Break ") + Clock((PomoLeft() + 999) / 1000);
+    if (g_tmState) return L"Timer " + Clock((TimerLeft() + 999) / 1000);
+    return L"";
+}
+struct Media { bool has, playing; std::wstring title, artist; double pos, dur; };
+static Media NowPlaying() {
+    EnterCriticalSection(&g_mCs);
+    Media m{g_mHas, g_mPlaying, g_mTitle, g_mArtist, g_mPos, g_mDur};
+    if (m.playing) m.pos += (GetTickCount64() - g_mPosAt) / 1000.0;
+    if (artVer != g_mArtVer && st.rt) {  // a new cover
+        artVer = g_mArtVer;
+        Rel(art);
+        IWICStream* s = nullptr;
+        IWICBitmapDecoder* d = nullptr;
+        IWICBitmapFrameDecode* f = nullptr;
+        IWICFormatConverter* c = nullptr;
+        if (!g_mArt.empty() && SUCCEEDED(g_wic->CreateStream(&s)) && SUCCEEDED(s->InitializeFromMemory(g_mArt.data(), (DWORD)g_mArt.size())) &&
+            SUCCEEDED(g_wic->CreateDecoderFromStream(s, nullptr, WICDecodeMetadataCacheOnLoad, &d)) && SUCCEEDED(d->GetFrame(0, &f)) &&
+            SUCCEEDED(g_wic->CreateFormatConverter(&c)) && SUCCEEDED(c->Initialize(f, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+            st.rt->CreateBitmapFromWicBitmap(c, &art);
+        Rel(c); Rel(f); Rel(d); Rel(s);
+    }
+    LeaveCriticalSection(&g_mCs);
+    m.pos = std::min(m.pos, m.dur);
+    return m;
+}
+static void Draw(const Media& m, bool live) {
+    ID2D1DCRenderTarget* rt = st.rt;
+    RECT all{0, 0, st.rc.right - st.rc.left, st.rc.bottom - st.rc.top};
+    rt->BindDC(st.mdc, &all);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *dim = nullptr, *ac = nullptr;
+    rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.96f), &bg);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &tx);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.6f), &dim);
+    rt->CreateSolidColorBrush(Bright(g_s.accent), &ac);
+    const float r = std::min(ch / 2, 26.f);
+    rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(0, 0, cw, ch), r, r), bg);
+    rt->PushAxisAlignedClip(D2D1::RectF(0, 0, cw, ch), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    auto cover = [&](D2D1_RECT_F at) {
+        if (!art) { Text(rt, fGlyph, L"\xE8D6", at, ac); return; }
+        const D2D1_SIZE_F z = art->GetSize();
+        const float e = std::min(z.width, z.height);  // the middle square of a wide picture
+        rt->DrawBitmap(art, at, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF((z.width - e) / 2, (z.height - e) / 2, (z.width + e) / 2, (z.height + e) / 2));
+    };
+    const std::wstring timer = TimerText();
+    if (card) {
+        float y = 14;
+        if (live && m.has) {
+            cover(D2D1::RectF(18, y, 74, y + 56));
+            Text(rt, fTitle, m.title.c_str(), D2D1::RectF(86, y + 6, cw - 18, y + 28), tx);
+            Text(rt, fSub, m.artist.c_str(), D2D1::RectF(86, y + 30, cw - 18, y + 50), dim);
+            if (m.dur > 0) {
+                const float x0 = 62, x1 = cw - 62;
+                dim->SetOpacity(0.4f);  // the empty part of the bar stays faint
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, 84, x1, 89), 2.5f, 2.5f), dim);
+                dim->SetOpacity(1);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, 84, x0 + (x1 - x0) * (float)(m.pos / m.dur), 89), 2.5f, 2.5f), tx);
+                Text(rt, fSub, Clock((ULONGLONG)m.pos).c_str(), D2D1::RectF(18, 76, 60, 97), dim);
+                Text(rt, fSub, Clock((ULONGLONG)m.dur).c_str(), D2D1::RectF(cw - 56, 76, cw - 8, 97), dim);
+            }
+            static const PCWSTR kBtn[] = {L"\xE892", L"\xE768", L"\xE893"};
+            for (int i = 0; i < 3; i++)
+                Text(rt, fGlyph, i == 1 && m.playing ? L"\xE769" : kBtn[i], D2D1::RectF(cw / 2 - 90 + i * 64, 100, cw / 2 - 38 + i * 64, 132), tx);
+            y = 136;
+        }
+        if (!timer.empty()) {
+            Text(rt, fGlyph, L"\xE916", D2D1::RectF(18, y, 44, y + 30), ac);
+            Text(rt, fTitle, timer.c_str(), D2D1::RectF(52, y, cw - 70, y + 30), tx);
+            const bool run = g_phase != PH_IDLE ? g_pRun : g_tmState == 1;
+            Text(rt, fGlyph, run ? L"\xE769" : L"\xE768", D2D1::RectF(cw - 60, y, cw - 18, y + 30), tx);
+        }
+    } else if (note.until > GetTickCount64()) {
+        Text(rt, fGlyph, note.glyph.c_str(), D2D1::RectF(14, 0, 40, 36), ac);
+        if (note.level >= 0) {
+            const float x0 = 50, x1 = cw - 52;
+            dim->SetOpacity(0.4f);  // the empty part of the bar stays faint
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, 15, x1, 21), 3, 3), dim);
+            dim->SetOpacity(1);
+            if (note.level > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, 15, x0 + (x1 - x0) * note.level, 21), 3, 3), ac);
+            Text(rt, fSub, std::to_wstring((int)(note.level * 100 + .5f)).c_str(), D2D1::RectF(cw - 42, 0, cw - 8, 36), tx);
+        } else Text(rt, fTitle, note.title.c_str(), D2D1::RectF(48, 0, cw - 16, 36), tx);
+    } else if (live && m.playing) {
+        cover(D2D1::RectF(8, 6, 32, 30));
+        Text(rt, fTitle, m.title.c_str(), D2D1::RectF(40, 0, cw - (timer.empty() ? 36 : 112), 36), tx);
+        if (!timer.empty()) Text(rt, fSub, timer.substr(timer.find(L' ') + 1).c_str(), D2D1::RectF(cw - 74, 0, cw - 14, 36), ac);
+        else for (int i = 0; i < 3; i++) {  // the dancing bars
+            const float h = 5 + 9 * fabsf(sinf((GetTickCount64() % 100000) / (150.f + i * 37) + i * 2));
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cw - 28 + i * 6, 18 - h / 2, cw - 25 + i * 6, 18 + h / 2), 1.5f, 1.5f), ac);
+        }
+    } else if (!timer.empty()) {
+        Text(rt, fGlyph, L"\xE916", D2D1::RectF(14, 0, 40, 36), ac);
+        Text(rt, fTitle, timer.c_str(), D2D1::RectF(48, 0, cw - 12, 36), tx);
+    }
+    rt->PopAxisAlignedClip();
+    Rel(bg); Rel(tx); Rel(dim); Rel(ac);
+    rt->EndDraw();
+}
+static void Click(float x, float y) {
+    const Media m = NowPlaying();
+    if (!card) {
+        if (note.until > GetTickCount64() && !note.url.empty()) { ShellExecuteW(nullptr, L"open", note.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); note.until = 0; }
+        return;
+    }
+    if (m.has && y >= 100 && y < 134) {
+        const int i = (int)floorf((x - (cw / 2 - 96)) / 64);
+        if (i >= 0 && i < 3) MediaCmd(i + 1);
+    } else if (!TimerText().empty() && x > cw - 64 && y >= (m.has ? 136 : 14)) {
+        if (g_phase != PH_IDLE) PomoToggle(); else TimerAction(0);
+    }
+    Tick();
+}
+static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    switch (msg) {
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_TIMER: Tick(); return 0;
+        case WM_LBUTTONUP: Click((short)LOWORD(l) / scale, (short)HIWORD(l) / scale); return 0;
+        case WM_POWERBROADCAST:
+            if (w == PBT_POWERSETTINGCHANGE) {
+                const auto* p = (const POWERBROADCAST_SETTING*)l;
+                if (p->PowerSetting == kBrightness && p->DataLength >= 4) {
+                    const int v = *(const DWORD*)p->Data;
+                    if (lastBri >= 0 && v != lastBri && !g_panel.hwnd) Say(L"\xE706", L"", std::clamp(v, 0, 100) / 100.f);
+                    lastBri = v;  // the first one is only what it is now
+                    Tick();
+                }
+            }
+            return TRUE;
+    }
+    return DefWindowProcW(h, msg, w, l);
+}
+static void Stop() {
+    if (!st.hwnd) return;
+    if (pn) UnregisterPowerSettingNotification(pn);
+    Rel(art); Rel(vol); Rel(fTitle); Rel(fSub); Rel(fGlyph);
+    FreeBuffers(st);
+    DestroyWindow(st.hwnd);
+    st.hwnd = nullptr;
+    devId.clear();
+    artVer = 0;
+    lastVol = -1;
+    lastBri = lastAc = lastPct = -1;
+    interval = 0;
+    ch = 0;
+}
+static void Start() {
+    static bool reg;
+    if (!reg) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = L"FsIsland";
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        reg = true;
+    }
+    scale = std::max(GetDpiForSystem() / 96.f, 1.f);
+    st.edge = 9;  // none of the bar's windows
+    st.rc = {0, 0, (LONG)(kMaxW * scale), (LONG)(kMaxH * scale)};
+    st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"FsIsland", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!st.hwnd) return;
+    CreateBuffers(st);
+    auto fmt = [&](PCWSTR face, IDWriteFontCollection* col, DWRITE_FONT_WEIGHT wt, float size, bool centre, IDWriteTextFormat** f) {
+        g_dw->CreateTextFormat(face, col, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", f);
+        if (!*f) return;
+        (*f)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        (*f)->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (centre) (*f)->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        DWRITE_TRIMMING tr{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        (*f)->SetTrimming(&tr, nullptr);
+    };
+    fmt(g_font, g_fontCol, DWRITE_FONT_WEIGHT_SEMI_BOLD, 13.5f, false, &fTitle);
+    fmt(g_font, g_fontCol, DWRITE_FONT_WEIGHT_NORMAL, 12, false, &fSub);
+    fmt(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, 16, true, &fGlyph);
+    pn = RegisterPowerSettingNotification(st.hwnd, &kBrightness, DEVICE_NOTIFY_WINDOW_HANDLE);
+}
+static void Tick() {
+    if (!g_s.island) { Stop(); return; }
+    if (!st.hwnd) Start();
+    if (!st.hwnd || !fTitle || !fSub || !fGlyph) return;
+    Watch();
+    Battery();
+    const ULONGLONG now = GetTickCount64();
+    const Media m = NowPlaying();
+    const std::wstring timer = TimerText();
+    const bool hidden = full || (g_ov && IsWindowVisible(g_ov));
+    const int W = (int)(cw * scale), x = (g_mon.left + g_mon.right - W) / 2;
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromPoint({g_mon.left + 1, g_mon.top + 1}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const int y = mi.rcWork.top + (int)(6 * scale);
+    // under the pointer it opens; 300 ms after the pointer leaves it shuts
+    POINT p;
+    const bool over = GetCursorPos(&p) && !hidden && ch > 20 && p.x >= x && p.x < x + W && p.y >= y - (int)(6 * scale) && p.y < y + (int)(ch * scale);
+    const bool can = m.has || !timer.empty();  // something to control
+    if (over && can) { card = true; leftAt = 0; }
+    else if (card) {
+        if (!leftAt) leftAt = now;
+        else if (now - leftAt > 300 || hidden) card = false;
+    }
+    if (card && !can) card = false;
+    const bool live = m.playing || !timer.empty();
+    float tw = 120, th = 0;  // hidden: it shrinks up into the top edge
+    if (!hidden) {
+        if (card) { tw = 360; th = m.has ? (timer.empty() ? 142 : 176) : 58; }
+        else if (note.until > now) { tw = note.level >= 0 ? 280 : std::min(kMaxW, 90 + 7.5f * note.title.size()); th = 36; }
+        else if (live) { tw = m.playing ? 290 : 170; th = 36; }
+    }
+    const bool moving = fabsf(tw - cw) > .5f || fabsf(th - ch) > .5f;
+    cw += (tw - cw) * .28f;
+    ch += (th - ch) * .28f;
+    if (!moving) { cw = tw; ch = th; }
+    const UINT want = moving ? 10 : (ch > 0 && m.playing) ? 60 : 100;
+    if (want != interval) SetTimer(st.hwnd, 1, interval = want, nullptr);
+    if (ch < 2) { if (IsWindowVisible(st.hwnd)) ShowWindow(st.hwnd, SW_HIDE); return; }
+    Draw(m, m.has || m.playing);
+    POINT pos{(g_mon.left + g_mon.right - (int)(cw * scale)) / 2, y}, src{0, 0};
+    SIZE sz{std::max(1, (int)(cw * scale)), std::max(1, (int)(ch * scale))};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::min(255.f, ch * 12), AC_SRC_ALPHA};
+    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+    if (!IsWindowVisible(st.hwnd)) SetWindowPos(st.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+// A meeting reminder. False when the island cannot show it, so the ordinary notification goes out instead.
+static bool Notify(const std::wstring& text, const std::wstring& url) {
+    if (!g_s.island || !st.hwnd || full) return false;
+    Say(L"\xE787", text, -1, 12000, url);
+    Sound(SND_CHIME);
+    Tick();
+    return true;
+}
+}  // namespace isl
+
 static void MeetingTick() {
     NoteRemindTick();
     static ULONGLONG last;
@@ -10688,7 +11024,7 @@ static void MeetingTick() {
         LeaveCriticalSection(&g_calCs);
     }
     if (done.size() > 200) done.erase(done.begin(), done.begin() + 100);
-    for (auto& t : toasts) ToastText(t.text, t.url);
+    for (auto& t : toasts) if (!isl::Notify(t.text, t.url)) ToastText(t.text, t.url);
 }
 
 // Every refresh tick (500 ms): sample the live buttons at their own rate, only while one is shown or its flyout is open
@@ -14755,6 +15091,7 @@ static LRESULT CALLBACK OsdProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 static void OsdShow(int pct) {
+    if (g_s.island) return;  // the island hears of the change itself and shows it
     pct = std::clamp(pct, 0, 100);
     float sc = std::max(GetDpiForSystem() / 96.f, 1.f);
     int W = (int)(300 * sc), H = (int)(60 * sc);
@@ -17201,7 +17538,7 @@ static void PollHotCorner() {
     static int tb;
     if (g_s.hideTaskbar && tb++ % 5 == 0) HideTaskbars(true);  // five times a second keeps Explorer's bar hidden
     POINT p;
-    GetCursorPos(&p);
+    if (!GetCursorPos(&p)) return;  // a UAC prompt or the lock screen: no pointer to read, so no corner
     bool l = p.x <= g_mon.left, r = p.x >= g_mon.right - 1, t = p.y <= g_mon.top, b = p.y >= g_mon.bottom - 1;
     int c = !PtInRect(&g_mon, p) ? -1 : t && l ? 0 : t && r ? 1 : b && l ? 2 : b && r ? 3 : -1;  // not when it is on another screen
     if (g_hotBlock) {  // free again once the pointer is out of every corner and three seconds have passed
@@ -17635,6 +17972,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ShowMore(fs);
                 ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
+                isl::full = full || g_sw;  // and not over the window switcher
+                isl::Tick();
                 RefreshApps();
                 ScanKick(g_tick);
                 ReadBattery(false);
@@ -17973,6 +18312,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSidebarOverlay", GetModuleHandle(nullptr));
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
+    isl::Stop();
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

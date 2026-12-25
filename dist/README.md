@@ -110,6 +110,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ## Features
 
 ### Bar decoration
+- **Dynamic Island.** A black pill at the top centre of the screen. It shows music with its cover, volume and brightness changes, timers, meeting reminders, battery and sound-device changes, and opens into player controls when you point at it. It stays hidden when nothing is happening and over full-screen apps. (Settings → Buttons to turn it off.)
 - **One search button.** It opens search with two more tabs, **Shelf** and **Downloads**, in the middle of the screen. Click a tab or press Tab; start typing to search. Alt+Space stays plain search.
 - **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Buttons to turn it off.)
 - **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.

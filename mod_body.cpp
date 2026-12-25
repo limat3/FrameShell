@@ -222,7 +222,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - widgetStyle: bigclock
   $name: Widget style
   $options:
-  - bigclock: Big clock with the day and date under it
+  - bigclock: Date poster (a tall day number, the month across it and the day beside it)
   - card: Glass card
   - disc: Music disc (round, with the song, the clock and play, next, previous)
 - widgetSeconds: true
@@ -11963,6 +11963,97 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     rt->EndDraw();
 }
 
+// The date poster: a tall day number, the month across it, the day name running up its side, the time under the month,
+// and above them a sound wave that is there only while something plays
+static void WgPoster(ID2D1RenderTarget* rt, float ox, float oy, float W, D2D1_COLOR_F c1, D2D1_COLOR_F c2, D2D1_COLOR_F outline, float waveRoom, float wave,
+                     const SYSTEMTIME& t, const WCHAR* tm, const WCHAR* sec, const WCHAR* day, const std::wstring& wx) {
+    ID2D1SolidColorBrush *ink = nullptr, *ol = nullptr;
+    rt->CreateSolidColorBrush(c1, &ink);
+    rt->CreateSolidColorBrush(outline, &ol);
+    if (!ink || !ol) { Rel(ink); Rel(ol); return; }
+    auto caps = [](const WCHAR* in) {  // capitals with air between the letters
+        std::wstring u = in, out;
+        CharUpperW(u.data());
+        for (WCHAR c : u) { if (!out.empty()) out += L'\x2009'; out += c; }
+        return out;
+    };
+    auto make = [&](const std::wstring& txt, float size, DWRITE_FONT_WEIGHT wt, float& w, float& base) -> IDWriteTextLayout* {
+        IDWriteTextFormat* f = nullptr;  // tall and narrow, unless a widget font was chosen
+        g_dw->CreateTextFormat(g_wgFont[0] ? g_wgFont : L"Bahnschrift", nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_CONDENSED, size, L"", &f);
+        IDWriteTextLayout* tl = nullptr;
+        w = base = 0;
+        if (f) {
+            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            g_dw->CreateTextLayout(txt.c_str(), (UINT32)txt.size(), f, 2000, 600, &tl);
+            f->Release();
+        }
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            DWRITE_LINE_METRICS lm{};
+            UINT32 n = 0;
+            tl->GetMetrics(&m);
+            tl->GetLineMetrics(&lm, 1, &n);
+            w = m.widthIncludingTrailingWhitespace;
+            base = lm.baseline;
+        }
+        return tl;
+    };
+    auto put = [&](IDWriteTextLayout* tl, float x, float y, float a, bool edge = true) {
+        if (!tl) return;
+        if (g_s.wgOut && edge)  // no outline round the see-through number: it would show through it
+            for (int k = 0; k < 8; k++) {
+                ol->SetOpacity(a * .5f);  // a soft edge: a hard one smudges the small letters
+                rt->DrawTextLayout(D2D1::Point2F(x + cosf(k * .7854f), y + sinf(k * .7854f)), tl, ol);
+            }
+        ink->SetOpacity(a);
+        rt->DrawTextLayout(D2D1::Point2F(x, y), tl, ink);
+    };
+    WCHAR num[4], month[40];
+    swprintf_s(num, L"%02d", t.wDay);
+    GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"MMMM", month, ARRAYSIZE(month));
+    std::wstring clock = std::wstring(tm) + sec;
+    if (!g_s.clock24h) clock += t.wHour < 12 ? L" AM" : L" PM";
+    const float capN = 250 * .71f, side = 40;  // the digits' height, and the column for the day name
+    float wN, bN, wM, bM, wT, bT, wD, bD;
+    IDWriteTextLayout* n = make(num, 250, DWRITE_FONT_WEIGHT_BOLD, wN, bN);
+    float mSize = 58;
+    IDWriteTextLayout* m = make(caps(month), mSize, DWRITE_FONT_WEIGHT_SEMI_BOLD, wM, bM);
+    const float mx = side + wN * .48f, room = W - 24 - mx;
+    if (wM > room && wM > 0) {  // a long month name in another language
+        Rel(m);
+        mSize *= room / wM;
+        m = make(caps(month), mSize, DWRITE_FONT_WEIGHT_SEMI_BOLD, wM, bM);
+    }
+    IDWriteTextLayout* tl = make(clock, 28, DWRITE_FONT_WEIGHT_SEMI_BOLD, wT, bT);
+    IDWriteTextLayout* d = make(caps(day), 17, DWRITE_FONT_WEIGHT_NORMAL, wD, bD);
+    const float cw = std::max({side + wN, mx + wM, mx + wT});
+    const float x0 = ox + (W - cw) / 2, top = oy + 8 + waveRoom;
+    put(n, x0 + side, top + capN - bN, .55f, false);
+    put(m, x0 + mx, top + capN * .56f - bM, 1.f);
+    put(tl, x0 + mx + 2, top + capN * .56f + 36 - bT, .9f);
+    ink->SetOpacity(.7f);
+    rt->DrawLine(D2D1::Point2F(x0 + mx + 2, top + capN * .56f + 46), D2D1::Point2F(x0 + mx + 66, top + capN * .56f + 46), ink, 1.5f);
+    // the day name, read from the bottom up
+    const D2D1_POINT_2F mid = D2D1::Point2F(x0 + side / 2, top + capN / 2);
+    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, mid));
+    put(d, mid.x - wD / 2, mid.y - 11, .85f);
+    rt->SetTransform(D2D1::Matrix3x2F::Identity());
+    if (waveRoom > 0 && wave > .01f) DrawVis(rt, D2D1::RectF(x0 + side, top - waveRoom + 4, x0 + cw, top - 10), g_s.visStyle, c1, c2, .9f * wave);
+    Rel(n); Rel(m); Rel(tl); Rel(d);
+    float y = top + capN + 12;
+    ink->SetOpacity(1.f);
+    if (!wx.empty()) {
+        float wW, bW;
+        IDWriteTextLayout* l = make(wx, 20, DWRITE_FONT_WEIGHT_SEMI_BOLD, wW, bW);
+        put(l, ox + (W - wW) / 2, y, .9f);
+        Rel(l);
+        y += 30;
+    }
+    ink->SetOpacity(1.f);
+    if (WgRowOn()) WgRow(rt, ox + W / 2, y + 26, c1, ink);
+    Rel(ink); Rel(ol);
+}
+
 static double g_wgFade;  // when the widget began to fade in, in another style; 0: not fading
 static void WidgetDraw(bool force) {
     if (!g_wg || !g_d2d || !g_dw) return;
@@ -11990,6 +12081,10 @@ static void WidgetDraw(bool force) {
     const bool vis = g_s.wgOn && g_s.visW;
     const bool live = vis && (GetTickCount64() - g_visAt < 1500 || g_visBass > 0.01f);
     std::wstring key = std::wstring(tm) + sec + day + date + wx;
+    const bool poster = !card && !discStyle;
+    static float wave;  // the poster's sound wave: fades in with sound and out again in silence
+    const float waveTo = poster && live ? 1.f : 0.f;
+    if (wave != waveTo) { wave += std::clamp(waveTo - wave, -.08f, .08f); force = true; }
     if (discStyle) {  // the song and the pressed button redraw it too
         EnterCriticalSection(&g_mCs);
         key += g_mTitle + L"|" + g_mArtist + (g_mHas ? L"1" : L"0") + (g_mPlaying ? L"p" : L"s");
@@ -12010,6 +12105,8 @@ static void WidgetDraw(bool force) {
     const float hTime = fTime * 1.18f, hDay = fDay * 1.3f, hDate = fDate * 1.35f, hWx = fWx * 1.4f, hVis = card ? 54.f : 72.f;
     float H = pad + hTime + hDay + hDate + (wx.empty() ? 0 : hWx) + (vis ? hVis + 14 : 0) + (WgRowOn() ? 48.f : 0) + pad;
     if (discStyle) W = H = 2 * (160.f + 12.f + 44.f);
+    const float waveRoom = vis ? 66.f : 0.f;
+    if (poster) H = 8 + waveRoom + 250 * .71f + 12 + (wx.empty() ? 0 : 30) + (WgRowOn() ? 52.f : 0) + 8;
     const int sw = (int)W + 6, sh = (int)H + 6;
     if (g_wgCenter) {
         g_wgPos = {(g_mon.left + g_mon.right) / 2 - (int)W / 2, (g_mon.top + g_mon.bottom) / 2 - (int)H / 2};
@@ -12071,6 +12168,9 @@ static void WidgetDraw(bool force) {
     memset(g_wgBtn, 0, sizeof(g_wgBtn));
     if (discStyle) {
         WgDisc(rt, ox, oy, W, c1, c2, outline, vis, tm, sec, day, date, wx);
+    } else if (poster) {
+        WgPoster(rt, ox, oy, W, c1, c2, outline, waveRoom, wave, t, tm, sec, day, wx);
+        rt->EndDraw();
     } else {
     if (card) {
         D2D1_ROUNDED_RECT rr{D2D1::RectF(ox, oy, ox + W, oy + H), 28, 28};
@@ -12148,7 +12248,7 @@ static void WidgetDraw(bool force) {
     HDC screen = GetDC(nullptr);
     UpdateLayeredWindow(g_wg, screen, &pos, &sz, g_wgDc, &src, 0, &bf, ULW_ALPHA);
     ReleaseDC(nullptr, screen);
-    UINT iv = g_wgMove || g_wgFade ? 16 : live ? 33 : 120;
+    UINT iv = g_wgMove || g_wgFade ? 16 : live || (wave > 0 && wave < 1) ? 33 : 120;
     if (iv != g_wgIv) { g_wgIv = iv; SetTimer(g_wg, 1, iv, nullptr); }
 }
 

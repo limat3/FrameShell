@@ -288,9 +288,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - full: Full length (always there, windows stop beside it)
   - plank: Floating plank (hides until you touch the edge)
-- stageButton: true
-  $name: Stage Manager button on the bar, and Ctrl+Alt+S
-- localSendButton: true
+: true
   $name: LocalSend button on the bar (opens LocalSend; shown when it is installed)
 - localSendStart: true
   $name: Start LocalSend with FrameShell, hidden in the tray
@@ -859,7 +857,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showStage = true, showSend = false, dockPlank = false, showDownloads = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -1051,14 +1049,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_STAGE, K_LSEND };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_STAGE, L"stage"}, {K_LSEND, L"localsend"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1125,7 +1123,6 @@ static void LoadSettings() {
         g_s.barSide = bs == L"right" ? 2 : bs == L"top" ? 1 : bs == L"bottom" ? 3 : 0;
         { const std::wstring d = StrSetting(L"dock"); g_s.dock = d == L"left" ? 1 : d == L"bottom" ? 2 : 0; }
         g_s.dockPlank = StrSetting(L"dockStyle") == L"plank";
-        g_s.showStage = Wh_GetIntSetting(L"stageButton") != 0;
         if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
         g_s.barRight = g_s.barSide == 2;
         g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
@@ -2065,7 +2062,6 @@ static void MediaCmd(LONG c) {
 static bool g_dnd;
 static void GameToggle();
 static bool g_game;  // gaming mode is on
-static bool g_stageOn;  // Stage Manager is on
 static const WCHAR kNotifKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
 static void ReadDnd() {
     DWORD v = 1, n = sizeof(v);
@@ -5899,7 +5895,6 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
-            {K_STAGE, 0, L"\xE7C4", g_glyphFmt, g_stageOn, false, g_s.showStage && !mini, nullptr, ac},
             {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
@@ -6233,7 +6228,7 @@ static void DrawStrip(Strip& st) {
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
-                          b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI || b.k == K_STAGE;  // brightness is always on
+                          b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI;  // brightness is always on
             bool filled = discs && toggle && b.on;
             if (discs) {
                 float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
@@ -6250,7 +6245,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging && !(g_s.macIcons && !g_s.batStyle) ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
-            bool mac = (g_s.macIcons && b.k != K_STAGE && b.k != K_LSEND) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            bool mac = (g_s.macIcons && b.k != K_LSEND) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -17802,203 +17797,6 @@ static void Tick() {
 }
 }  // namespace dk
 
-// ---------------------------------------------------------------- Stage Manager
-// The window in use sits in the middle; the other apps wait as live previews down the left side. Windows are never
-// minimised or hidden: they are only placed, on top of each other, and put back where they were when it is turned off.
-namespace sm {
-static bool loaded, full;
-static HWND wnd;
-static std::map<HWND, WINDOWPLACEMENT> saved;
-struct Tile { HWND win; HTHUMBNAIL th; int count; };
-static std::vector<Tile> tiles;
-static std::wstring shown;  // what the strip was built from
-static HBRUSH back;
-static const int kStripW = 176, kTileH = 112;  // units at 96 dpi
-static float scale = 1;
-static void Tick();
-static RECT Area() {
-    MONITORINFO mi{sizeof mi};
-    GetMonitorInfoW(MonitorFromPoint({g_mon.left + 1, g_mon.top + 1}, MONITOR_DEFAULTTOPRIMARY), &mi);
-    return mi.rcWork;
-}
-static RECT Stage() {
-    RECT r = Area();
-    const int pad = (int)(16 * scale);
-    r.left += (int)(kStripW * scale) + pad;
-    r.right -= pad;
-    r.top += pad;
-    r.bottom -= pad;
-    return r;
-}
-static void Place(HWND h) {
-    if (saved.count(h) || !IsTaskbarWindow(h) || IsIconic(h) || h == wnd) return;
-    WINDOWPLACEMENT wp{sizeof wp};
-    if (!GetWindowPlacement(h, &wp)) return;
-    saved[h] = wp;
-    if (IsZoomed(h)) ShowWindow(h, SW_SHOWNOACTIVATE);  // a maximised window would cover the strip
-    RECT w, f, s = Stage();
-    GetWindowRect(h, &w);
-    if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &f, sizeof f))) f = w;
-    const int l = std::max(0L, f.left - w.left), r = std::max(0L, w.right - f.right), b = std::max(0L, w.bottom - f.bottom);  // the unseen resize borders
-    if (GetWindowLongW(h, GWL_STYLE) & WS_THICKFRAME)
-        SetWindowPos(h, nullptr, s.left - l, s.top, s.right - s.left + l + r, s.bottom - s.top + b, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-    else  // a window of one size goes to the middle as it is
-        SetWindowPos(h, nullptr, (s.left + s.right - (w.right - w.left)) / 2, (s.top + s.bottom - (w.bottom - w.top)) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-}
-static void DropTiles() {
-    for (auto& t : tiles) if (t.th) DwmUnregisterThumbnail(t.th);
-    tiles.clear();
-    shown.clear();
-}
-static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    switch (m) {
-        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
-        case WM_TIMER: Tick(); return 0;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(h, &ps);
-            RECT rc;
-            GetClientRect(h, &rc);
-            FillRect(dc, &rc, back);
-            const int th = (int)(kTileH * scale), ic = (int)(32 * scale);
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, QtRgb(g_s.text));
-            for (size_t i = 0; i < tiles.size(); i++) {
-                const int y = (int)i * th;
-                const bool mini = IsIconic(tiles[i].win);
-                if (HICON icon = WindowIcon(tiles[i].win))  // a corner badge on the preview; alone and centred when minimised
-                    DrawIconEx(dc, mini ? (rc.right - ic) / 2 : (int)(6 * scale), y + (th - ic) / 2, icon, ic, ic, 0, nullptr, DI_NORMAL);
-                if (tiles[i].count > 1) {
-                    RECT n{(int)(6 * scale), y + (th + ic) / 2, (int)(6 * scale) + ic, y + th};
-                    DrawTextW(dc, std::to_wstring(tiles[i].count).c_str(), -1, &n, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                }
-            }
-            EndPaint(h, &ps);
-            return 0;
-        }
-        case WM_LBUTTONUP: {
-            const int i = (int)((short)HIWORD(l) / (int)(kTileH * scale));
-            if (i >= 0 && i < (int)tiles.size()) {
-                const HWND t = tiles[i].win;
-                if (IsIconic(t)) ShowWindowAsync(t, SW_RESTORE);
-                FocusSoon(t);
-            }
-            return 0;
-        }
-    }
-    return DefWindowProcW(h, m, w, l);
-}
-static void Strip_() {  // the previews: one for each app that has a window besides the one in front
-    const HWND fg = GetForegroundWindow();
-    static HWND front;
-    if (fg && IsTaskbarWindow(fg)) front = fg;
-    std::vector<std::pair<HWND, int>> want;
-    for (auto& a : g_apps) {
-        HWND first = nullptr;
-        int n = 0;
-        for (HWND x : a.wins) if (x != front && IsWindow(x)) { if (!first) first = x; n++; }
-        if (first) want.push_back({first, n});
-    }
-    const RECT area = Area();
-    const int th = (int)(kTileH * scale), W = (int)(kStripW * scale);
-    const size_t fit = std::max(1, (int)(area.bottom - area.top - 16) / th);
-    if (want.size() > fit) want.resize(fit);  // shortcut: apps past what fits are reached from the dock or bar
-    std::wstring key;
-    for (auto& [x, n] : want) key += std::to_wstring((UINT_PTR)x) + (IsIconic(x) ? L"m" : L"") + L":" + std::to_wstring(n) + L" ";
-    if (want.empty() || full || (g_ov && IsWindowVisible(g_ov))) {
-        if (IsWindowVisible(wnd)) ShowWindow(wnd, SW_HIDE);
-        DropTiles();
-        return;
-    }
-    const int H = (int)want.size() * th;
-    if (key != shown) {
-        DropTiles();
-        shown = key;
-        SetWindowPos(wnd, HWND_TOPMOST, area.left + 4, area.top + (area.bottom - area.top - H) / 2, W, H, SWP_NOACTIVATE);
-        for (auto& [x, n] : want) {
-            Tile t{x, nullptr, n};
-            if (!IsIconic(x) && SUCCEEDED(DwmRegisterThumbnail(wnd, x, &t.th))) {
-                SIZE z{};
-                DwmQueryThumbnailSourceSize(t.th, &z);
-                const int left = (int)(44 * scale), bw = W - left - (int)(8 * scale), bh = th - (int)(14 * scale), y = (int)tiles.size() * th + (int)(7 * scale);
-                const float k = z.cx > 0 && z.cy > 0 ? std::min((float)bw / z.cx, (float)bh / z.cy) : 1;
-                const int tw = z.cx > 0 ? (int)(z.cx * k) : bw, tht = z.cy > 0 ? (int)(z.cy * k) : bh, x0 = left + (bw - tw) / 2;
-                DWM_THUMBNAIL_PROPERTIES tp{};
-                tp.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE;
-                tp.rcDestination = {x0, y + (bh - tht) / 2, x0 + tw, y + (bh - tht) / 2 + tht};
-                tp.fVisible = TRUE;
-                DwmUpdateThumbnailProperties(t.th, &tp);
-            }
-            tiles.push_back(t);
-        }
-        InvalidateRect(wnd, nullptr, TRUE);
-    }
-    if (!IsWindowVisible(wnd)) ShowWindow(wnd, SW_SHOWNOACTIVATE);
-}
-static void Restore() {
-    for (auto& [h, wp] : saved)
-        if (IsWindow(h)) {
-            WINDOWPLACEMENT p = wp;
-            p.flags |= WPF_ASYNCWINDOWPLACEMENT;
-            if (IsIconic(h)) p.showCmd = SW_SHOWMINNOACTIVE;  // one you have since minimised stays down
-            else if (p.showCmd == SW_SHOWNORMAL) p.showCmd = SW_SHOWNOACTIVATE;
-            SetWindowPlacement(h, &p);
-        }
-    saved.clear();
-}
-static void Close() {  // the windows go back; whether it was on is remembered
-    if (!wnd) return;
-    DropTiles();
-    Restore();
-    DestroyWindow(wnd);
-    wnd = nullptr;
-    DeleteObject(back);
-}
-static void Open() {
-    static bool reg;
-    if (!reg) {
-        WNDCLASSW wc{};
-        wc.lpfnWndProc = Proc;
-        wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = L"FsStage";
-        wc.hCursor = LoadCursor(nullptr, IDC_HAND);
-        RegisterClassW(&wc);
-        reg = true;
-    }
-    scale = std::max(GetDpiForSystem() / 96.f, 1.f);
-    back = CreateSolidBrush(QtRgb(g_s.bg));
-    wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"FsStage", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-    if (!wnd) return;
-    int round = 2;
-    DwmSetWindowAttribute(wnd, 33, &round, sizeof round);
-    std::vector<HWND> all;
-    EnumWindows(EnumAllProc, (LPARAM)&all);
-    for (HWND h : all) Place(h);
-    SetTimer(wnd, 1, 250, nullptr);
-}
-static void Tick() {
-    if (!loaded) {
-        loaded = true;
-        WCHAR b[4] = L"";
-        Wh_GetStringValue(L"stageOn", b, ARRAYSIZE(b));
-        g_stageOn = b[0] == L'1';
-    }
-    if (!g_stageOn) { Close(); return; }
-    if (!wnd) Open();
-    if (!wnd) return;
-    const HWND fg = GetForegroundWindow();
-    if (fg && !full) Place(fg);
-    Strip_();
-}
-static void Toggle() {
-    Tick();
-    g_stageOn = !g_stageOn;
-    Wh_SetStringValue(L"stageOn", g_stageOn ? L"1" : L"0");
-    Tick();
-    Redraw();
-}
-}  // namespace sm
-
 static void PollHotCorner() {
     BarAutoHide();
     static int tb;
@@ -18199,8 +17997,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     GameToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
                     LocalSendOpen();
-                } else if (m == WM_LBUTTONUP && hit.kind == K_STAGE) {
-                    sm::Toggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
@@ -18442,9 +18238,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ShowMore(fs);
                 ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
                 GameAuto(full);
-                dk::full = sm::full = full;
+                dk::full = full;
                 dk::Tick();
-                sm::Tick();
                 isl::full = full || g_sw;  // and not over the window switcher
                 isl::Tick();
                 RefreshApps();
@@ -18647,8 +18442,6 @@ static void BuildStrips() {
         Wh_Log(L"Alt+Space is taken by another program");
     if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
         Wh_Log(L"Win+Ctrl+W is taken by another program");
-    if (g_s.showStage && !RegisterHotKey(nullptr, 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'S'))
-        Wh_Log(L"Ctrl+Alt+S is taken by another program");
     GestHandOff(false);
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
@@ -18671,7 +18464,6 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
     UnregisterHotKey(nullptr, 2);
-    UnregisterHotKey(nullptr, 3);
     GestRegister(nullptr);
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
@@ -18760,7 +18552,7 @@ static DWORD WINAPI UiThread(void*) {
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
         if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
-        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); else if (msg.wParam == 3) sm::Toggle(); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
@@ -18790,7 +18582,6 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     isl::Stop();
-    sm::Close();  // the windows go back where they were
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

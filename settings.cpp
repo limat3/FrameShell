@@ -123,7 +123,6 @@ static Field g_fields[] = {
     {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
-    {L"stageButton", L"Stage Manager button on the bar, and Ctrl+Alt+S", T_CHK, nullptr, 0, 11},
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
     {L"island", L"Dynamic Island (music, volume, brightness, timers, battery)", T_CHK, nullptr, 0, 11},
@@ -294,7 +293,7 @@ static Field g_fields[] = {
     {L"downloadsFolder", L"Downloads folder (empty = Windows Downloads)", T_TXT, nullptr, 0, 5},
     {L"autostart", L"Start FrameShell with Windows", T_CHK, nullptr, 0, 9},
     {L"copilotRightCtrl", L"Copilot key acts as Right Ctrl", T_CHK, nullptr, 0, 9},
-    {L"settingsDark", L"Dark mode for this window (black and purple)", T_CHK, nullptr, 0, 0},
+    {L"settingsDark", L"Dark mode for this window (pure black)", T_CHK, nullptr, 0, 0},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
     {L"lowResource", L"Low resource mode: no traveller, cursor trail, sound bars or charging bubble", T_CHK, nullptr, 0, 9},
@@ -302,30 +301,30 @@ static Field g_fields[] = {
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
 };
-static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes"};
-static const int kPageCount = 20, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
+static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock"};
+static const int kPageCount = 21, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
-// ---- design tokens, after Ubuntu's Settings (the Yaru theme): neutral greys, white cards, and orange only for what is on, focused or waiting to be saved.
-//   radius  8 (page list) / 9 (control) / 12 (card)   type  13 small, 14 body, 16 title
+// ---- design tokens, after macOS System Settings: neutral greys, white cards, and blue only for what is on or chosen.
+//   radius  8 (sidebar row) / 9 (control) / 12 (card)   type  13 small, 14 body, 16 title
 // These are the light ones; SetLook swaps in the dark set.
-static COLORREF kBg = RGB(250, 250, 250),     // window
-                      kNav = RGB(235, 235, 235),    // sidebar
+static COLORREF kBg = RGB(245, 245, 247),     // window
+                      kNav = RGB(232, 232, 236),    // sidebar
                       kPanel = RGB(255, 255, 255),  // card
-                      kCardHi = RGB(246, 246, 246), // row under the pointer
-                      kField = RGB(240, 240, 240),  // text boxes
-                      kFind = RGB(219, 219, 219),   // search box, sidebar hairlines
-                      kButton = RGB(229, 229, 229), kHover = RGB(225, 225, 225), kSel = RGB(211, 211, 211),
-                      kLine = RGB(226, 226, 226),   // card outline, dividers
-                      kOff = RGB(200, 200, 200), kOffHi = RGB(178, 178, 178),  // switches that are off, slider track
-                      kText = RGB(46, 46, 46), kDim = RGB(94, 94, 94),
-                      kAccent = RGB(233, 84, 32),   // Ubuntu orange, for shapes
-                      kAction = RGB(199, 66, 15),   // the same a step darker, under white text: 5:1 contrast
-                      kActHi = RGB(174, 57, 12),    // that button under the pointer
-                      kLink = RGB(174, 57, 12);
-static void SetLook(bool dark) {  // dark: pure black for OLED screens, with electric purple in place of the orange
+                      kCardHi = RGB(247, 247, 249), // row under the pointer
+                      kField = RGB(238, 238, 241),  // text boxes
+                      kFind = RGB(221, 221, 226),   // search box, tab strip
+                      kButton = RGB(229, 229, 234), kHover = RGB(218, 218, 224), kSel = RGB(209, 209, 214),
+                      kLine = RGB(229, 229, 234),   // card outline, dividers
+                      kOff = RGB(209, 209, 214), kOffHi = RGB(174, 174, 178),  // switches that are off, slider track
+                      kText = RGB(29, 29, 31), kDim = RGB(99, 99, 102),
+                      kAccent = RGB(0, 122, 255),   // system blue, for shapes
+                      kAction = RGB(0, 100, 214),   // the same a step darker, under white text: 5.4:1 contrast
+                      kActHi = RGB(0, 86, 186),     // that button under the pointer
+                      kLink = RGB(0, 88, 208);
+static void SetLook(bool dark) {  // dark: pure black for OLED screens
     static const COLORREF day[] = {kBg, kNav, kPanel, kCardHi, kField, kFind, kButton, kHover, kSel, kLine, kOff, kOffHi, kText, kDim, kAccent, kAction, kActHi, kLink};
     static const COLORREF night[] = {RGB(0, 0, 0), RGB(0, 0, 0), RGB(10, 10, 12), RGB(20, 17, 26), RGB(24, 23, 30), RGB(28, 27, 34), RGB(32, 31, 39), RGB(22, 20, 29), RGB(48, 28, 74),
-                                     RGB(38, 36, 46), RGB(66, 64, 76), RGB(96, 92, 112), RGB(240, 238, 245), RGB(166, 162, 178), RGB(191, 0, 255), RGB(163, 0, 224), RGB(186, 0, 250), RGB(211, 122, 255)};
+                                     RGB(38, 36, 46), RGB(66, 64, 76), RGB(96, 92, 112), RGB(240, 238, 245), RGB(166, 162, 178), RGB(10, 132, 255), RGB(0, 100, 214), RGB(0, 112, 230), RGB(100, 176, 255)};
     COLORREF* const to[] = {&kBg, &kNav, &kPanel, &kCardHi, &kField, &kFind, &kButton, &kHover, &kSel, &kLine, &kOff, &kOffHi, &kText, &kDim, &kAccent, &kAction, &kActHi, &kLink};
     for (size_t i = 0; i < ARRAYSIZE(to); i++) *to[i] = (dark ? night : day)[i];
     // the menus and scroll bars Windows draws: these two have no name, only a number (Windows 10 1903 and later)
@@ -353,6 +352,8 @@ static HICON g_logo;  // the app icon, drawn in the page list header
 static int g_hoverCard = -1;  // on the Themes page
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
 static bool g_dirty;
+static void Dirty(int ms = 250);
+static void SaveSettings();
 static std::wstring g_find;  // the search text; results replace the page while it is not empty
 static HWND g_findEdit;
 static bool OnPage(int p) { return g_find.empty() && g_page == p; }
@@ -409,13 +410,14 @@ static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", 
 static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"squeezeBar", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showMedia", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kR3[] = {L"#DOCK", L"dock", L"dockStyle", L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
-    L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
+static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
+static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
+    L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock", L"#DYNAMIC ISLAND", L"island"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
-    L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
+    L"#SHELF AND QUICK LOOK", L"showShelf", L"showDownloads", L"quickLook", L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
 static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameSpeed", L"#ACTIVITY BUBBLES", L"activeBarStyle", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
     L"#OVERVIEW", L"overviewBackground"};
@@ -437,7 +439,7 @@ static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L
     L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
 static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"meetingPos", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11),
-                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17)};
+                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
     L"Which quick-settings buttons show, and their order", L"Which edge the bar is on, how thick it is, and the look of the bar",
@@ -451,9 +453,10 @@ static PCWSTR kPageDesc[] = {
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
     L"Every release and what it added, newest first",
-    L"One click changes the bar, frame, icons and colours together. Your clock style, pinned apps, buttons and wallpaper stay"};
+    L"One click changes the bar, frame, icons and colours together. Your clock style, pinned apps, buttons and wallpaper stay",
+    L"Your apps in a dock of their own, at the left or the bottom"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
-static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771};
+static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771, 0xE90E};
 // "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
 static std::wstring Sentence(PCWSTR s) {
     std::wstring o = s;
@@ -466,11 +469,11 @@ static std::wstring Sentence(PCWSTR s) {
 
 struct Item { int f; PCWSTR head; int y; int kind = 0, h = 0; };  // f = field index, or -1 for a heading; kind 1-3: release, group, line of the What's new page
 static std::vector<Item> g_items;            // of the page now shown
-static const int kItemTop = 82, kRowH = 46, kRowStep = 46, kHeadStep = 36;  // the rows of a group touch: one rounded block with hairlines between them
+static const int kItemTop = 118, kRowH = 46, kRowStep = 46, kHeadStep = 36;  // the rows of a group touch: one rounded block with hairlines between them
 
 // Pages longer than the window scroll with the mouse wheel: items are laid out from the top, then moved up by g_scroll.
 static int g_scroll, g_maxScroll;
-static const int kViewTop = 78, kViewBot = 762;
+static const int kViewTop = 112, kViewBot = 762;
 static int FieldIdx(PCWSTR key) {
     for (int i = 0; i < (int)ARRAYSIZE(g_fields); i++) if (!wcscmp(g_fields[i].key, key)) return i;
     return -1;
@@ -547,7 +550,7 @@ static void BuildItems() {
 static RECT RowRect(int y) { return Dr(kL, y, kR, y + kRowH); }
 static RECT CtlRect(const Field& f, int y) {  // the interactive part of a card
     switch (f.type) {
-        case T_CHK: return Dr(kR - 60, y + 10, kR - 14, y + 36);
+        case T_CHK: return Dr(kR - 54, y + 12, kR - 14, y + 34);
         case T_CMB: return Dr(kR - 380, y + 6, kR - 14, y + 40);
         case T_BTN: return Dr(kR - 254, y + 6, kR - 14, y + 40);
         case T_NUM: return Dr(kR - 340, y + 6, kR - 58, y + 40);
@@ -569,7 +572,6 @@ static COLORREF ParseHex(const std::wstring& s) {
 
 static RECT BtnMenu() { return Dr(kSideW - 42, 8, kSideW - 10, 40); }
 static RECT FindBox() { return Dr(12, 52, kSideW - 12, 84); }
-static RECT BtnSave() { return Dr(kR - 200, 8, kR - 66, 40); }
 static RECT BtnMin() { return Dr(kR - 50, 12, kR - 26, 36); }
 static RECT BtnClose() { return Dr(kR - 14, 12, kR + 10, 36); }
 static RECT SiteLink() { return Dr(12, 740, kSideW - 12, 760); }
@@ -579,29 +581,43 @@ static void Ring(HDC dc, RECT r) {  // two pixels of orange round the box that h
     RRX(dc, r, 8, CLR_NONE, 255, kAccent);
 }
 
-// The page list is grouped under small headings; the order here is what the user sees, the numbers are the page indexes.
-struct NavEnt { int page; PCWSTR head; };
-static const NavEnt kNavList[] = {
-    {-1, L"LOOK"}, {19, nullptr}, {0, nullptr}, {3, nullptr}, {7, nullptr}, {10, nullptr}, {8, nullptr},
-    {-1, L"BAR"}, {1, nullptr}, {2, nullptr}, {11, nullptr}, {6, nullptr},
-    {-1, L"CONTROLS"}, {12, nullptr}, {15, nullptr}, {4, nullptr},
-    {-1, L"TOOLS"}, {5, nullptr}, {13, nullptr}, {17, nullptr}, {16, nullptr}, {14, nullptr},
-    {-1, L"SYSTEM"}, {9, nullptr}, {18, nullptr}};
-static const int kNavCount = (int)ARRAYSIZE(kNavList), kNavTop = 83, kNavItem = 29, kNavHead = 11;
-static int g_navY[32];  // top of each entry of the page list
-static void LayoutNav() {
-    int y = kNavTop;
-    for (int k = 0; k < kNavCount; k++) {
-        bool show = true;
-        g_navY[k] = show ? y : -1;
-        if (show) y += kNavList[k].page < 0 ? kNavHead : kNavItem;
-    }
+// The sidebar has eight sections; a section's pages are the tabs across the top of it. The numbers are page indexes.
+struct Sect { PCWSTR name; WCHAR glyph; COLORREF col; int n, page[4]; };
+static const Sect kSects[] = {
+    {L"Appearance", 0xE790, RGB(175, 82, 222), 4, {19, 0, 7, 10}},
+    {L"Bar and Dock", 0xE7F4, RGB(0, 122, 255), 4, {3, 20, 1, 6}},
+    {L"Buttons", 0xE8A9, RGB(255, 149, 0), 3, {2, 11, 17}},
+    {L"Desktop", 0xE8B9, RGB(48, 176, 80), 2, {8, 16}},
+    {L"Mouse and Touch", 0xE8B0, RGB(99, 99, 102), 3, {12, 15, 4}},
+    {L"Search", 0xE721, RGB(0, 150, 200), 2, {5, 14}},
+    {L"Focus", 0xE708, RGB(88, 86, 214), 1, {13}},
+    {L"General", 0xE713, RGB(142, 142, 147), 2, {9, 18}}};
+static PCWSTR kTabName[] = {L"Colours", L"Clock and layout", L"Quick buttons", L"Bar and frame", L"Mouse and corners", L"Search", L"Pinned apps", L"Icons",
+    L"Wallpaper", L"General", L"Effects", L"Live buttons", L"Touchpad", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock"};
+static const int kSectCount = (int)ARRAYSIZE(kSects), kNavTop = 96, kNavItem = 36, kTabTop = 50;
+static int g_last[kSectCount], g_hoverTab = -1;  // the tab each section was left on
+static int SectOf(int page) {
+    for (int k = 0; k < kSectCount; k++) for (int i = 0; i < kSects[k].n; i++) if (kSects[k].page[i] == page) return k;
+    return 0;
 }
-static int NavY(int k) { return g_navY[k]; }
-static RECT NavRect(int k) { return Dr(10, NavY(k), kSideW - 10, NavY(k) + kNavItem); }
-static int NavAt(int x, int y) {  // the page under a point, or -1
-    for (int k = 0; k < kNavCount; k++) if (kNavList[k].page >= 0 && NavY(k) >= 0 && In(NavRect(k), x, y)) return kNavList[k].page;
+static RECT NavRect(int k) { return Dr(10, kNavTop + k * kNavItem, kSideW - 10, kNavTop + k * kNavItem + kNavItem - 2); }
+static int NavAt(int x, int y) {  // the section under a point, or -1
+    for (int k = 0; k < kSectCount; k++) if (In(NavRect(k), x, y)) return k;
     return -1;
+}
+static RECT TabRect(int i, int n) {
+    const int each = std::min(150, (kR - kL) / n), left = kL + (kR - kL - each * n) / 2;
+    return Dr(left + i * each, kTabTop, left + (i + 1) * each, kTabTop + 28);
+}
+static int TabAt(int x, int y) {  // the page of the tab under a point, or -1
+    const Sect& s = kSects[SectOf(g_page)];
+    if (g_find.empty() && s.n > 1) for (int i = 0; i < s.n; i++) if (In(TabRect(i, s.n), x, y)) return s.page[i];
+    return -1;
+}
+// A change applies by itself a moment later; typing waits a little longer
+static void Dirty(int ms) {
+    g_dirty = true;
+    if (g_setWin) SetTimer(g_setWin, 7, ms, nullptr);
 }
 
 static void LayoutEdits() {
@@ -620,11 +636,11 @@ static void LayoutEdits() {
         ShowWindow(g_findEdit, g_find.empty() && g_focusEdit != g_findEdit ? SW_HIDE : SW_SHOW);  // an empty, unused box shows its hint instead
     }
     if (OnPage(kPinsPage)) {
-        RECT c = Dr(kL + 14, 102, kR - 14, 518);
+        RECT c = Dr(kL + 14, 128, kR - 14, 518);
         SetWindowPos(g_pinsEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
     } else ShowWindow(g_pinsEdit, SW_HIDE);
     if (OnPage(kHidePage)) {
-        RECT c = Dr(kL + 14, 102, kR - 14, 418);
+        RECT c = Dr(kL + 14, 128, kR - 14, 418);
         SetWindowPos(g_hideEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
     } else ShowWindow(g_hideEdit, SW_HIDE);
 }
@@ -663,7 +679,7 @@ static void HideAdd(const std::wstring& p) {
     if (StrStrIW((L"\r\n" + all + L"\r\n").c_str(), (L"\r\n" + p + L"\r\n").c_str())) return;
     if (!all.empty() && all.back() != L'\n') all += L"\r\n";
     SetWindowTextW(g_hideEdit, (all + p + L"\r\n").c_str());
-    g_dirty = true;
+    Dirty();
 }
 
 static void PaintCards(HDC dc);
@@ -688,19 +704,18 @@ static void Paint(HDC dc, int W, int H) {
         if (g_find.empty() && !foc) Txt(dc, L"Search   Ctrl+F", Dr(46, 52, 220, 84), kDim, g_font);
         if (!g_find.empty()) glyph(0xE711, Dr(202, 52, 226, 84), kDim);
     }
-    for (int k = 0; k < kNavCount; k++) {
-        if (kNavList[k].page < 0) {  // a new group: a hairline instead of a heading
-            if (k) fill(Dr(20, NavY(k) + 5, kSideW - 20, NavY(k) + 6), kFind);
-            continue;
-        }
+    for (int k = 0; k < kSectCount; k++) {
         const RECT r = NavRect(k);
-        const int i = kNavList[k].page;
-        if (i == g_page && g_find.empty()) RR(dc, r, 8, kSel);
-        else if (i == g_hoverNav) RR(dc, r, 8, kHover);
-        glyph(kGlyph[i], Dr(20, NavY(k), 40, NavY(k) + kNavItem), kText);
+        const bool sel = k == SectOf(g_page) && g_find.empty();
+        if (sel) RR(dc, r, 8, kAction);
+        else if (k == g_hoverNav) RR(dc, r, 8, kHover);
+        const int top = kNavTop + k * kNavItem;
+        const RECT ic = Dr(18, top + 5, 42, top + 29);
+        RR(dc, ic, 7, kSects[k].col);
+        glyph(kSects[k].glyph, ic, RGB(255, 255, 255));
         RECT t = r;
-        t.left = Sc(50);
-        Txt(dc, kPages[i], t, kText, g_font);
+        t.left = Sc(52);
+        Txt(dc, kSects[k].name, t, sel ? RGB(255, 255, 255) : kText, g_font);
     }
     Txt(dc, (std::wstring(kVerW) + L"  by Aurelia").c_str(), SiteLink(), g_hoverBtn == 4 ? kLink : kDim, g_fontS, DT_CENTER);
     // the header bar: page name, Save and apply, the window buttons
@@ -708,10 +723,19 @@ static void Paint(HDC dc, int W, int H) {
     for (auto& it : g_items) if (it.f >= 0) found++;
     WCHAR cnt[64];
     swprintf_s(cnt, found == 1 ? L"1 setting matches" : L"%d settings match", found);
-    Txt(dc, g_find.empty() ? kPages[g_page] : L"Search results", Dr(kL + 100, 0, kR - 210, kHeadH), kText, g_fontT, DT_CENTER);
-    // orange as soon as there is something to save
-    RRX(dc, BtnSave(), 9, g_dirty ? (g_hoverBtn == 1 ? kActHi : kAction) : (g_hoverBtn == 1 ? kSel : kButton));
-    Txt(dc, L"Save and apply", BtnSave(), g_dirty ? RGB(255, 255, 255) : kText, g_fontB, DT_CENTER);
+    Txt(dc, g_find.empty() ? kSects[SectOf(g_page)].name : L"Search results", Dr(kL + 100, 0, kR - 100, kHeadH), kText, g_fontT, DT_CENTER);
+    if (const Sect& s = kSects[SectOf(g_page)]; g_find.empty() && s.n > 1) {  // the tabs: one segmented control
+        RECT all = TabRect(0, s.n);
+        all.right = TabRect(s.n - 1, s.n).right;
+        RRX(dc, all, 9, kFind);
+        for (int i = 0; i < s.n; i++) {
+            RECT r = TabRect(i, s.n);
+            const bool on = s.page[i] == g_page;
+            InflateRect(&r, -Sc(2), -Sc(2));
+            if (on || s.page[i] == g_hoverTab) RRX(dc, r, 7, on ? (kBg == 0 ? kSel : kPanel) : kHover);
+            Txt(dc, kTabName[s.page[i]], r, kText, on ? g_fontB : g_font, DT_CENTER);
+        }
+    }
     RRX(dc, BtnMin(), 20, g_hoverBtn == 8 ? kSel : kButton);
     RRX(dc, BtnClose(), 20, g_hoverBtn == 2 ? kSel : kButton);
     {   // drawn, not typed: the font's own signs sit off the middle at this size
@@ -724,11 +748,11 @@ static void Paint(HDC dc, int W, int H) {
         g.DrawLine(&pen, bx - s, ay - s, bx + s, ay + s);
         g.DrawLine(&pen, bx - s, ay + s, bx + s, ay - s);
     }
-    Txt(dc, g_find.empty() ? kPageDesc[g_page] : cnt, Dr(kL, 50, kR, 74), kDim, g_fontS, DT_CENTER);
-    if (!g_find.empty() && !found) Txt(dc, L"No setting has that in its name. Try a shorter word.", Dr(kL, 110, kR, 140), kDim, g_font, DT_CENTER);
+    Txt(dc, g_find.empty() ? kPageDesc[g_page] : cnt, Dr(kL, 84, kR, 106), kDim, g_fontS, DT_CENTER);
+    if (!g_find.empty() && !found) Txt(dc, L"No setting has that in its name. Try a shorter word.", Dr(kL, 130, kR, 160), kDim, g_font, DT_CENTER);
     auto box = [&](RECT r, HWND e) { RRX(dc, r, 12, kField); if (g_focusEdit == e) Ring(dc, r); };
-    if (OnPage(kPinsPage)) box(Dr(kL, 90, kR, 530), g_pinsEdit);
-    if (OnPage(kHidePage)) box(Dr(kL, 90, kR, 428), g_hideEdit);
+    if (OnPage(kPinsPage)) box(Dr(kL, 116, kR, 530), g_pinsEdit);
+    if (OnPage(kHidePage)) box(Dr(kL, 116, kR, 428), g_hideEdit);
     HRGN view = CreateRectRgn(Sc(kSideW) + 1, Sc(kViewTop), W, H);  // scrolled items disappear under the header, not over it
     SelectClipRgn(dc, view);
     if (OnPage(kThemePage)) PaintCards(dc);
@@ -825,7 +849,7 @@ static void Paint(HDC dc, int W, int H) {
         Txt(dc, L"Add a file...", HideFileBtn(), kText, g_fontB, DT_CENTER);
         RECT r = Dr(kL, 484, kR, 580);
         SelectObject(dc, g_fontS); SetTextColor(dc, kDim); SetBkMode(dc, TRANSPARENT);
-        DrawTextW(dc, L"One entry per line; drag files and folders onto this window too. Delete a line to show it again, then Save and apply.\n"
+        DrawTextW(dc, L"One entry per line; drag files and folders onto this window too. Delete a line to show it again.\n"
                       L"A path hides that file or folder and everything in it. A plain name (like node_modules) hides every file or folder with that name.", -1, &r, DT_LEFT | DT_WORDBREAK);
     }
 }
@@ -851,6 +875,7 @@ static void Uninstall(HWND owner) {
 
 static void SetPage(int p) {
     g_page = p;
+    g_last[SectOf(p)] = p;
     g_hoverCard = -1;
     if (!g_find.empty()) { g_find.clear(); SetWindowTextW(g_findEdit, L""); }
     g_hoverRow = -1;
@@ -944,7 +969,7 @@ static void IndexHelper(PCWSTR arg) {
 
 // Windows keeps the touchpad gesture settings in Explorer; it reads them again when Explorer starts. Windows restarts the shell by itself after it is ended.
 static void RestartExplorer(HWND owner) {
-    if (MessageBoxW(owner, L"Windows applies the touchpad gesture settings when Explorer starts.\n\nSave and apply first, then restart Explorer now? Open File Explorer windows will close.",
+    if (MessageBoxW(owner, L"Windows applies the touchpad gesture settings when Explorer starts.\n\nRestart Explorer now? Open File Explorer windows will close.",
                     L"Restart Explorer", MB_YESNO | MB_ICONQUESTION) != IDYES)
         return;
     ShellExecuteW(nullptr, L"open", L"taskkill", L"/f /im explorer.exe", nullptr, SW_HIDE);
@@ -1028,10 +1053,11 @@ static void ExportImport(HWND owner, bool imp) {
     o.lpstrFilter = L"FrameShell settings (*.ini)\0*.ini\0All files\0*.*\0";
     o.lpstrDefExt = L"ini";
     std::wstring ini = ShimIni();
+    if (g_dirty) SaveSettings();
     if (!imp) {
         o.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
         if (!GetSaveFileNameW(&o)) return;
-        if (CopyFileW(ini.c_str(), f, FALSE)) MessageBoxW(owner, L"Settings exported. If you changed something just now, use Save and apply first and export again.", L"Export settings", MB_ICONINFORMATION);
+        if (CopyFileW(ini.c_str(), f, FALSE)) MessageBoxW(owner, L"Settings exported.", L"Export settings", MB_ICONINFORMATION);
         else MessageBoxW(owner, L"Could not write that file.", L"Export settings", MB_ICONERROR);
         return;
     }
@@ -1359,7 +1385,7 @@ static void PaintCards(HDC dc) {
 // ---- the dropdown list
 static void PickOpt(Field& f, int i) {
     f.val = f.opts[i].val;
-    g_dirty = true;
+    Dirty();
     if (wcscmp(f.key, L"iconStyle")) return;
     // an icon style brings its own font, and the accent rounds only where they belong to it; both can be changed again before saving
     g_fields[FieldIdx(L"fontName")].val = L"match";
@@ -1450,7 +1476,7 @@ static void SetNum(Field& f, int x, int row) {
     int l = c.left, r = c.right - Sc(54);
     int v = f.lo + (int)((x - l) * (double)(f.hi - f.lo) / (r - l) + 0.5);
     f.val = std::to_wstring(std::clamp(v, f.lo, f.hi));
-    g_dirty = true;
+    Dirty();
 }
 
 // The program a .lnk shortcut points to ("" if it can't be read).
@@ -1501,7 +1527,7 @@ static void DropPins(HDROP d) {
     DragFinish(d);
     if (any) {
         SetWindowTextW(g_pinsEdit, all.c_str());
-        g_dirty = true;
+        Dirty();
     }
     SetPage(kPinsPage);
 }
@@ -1519,16 +1545,11 @@ static void PickColour(Field& f) {
     swprintf_s(b, L"#%02X%02X%02X", GetRValue(cc.rgbResult), GetGValue(cc.rgbResult), GetBValue(cc.rgbResult));
     f.val = b;
     if (f.edit) SetWindowTextW(f.edit, b);
-    g_dirty = true;
+    Dirty();
 }
 
-// Closing with unsaved changes asks first instead of dropping them.
 static void CloseWin(HWND h) {
-    if (g_dirty) {
-        int r = MessageBoxW(h, L"Save your changes before closing?", L"FrameShell settings", MB_YESNOCANCEL | MB_ICONQUESTION);
-        if (r == IDCANCEL) return;
-        if (r == IDYES) SaveSettings();
-    }
+    if (g_dirty) SaveSettings();  // the last change, if it has not been applied yet
     DestroyWindow(h);
 }
 
@@ -1553,11 +1574,16 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_ERASEBKGND: return 1;
+        case WM_TIMER:
+            if (w != 7 || g_dragField >= 0) return 0;  // wait until the slider is let go
+            KillTimer(h, 7);
+            if (g_dirty) SaveSettings();
+            return 0;
         case WM_NCCALCSIZE: return 0;  // no Windows title bar: the header bar is ours
         case WM_NCHITTEST: {
             POINT p{x, y};
             ScreenToClient(h, &p);
-            for (RECT b : {BtnMenu(), BtnSave(), BtnMin(), BtnClose()}) if (In(b, p.x, p.y)) return HTCLIENT;
+            for (RECT b : {BtnMenu(), BtnMin(), BtnClose()}) if (In(b, p.x, p.y)) return HTCLIENT;
             return p.y < Sc(kHeadH) ? HTCAPTION : HTCLIENT;  // drag it by the header
         }
         case WM_CTLCOLOREDIT: {
@@ -1582,7 +1608,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 LayoutEdits();
                 InvalidateRect(h, nullptr, FALSE);
             } else if (HIWORD(w) == EN_CHANGE) {
-                g_dirty = true;
+                Dirty(900);
                 for (auto& f : g_fields) if (f.edit == (HWND)l && f.type == T_CLR) {
                     WCHAR b[64];
                     GetWindowTextW(f.edit, b, ARRAYSIZE(b));
@@ -1593,10 +1619,10 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSEMOVE: {
             int nav = -1, row = -1, btn = 0;
+            if (const int t = TabAt(x, y); t != g_hoverTab) { g_hoverTab = t; InvalidateRect(h, nullptr, FALSE); }
             nav = NavAt(x, y);
             for (int i = 0; i < (int)g_items.size(); i++) if (g_items[i].f >= 0 && y >= Sc(kViewTop) && In(RowRect(g_items[i].y), x, y)) row = i;
-            if (In(BtnSave(), x, y)) btn = 1;
-            else if (In(BtnClose(), x, y)) btn = 2;
+            if (In(BtnClose(), x, y)) btn = 2;
             else if (In(BtnMin(), x, y)) btn = 8;
             else if (In(BtnMenu(), x, y)) btn = 9;
             else if (In(SiteLink(), x, y)) btn = 4;
@@ -1620,14 +1646,15 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSELEAVE:
-            g_hoverNav = g_hoverRow = g_hoverCard = -1; g_hoverBtn = 0;
+            g_hoverNav = g_hoverRow = g_hoverCard = g_hoverTab = -1; g_hoverBtn = 0;
             InvalidateRect(h, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
             SetFocus(h);  // takes the focus (and its ring) off any edit
             if (!g_find.empty() && In(Dr(200, 52, 228, 84), x, y)) { SetWindowTextW(g_findEdit, L""); return 0; }  // the cross in the search box
             if (In(FindBox(), x, y)) { ShowWindow(g_findEdit, SW_SHOW); SetFocus(g_findEdit); return 0; }
-            if (int pg = NavAt(x, y); pg >= 0) { SetPage(pg); return 0; }
+            if (const int k = NavAt(x, y); k >= 0) { SetPage(g_last[k]); return 0; }
+            if (const int pg = TabAt(x, y); pg >= 0) { SetPage(pg); return 0; }
             if (In(BtnMin(), x, y)) { ShowWindow(h, SW_MINIMIZE); return 0; }
             if (In(BtnMenu(), x, y)) {
                 const RECT b = BtnMenu();
@@ -1651,7 +1678,6 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             if (In(SiteLink(), x, y)) { ShellExecuteW(nullptr, L"open", kSiteUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
-            if (In(BtnSave(), x, y)) { SaveSettings(); return 0; }
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
             if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) { HideAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
@@ -1666,7 +1692,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         ApplyLook();
                         return 0;
                     }
-                    g_dirty = true;
+                    Dirty();
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
@@ -1703,7 +1729,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             POINT cp;
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
-            bool hand = In(SiteLink(), cp.x, cp.y) || In(BtnSave(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y);
+            bool hand = In(SiteLink(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y) || TabAt(cp.x, cp.y) >= 0;
             hand = hand || CardAt(cp.x, cp.y) >= 0 || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
@@ -1732,7 +1758,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int step = std::max(1, (f.hi - f.lo) / 40), v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi);
                 v = std::clamp(v + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? step : -step), f.lo, f.hi);
                 f.val = std::to_wstring(v);
-                g_dirty = true;
+                Dirty();
                 InvalidateRect(h, nullptr, FALSE);
                 break;
             }
@@ -1806,7 +1832,8 @@ static void ShowSettings(HINSTANCE inst) {
     g_pinsEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_PINS);
     g_hideEdit = mkEdit(ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, ID_HIDE);
     FillSettings();
-    LayoutNav();
+    for (int k = 0; k < kSectCount; k++) g_last[k] = kSects[k].page[0];
+    g_page = kSects[0].page[0];
     BuildItems();
     LayoutEdits();
     DragAcceptFiles(g_setWin, TRUE);

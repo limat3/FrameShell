@@ -80,7 +80,7 @@ The first time `frameshell.exe` runs with no saved settings, a six-page guide op
 
 ## Settings window
 
-`settings.exe` (right-click the bar, or the tray icon) — every option, with live preview after **Save and apply**. Pages are grouped under Look, Bar, Controls, Tools and System, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows Ubuntu's Settings app: a grey sidebar with plain icons, white cards, and orange for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
+`settings.exe` (right-click the bar, or the tray icon) — every option, and every change applies at once. The sidebar has eight sections, each with its pages as tabs, and the **search box** (or Ctrl+F) finds any setting by name across every page. The battery icon has seven styles (iOS body, outline with percent, ring, vertical cell, pill, dots, percent only, or random). A search button (an icon or a wide box, or off) sits before the apps and opens Spotlight. The look follows macOS System Settings: a grey sidebar with coloured icons, white cards, and blue for what is switched on. The round **X** closes the window; the menu (three lines) at the top of the sidebar has **Quit FrameShell** and **Uninstall**. (The Pinned apps, Hidden from search and Wallpaper pages hold folders from the author's PC, so they are not shown here.)
 
 | Themes | Live buttons | Window switcher |
 |---|---|---|
@@ -112,7 +112,6 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ### Bar decoration
 - **LocalSend at hand.** If [LocalSend](https://localsend.org) is installed, FrameShell starts it hidden in the tray, and a send button on the bar brings it up. Both can be turned off in Settings → Buttons.
 - **Dock.** Move your apps into a dock at the left or the bottom (Settings → Bar layout): a full-length strip that windows stop beside, or a floating plank that hides until you touch the edge. Icons magnify under the pointer and hop when an app starts. The bar becomes a top bar with the clock in the middle.
-- **Stage Manager.** The window you use sits in the middle and the other apps wait as live previews on the left. Turn it on with its button on the bar or Ctrl+Alt+S; turning it off puts every window back.
 - **Dynamic Island.** A black pill at the top centre of the screen. It shows music with its cover, volume and brightness changes, timers, meeting reminders, battery and sound-device changes, and opens into player controls when you point at it. It stays hidden when nothing is happening and over full-screen apps. (Settings → Buttons to turn it off.)
 - **One search button.** It opens search with two more tabs, **Shelf** and **Downloads**, in the middle of the screen. Click a tab or press Tab; start typing to search. Alt+Space stays plain search.
 - **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Buttons to turn it off.)
@@ -276,7 +275,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 In settings → **Icons and bubbles**: pick the look, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
 
 ### Settings window
-`settings.exe` pages, grouped: **Look** (Themes · Colours and font · Bar and frame · Icons and bubbles · Glass and trail · Wallpaper), **Bar** (Layout and clock · Buttons · Live buttons · Pinned apps), **Controls** (Touchpad · Window switcher · Mouse and corners), **Tools** (Search and files · Focus and modes · Meetings · Desktop widget · Hidden from search), **System** (General). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line). Press **Save and apply** to see changes.
+`settings.exe` sections and their tabs: **Appearance** (Themes · Colours · Icons · Effects), **Bar and Dock** (Bar and frame · Dock · Clock and layout · Pinned apps), **Buttons** (Quick buttons · Live buttons · Meetings), **Desktop** (Wallpaper · Widget), **Mouse and Touch** (Touchpad · Window switcher · Mouse and corners), **Search** (Search · Hidden), **Focus**, **General** (General · What's new). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line).
 
 ---
 

@@ -83,8 +83,6 @@
 {L"notesKeep", L"false"},
 {L"dock", L"off"},
 {L"dockStyle", L"full"},
-{L"stageButton", L"true"},
-{L"localSendButton", L"true"},
 {L"localSendStart", L"true"},
 {L"island", L"true"},
 {L"quickLook", L"true"},

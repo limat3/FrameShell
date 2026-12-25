@@ -275,40 +275,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the network speed button (live up and down; right-click for details)
 - showWeather: false
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
-- showAi: false
-  $name: Show the AI usage button (Claude Code, Codex and Antigravity logs on this PC; right-click for details)
-  $options:
-  - stack: Beside the clock
-  - start: Start of the bar (left / top)
-  - center: Centre of the bar
-  - end: End of the bar (right / bottom)
-- aiLabel: percent
-  $name: AI usage button shows
-  $options:
-  - percent: Percent used (the higher of session and week)
-  - tokens: Tokens today
-  - cost: Estimated cost today
-- aiSessionPct: 0
-  $name: Session percent used on claude.ai, typed to match it (0 = none)
-- aiWeekPct: 0
-  $name: Weekly percent used on claude.ai, typed to match it (0 = none)
-- aiWeekReset: ""
-  $name: When the week resets on claude.ai, for example Fri 4:30 AM
-- aiPlan: max5
-  $name: Claude plan (sets the estimated 5-hour allowance)
-  $options:
-  - pro: Pro
-  - max5: Max 5x
-  - max20: Max 20x
-  - custom: Custom (use the number below)
-- aiCapK: 0
-  $name: Own 5-hour allowance in thousand tokens (0 = use the plan)
-- aiWarn: 80
-  $name: AI usage turns amber at this percent
-- aiCrit: 95
-  $name: AI usage turns red at this percent
-- aiNotify: true
-  $name: Notify once per 5-hour block when the AI usage passes 90 percent
+- notesKeep: false
+  $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
 - showWallpaper: false
   $name: Show the wallpaper button (opens a filmstrip of your wallpapers to pick from)
 - showWorkspaces: true
@@ -853,9 +821,8 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, showAi = false, aiNotify = true, meetNotify = true, showMeet = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false;
     int meetLead = 10;
-    int aiLabel = 0, aiPlan = 1, aiCapK = 0, aiWarn = 80, aiCrit = 95, aiSessionPct = 0, aiWeekPct = 0, aiResetDow = -1, aiResetMin = 0;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     bool trailGrad = true;
@@ -1032,14 +999,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_AI, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_AI, L"ai"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1088,8 +1055,6 @@ static void OvrSave(PCWSTR key, const std::wstring& cur, const std::wstring& val
     Wh_SetStringValue((std::wstring(L"ovrb_") + key).c_str(), cur.c_str());
 }
 
-static double g_aiCap5, g_aiCapW;  // AI usage: calibrated allowances in tokens, 0 = not calibrated
-static int g_aiCal5, g_aiCalW;     // percentages typed in settings and not yet applied
 
 static void SaveOrder() {
     Wh_SetStringValue(L"orderOver", OrderToString().c_str());
@@ -1129,6 +1094,7 @@ static void LoadSettings() {
     g_s.hyprCpu = flag(L"hyprCpu"); g_s.hyprRam = flag(L"hyprRam"); g_s.hyprBat = flag(L"hyprBattery"); g_s.hyprDisk = flag(L"hyprDisk");
     g_s.showNet = flag(L"showNet");
     g_s.showWeather = flag(L"showWeather");
+    g_s.notesKeep = flag(L"notesKeep");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
@@ -1138,41 +1104,6 @@ static void LoadSettings() {
     g_s.gamePower = flag(L"gamePower");
     g_s.gameDnd = flag(L"gameDnd");
     g_s.gameApps = StrSetting(L"gameApps");
-    g_s.showAi = flag(L"showAi");
-    {
-        std::wstring l = StrSetting(L"aiLabel"), p = StrSetting(L"aiPlan");
-        g_s.aiLabel = l == L"tokens" ? 1 : l == L"cost" ? 2 : 0;
-        g_s.aiPlan = p == L"pro" ? 0 : p == L"max20" ? 2 : p == L"custom" ? 3 : 1;
-        g_s.aiCapK = std::max(0, Wh_GetIntSetting(L"aiCapK"));
-        g_s.aiWarn = std::clamp((int)Wh_GetIntSetting(L"aiWarn"), 1, 100);
-        g_s.aiCrit = std::clamp((int)Wh_GetIntSetting(L"aiCrit"), g_s.aiWarn, 100);
-        g_s.aiNotify = Wh_GetIntSetting(L"aiNotify") != 0;
-        g_s.aiSessionPct = std::clamp((int)Wh_GetIntSetting(L"aiSessionPct"), 0, 100);
-        g_s.aiWeekPct = std::clamp((int)Wh_GetIntSetting(L"aiWeekPct"), 0, 100);
-        {   // a typed percent that differs from the one already applied calibrates the allowance once the logs are read
-            WCHAR b[64] = L"";
-            Wh_GetStringValue(L"aiCap5", b, 64); g_aiCap5 = _wtof(b);
-            Wh_GetStringValue(L"aiCapW", b, 64); g_aiCapW = _wtof(b);
-            b[0] = 0; Wh_GetStringValue(L"aiCal5", b, 64);
-            g_aiCal5 = g_s.aiSessionPct > 0 && g_s.aiSessionPct != _wtoi(b) ? g_s.aiSessionPct : 0;
-            b[0] = 0; Wh_GetStringValue(L"aiCalW", b, 64);
-            g_aiCalW = g_s.aiWeekPct > 0 && g_s.aiWeekPct != _wtoi(b) ? g_s.aiWeekPct : 0;
-        }
-        g_s.aiResetDow = -1;
-        {   // "Fri 4:30 AM": the weekday and the time of day
-            std::wstring w = StrSetting(L"aiWeekReset");
-            for (auto& c : w) c = towlower(c);
-            static const PCWSTR days[] = {L"sun", L"mon", L"tue", L"wed", L"thu", L"fri", L"sat"};
-            for (int d = 0; d < 7; d++) if (w.find(days[d]) != std::wstring::npos) g_s.aiResetDow = d;
-            size_t c = w.find(L':');
-            if (g_s.aiResetDow >= 0 && c != std::wstring::npos && c > 0) {
-                int h = _wtoi(w.substr(c >= 2 ? c - 2 : 0, c >= 2 ? 2 : 1).c_str()), mi = _wtoi(w.c_str() + c + 1);
-                if (w.find(L"pm") != std::wstring::npos && h < 12) h += 12;
-                if (w.find(L"am") != std::wstring::npos && h == 12) h = 0;
-                g_s.aiResetMin = std::clamp(h, 0, 23) * 60 + std::clamp(mi, 0, 59);
-            } else if (g_s.aiResetDow >= 0) g_s.aiResetMin = 0;
-        }
-    }
     {
         std::wstring ls = StrSetting(L"liveStyle");
         g_s.liveStyle = ls == L"icon" ? 1 : ls == L"ring" ? 2 : 0;
@@ -4321,319 +4252,6 @@ static PCWSTR WxName(int c) {
 }
 static float WxTemp(float c) { return g_s.wxF ? c * 9 / 5 + 32 : c; }
 
-// ---------------------------------------------------------------- AI usage
-// Tokens and an estimated cost, read from the local logs of Claude Code, Codex and Antigravity (nothing leaves the PC, no keys).
-// A background thread reads only the part of each log file that grew since the last time. shortcut: prices are a rough table by
-// model family and plan allowances are estimates the user can override; Cursor and the Gemini CLI keep no token counts on disk.
-struct AiRec { long long t; float cost; unsigned tok; unsigned char model, src; };
-using AiOut = std::vector<std::tuple<long long, float, unsigned, std::string, int, std::string>>;
-struct AiFile { unsigned long long off = 0, last = 0; std::string model, proj; };
-struct AiSum {
-    bool ready = false;
-    unsigned long long w5Tok = 0, day = 0, week = 0, mon = 0, perMin = 0, src[3] = {};
-    double w5Cost = 0, dayCost = 0, weekCost = 0, monCost = 0;
-    unsigned long long wkTok = 0;
-    double wkCost = 0;
-    long long w5Start = 0, w5End = 0, lastT = 0, wkEnd = 0;
-    std::wstring proj;
-    std::vector<std::pair<std::wstring, unsigned long long>> models;  // the busiest in the last 30 days
-};
-static const PCWSTR kAiSrc[] = {L"Claude Code", L"Codex", L"Antigravity"};
-static std::mutex g_aiMu;
-static std::vector<AiRec> g_aiRecs;
-static std::vector<std::wstring> g_aiModels;
-static std::map<std::wstring, AiFile> g_aiFiles;
-static std::unordered_set<unsigned long long> g_aiSeen;
-static AiSum g_aiSum;
-static std::wstring g_aiProj;
-static long long g_aiNewest, g_aiNotified;
-static bool g_aiBusy;
-static ULONGLONG g_aiTry;
-
-static const char* AiFind(const char* s, const char* e, const char* key) {
-    size_t i = std::string_view(s, e - s).find(key);
-    return i == std::string_view::npos ? nullptr : s + i;
-}
-static unsigned long long AiNum(const char* s, const char* e, const char* key) {
-    const char* p = AiFind(s, e, key);
-    if (!p) return 0;
-    unsigned long long v = 0;
-    for (p += strlen(key); p < e && *p >= '0' && *p <= '9'; p++) v = v * 10 + (*p - '0');
-    return v;
-}
-static std::string AiStr(const char* s, const char* e, const char* key) {
-    const char* p = AiFind(s, e, key);
-    if (!p) return "";
-    p += strlen(key);
-    const char* q = p;
-    while (q < e && *q != '"') q++;
-    return std::string(p, q);
-}
-static long long AiTime(const char* p) {  // "2026-10-26T09:55:15" (UTC) to Unix seconds
-    if (!p) return 0;
-    int y = atoi(p), m = atoi(p + 5), d = atoi(p + 8), H = atoi(p + 11), M = atoi(p + 14), S = atoi(p + 17);
-    y -= m <= 2;
-    long long era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return (era * 146097 + doe - 719468) * 86400 + H * 3600 + M * 60 + S;
-}
-static float AiCost(const std::string& model, double in, double out, double cw, double cr) {  // US dollars per million tokens by family
-    std::string m = model;
-    for (auto& c : m) c = (char)tolower((unsigned char)c);
-    double pi = 3, po = 15;
-    if (m.find("opus") != std::string::npos || m.find("fable") != std::string::npos) { pi = 5; po = 25; }
-    else if (m.find("haiku") != std::string::npos) { pi = 1; po = 5; }
-    else if (m.find("gemini") != std::string::npos) { if (m.find("pro") != std::string::npos) { pi = 1.25; po = 10; } else { pi = 0.3; po = 2.5; } }
-    else if (m.find("gpt") != std::string::npos || m.find("codex") != std::string::npos || m[0] == 'o') { pi = 1.25; po = 10; }
-    return (float)((in * pi + out * po + cw * pi * 1.25 + cr * pi * 0.1) / 1e6);
-}
-static unsigned char AiModelIdx(const std::string& m) {  // g_aiMu held
-    int n = MultiByteToWideChar(CP_UTF8, 0, m.data(), (int)m.size(), nullptr, 0);
-    std::wstring w(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, m.data(), (int)m.size(), w.data(), n);
-    for (size_t i = 0; i < g_aiModels.size(); i++) if (g_aiModels[i] == w) return (unsigned char)i;
-    if (g_aiModels.size() >= 250) return 0;
-    g_aiModels.push_back(w);
-    return (unsigned char)(g_aiModels.size() - 1);
-}
-
-// One log line of the given tool (0 Claude Code, 1 Codex, 2 Antigravity)
-static void AiLine(int src, const char* s, const char* e, AiFile& f, AiOut& out, long long cutoff) {
-    long long t;
-    float cost;
-    unsigned tok;
-    std::string model;
-    if (src == 0) {
-        const char* u = AiFind(s, e, "\"usage\":{\"input_tokens\":");
-        if (!u) return;
-        model = AiStr(s, e, "\"model\":\"");
-        if (model.empty() || model[0] == '<') return;
-        std::string key = AiStr(s, e, "\"id\":\"msg_") + AiStr(s, e, "\"requestId\":\"");
-        if (!key.empty()) {
-            unsigned long long h = std::hash<std::string>()(key);
-            if (!g_aiSeen.insert(h).second) return;
-        }
-        t = AiTime(AiFind(s, e, "\"timestamp\":\"") ? AiFind(s, e, "\"timestamp\":\"") + 13 : nullptr);
-        std::string c = AiStr(s, e, "\"cwd\":\"");
-        if (!c.empty()) { size_t k = c.find_last_of("\\/"); f.proj = k == std::string::npos ? c : c.substr(k + 1); }
-        double in = (double)AiNum(u, e, "\"input_tokens\":"), out = (double)AiNum(u, e, "\"output_tokens\":"),
-               cw = (double)AiNum(u, e, "\"cache_creation_input_tokens\":"), cr = (double)AiNum(u, e, "\"cache_read_input_tokens\":");
-        tok = (unsigned)(in + out + cw);
-        cost = AiCost(model, in, out, cw, cr);
-    } else if (src == 1) {
-        std::string m = AiStr(s, e, "\"model\":\"");
-        if (!m.empty()) f.model = m;
-        const char* u = AiFind(s, e, "\"last_token_usage\":{");
-        if (!u || !AiFind(s, e, "\"token_count\"")) return;
-        const char* tt = AiFind(s, e, "\"total_token_usage\":{");
-        unsigned long long total = tt ? AiNum(tt, e, "\"total_tokens\":") : 0;
-        if (total && total == f.last) return;  // the same event written twice
-        f.last = total;
-        t = AiTime(AiFind(s, e, "\"timestamp\":\"") ? AiFind(s, e, "\"timestamp\":\"") + 13 : nullptr);
-        double in = (double)AiNum(u, e, "\"input_tokens\":"), cached = (double)AiNum(u, e, "\"cached_input_tokens\":"), outv = (double)AiNum(u, e, "\"output_tokens\":");
-        model = f.model.empty() ? "gpt" : f.model;
-        tok = (unsigned)(std::max(in - cached, 0.0) + outv);
-        cost = AiCost(model, std::max(in - cached, 0.0), outv, 0, cached);
-        f.proj = "";
-    } else {
-        const char* u = AiFind(s, e, "\"input_tokens\":");
-        const char* c = AiFind(s, e, "\"created_at\":\"");
-        if (!u || !c) return;
-        model = AiStr(s, e, "\"model\":\"");
-        if (model.empty()) model = "gemini";
-        t = AiTime(c + 14);
-        double in = (double)AiNum(u, e, "\"input_tokens\":"), out = (double)AiNum(u, e, "\"output_tokens\":"), cr = (double)AiNum(u, e, "\"cache_read_tokens\":");
-        tok = (unsigned)(in + out);
-        cost = AiCost(model, in, out, 0, cr);
-    }
-    if (t >= cutoff) out.emplace_back(t, cost, tok, model, src, f.proj);
-}
-
-// Reads what a file gained since last time; only whole lines are used
-static void AiReadFile(int src, const std::wstring& path, AiFile& f, AiOut& out, long long cutoff) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    LARGE_INTEGER sz;
-    if (GetFileSizeEx(h, &sz)) {
-        if ((unsigned long long)sz.QuadPart < f.off) f.off = 0;
-        LARGE_INTEGER at;
-        at.QuadPart = (LONGLONG)f.off;
-        SetFilePointerEx(h, at, nullptr, FILE_BEGIN);
-        std::string carry;
-        std::vector<char> blk(4 << 20);
-        for (;;) {
-            DWORD got = 0;
-            if (!ReadFile(h, blk.data(), (DWORD)blk.size(), &got, nullptr) || !got) break;
-            carry.append(blk.data(), got);
-            size_t last = carry.rfind('\n');
-            if (last == std::string::npos) continue;
-            const char* p = carry.data();
-            const char* end = p + last;
-            while (p < end) {
-                const char* nl = (const char*)memchr(p, '\n', end - p);
-                if (!nl) nl = end;
-                AiLine(src, p, nl, f, out, cutoff);
-                p = nl + 1;
-            }
-            f.off += last + 1;
-            carry.erase(0, last + 1);
-        }
-    }
-    CloseHandle(h);
-}
-
-static void AiWalk(int src, const std::wstring& dir, int depth, std::vector<std::pair<int, std::wstring>>& files, long long cutoff) {
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileExW((dir + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        if (fd.cFileName[0] == L'.' && (!fd.cFileName[1] || (fd.cFileName[1] == L'.' && !fd.cFileName[2]))) continue;
-        std::wstring p = dir + L"\\" + fd.cFileName;
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (depth < 8 && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) AiWalk(src, p, depth + 1, files, cutoff);
-        } else {
-            size_t n = wcslen(fd.cFileName);
-            if (n < 7 || _wcsicmp(fd.cFileName + n - 6, L".jsonl")) continue;
-            if (src == 2 && p.find(L"transcript_full") == std::wstring::npos) continue;
-            ULARGE_INTEGER m;
-            m.LowPart = fd.ftLastWriteTime.dwLowDateTime;
-            m.HighPart = fd.ftLastWriteTime.dwHighDateTime;
-            if ((long long)(m.QuadPart / 10000000ull) - 11644473600ll < cutoff) continue;
-            files.emplace_back(src, p);
-        }
-    } while (FindNextFileW(h, &fd));
-    FindClose(h);
-}
-
-static void AiSummarise() {  // g_aiMu held
-    AiSum s;
-    long long now = (long long)time(nullptr);
-    TIME_ZONE_INFORMATION tz;
-    DWORD r = GetTimeZoneInformation(&tz);
-    long long bias = (tz.Bias + (r == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightBias : 0)) * 60LL;
-    long long today0 = ((now - bias) / 86400) * 86400 + bias, week0 = now - 7 * 86400, mon0 = now - 30 * 86400;
-    std::map<int, unsigned long long> perModel;
-    long long bs = 0, be = 0;
-    unsigned long long bt = 0;
-    double bc = 0;
-    // the week the user's plan counts: it ends at the reset time they typed (else it is the last 7 days)
-    long long wkEnd = 0, wkStart = week0;
-    if (g_s.aiResetDow >= 0) {
-        long long loc = now - bias, mid = loc / 86400 * 86400;
-        int dow = (int)((loc / 86400 + 4) % 7), mins = (int)(loc % 86400 / 60);
-        int ahead = (g_s.aiResetDow - dow + 7) % 7;
-        if (ahead == 0 && mins >= g_s.aiResetMin) ahead = 7;
-        wkEnd = mid + ahead * 86400LL + g_s.aiResetMin * 60LL + bias;
-        wkStart = wkEnd - 7 * 86400;
-    }
-    for (const AiRec& a : g_aiRecs) {
-        if (a.src == 0 && a.t >= wkStart && a.t <= now) { s.wkTok += a.tok; s.wkCost += a.cost; }
-        if (a.t >= mon0) {
-            s.mon += a.tok; s.monCost += a.cost; s.src[a.src] += a.tok; perModel[a.model] += a.tok;
-            if (a.t >= week0) { s.week += a.tok; s.weekCost += a.cost; }
-            if (a.t >= today0) { s.day += a.tok; s.dayCost += a.cost; }
-            if (a.t >= now - 300) s.perMin += a.tok;
-        }
-        if (a.src == 0 && a.t >= now - 36 * 3600) {  // the 5-hour block opens with the first message after the last one ended
-            if (a.t >= be) { bs = a.t; be = bs + 5 * 3600; bt = 0; bc = 0; }
-            bt += a.tok; bc += a.cost;
-        }
-    }
-    if (now < be) { s.w5Tok = bt; s.w5Cost = bc; s.w5Start = bs; s.w5End = be; }
-    s.perMin /= 5;
-    s.wkEnd = wkEnd;
-    s.lastT = g_aiNewest;
-    s.proj = g_aiProj;
-    for (auto& [i, v] : perModel) s.models.emplace_back(g_aiModels[i], v);
-    std::sort(s.models.begin(), s.models.end(), [](auto& a, auto& b) { return a.second > b.second; });
-    if (s.models.size() > 5) s.models.resize(5);
-    s.ready = true;
-    g_aiSum = std::move(s);
-}
-
-static DWORD WINAPI AiThread(LPVOID) {
-    long long cutoff = (long long)time(nullptr) - 31 * 86400;
-    WCHAR home[MAX_PATH];
-    std::vector<std::pair<int, std::wstring>> files;
-    if (GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH)) {
-        std::wstring h = home;
-        AiWalk(0, h + L"\\.claude\\projects", 0, files, cutoff);
-        AiWalk(0, h + L"\\.config\\claude\\projects", 0, files, cutoff);
-        AiWalk(1, h + L"\\.codex\\sessions", 0, files, cutoff);
-        AiWalk(2, h + L"\\.gemini\\antigravity\\brain", 0, files, cutoff);
-    }
-    AiOut add;
-    for (auto& [src, path] : files) {
-        AiFile f;
-        {
-            std::lock_guard<std::mutex> lk(g_aiMu);
-            f = g_aiFiles[path];
-        }
-        // the dedupe set is shared with the parsing, which runs without the lock: this thread is the only reader
-        AiReadFile(src, path, f, add, cutoff);
-        std::lock_guard<std::mutex> lk(g_aiMu);
-        g_aiFiles[path] = f;
-    }
-    std::lock_guard<std::mutex> lk(g_aiMu);
-    for (auto& [t, cost, tok, model, src, proj] : add) {
-        g_aiRecs.push_back({t, cost, tok, AiModelIdx(model), (unsigned char)src});
-        if (t >= g_aiNewest) { g_aiNewest = t; if (!proj.empty()) { int n = MultiByteToWideChar(CP_UTF8, 0, proj.data(), (int)proj.size(), nullptr, 0); g_aiProj.assign(n, 0); MultiByteToWideChar(CP_UTF8, 0, proj.data(), (int)proj.size(), g_aiProj.data(), n); } }
-    }
-    if (!add.empty() || !g_aiSum.ready) {
-        std::sort(g_aiRecs.begin(), g_aiRecs.end(), [](const AiRec& a, const AiRec& b) { return a.t < b.t; });
-        g_aiRecs.erase(g_aiRecs.begin(), std::lower_bound(g_aiRecs.begin(), g_aiRecs.end(), cutoff, [](const AiRec& a, long long c) { return a.t < c; }));
-    }
-    AiSummarise();
-    g_aiBusy = false;
-    return 0;
-}
-
-static AiSum AiGet() { std::lock_guard<std::mutex> lk(g_aiMu); return g_aiSum; }
-// The allowances come from the numbers typed from claude.ai (kept in state), else the plan's rough estimate, else the user's own number.
-// shortcut: Anthropic publishes no token allowances; typing the claude.ai percentages makes the figures match it for Claude Code use.
-static double AiCap5() {
-    if (g_aiCap5 > 0) return g_aiCap5;
-    if (g_s.aiCapK > 0) return g_s.aiCapK * 1000.0;
-    static const double plan[] = {1.0e6, 5.0e6, 20.0e6, 0};
-    return plan[std::clamp(g_s.aiPlan, 0, 3)];
-}
-static double AiCapW() { return g_aiCapW > 0 ? g_aiCapW : AiCap5() * 8; }  // a guess until calibrated
-// session and week percent used; -1 when there is no allowance to measure against
-static void AiPcts(float& ses, float& wk) {
-    AiSum s = AiGet();
-    double c5 = AiCap5(), cw = AiCapW();
-    ses = c5 > 0 ? (float)std::min(999.0, s.w5Tok * 100.0 / c5) : -1;
-    wk = cw > 0 ? (float)std::min(999.0, s.wkTok * 100.0 / cw) : -1;
-}
-static float AiPct() { float a, b; AiPcts(a, b); return std::max(a, b); }
-static std::wstring AiTok(double v) {
-    WCHAR b[24];
-    if (v >= 1e9) swprintf_s(b, L"%.1fB", v / 1e9);
-    else if (v >= 1e6) swprintf_s(b, L"%.1fM", v / 1e6);
-    else if (v >= 1e3) swprintf_s(b, L"%.0fK", v / 1e3);
-    else swprintf_s(b, L"%.0f", v);
-    return b;
-}
-static long long AiBias() {
-    TIME_ZONE_INFORMATION tz;
-    DWORD r = GetTimeZoneInformation(&tz);
-    return (tz.Bias + (r == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightBias : 0)) * 60LL;
-}
-// "6:40 PM", or with the weekday "Fri 4:30 AM"
-static std::wstring AiWhen(long long t, bool day) {
-    static const PCWSTR dn[] = {L"Sun", L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat"};
-    long long loc = t - AiBias();
-    int mins = (int)(loc % 86400 / 60), h = mins / 60 % 12;
-    WCHAR b[40];
-    swprintf_s(b, L"%s%d:%02d %s", day ? (std::wstring(dn[(loc / 86400 + 4) % 7]) + L" ").c_str() : L"", h ? h : 12, mins % 60, mins / 60 < 12 ? L"AM" : L"PM");
-    return b;
-}
-static std::wstring AiMoney(double v) {
-    WCHAR b[24];
-    swprintf_s(b, v >= 100 ? L"$%.0f" : L"$%.2f", v);
-    return b;
-}
-
-// Reads the logs again now and then (often while the flyout is open) and warns once per 5-hour block near the limit
 // A plain toast through the PowerShell app id, which Windows always allows to notify. The text goes inside a PowerShell string:
 // only letters, digits, spaces and a few safe marks are passed on, so a calendar title cannot break out of it.
 static void ToastText(const std::wstring& text, const std::wstring& url = L"") {
@@ -4734,45 +4352,6 @@ static bool MeetSoon() {  // a meeting starts within the hour: the button lights
     return !v.empty() && v[0].s <= MinOf(now) + 60;
 }
 
-static void AiTick(bool force = false) {
-    if (g_aiBusy) return;
-    if (!force && !g_s.showAi && g_panelKind != K_AI) return;
-    ULONGLONG now = GetTickCount64();
-    if (!force && now - g_aiTry < (g_panelKind == K_AI ? 3000u : 15000u)) return;
-    g_aiTry = now;
-    g_aiBusy = true;
-    if (HANDLE t = CreateThread(nullptr, 0, AiThread, nullptr, 0, nullptr)) CloseHandle(t);
-    else g_aiBusy = false;
-    AiSum cal = AiGet();
-    if (cal.ready && (g_aiCal5 > 0 || g_aiCalW > 0)) {  // match claude.ai: the allowance that makes the logged tokens equal the typed percent
-        if (g_aiCal5 > 0 && cal.w5Tok > 0) {
-            g_aiCap5 = cal.w5Tok * 100.0 / g_aiCal5;
-            Wh_SetStringValue(L"aiCap5", std::to_wstring(g_aiCap5).c_str());
-            Wh_SetStringValue(L"aiCal5", std::to_wstring(g_aiCal5).c_str());
-            g_aiCal5 = 0;
-        }
-        if (g_aiCalW > 0 && cal.wkTok > 0) {
-            g_aiCapW = cal.wkTok * 100.0 / g_aiCalW;
-            Wh_SetStringValue(L"aiCapW", std::to_wstring(g_aiCapW).c_str());
-            Wh_SetStringValue(L"aiCalW", std::to_wstring(g_aiCalW).c_str());
-            g_aiCalW = 0;
-        }
-    }
-    if (g_s.aiNotify) {
-        float pct = AiPct();
-        AiSum s = AiGet();
-        float ses, wk;
-        AiPcts(ses, wk);
-        long long key = wk >= 90 && wk >= ses ? s.wkEnd + 1 : s.w5Start;
-        if (pct >= 90 && key && key != g_aiNotified) {
-            g_aiNotified = key;
-            WCHAR msg[96];
-            swprintf_s(msg, L"FrameShell: Claude Code has used %d%% of a usage limit.", (int)pct);
-            ToastText(msg);
-        }
-    }
-}
-
 static int DiskPct() {  // how full the system drive is
     static ULONGLONG at;
     static int pct;
@@ -4797,15 +4376,6 @@ static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
         return true;
     }
     if (k == K_NET) { FmtSpeed(g_netDn, b, n, true); return true; }
-    if (k == K_AI) {
-        AiSum a = AiGet();
-        if (!a.ready) return false;
-        float pct = AiPct();
-        if (g_s.aiLabel == 2) wcscpy_s(b, n, AiMoney(a.dayCost).c_str());
-        else if (g_s.aiLabel == 0 && pct >= 0) swprintf_s(b, n, L"%d%%", (int)(pct + .5f));
-        else wcscpy_s(b, n, AiTok((double)a.day).c_str());
-        return true;
-    }
     if (k == K_WEATHER) {
         Wx w = WxGet();
         if (!w.ok) return false;
@@ -4820,7 +4390,6 @@ static float LiveFrac(Kind k) {
     if (k == K_DISK) return DiskPct() / 100.f;
     if (k == K_TEMP) return std::clamp(g_tempC / 100, 0.f, 1.f);
     if (k == K_WATT) return std::clamp(g_watt / 65, 0.f, 1.f);  // a full ring is what a laptop charger gives
-    if (k == K_AI) return std::clamp(AiPct() / 100, 0.f, 1.f);
     if (k == K_NET) return std::clamp((float)(log10(1 + g_netDn + g_netUp) / 8), 0.f, 1.f);
     if (k == K_WEATHER) return std::clamp((WxTemp(WxGet().t) - (g_s.wxF ? 14.f : -10.f)) / (g_s.wxF ? 90.f : 50.f), 0.f, 1.f);
     return 0;
@@ -4833,10 +4402,6 @@ static D2D1_COLOR_F LiveTint(Kind k) {
     }
     if (k == K_NET) return g_netDn + g_netUp > 10240 ? g_s.accent : g_s.text;
     if (k == K_WATT) return D2D1::ColorF(1.f, 0.78f, 0.28f);
-    if (k == K_AI) {
-        float p = AiPct();
-        return p >= g_s.aiCrit ? D2D1::ColorF(1.f, 0.42f, 0.42f) : p >= g_s.aiWarn ? D2D1::ColorF(1.f, 0.78f, 0.28f) : D2D1::ColorF(0.62f, 0.60f, 1.f);
-    }
     Wx w = WxGet();
     switch (WxKind(w.code)) {
         case 0: case 1: return D2D1::ColorF(1.f, 0.78f, 0.28f);
@@ -4846,7 +4411,7 @@ static D2D1_COLOR_F LiveTint(Kind k) {
         default: return g_s.text;
     }
 }
-static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_RAM || k == K_DISK || k == K_TEMP || k == K_WATT || k == K_NET || k == K_WEATHER || k == K_AI; }
+static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_RAM || k == K_DISK || k == K_TEMP || k == K_WATT || k == K_NET || k == K_WEATHER; }
 // small bold digits for inside icons
 static IDWriteTextFormat *g_numFmt, *g_ckFmt[3], *g_dayFmt;  // made when first drawn
 static IDWriteTextFormat* NumFmt() {
@@ -5100,7 +4665,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         case K_WEATHER: DrawIco(rt, IC_WX + std::clamp(WxKind(WxGet().code), 0, 6), P(0, 0), br); break;
         default:
             static const struct { Kind k; Ico i; } kMap[] = {{K_WIFI, IC_WIFI}, {K_BT, IC_BT}, {K_BRI, IC_BRI}, {K_CAF, IC_CAF}, {K_DND, IC_DND}, {K_TRAY, IC_TRAY}, {K_MEDPREV, IC_PREV},
-                {K_MEDNEXT, IC_NEXT}, {K_CPU, IC_CPU}, {K_RAM, IC_RAM}, {K_DISK, IC_DISK}, {K_TEMP, IC_TEMP}, {K_WATT, IC_WATT}, {K_NET, IC_NET}, {K_LAUNCH, IC_LAUNCH}, {K_AI, IC_AI}, {K_MEET, IC_MEET}, {K_WALL, IC_WALL}, {K_GAME, IC_GAME}};
+                {K_MEDNEXT, IC_NEXT}, {K_CPU, IC_CPU}, {K_RAM, IC_RAM}, {K_DISK, IC_DISK}, {K_TEMP, IC_TEMP}, {K_WATT, IC_WATT}, {K_NET, IC_NET}, {K_LAUNCH, IC_LAUNCH}, {K_MEET, IC_MEET}, {K_WALL, IC_WALL}, {K_GAME, IC_GAME}};
             for (auto& e : kMap) if (e.k == k) DrawIco(rt, e.i, P(0, 0), br);
     }
 }
@@ -6252,7 +5817,6 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
-            {K_AI, 0, L"", g_glyphFmt, false, false, g_s.showAi, num(K_AI, 0), ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
@@ -7174,7 +6738,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR, R_TILES };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_AIREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -8502,7 +8066,10 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (int i = 0; i < 3; i++) {
                 RECT t = MdTabRect(i);
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-                if (PtInRect(&t, p) && i != g_mdTab) MdTab(i);
+                if (PtInRect(&t, p) && i != g_mdTab) {
+                    if (i == 0 && g_s.notesKeep) { ShellExecuteW(nullptr, L"open", L"https://keep.google.com", nullptr, nullptr, SW_SHOWNORMAL); DestroyWindow(h); return 0; }
+                    MdTab(i);
+                }
             }
             return 0;
         case WM_TIMER:
@@ -8596,7 +8163,13 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 // tab 0 = notes, 1 = meetings, 2 = rewrite; stamp adds a dated heading to the notes (Meeting mode, Research mode).
 // Asking for the tab that is already showing closes the window, the way the clipboard window toggles.
+static void KeepOpen() { ShellExecuteW(nullptr, L"open", L"https://keep.google.com", nullptr, nullptr, SW_SHOWNORMAL); }
 static void MeetDialog(int tab, PCWSTR stamp) {
+    if (tab == 0 && g_s.notesKeep) {  // Google Keep chosen: its website is the notes
+        if (g_meetDlg) DestroyWindow(g_meetDlg);
+        KeepOpen();
+        return;
+    }
     if (g_meetDlg) {
         if (!stamp && g_mdTab == tab) { DestroyWindow(g_meetDlg); return; }
         if (g_mdTab != tab) MdTab(tab);
@@ -9150,7 +8723,7 @@ static std::vector<Row> BuildRows() {
             mediaCard();
             break;
         }
-        case K_CPU: case K_DISK: case K_TEMP: case K_WATT: case K_NET: case K_WEATHER: case K_LAUNCH: case K_AI: {
+        case K_CPU: case K_DISK: case K_TEMP: case K_WATT: case K_NET: case K_WEATHER: case K_LAUNCH: {
             // "Button options" rows shared by the details flyouts of the live buttons
             auto options = [&](bool rate, int unit /*0 none, 1 network, 2 temperature*/, Kind hide) {
                 add(R_LABEL, L"Button options");
@@ -9265,52 +8838,6 @@ static std::vector<Row> BuildRows() {
                 add(R_ITEM, L"Refresh now").act = A_WXREFRESH;
                 add(R_ITEM, L"Change city\x2026").act = A_SETTINGS;
                 options(false, 2, K_WEATHER);
-            } else if (g_panelKind == K_AI) {
-                AiSum a = AiGet();
-                float ses, wk;
-                AiPcts(ses, wk);
-                if (!a.ready) { add(R_TITLE, L"Claude usage", L"Reading the logs\x2026"); break; }
-                auto used = [](float p) { WCHAR x[24]; swprintf_s(x, L"%d%% used", (int)(p + .5f)); return std::wstring(x); };
-                auto left = [](float p) { return std::to_wstring(std::max(0, 100 - (int)(p + .5f))) + L"% left"; };
-                auto level = [&](float p) { return p >= g_s.aiCrit ? 2 : p >= g_s.aiWarn ? 1 : 0; };
-                add(R_TITLE, L"Claude usage", wk >= 0 ? left(wk) + L" this week" : AiTok((double)a.day) + L" today");
-                if (ses >= 0) {
-                    Row& r = add(R_BAR, L"Current session", used(ses));
-                    r.val = ses / 100;
-                    r.arg = level(ses);
-                    r.url = a.w5End ? L"Resets at " + AiWhen(a.w5End, false) + L"  \x00B7  " + left(ses) : L"No session running  \x00B7  100% left";
-                }
-                if (wk >= 0) {
-                    Row& r = add(R_BAR, L"This week", used(wk));
-                    r.val = wk / 100;
-                    r.arg = level(wk);
-                    r.url = (a.wkEnd ? L"Resets " + AiWhen(a.wkEnd, true) : std::wstring(L"Last 7 days")) + L"  \x00B7  " + left(wk);
-                }
-                if (!g_aiCap5 || !g_aiCapW || !a.wkEnd) add(R_ITEM, L"Match claude.ai\x2026").act = A_SETTINGS;  // the numbers are estimates until the percentages are typed in
-                add(R_LABEL, L"Used by Claude Code on this PC");
-                auto period = [&](PCWSTR name, unsigned long long tok, double cost) {
-                    Row& r = add(R_ITEM, name);
-                    r.sub = AiTok((double)tok) + L" tokens  \x00B7  " + AiMoney(cost);
-                };
-                period(L"Today", a.day, a.dayCost);
-                period(L"Last 7 days", a.week, a.weekCost);
-                if (!g_panelDetail) { add(R_ITEM, L"Refresh now").act = A_AIREFRESH; break; }
-                period(L"Last 30 days", a.mon, a.monCost);
-                if (a.perMin && time(nullptr) - a.lastT < 600) {
-                    swprintf_s(b, L"Right now  %s tokens a minute%s%s", AiTok((double)a.perMin).c_str(), a.proj.empty() ? L"" : L"  \x00B7  ", a.proj.c_str());
-                    add(R_LABEL, b);
-                }
-                add(R_LABEL, L"Busiest models, last 30 days");
-                for (auto& [name, tok] : a.models) {
-                    Row& r = add(R_ITEM, name.size() > 26 ? name.substr(0, 25) + L"\x2026" : name);
-                    swprintf_s(b, L"%s  \x00B7  %d%%", AiTok((double)tok).c_str(), a.mon ? (int)(tok * 100 / a.mon) : 0);
-                    r.sub = b;
-                }
-                add(R_LABEL, L"Read from");
-                for (int i = 0; i < 3; i++) if (a.src[i]) add(R_ITEM, kAiSrc[i]).sub = AiTok((double)a.src[i]);
-                add(R_ITEM, L"Refresh now").act = A_AIREFRESH;
-                add(R_ITEM, L"Match claude.ai\x2026").act = A_SETTINGS;
-                options(false, 0, K_AI);
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
                 size_t sl = p.find_last_of(L"\\/");
@@ -9980,7 +9507,6 @@ static void RefreshPanelData(bool opening) {
         case K_WORK: if (opening) WsLoad(); break;
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
         case K_WEATHER: if (opening) WxTick(); break;
-        case K_AI: if (opening) AiTick(true); break;
         case K_CLOCK:
             if (opening) { CalReset(); CharShuffle(); }
             CalRefresh();
@@ -10104,7 +9630,6 @@ static void LiveTick() {
     const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET || g_panelKind == K_TEMP || g_panelKind == K_WATT;
     if ((g_s.showCpu || g_s.showRam || g_s.showNet || SensUsed() || g_s.hypr || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
     WxTick();
-    AiTick();
     MeetingTick();
 }
 
@@ -10148,7 +9673,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             const struct { Kind k; PCWSTR key; bool* on; } all[] = {
                 {K_CPU, g ? L"hyprCpu" : L"showCpu", g ? &g_s.hyprCpu : &g_s.showCpu}, {K_RAM, g ? L"hyprRam" : L"showRam", g ? &g_s.hyprRam : &g_s.showRam},
                 {K_DISK, g ? L"hyprDisk" : L"showDisk", g ? &g_s.hyprDisk : &g_s.showDisk}, {K_TEMP, L"showTemp", &g_s.showTemp}, {K_WATT, L"showWatt", &g_s.showWatt},
-                {K_NET, L"showNet", &g_s.showNet}, {K_WEATHER, L"showWeather", &g_s.showWeather}, {K_AI, L"showAi", &g_s.showAi}, {K_LAUNCH, L"showLaunch", &g_s.showLaunch}};
+                {K_NET, L"showNet", &g_s.showNet}, {K_WEATHER, L"showWeather", &g_s.showWeather}, {K_LAUNCH, L"showLaunch", &g_s.showLaunch}};
             auto it = std::find_if(std::begin(all), std::end(all), [&](auto& x) { return x.k == k; });
             if (it == std::end(all)) return;
             PCWSTR key = it->key;
@@ -10175,7 +9700,6 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             StandaloneMeetingSettings();
 #endif
             return;
-        case A_AIREFRESH: AiTick(true); break;
         case A_LAUNCHRUN: LaunchRun(false); HidePanel(); return;
         case A_LAUNCHADMIN: LaunchRun(true); HidePanel(); return;
         case A_LAUNCHDIR: LaunchShowDir(); HidePanel(); return;
@@ -15420,6 +14944,16 @@ static void QtSaveNotes() {
 // "note …" in Spotlight: adds a line to the quick notes. When a notes editor is open the line goes into it (and is saved), so
 // that editor does not later save over the file without it.
 static void NoteAppend(const std::wstring& line) {
+    if (g_s.notesKeep) {  // Keep takes no text from other apps: copy it and open Keep to paste
+        if (OpenClipboard(nullptr)) {
+            EmptyClipboard();
+            if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (line.size() + 1) * sizeof(WCHAR))) { memcpy(GlobalLock(g), line.c_str(), (line.size() + 1) * sizeof(WCHAR)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
+            CloseClipboard();
+        }
+        ToastText(L"Note copied. Paste it into Google Keep.");
+        KeepOpen();
+        return;
+    }
     MdSaveNotes();
     if (!g_meetDlg) NotesLoad();
     int i = NoteFind(L"quick");

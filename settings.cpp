@@ -31,8 +31,6 @@ static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm
 static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"}, {L"arch", L"Arch Linux"}, {L"gnome", L"GNOME"}, {L"phosphor", L"Phosphor (rounded)"},
     {L"lucide", L"Lucide (thin lines)"}, {L"material", L"Material You"}, {L"pixel", L"Pixel art"}, {L"glyph", L"Windows"}};
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
-static const Opt kAiLabel[] = {{L"percent", L"Percent used (session or week, whichever is higher)"}, {L"tokens", L"Tokens today"}, {L"cost", L"Estimated cost today"}};
-static const Opt kAiPlan[] = {{L"pro", L"Pro"}, {L"max5", L"Max 5x"}, {L"max20", L"Max 20x"}, {L"custom", L"Custom (use the number below)"}};
 static const Opt kNameSpeed[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
 #define GEST_COMMON \
@@ -120,23 +118,14 @@ static Field g_fields[] = {
     {L"hyprDisk", L"Disk gauge", T_CHK, nullptr, 0, 11},
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
+    {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
     {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
-    {L"showAi", L"AI usage button", T_CHK, nullptr, 0, 11},
     {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},
     {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
     {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
     {L"weatherUnit", L"Temperature unit", T_CMB, OPTS(kWxUnit), 11},
     {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
     {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
-    {L"aiLabel", L"AI usage button shows", T_CMB, OPTS(kAiLabel), 11},
-    {L"aiSessionPct", L"Session % used on claude.ai (type it to match)", T_NUM, nullptr, 0, 11, 0, 100},
-    {L"aiWeekPct", L"Weekly % used on claude.ai (type it to match)", T_NUM, nullptr, 0, 11, 0, 100},
-    {L"aiWeekReset", L"Week resets on claude.ai (like Fri 4:30 AM)", T_TXT, nullptr, 0, 11},
-    {L"aiPlan", L"Claude plan (estimate until matched)", T_CMB, OPTS(kAiPlan), 11},
-    {L"aiCapK", L"Own allowance, thousand tokens (0 = plan)", T_NUM, nullptr, 0, 11, 0, 1000000},
-    {L"aiWarn", L"Amber at percent", T_NUM, nullptr, 0, 11, 1, 100},
-    {L"aiCrit", L"Red at percent", T_NUM, nullptr, 0, 11, 1, 100},
-    {L"aiNotify", L"Notify at 90 percent", T_CHK, nullptr, 0, 11},
     {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 12},
     {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 12},
     {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 12},
@@ -424,8 +413,8 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showRam", L"showDisk", L"showTemp", L"showWatt", L"showNet", L"showWeather", L"showLaunch", L"showAi", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
-    L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath", L"#AI USAGE", L"aiLabel", L"aiPlan", L"aiSessionPct", L"aiWeekPct", L"aiWeekReset", L"aiCapK", L"aiWarn", L"aiCrit", L"aiNotify"};
+static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showRam", L"showDisk", L"showTemp", L"showWatt", L"showNet", L"showWeather", L"showLaunch", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+    L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
 static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
@@ -445,7 +434,7 @@ static PCWSTR kPageDesc[] = {
     L"Programs pinned to the bar", L"Icon look, the active app, and the bubbles that show real progress",
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
-    L"CPU and memory, network speed, weather, AI usage and a quick-launch button (right-click each for details)",
+    L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
     L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb, and the meeting and research modes",
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",

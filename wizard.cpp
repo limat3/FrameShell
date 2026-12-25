@@ -40,11 +40,12 @@ static const WzSw kWzSwitch[] = {
     {L"A better Alt+Tab", L"Your windows as large live pictures.", L"true", L"false", false, {L"swAltTab"}},
     {L"Live buttons", L"Processor, memory and network speed on the bar.", L"true", L"false", false, {L"showCpu", L"showRam", L"showNet"}},
     {L"Meetings", L"A button and a reminder before each one.", L"true", L"false", true, {L"showMeeting"}},
-    {L"Sort my downloads", L"New files go into folders by month and website.", L"true", L"false", false, {L"organiseDownloads"}}};
-enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_FIGURE, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_N };
+    {L"Sort my downloads", L"New files go into folders by month and website.", L"true", L"false", false, {L"organiseDownloads"}},
+    {L"Google Keep for notes", L"Off: simple notes. On: the Keep website.", L"true", L"false", false, {L"notesKeep"}}};
+enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_FIGURE, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_KEEP, SW_N };
 
 static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activeBarStyle", L"barCharacter", L"cursorTrail",
-                                 L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads"};
+                                 L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"notesKeep"};
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
 struct WzHit { D2D1_RECT_F r; int id, card; };
 static const int kWzSteps = 6, kWzLast = kWzSteps - 1;
@@ -159,7 +160,7 @@ static void Say(PCWSTR t, D2D1_RECT_F r, IDWriteTextFormat* f, D2D1_COLOR_F c, f
 }
 
 // ---- the cards of each page
-static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < kWzLast ? 6 : 4; }
+static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s == 4 ? 7 : s < kWzLast ? 6 : 4; }
 static int WzSwAt(int s, int k) { return s == 1 ? (k == 7 ? SW_TASKBAR : k == 8 ? SW_AUTO : -1) : s == 3 ? SW_CLOCK + k : s == 4 ? SW_SPOT + k : -1; }  // the switch on card k of page s
 static D2D1_RECT_F WzCardAt(int s, int k) {
     switch (s) {
@@ -169,7 +170,8 @@ static D2D1_RECT_F WzCardAt(int s, int k) {
             if (k >= 7 && k < 12) return RF(40 + (k - 7) * 77.f, 396, 72, 40);  // the seven themes, the glass effects, then your own colours
             if (k == 12) k = 7;
             return RF(40 + (k % 4) * 97.f, 150 + (k / 4) * 100.f, 89, 90);
-        case 3: case 4: return RF(40, 150 + k * 54.f, 380, 49);
+        case 3: return RF(40, 150 + k * 54.f, 380, 49);
+        case 4: return RF(40, 146 + k * 47.f, 380, 44);  // seven rows: a little closer
         default: return RF(40 + (k % 2) * 408.f, 276 + (k / 2) * 98.f, 392, 86);
     }
 }

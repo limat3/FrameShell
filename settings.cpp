@@ -124,6 +124,8 @@ static Field g_fields[] = {
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
     {L"stageButton", L"Stage Manager button on the bar, and Ctrl+Alt+S", T_CHK, nullptr, 0, 11},
+    {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
+    {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
     {L"island", L"Dynamic Island (music, volume, brightness, timers, battery)", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},

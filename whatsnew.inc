@@ -1,5 +1,6 @@
 {1, L"v2.1.12"},
 {2, L"New"},
+{3, L"LocalSend at hand. If [LocalSend](https://localsend.org) is installed, FrameShell starts it hidden in the tray, and a send button on the bar brings it up. Both can be turned off in Settings → Buttons."},
 {3, L"Dock. Move your apps into a dock at the left or the bottom (Settings → Bar layout): a full-length strip that windows stop beside, or a floating plank that hides until you touch the edge. Icons magnify under the pointer and hop when an app starts. The bar becomes a top bar with the clock in the middle."},
 {3, L"Stage Manager. The window you use sits in the middle and the other apps wait as live previews on the left. Turn it on with its button on the bar or Ctrl+Alt+S; turning it off puts every window back."},
 {3, L"Dynamic Island. A black pill at the top centre of the screen. It shows music with its cover, volume and brightness changes, timers, meeting reminders, battery and sound-device changes, and opens into player controls when you point at it. It stays hidden when nothing is happening and over full-screen apps. (Settings → Buttons to turn it off.)"},

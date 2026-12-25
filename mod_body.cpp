@@ -290,6 +290,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - plank: Floating plank (hides until you touch the edge)
 - stageButton: true
   $name: Stage Manager button on the bar, and Ctrl+Alt+S
+- localSendButton: true
+  $name: LocalSend button on the bar (opens LocalSend; shown when it is installed)
+- localSendStart: true
+  $name: Start LocalSend with FrameShell, hidden in the tray
 - island: true
   $name: Dynamic Island (a pill at the top centre for music, volume, brightness, timers, meetings and battery)
 - quickLook: true
@@ -855,7 +859,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     bool barCharReact = true, barCharRandom = false;  // Random: clicking the clock or the battery swaps the figure
     int barChar = 0, barCharSpeed = 60;  // the little traveller on the bar: 0 off, 1 F1 car, 2 bike, 3 astronaut, 4 comet, 5 basketball, 6 cat, 7 UFO, 8 train, 9 rocket
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showStage = true, dockPlank = false, showDownloads = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, island = true, showStage = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -935,6 +939,8 @@ static void DrawSpot(float anim = 1);
 static void HideSpot();
 static void OpenSpot(bool hub = false);
 static void ShelfLoad();
+static void LocalSendLoad();
+static void LocalSendOpen();
 namespace ql { static void Start(); }  // Quick Look
 
 static void LoadFiles() {
@@ -1045,14 +1051,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_STAGE };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_STAGE, K_LSEND };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_STAGE, L"stage"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_STAGE, L"stage"}, {K_LSEND, L"localsend"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1364,6 +1370,7 @@ static void LoadSettings() {
     LoadFiles();
     ShelfLoad();
     ql::Start();
+    LocalSendLoad();
     LoadTrayPins();
     g_s.pinned.clear();
     for (int i = 0; i < 64; i++) {
@@ -5893,6 +5900,7 @@ static void DrawStrip(Strip& st) {
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_STAGE, 0, L"\xE7C4", g_glyphFmt, g_stageOn, false, g_s.showStage && !mini, nullptr, ac},
+            {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
@@ -6242,7 +6250,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging && !(g_s.macIcons && !g_s.batStyle) ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
-            bool mac = (g_s.macIcons && b.k != K_STAGE) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            bool mac = (g_s.macIcons && b.k != K_STAGE && b.k != K_LSEND) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -9834,6 +9842,30 @@ static bool ShelfRun(std::wstring cmd, HANDLE* proc = nullptr, DWORD flags = 0) 
     if (proc) *proc = pi.hProcess;
     else CloseHandle(pi.hProcess);
     return true;
+}
+// LocalSend ready for quick sharing: started hidden in its tray with FrameShell, its window brought up by the bar button
+// (starting a running LocalSend again only shows it). LocalSend itself is not part of FrameShell.
+static bool LocalSendRunning() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return true;  // cannot tell: start nothing
+    PROCESSENTRY32W e{sizeof(e)};
+    bool found = false;
+    for (BOOL ok = Process32FirstW(snap, &e); ok && !found; ok = Process32NextW(snap, &e)) found = !_wcsicmp(e.szExeFile, L"localsend_app.exe");
+    CloseHandle(snap);
+    return found;
+}
+static void LocalSendOpen() {
+    const std::wstring exe = LocalSendExe();
+    if (exe.empty()) { ToastText(L"LocalSend is not installed. Click to get it.", L"https://localsend.org/download"); return; }
+    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+static void LocalSendLoad() {  // with the settings: is it installed, and once a run, start it
+    const std::wstring exe = LocalSendExe();
+    g_s.showSend = !exe.empty() && Wh_GetIntSetting(L"localSendButton") != 0;
+    static bool started;
+    if (started || exe.empty() || !Wh_GetIntSetting(L"localSendStart")) return;
+    started = true;
+    if (!LocalSendRunning()) ShellExecuteW(nullptr, L"open", exe.c_str(), L"--hidden", nullptr, SW_SHOWNORMAL);
 }
 static void ShelfSend(const std::vector<int>& v) {
     if (v.empty()) return;
@@ -18165,6 +18197,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
                     GameToggle();
+                } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
+                    LocalSendOpen();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_STAGE) {
                     sm::Toggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {

@@ -1,4 +1,6 @@
 {1, L"v2.1.14"},
+{2, L"Fixed"},
+{3, L"Songs not listed. The music player now lists every song in your folders as soon as it opens, without typing."},
 {2, L"New"},
 {3, L"Your music folders. The folder button in the music player adds folders to search, several at once. Click one in the list to remove it."},
 {2, L"Changed"},

@@ -17473,9 +17473,10 @@ static void Tick() {
 namespace mp {
 // kind: 0 heading, 1 song, 2 search YouTube, 4 add folders, 5 a folder you added, 6 a folder always searched
 struct Row { int kind; std::wstring title, sub, src; };
-struct Result { int what, gen; std::vector<Row> rows; };  // what: 0 search, 2 similar songs
+struct Result { int what, gen; std::vector<Row> rows; };  // what: 0 search, 2 similar songs, 3 all your songs
 static HWND wnd, edit;
-static std::vector<Row> found, queue, folderRows;
+static std::vector<Row> found, queue, folderRows, library;  // library: every song in your folders
+static bool listing;  // the library is being read
 static bool folders, picking;  // the folder list is showing; the folder window is open
 static std::set<std::wstring> heard;  // files already played, so similar songs are new ones
 static std::wstring status, nowTitle, nowSub;
@@ -17629,7 +17630,7 @@ static DWORD WINAPI Worker(void* p) {
     auto* r = new Result{j->what, j->gen, {}};
     std::vector<std::wstring> files;
     for (auto& d : Roots()) Scan(d, files, 0);
-    if (j->what == 0) {  // your own songs that have every word
+    if (j->what != 2) {  // your own songs that have every word; with no word, all of them
         std::vector<std::wstring> words;
         std::wstring w;
         for (wchar_t c : j->arg + L" ")
@@ -17638,9 +17639,9 @@ static DWORD WINAPI Worker(void* p) {
         for (auto& f : files) {
             bool all = true;
             for (auto& x : words) all &= StrStrIW(f.c_str(), x.c_str()) != nullptr;
-            if (all && r->rows.size() < 100) r->rows.push_back(Own(f));
+            if (all && r->rows.size() < (words.empty() ? 2000u : 100u)) r->rows.push_back(Own(f));  // shortcut: a longer list is cut here, search finds the rest
         }
-        if (!r->rows.empty()) r->rows.insert(r->rows.begin(), {0, L"Your music"});
+        if (j->what == 0 && !r->rows.empty()) r->rows.insert(r->rows.begin(), {0, L"Your music"});
     } else {  // similar to a song: its folder, then the folder above, then any
         const std::wstring dir = j->arg.substr(0, j->arg.find_last_of(L'\\')), up = dir.substr(0, dir.find_last_of(L'\\'));
         for (const std::wstring& near_ : {dir + L"\\", up + L"\\", std::wstring()}) {
@@ -17653,8 +17654,9 @@ static DWORD WINAPI Worker(void* p) {
     return 0;
 }
 static void Start(int what, const std::wstring& arg) {
-    auto* j = new Job{what, what == 2 ? 0 : ++gen, arg, heard, wnd};
-    if (what != 2) searching = true;
+    auto* j = new Job{what, what == 0 ? ++gen : 0, arg, heard, wnd};
+    if (what == 0) searching = true;
+    if (what == 3) listing = true;
     if (HANDLE t = CreateThread(nullptr, 0, Worker, j, 0, nullptr)) CloseHandle(t);
     else delete j;
 }
@@ -17710,12 +17712,19 @@ static void PickFolders() {
     picking = false;
     d->Release();
     if (!wnd) return;  // the app was closed meanwhile
-    if (!got.empty()) AddFolders(got);
+    if (!got.empty()) {
+        AddFolders(got);
+        folders = false;
+        scroll = 0;
+        SetWindowTextW(edit, L"");
+        Start(3, L"");
+    }
     SetForegroundWindow(wnd);
     SetFocus(edit);
 }
 static int S(int v) { return (int)(v * scale); }
 static RECT FolderBtn() { return {S(kW - 44), S(10), S(kW - 10), S(42)}; }
+static const size_t kNext = 4;  // songs in line shown above the library
 static std::wstring Query() {
     WCHAR q[200] = L"";
     if (edit) GetWindowTextW(edit, q, ARRAYSIZE(q));
@@ -17739,7 +17748,11 @@ static std::vector<Row> Shown() {  // what was found; with nothing typed, the so
     std::vector<Row> v;
     if (!queue.empty()) {
         v.push_back({0, L"Playing now and next"});
-        for (size_t i = std::max(cur, 0); i < queue.size(); i++) v.push_back(queue[i]);
+        for (size_t i = std::max(cur, 0); i < queue.size() && v.size() <= kNext; i++) v.push_back(queue[i]);
+    }
+    if (!library.empty()) {
+        v.push_back({0, L"Your music  (" + std::to_wstring(library.size()) + L")"});
+        v.insert(v.end(), library.begin(), library.end());
     }
     return v;
 }
@@ -17788,7 +17801,7 @@ static void Paint(HDC dc) {
     }
     RestoreDC(dc, saved);
     if (v.empty())
-        Text(dc, searching ? L"Searching..." : L"Type a song, album or artist", {S(16), S(kTop + 40), S(kW - 16), S(kTop + 70)}, dim, font, DT_CENTER);
+        Text(dc, listing ? L"Looking for your songs..." : L"No songs yet: add a folder with the folder button", {S(16), S(kTop + 40), S(kW - 16), S(kTop + 70)}, dim, font, DT_CENTER);
     else if (searching) Text(dc, L"Searching...", {S(16), S(kH - kFoot - 20), S(kW - 16), S(kH - kFoot)}, dim, fontS, DT_RIGHT);
     Fill(dc, {0, S(kH - kFoot), S(kW), S(kH - kFoot) + 1}, soft);
     std::wstring t = nowTitle, sub = !status.empty() ? status : nowSub;
@@ -17851,7 +17864,10 @@ static void Click(int x, int y) {
         scroll = 0;
         hover = -1;
         if (folders) ListFolders();
-        else SendMessageW(wnd, WM_TIMER, ID_QUERY, 0);  // search again, the folders may have changed
+        else {  // the folders may have changed
+            SendMessageW(wnd, WM_TIMER, ID_QUERY, 0);
+            Start(3, L"");
+        }
         Repaint();
         return;
     }
@@ -17862,6 +17878,7 @@ static void Click(int x, int y) {
     if (r.kind == 4) PickFolders();
     else if (r.kind == 5) RemoveFolder(r.src);
     else if (r.kind == 2) YouTube();
+    else if (r.kind == 1 && !folders && Query().empty() && !queue.empty() && i <= (int)std::min(kNext, queue.size() - std::max(cur, 0))) Play(std::max(cur, 0) + i - 1);  // already in line: the line stays
     else if (r.kind == 1) {  // this song, and the others of its list after it
         std::vector<Row> q;
         int at = 0, from = i;
@@ -17920,7 +17937,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_RESULT: {
             std::unique_ptr<Result> r((Result*)l);
-            if (r->what == 2) {  // what follows the last song
+            if (r->what == 3) {
+                listing = false;
+                library = std::move(r->rows);
+            } else if (r->what == 2) {  // what follows the last song
                 fetchingMore = false;
                 if (!r->rows.empty() && loaded) {
                     const bool ended = !playing && cur == (int)queue.size() - 1 && status.empty();
@@ -17991,6 +18011,7 @@ static void Toggle(const RECT& b) {
     scroll = 0;
     hover = -1;
     folders = false;
+    Start(3, L"");  // new downloads show up
     SetWindowPos(wnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
     SetForegroundWindow(wnd);
     SetFocus(edit);

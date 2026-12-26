@@ -6,6 +6,7 @@
 
 ## New
 
+- **Shake to find the pointer.** Shake the mouse and the pointer grows for a moment, as on a Mac.
 - **Music visualizer on the bar.** Its own spot that you can move in Positions; colour it white, rainbow or from the wallpaper (the colour applies to every visualizer).
 - **Mic and camera dot.** Orange while the microphone is in use, green for the camera; click it for the privacy settings.
 - **Short notices.** "Charging", "20% left", "10% left" and "Headphones" appear beside the bar.
@@ -16,6 +17,7 @@
 
 ## Changed
 
+- **A simpler cursor trail.** Four styles (neon, rainbow, lightning, comet) and a short, medium or long length. The other styles and the colour and thickness options are gone.
 - **A tidier settings menu.** The show/hide lists on Button options and Live buttons are gone (use Positions), fine-tuning sits under "More options", and the colour boxes appear only when colours do not follow the wallpaper.
 - **Wallpaper colours stay on.** Picking a theme or a saved look no longer switches "Colours follow the wallpaper" off; only you can.
 - **One battery look.** The macOS battery is now used with every icon style; the other battery styles are gone.

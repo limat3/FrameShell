@@ -62,7 +62,8 @@ static const Opt kOtherStyle[] = {{L"same", L"Same as the main screen"}, {L"soli
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
-static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}, {L"rocket", L"Rocket flame (a glowing exhaust)"}, {L"sparkle", L"Sparkle dust (twinkling stars)"}, {L"bubbles", L"Bubbles (rising soap bubbles)"}, {L"rainbow", L"Rainbow ribbon"}, {L"neon", L"Neon glow (a bright glowing line)"}, {L"fire", L"Fire and smoke (embers that cool into smoke)"}, {L"lightning", L"Lightning (a crackling bolt)"}, {L"comet", L"Comet (a bright head, a tapering tail and stars)"}, {L"hearts", L"Hearts and confetti (drifting down)"}, {L"snow", L"Snow (flakes sinking slowly)"}, {L"petals", L"Blossom petals (tumbling down)"}, {L"matrix", L"Matrix rain (green streaks falling)"}, {L"notes", L"Music notes (floating up)"}, {L"pixels", L"Retro pixels (arcade blocks)"}, {L"random", L"Random (a new one every time the bar restarts)"}};
+static const Opt kTrailStyle[] = {{L"neon", L"Neon glow"}, {L"rainbow", L"Rainbow ribbon"}, {L"lightning", L"Lightning"}, {L"comet", L"Comet"}};
+static const Opt kTrailLen[] = {{L"short", L"Short"}, {L"medium", L"Medium"}, {L"long", L"Long"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
@@ -280,12 +281,8 @@ static Field g_fields[] = {
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
-    {L"shuffleFx", L"Pick a random cursor trail now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
-    {L"trailGradient", L"Line trail fades to the text colour at its tail", T_CHK, nullptr, 0, 10},
-    {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
-    {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
-    {L"trailAccent", L"Trail uses the accent colour (follows wallpaper colours)", T_CHK, nullptr, 0, 10},
-    {L"trailColor", L"Trail colour when not following the accent", T_CLR, nullptr, 0, 10},
+    {L"trailLength", L"Trail length", T_CMB, OPTS(kTrailLen), 10},
+    {L"shakeToFind", L"Shake the mouse to make the pointer bigger", T_CHK, nullptr, 0, 10},
     {L"organiseDownloads", L"Put new downloads in Date\\Website or App folders", T_CHK, nullptr, 0, 5},
     {L"downloadsOther", L"Also file downloads with no known source (under Other)", T_CHK, nullptr, 0, 5},
     {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 5},
@@ -427,7 +424,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
-    L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
+    L"#MOUSE POINTER", L"shakeToFind", L"cursorTrail", L"trailStyle", L"trailLength"};
 static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
@@ -633,7 +630,7 @@ static RECT LayPlace(int y) { return Dr(kR - 130, y + 7, kR - 14, y + 39); }
 static bool g_more[kPageCount];  // "More options" opened on that page, until the window closes
 static bool Fine(PCWSTR k) {
     for (PCWSTR n : {L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
-                     L"trailMs", L"trailWidth", L"visGain", L"hotCornerDelayMs", L"wallpaperMs"})
+                     L"visGain", L"hotCornerDelayMs", L"wallpaperMs"})
         if (!wcscmp(k, n)) return true;
     return false;
 }
@@ -1930,17 +1927,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     }
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
-                    if (!wcscmp(f.key, L"shuffleFx")) {  // a random trail (not "random", not the plain line), switched on and saved
-                        auto pick = [](PCWSTR key, int first) {
-                            Field& g = g_fields[FieldIdx(key)];
-                            int n = g.nopts - 1 - first;  // the last option is "Random"
-                            g.val = g.opts[first + (int)(GetTickCount64() / 3 % n)].val;
-                        };
-                        pick(L"trailStyle", 1);
-                        g_fields[FieldIdx(L"cursorTrail")].val = L"true";
-                        SaveSettings();
-                    }
-                    else if (!wcscmp(f.key, L"layoutReset")) {
+                    if (!wcscmp(f.key, L"layoutReset")) {
                         g_fields[FieldIdx(L"barLayout")].val.clear();
                         WritePrivateProfileStringW(L"state", L"layoutOver", nullptr, ShimState().c_str());
                         Dirty();

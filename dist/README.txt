@@ -117,9 +117,9 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Quick Look.** Select a file in File Explorer or on the desktop and press **Space** to see it: pictures, PDFs, text and code, video and audio, and whatever Office or another app can preview. The arrow keys move to the next file; Space or Esc closes. (Settings → Search to turn it off.)
 - **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
 - **Downloads tab.** Your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
-- **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet**, **hearts and confetti**, **snow**, **blossom petals**, **matrix rain**, **music notes** or **retro pixels** that follows the pointer, or **Random** (a new one each time the bar restarts). Settings -> Glass and trail, where **Surprise me** picks a random trail and traveller at once.
+- **Cursor trail** (off by default) — **neon glow**, **rainbow ribbon**, **lightning** or **comet**, short, medium or long.
+- **Shake to find** — shake the mouse and the pointer grows for a moment.
 
-![The sixteen cursor trail styles](docs/img/trails.webp)
 
 
 ### Apps

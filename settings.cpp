@@ -218,7 +218,7 @@ static Field g_fields[] = {
     {L"nameSpeed", L"App name morph speed", T_CMB, OPTS(kNameSpeed), 1},
     {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 1},
     {L"overviewBackground", L"Overview backdrop", T_CMB, OPTS(kOverview), 1},
-    {L"wheelCycle", L"Wheel over apps cycles windows", T_CHK, nullptr, 0, 4},
+    {L"wheelCycle", L"Wheel over the bar cycles windows", T_CHK, nullptr, 0, 4},
     {L"wheelSkipMinimized", L"Skip minimized windows", T_CHK, nullptr, 0, 4},
     {L"wheelWrapAround", L"Wrap around at the ends", T_CHK, nullptr, 0, 4},
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},

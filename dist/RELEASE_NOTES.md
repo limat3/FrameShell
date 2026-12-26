@@ -25,6 +25,8 @@
 
 ## Changed
 
+- **The mouse wheel switches windows anywhere on the bar** where it has nothing else to do, not only over the app icons.
+- **The visualizer hides while nothing is playing** and comes back with the sound.
 - **Notes, Meetings and Rewrite window.** A new sheet design: one segmented switch for the tabs, your list on the left, the form in soft cards, and minus and plus for the reminder.
 - **Smoother live buttons.** The ring gauge is thicker and coloured by the load, and glides to each new value. The icon-only look has a soft wash of colour that blends from green to amber to red.
 - **Wallpaper change speed** is now Fast, Medium or Slow.

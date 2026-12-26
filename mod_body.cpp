@@ -577,7 +577,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $description: >-
     Keeps it hidden, so it no longer pops up at the screen edge. It comes back when the mod is disabled.
 - wheelCycle: true
-  $name: Scroll over the app icons to cycle windows
+  $name: Scroll over the bar to cycle windows
   $description: >-
     Each notch focuses the next or previous window: the running apps in sidebar order, an app's windows together.
 - wheelSkipMinimized: false
@@ -4606,6 +4606,8 @@ static float Track(Anim& a, float target) {
     if (!a.init) { a.init = true; a.x = target; }  // a new item starts in place
     return a.x;
 }
+static Anim g_visLen;  // the room of the visualizer: opens with sound, shuts a few seconds after it
+static bool VisShown();
 static std::map<Kind, Anim> g_liveA;  // the load each live button shows, in percent
 static float LiveEased(Kind k) { return std::clamp(Track(g_liveA[k], std::round(100 * LiveFrac(k))) / 100, 0.f, 1.f); }
 
@@ -4627,6 +4629,7 @@ static bool StepAnims(float dt) {
     moving |= SpringAnim(g_deskA, dt);
     for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_liveA) moving |= SpringAnim(a, dt);
+    moving |= SpringAnim(g_visLen, dt);
     moving |= SpringAnim(g_nameLen, dt * 300.f / std::max(g_s.nameMorphMs, 1)) | g_nameSliding;  // the gap keeps pace with the name
     return moving;
 }
@@ -4637,6 +4640,7 @@ static bool AnimsUnsettled() {
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
+    if (un(g_visLen)) return true;
     return un(g_deskA) || un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
@@ -4647,6 +4651,7 @@ static bool AnimsUnsettled() {
 static volatile LONG g_visGen;
 static float g_vis[32];
 static volatile ULONGLONG g_visAt;  // when sound was last heard
+static bool VisShown() { return g_visAt && GetTickCount64() - g_visAt < 4000; }
 static bool g_visRun;
 static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.showVis; }
 
@@ -5229,7 +5234,8 @@ static void DrawStrip(Strip& st) {
             c = {t, w + textGap};
             return c.second;
         };
-        auto btnLen = [&](auto& b) { return b.k == K_VIS ? 80.f : btn + textLen(b.k, b.label); };
+        const float visLen = std::max(0.f, Track(g_visLen, g_s.showVis && !mini && VisShown() ? 80.f : 0.f));
+        auto btnLen = [&](auto& b) { return b.k == K_VIS ? visLen : btn + textLen(b.k, b.label); };
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
         WCHAR lbl[8][16];  // the live numbers (style "icon with number")
         auto num = [&](Kind k, int i) -> PCWSTR {
@@ -5247,7 +5253,7 @@ static void DrawStrip(Strip& st) {
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
             {K_BUDDY, 0, L"", g_glyphFmt, false, false, g_s.showBuddy && !mini, nullptr, ac},
-            {K_VIS, 0, L"", g_glyphFmt, false, false, g_s.showVis && !mini, nullptr, ac},
+            {K_VIS, 0, L"", g_glyphFmt, false, false, visLen > .5f, nullptr, ac},
             {K_PRIV, 0, L"", g_glyphFmt, false, false, g_s.showPriv && g_priv && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
@@ -5627,7 +5633,8 @@ static void DrawStrip(Strip& st) {
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
             if (b.k == K_VIS) {
-                if (hz) DrawVis(rt, D2D1::RectF(rf.left + 2, rf.top + 5, rf.right - 2, rf.bottom - 5), g_s.text, g_s.text, 0.95f);
+                if (std::min(rf.right - rf.left, rf.bottom - rf.top) < 12) {}  // still opening or nearly shut
+                else if (hz) DrawVis(rt, D2D1::RectF(rf.left + 2, rf.top + 5, rf.right - 2, rf.bottom - 5), g_s.text, g_s.text, 0.95f);
                 else {  // a bar at the side: drawn lying down and turned
                     const float mx = (rf.left + rf.right) / 2, my = (rf.top + rf.bottom) / 2, hl = (rf.bottom - rf.top) / 2 - 2, hw = (rf.right - rf.left) / 2 - 5;
                     D2D1_MATRIX_3X2_F old;
@@ -12846,7 +12853,7 @@ static void WidgetApply() {
 }
 
 static void VisTick() {  // the bar's own repaint while sound plays (and for a moment after, so the bars settle)
-    bool live = GetTickCount64() - g_visAt < 1500;
+    bool live = g_visAt && GetTickCount64() - g_visAt < 4500;  // past the moment the visualizer leaves, so the bar is drawn without it
     static bool wasLive;
     if (!live && !wasLive) return;
     wasLive = live;
@@ -18194,8 +18201,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (id >= 0 && g_hits[id].kind == K_BRI) {
                     int lv = Brightness(dir);
                     if (lv >= 0) ShowTip(g_hits[id].r, lv);
-                } else if (g_s.wheelCycle && PtInRect(&g_listRect, p) && (id < 0 || g_hits[id].kind == K_APP)) {
-                    // Over the app icons: cycle windows, one step per notch (fine-grained wheels accumulate)
+                } else if (g_s.wheelCycle) {
+                    // Anywhere else on the bar (apps, clock, island, empty space): cycle windows, one step per notch (fine-grained wheels accumulate)
                     static int acc;
                     acc += GET_WHEEL_DELTA_WPARAM(w);
                     for (; acc >= WHEEL_DELTA; acc -= WHEEL_DELTA) CycleWindows(-1);

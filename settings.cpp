@@ -1313,7 +1313,7 @@ static void SaveSettings() {
 // Your own looks are kept in sidebar.ini under [looks], so exporting the settings takes them along.
 static const WCHAR kLookBase[] =
     L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;activeBarStyle=fill;"
-    L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;autoColors=false;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
+    L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
     L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {

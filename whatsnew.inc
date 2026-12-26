@@ -10,6 +10,7 @@
 {3, L"Put every button where you like. Settings, Buttons, Positions lists each button, the apps, search, workspace dots and clock. Move each to the left, middle or right, change the order with the arrows, or hide it. Themes change the look and keep your places."},
 {3, L"Your music folders. The folder button in the music player adds folders to search, several at once. Click one in the list to remove it."},
 {2, L"Changed"},
+{3, L"Wallpaper colours stay on. Picking a theme or a saved look no longer switches \"Colours follow the wallpaper\" off; only you can."},
 {3, L"One battery look. The macOS battery is now used with every icon style; the other battery styles are gone."},
 {3, L"Play button. Left click plays and pauses again. Middle-click opens the music player with search."},
 {3, L"YouTube instead of the Internet Archive. Type and press Enter to search YouTube in your browser. The player itself plays your own music."},

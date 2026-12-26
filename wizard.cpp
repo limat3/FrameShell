@@ -93,7 +93,7 @@ static void WzRead() {
     g_wzSt.side = pick(kWzSide, 4); g_wzSt.style = pick(kWzStyle, 3); g_wzSt.glass = pick(kWzGlass, 5);
     const std::wstring th = Unquote(ShimGet(L"theme"));
     g_wzSt.theme = -1;
-    for (int i = 0; i < 7; i++) if (th == kWzThemes[i].id && !WzOn(SW_COLOURS)) g_wzSt.theme = i;
+    for (int i = 0; i < 7; i++) if (th == kWzThemes[i].id) g_wzSt.theme = i;
     if (g_wzSt.theme < 0) {
         static const PCWSTR k[] = {L"backgroundColor", L"accentColor", L"textColor"};
         for (int i = 0; i < 3; i++) { const COLORREF c = ParseHex(Unquote(ShimGet(k[i]))); g_wzSt.col[i] = GetRValue(c) << 16 | GetGValue(c) << 8 | GetBValue(c); }
@@ -192,8 +192,8 @@ static void WzClick(int k) {
     if (const int w = WzSwAt(s, k); w >= 0) WzFlip(w);
     else if (s == 1) { const WzOpt& o = k < 4 ? kWzSide[k] : kWzStyle[k - 4]; WzSet(o.key, o.val); }
     else if (s == 2 && k >= 7 && k < 12) WzSet(kWzGlass[k - 7].key, kWzGlass[k - 7].val);
-    else if (s == 2 && k == 12) { for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) if (!wcscmp(kWzKeys[i], L"theme") || !wcscmp(kWzKeys[i], L"autoColors")) WzPut(i); WzNotify(); }
-    else if (s == 2) { WzSet(L"theme", kWzThemes[k].id); WzSet(L"autoColors", L"false"); }
+    else if (s == 2 && k == 12) { for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) if (!wcscmp(kWzKeys[i], L"theme")) WzPut(i); WzNotify(); }
+    else if (s == 2) WzSet(L"theme", kWzThemes[k].id);  // wallpaper colours stay as the user has them
     WzRead();
 }
 // what stands on card k of page s, drawn for a card at r

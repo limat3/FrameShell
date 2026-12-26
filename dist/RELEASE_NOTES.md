@@ -16,6 +16,7 @@
 
 ## Changed
 
+- **Wallpaper colours stay on.** Picking a theme or a saved look no longer switches "Colours follow the wallpaper" off; only you can.
 - **One battery look.** The macOS battery is now used with every icon style; the other battery styles are gone.
 - **Play button.** Left click plays and pauses again. Middle-click opens the music player with search.
 - **YouTube instead of the Internet Archive.** Type and press Enter to search YouTube in your browser. The player itself plays your own music.

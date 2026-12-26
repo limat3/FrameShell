@@ -1017,7 +1017,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -5517,7 +5517,9 @@ static void DrawStrip(Strip& st) {
             D2D1_COLOR_F col = j.st == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_s.actCol[k];
             if (onAcc && fabsf(col.r - g_s.accent.r) + fabsf(col.g - g_s.accent.g) + fabsf(col.b - g_s.accent.b) < .4f) col = D2D1::ColorF(0xffffff);  // its own colour is the bar's
             const float th = std::min(btn, B - 6) / 2;
-            DrawIsland(rt, Rc(sl.at, cx - th, sl.at + std::max(0.f, sl.len - gap), cx + th), hz, (Activity)k, j, Ink(col, 3), tx);
+            const D2D1_RECT_F irf = Rc(sl.at, cx - th, sl.at + std::max(0.f, sl.len - gap), cx + th);
+            AddHit(irf, K_ISLAND, k);  // a click opens what it is about
+            DrawIsland(rt, irf, hz, (Activity)k, j, Ink(col, 3), tx);
         }
         drawClock();
         if (pLen > 0) {  // one ring per desktop; the mark of the current one glides between them
@@ -6573,6 +6575,7 @@ static void NoteRemindTick() {
 // ---------------------------------------------------------------- the meetings editor (opened from the meeting flyout)
 // A small window of its own with a nested message loop, so the bar keeps working while it is open.
 enum { MD_LIST = 101, MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD, MD_SAVE, MD_NEW, MD_DEL, MD_JOIN, MD_CLOSE };
+enum { MD_LMINUS = 160, MD_LPLUS };
 static int g_mdSel = -1;
 
 static std::wstring MeetLabel(const Meet& m) {
@@ -6662,7 +6665,7 @@ static std::wstring QtNotesPath();
 static std::wstring QtReadNotes();
 static int g_mdTab;  // 0 the notes, 1 the meetings: one window for both
 static bool g_mdLoading;
-static HBRUSH g_mdBg, g_mdField;
+static HBRUSH g_mdBg, g_mdField, g_mdCard;  // the window, the text fields, the grouped cards
 static HFONT g_mdFont, g_mdFontB, g_mdFontS, g_mdFontI;
 static int g_mdDpi = 96;
 static int MdS(int v) { return MulDiv(v, g_mdDpi, 96); }
@@ -6834,7 +6837,7 @@ static LRESULT CALLBACK NoteEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static void MdPaintNote(const DRAWITEMSTRUCT* d) {
     if (d->itemID == (UINT)-1 || d->itemID >= g_nView.size()) return;
     const Note& n = g_notes[g_nView[d->itemID]];
-    FillRect(d->hDC, &d->rcItem, g_mdBg);
+    FillRect(d->hDC, &d->rcItem, g_mdCard);
     RECT r = d->rcItem;
     InflateRect(&r, -MdS(2), -MdS(2));
     auto plate = [&](const RECT& q, COLORREF c, int round) {
@@ -7215,6 +7218,15 @@ static void RwCopy() {
     if (g) { memcpy(GlobalLock(g), t.c_str(), (t.size() + 1) * sizeof(WCHAR)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
     CloseClipboard();
 }
+static void MdBars() {  // a text box shows its scroll bar only when the text is longer than the box
+    for (int id : {(int)MD_NOTES, (int)MD_RWIN, (int)MD_RWOUT}) {
+        HWND e = GetDlgItem(g_meetDlg, id);
+        RECT r;
+        GetClientRect(e, &r);
+        const bool need = SendMessageW(e, EM_GETLINECOUNT, 0, 0) * MdS(16) > r.bottom;
+        if (need != !!(GetWindowLongW(e, GWL_STYLE) & WS_VSCROLL)) ShowScrollBar(e, SB_VERT, need);
+    }
+}
 static void MdTab(int t) {
     if (g_mdTab == 0 && t != 0) MdSaveNotes();
     g_mdTab = t;
@@ -7231,20 +7243,44 @@ static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a new not
     NoteNew(std::wstring(what) + L" " + NoteStamp() + L"\r\n");
 }
 static bool g_mdXHot;
+// The sheet's grouped cards, in the units the controls are placed in: a list card on the left, the content on the right
+static std::vector<RECT> MdCards() {
+    if (g_mdTab == 2) return {{20, 58, 580, 148}, {20, 210, 580, 300}};
+    if (g_mdTab == 0) return {{12, 48, 206, 320}, {212, 48, 590, 284}};
+    return {{12, 48, 228, 320}, {240, 48, 588, 124}, {240, 134, 588, 248}};
+}
+static bool MdOnCard(HWND c) {
+    RECT r;
+    GetWindowRect(c, &r);
+    MapWindowPoints(nullptr, g_meetDlg, (POINT*)&r, 2);
+    const POINT mid{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+    for (RECT q : MdCards()) { q = {MdS(q.left), MdS(q.top), MdS(q.right), MdS(q.bottom)}; if (PtInRect(&q, mid)) return true; }
+    return false;
+}
+static COLORREF MdMix(float t) { return QtMixC(g_s.bg, g_s.text, t); }  // the text colour washed into the background: right on dark and light bars
+static void MdRound(HDC dc, const RECT& r, COLORREF fill, int d) {
+    HBRUSH b = CreateSolidBrush(fill);
+    HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, b);
+    RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, d, d);
+    SelectObject(dc, op);
+    SelectObject(dc, ob);
+    DeleteObject(b);
+}
 static RECT MdCloseRect(int right) { return {right - MdS(36), MdS(6), right - MdS(8), MdS(34)}; }
-static RECT MdTabRect(int i) { return {MdS(i == 0 ? 20 : i == 1 ? 100 : 204), MdS(8), MdS(i == 0 ? 92 : i == 1 ? 196 : 280), MdS(34)}; }
+static RECT MdTabRect(int i) { return {MdS(156 + i * 96), MdS(9), MdS(252 + i * 96), MdS(35)}; }  // one segmented control, in the middle
 static void MdPaintButton(const DRAWITEMSTRUCT* d) {
     const bool primary = d->CtlID == MD_SAVE || d->CtlID == MD_RWGO, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
-    FillRect(d->hDC, &d->rcItem, g_mdBg);
-    COLORREF fill = primary ? QtRgb(g_s.accent) : QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), down ? .20f : .10f);
+    const bool card = MdOnCard(d->hwndItem);
+    FillRect(d->hDC, &d->rcItem, card ? g_mdCard : g_mdBg);
+    COLORREF fill = primary ? QtRgb(g_s.accent) : MdMix((card ? .13f : .09f) + (down ? .08f : 0.f));
     if (primary && down) fill = QtMixC(g_s.accent, g_s.bg, .25f);
-    if (off) fill = QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .05f);
+    if (off) fill = MdMix(card ? .09f : .05f);
     HBRUSH b = CreateSolidBrush(fill);
     HPEN pen = (d->itemState & ODS_FOCUS) ? CreatePen(PS_SOLID, 2, QtRgb(g_s.accent)) : (HPEN)GetStockObject(NULL_PEN);
     HGDIOBJ ob = SelectObject(d->hDC, b), op = SelectObject(d->hDC, pen);
     RECT r = d->rcItem;
     InflateRect(&r, -1, -1);
-    RoundRect(d->hDC, r.left, r.top, r.right, r.bottom, MdS(18), MdS(18));
+    RoundRect(d->hDC, r.left, r.top, r.right, r.bottom, r.bottom - r.top, r.bottom - r.top);  // pills and rounds
     SelectObject(d->hDC, ob);
     SelectObject(d->hDC, op);
     DeleteObject(b);
@@ -7258,17 +7294,14 @@ static void MdPaintButton(const DRAWITEMSTRUCT* d) {
 }
 static void MdPaintItem(const DRAWITEMSTRUCT* d) {
     if (d->itemID == (UINT)-1 || d->itemID >= g_meets.size()) return;
-    FillRect(d->hDC, &d->rcItem, g_mdBg);
+    FillRect(d->hDC, &d->rcItem, g_mdCard);
     RECT r = d->rcItem;
     InflateRect(&r, -MdS(2), -MdS(2));
     if (d->itemState & ODS_SELECTED) {  // the flyouts' soft highlight
-        HBRUSH sb = CreateSolidBrush(QtMixC(g_s.bg, g_s.text, .12f));
-        HGDIOBJ op = SelectObject(d->hDC, GetStockObject(NULL_PEN)), ob = SelectObject(d->hDC, sb);
-        RoundRect(d->hDC, r.left, r.top, r.right, r.bottom, MdS(16), MdS(16));
-        SelectObject(d->hDC, op);
-        SelectObject(d->hDC, ob);
-        DeleteObject(sb);
+        MdRound(d->hDC, r, MdMix(.15f), MdS(16));
     }
+    const int dy = (r.top + r.bottom) / 2;
+    MdRound(d->hDC, {r.left + MdS(8), dy - MdS(3), r.left + MdS(14), dy + MdS(3)}, QtRgb(g_s.accent), MdS(6));
     const Meet& m = g_meets[d->itemID];
     SYSTEMTIME ss = StOf(m.s);
     WCHAR dt[40], tm[24], when[80];
@@ -7276,7 +7309,7 @@ static void MdPaintItem(const DRAWITEMSTRUCT* d) {
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &ss, nullptr, tm, ARRAYSIZE(tm));
     swprintf_s(when, L"%s  %s", dt, tm);
     SetBkMode(d->hDC, TRANSPARENT);
-    r.left += MdS(12);
+    r.left += MdS(22);
     r.right -= MdS(8);
     RECT t1 = r, t2 = r;
     t1.bottom = r.top + (r.bottom - r.top) * 11 / 20;
@@ -7288,18 +7321,18 @@ static void MdPaintItem(const DRAWITEMSTRUCT* d) {
     SetTextColor(d->hDC, QtMixC(g_s.bg, g_s.text, .6f));
     DrawTextW(d->hDC, when, -1, &t2, DT_SINGLELINE | DT_TOP | DT_NOPREFIX);
 }
-static void MdTracks(HDC dc) {  // a lighter rounded track behind each text field, like the clipboard search box
-    HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN)), ob = SelectObject(dc, g_mdField);
-    std::vector<int> ids = g_mdTab == 0 ? std::vector<int>{MD_NOTES, MD_NFIND, MD_NDATE, MD_NTIME} : g_mdTab == 2 ? std::vector<int>{MD_RWIN, MD_RWOUT} : std::vector<int>{MD_TITLE, MD_LINK, MD_DATE, MD_TIME, MD_LEAD};
-    for (int id : ids) {
-        RECT r;
-        GetWindowRect(GetDlgItem(g_meetDlg, id), &r);
-        MapWindowPoints(nullptr, g_meetDlg, (POINT*)&r, 2);
-        InflateRect(&r, MdS(12), MdS(id == MD_NOTES || id == MD_RWIN || id == MD_RWOUT ? 10 : 6));
-        RoundRect(dc, r.left, r.top, r.right, r.bottom, MdS(18), MdS(18));
-    }
-    SelectObject(dc, op);
-    SelectObject(dc, ob);
+static void MdPanels(HDC dc) {  // the cards, the hairlines between their rows, and a track behind the fields that stand alone
+    for (RECT q : MdCards()) MdRound(dc, {MdS(q.left), MdS(q.top), MdS(q.right), MdS(q.bottom)}, MdMix(.06f), MdS(24));
+    if (g_mdTab == 1)
+        for (int y : {86, 172, 210}) { const RECT line{MdS(254), MdS(y), MdS(576), MdS(y) + std::max(1, MdS(1))}; HBRUSH b = CreateSolidBrush(MdMix(.14f)); FillRect(dc, &line, b); DeleteObject(b); }
+    if (g_mdTab == 0)
+        for (int id : {MD_NFIND, MD_NDATE, MD_NTIME}) {
+            RECT r;
+            GetWindowRect(GetDlgItem(g_meetDlg, id), &r);
+            MapWindowPoints(nullptr, g_meetDlg, (POINT*)&r, 2);
+            InflateRect(&r, MdS(12), MdS(6));
+            MdRound(dc, r, MdMix(.12f), r.bottom - r.top);
+        }
 }
 // ---- date and time pickers: dark popups that fill the two fields (typing still works)
 static HWND g_pk;
@@ -7519,17 +7552,13 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SelectObject(dc, op);
             SelectObject(dc, ob);
             DeleteObject(edge);
-            MdTracks(dc);
+            MdPanels(dc);
             SetBkMode(dc, TRANSPARENT);
+            MdRound(dc, {MdTabRect(0).left - MdS(3), MdTabRect(0).top - MdS(3), MdTabRect(2).right + MdS(3), MdTabRect(2).bottom + MdS(3)}, MdMix(.07f), MdS(32));
             for (int i = 0; i < 3; i++) {  // the three tabs, the chosen one on a soft pill
                 RECT t = MdTabRect(i);
                 if (i == g_mdTab) {
-                    HBRUSH pb = CreateSolidBrush(QtMixC(g_s.bg, g_s.text, .14f));
-                    HGDIOBJ op2 = SelectObject(dc, GetStockObject(NULL_PEN)), ob2 = SelectObject(dc, pb);
-                    RoundRect(dc, t.left, t.top, t.right, t.bottom, MdS(26), MdS(26));
-                    SelectObject(dc, op2);
-                    SelectObject(dc, ob2);
-                    DeleteObject(pb);
+                    MdRound(dc, t, MdMix(.2f), MdS(26));
                 }
                 SelectObject(dc, i == g_mdTab ? g_mdFontB : g_mdFont);
                 SetTextColor(dc, i == g_mdTab ? QtRgb(g_s.text) : QtMixC(g_s.bg, g_s.text, .6f));
@@ -7571,7 +7600,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_NCHITTEST: {
             POINT p{(short)LOWORD(l), (short)HIWORD(l)};
             ScreenToClient(h, &p);
-            if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(290) && p.x < MdS(480)) return HTCAPTION;
+            if (p.y >= 0 && p.y < MdS(38) && p.x > MdS(8) && p.x < MdS(148)) return HTCAPTION;  // drag it by the empty corner
             break;
         }
         case WM_MOUSEMOVE: {
@@ -7629,8 +7658,9 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             const bool edit = m == WM_CTLCOLOREDIT || (m == WM_CTLCOLORSTATIC && (HWND)l == GetDlgItem(h, MD_RWOUT));  // the read-only result looks like a field
             const bool label = m == WM_CTLCOLORSTATIC && !edit;
             SetTextColor((HDC)w, label ? QtMixC(g_s.bg, g_s.text, .6f) : QtRgb(g_s.text));
-            SetBkColor((HDC)w, edit ? QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f) : QtRgb(g_s.bg));
-            return (LRESULT)(edit ? g_mdField : g_mdBg);
+            const bool card = GetDlgCtrlID((HWND)l) != MD_NFIND && MdOnCard((HWND)l);
+            SetBkColor((HDC)w, card ? MdMix(.06f) : edit ? MdMix(.12f) : QtRgb(g_s.bg));
+            return (LRESULT)(card ? g_mdCard : edit ? g_mdField : g_mdBg);
         }
         case WM_COMMAND:
             switch (LOWORD(w)) {
@@ -7650,6 +7680,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case MD_NEW: g_mdSel = -1; SendDlgItemMessageW(h, MD_LIST, LB_SETCURSEL, (WPARAM)-1, 0); MdFields(); MdEnable(); SetFocus(GetDlgItem(h, MD_TITLE)); break;
                 case MD_SAVE: MdSave(); MdEnable(); break;
+                case MD_LMINUS: case MD_LPLUS: SetDlgItemInt(h, MD_LEAD, std::clamp((int)GetDlgItemInt(h, MD_LEAD, nullptr, FALSE) + (LOWORD(w) == MD_LPLUS ? 5 : -5), 0, 720), FALSE); break;
                 case MD_RWGO: RwStart(); break;
                 case MD_RWTONE: g_rwTone = (g_rwTone + 1) % 4; RwRefresh(); break;
                 case MD_RWCOPY: RwCopy(); break;
@@ -7723,10 +7754,11 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     g_mdFontS = font(8, FW_NORMAL);
     g_mdFontI = CreateFontW(-MulDiv(10, g_mdDpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe MDL2 Assets");
     g_mdBg = CreateSolidBrush(QtRgb(g_s.bg));
-    g_mdField = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f));
+    g_mdField = CreateSolidBrush(MdMix(.12f));
+    g_mdCard = CreateSolidBrush(MdMix(.06f));
     const int W = MdS(600), H = MdS(380);
     g_meetDlg = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"FsMeetings", L"Meetings", WS_POPUP, 0, 0, W, H, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-    if (!g_meetDlg) { DeleteObject(g_mdFont); DeleteObject(g_mdFontB); DeleteObject(g_mdFontS); DeleteObject(g_mdFontI); DeleteObject(g_mdBg); DeleteObject(g_mdField); return; }
+    if (!g_meetDlg) { DeleteObject(g_mdFont); DeleteObject(g_mdFontB); DeleteObject(g_mdFontS); DeleteObject(g_mdFontI); DeleteObject(g_mdBg); DeleteObject(g_mdField); DeleteObject(g_mdCard); return; }
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_meetDlg, 20, &dark, sizeof(dark));
     DwmSetWindowAttribute(g_meetDlg, 33, &round, sizeof(round));
@@ -7736,25 +7768,28 @@ static void MeetDialog(int tab, PCWSTR stamp) {
         SendMessageW(c, WM_SETFONT, (WPARAM)(f ? f : g_mdFont), TRUE);
         return c;
     };
-    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 10, 48, 224, 272, MD_LIST);
-    mk(L"STATIC", L"No meetings yet.\nChoose New to add one.", SS_CENTER, 20, 150, 204, 40, MD_EMPTY);
-    mk(L"STATIC", L"Title", 0, 258, 48, 330, 16, 0, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 76, 306, 20, MD_TITLE);
-    mk(L"STATIC", L"Meeting link (Zoom, Meet, Teams\x2026)", 0, 258, 112, 330, 16, 0, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 140, 306, 20, MD_LINK);
-    mk(L"STATIC", L"Date (year-month-day)", 0, 258, 176, 160, 16, 0, g_mdFontS);
-    mk(L"STATIC", L"Time", 0, 430, 176, 150, 16, 0, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 270, 204, 100, 20, MD_DATE);
-    mk(L"BUTTON", L"\xE787", WS_TABSTOP | BS_OWNERDRAW, 390, 198, 28, 32, MD_DPK);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 442, 204, 90, 20, MD_TIME);
-    mk(L"BUTTON", L"\xE121", WS_TABSTOP | BS_OWNERDRAW, 552, 198, 28, 32, MD_TPK);
-    mk(L"STATIC", L"Remind me this many minutes before", 0, 258, 240, 330, 16, 0, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, 270, 268, 56, 20, MD_LEAD);
-    mk(L"BUTTON", L"New", WS_TABSTOP | BS_OWNERDRAW, 10, 332, 100, 34, MD_NEW);
-    mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_OWNERDRAW, 118, 332, 100, 34, MD_DEL);
-    mk(L"BUTTON", L"Google Calendar", WS_TABSTOP | BS_OWNERDRAW, 226, 332, 132, 34, MD_GCAL);
-    mk(L"BUTTON", L"Join", WS_TABSTOP | BS_OWNERDRAW, 366, 332, 108, 34, MD_JOIN);
-    mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 482, 332, 108, 34, MD_SAVE);
+    mk(L"STATIC", L"Upcoming", 0, 26, 58, 180, 16, 0, g_mdFontS);
+    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 18, 80, 204, 190, MD_LIST);
+    mk(L"STATIC", L"No meetings yet.\nPress New to add one.", SS_CENTER, 22, 150, 196, 40, MD_EMPTY);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 256, 59, 316, 18, MD_TITLE);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 256, 97, 316, 18, MD_LINK);
+    mk(L"STATIC", L"Date", 0, 256, 145, 100, 18, 0);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | ES_RIGHT, 420, 145, 124, 18, MD_DATE);
+    mk(L"BUTTON", L"\xE787", WS_TABSTOP | BS_OWNERDRAW, 550, 138, 30, 30, MD_DPK);
+    mk(L"STATIC", L"Time", 0, 256, 183, 100, 18, 0);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | ES_RIGHT, 420, 183, 124, 18, MD_TIME);
+    mk(L"BUTTON", L"\xE121", WS_TABSTOP | BS_OWNERDRAW, 550, 176, 30, 30, MD_TPK);
+    mk(L"STATIC", L"Remind me (minutes before)", 0, 256, 221, 180, 18, 0);
+    mk(L"BUTTON", L"\x2212", WS_TABSTOP | BS_OWNERDRAW, 476, 214, 30, 30, MD_LMINUS);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL | ES_CENTER, 510, 221, 36, 18, MD_LEAD);
+    mk(L"BUTTON", L"+", WS_TABSTOP | BS_OWNERDRAW, 550, 214, 30, 30, MD_LPLUS);
+    mk(L"BUTTON", L"+ New", WS_TABSTOP | BS_OWNERDRAW, 22, 280, 94, 32, MD_NEW);
+    mk(L"BUTTON", L"Delete", WS_TABSTOP | BS_OWNERDRAW, 124, 280, 94, 32, MD_DEL);
+    mk(L"BUTTON", L"Google Calendar", WS_TABSTOP | BS_OWNERDRAW, 270, 332, 130, 34, MD_GCAL);
+    mk(L"BUTTON", L"Join", WS_TABSTOP | BS_OWNERDRAW, 408, 332, 78, 34, MD_JOIN);
+    mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 494, 332, 94, 34, MD_SAVE);
+    SendDlgItemMessageW(g_meetDlg, MD_TITLE, 0x1501, TRUE, (LPARAM)L"Title");
+    SendDlgItemMessageW(g_meetDlg, MD_LINK, 0x1501, TRUE, (LPARAM)L"Meeting link (Zoom, Meet, Teams\x2026)");
     // the Rewrite tab: your text, a tone, the rewritten text, and the model's status
     mk(L"STATIC", L"Your text", 0, 30, 40, 200, 16, MD_RWL1, g_mdFontS);
     mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 30, 66, 540, 76, MD_RWIN);
@@ -7766,10 +7801,10 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"BUTTON", L"Copy", WS_TABSTOP | BS_OWNERDRAW, 24, 332, 100, 34, MD_RWCOPY);
     mk(L"BUTTON", L"Use as input", WS_TABSTOP | BS_OWNERDRAW, 132, 332, 130, 34, MD_RWUSE);
     mk(L"BUTTON", L"Download model (1.1 GB)", WS_TABSTOP | BS_OWNERDRAW, 392, 332, 184, 34, MD_RWDL);
-    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 22, 52, 164, 20, MD_NFIND);
+    mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 30, 58, 154, 20, MD_NFIND);
     SendDlgItemMessageW(g_meetDlg, MD_NFIND, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search notes");
-    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 10, 84, 188, 236, MD_NLIST);
-    HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 218, 56, 358, 224, MD_NOTES);
+    mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 18, 90, 182, 224, MD_NLIST);
+    HWND notes = mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 226, 58, 350, 216, MD_NOTES);
     g_nEditProc = (WNDPROC)SetWindowLongPtrW(notes, GWLP_WNDPROC, (LONG_PTR)NoteEditProc);
     mk(L"STATIC", L"Remind me", 0, 208, 298, 84, 18, MD_NLBL, g_mdFontS);
     mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 304, 297, 84, 20, MD_NDATE);
@@ -7810,9 +7845,10 @@ static void MeetDialog(int tab, PCWSTR stamp) {
         if (IsDialogMessageW(g_meetDlg, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
+        if (g_meetDlg) MdBars();
     }
     if (g_meetDlg) PostQuitMessage(0);  // the host is quitting: pass it on
-    for (HGDIOBJ o : {(HGDIOBJ)g_mdFont, (HGDIOBJ)g_mdFontB, (HGDIOBJ)g_mdFontS, (HGDIOBJ)g_mdFontI, (HGDIOBJ)g_mdBg, (HGDIOBJ)g_mdField}) DeleteObject(o);
+    for (HGDIOBJ o : {(HGDIOBJ)g_mdFont, (HGDIOBJ)g_mdFontB, (HGDIOBJ)g_mdFontS, (HGDIOBJ)g_mdFontI, (HGDIOBJ)g_mdBg, (HGDIOBJ)g_mdField, (HGDIOBJ)g_mdCard}) DeleteObject(o);
 }
 
 static BOOL CALLBACK EnumAllProc(HWND, LPARAM);
@@ -18025,6 +18061,15 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     g_budHop = GetTickCount64();
                     if (m == WM_LBUTTONUP) fx::Start(g_s.buddyFx);
                     else if (m == WM_RBUTTONUP) fx::Stop();
+                } else if (m == WM_LBUTTONUP && hit.kind == K_ISLAND) {  // the timer's controls, the song, the battery, or the Downloads folder
+                    if (hit.idx == ACT_TIMER) { HidePanel(); g_subBack = true; TogglePanelD(K_POMO, HitAnchor(hit.r), false); }  // with the way back to quick settings
+                    else if (hit.idx == ACT_CHARGE) TogglePanelD(K_BAT, HitAnchor(hit.r), false);
+                    else if (hit.idx == ACT_MUSIC && g_s.musicPlayer) {
+                        RECT b = hit.r;
+                        OffsetRect(&b, g_strips[0].rc.left, g_strips[0].rc.top);
+                        mp::Toggle(b);
+                    } else if (hit.idx == ACT_MUSIC) TogglePanelD(K_MEDIA, HitAnchor(hit.r), false);
+                    else ShellExecuteW(nullptr, L"open", DownloadsDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
                     LocalSendOpen();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {

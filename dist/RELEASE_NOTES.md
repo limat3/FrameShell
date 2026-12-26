@@ -7,6 +7,7 @@
 
 ## New
 
+- **Click the island** for what it shows: the timer's controls, the music window, the battery panel, or your Downloads folder.
 - **The island.** A pill beside the clock fills while something is going on: charging, a download or copy, the song, a timer.
 - **Drop files on the LocalSend button** and the shelf opens with them, ready to send.
 - **Screen effects.** Click the buddy on the bar for snow, rain, leaves, petals, matrix, comets or lightning for 15 seconds. Right-click stops it.
@@ -24,6 +25,7 @@
 
 ## Changed
 
+- **Notes, Meetings and Rewrite window.** A new sheet design: one segmented switch for the tabs, your list on the left, the form in soft cards, and minus and plus for the reminder.
 - **Smoother live buttons.** The ring gauge is thicker and coloured by the load, and glides to each new value. The icon-only look has a soft wash of colour that blends from green to amber to red.
 - **Wallpaper change speed** is now Fast, Medium or Slow.
 - **A simpler cursor trail.** Four styles (neon, rainbow, lightning, comet) and a short, medium or long length. The other styles and the colour and thickness options are gone.

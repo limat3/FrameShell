@@ -216,6 +216,8 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Music disc:** a ring of bars that moves with the sound, the song and artist (can be hidden), a progress arc round the rim and previous / play-pause / next buttons. They use the Windows media session, so Spotify, browsers and most players work; the media key is sent if an app has no session.
 - **Visualizer:** reacts to system audio. Rounded bars in the widget and in a spot of their own on the bar, in white, rainbow or the wallpaper colour, with a sensitivity setting.
 
+- **Screen effects:** click the buddy for snow, rain, autumn leaves, spring petals, matrix, comets or lightning over the main screen for 15 seconds; right-click stops it.
+
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
 - **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget colours together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.

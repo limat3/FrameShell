@@ -41,6 +41,7 @@
 {L"visColor", L"wallpaper"},
 {L"showPrivacy", L"true"},
 {L"showNotices", L"true"},
+{L"buddyEffect", L"next"},
 {L"showBuddy", L"false"},
 {L"buddyStyle", L"orb"},
 {L"barLayout", L""},

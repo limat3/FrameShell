@@ -3,6 +3,7 @@
 {3, L"Menus in quick settings open where quick settings is, with a way back. They used to appear off to one side."},
 {3, L"Songs not listed. The music player now lists every song in your folders as soon as it opens, without typing."},
 {2, L"New"},
+{3, L"Screen effects. Click the buddy on the bar for snow, rain, leaves, petals, matrix, comets or lightning for 15 seconds. Right-click stops it."},
 {3, L"Shuffle, favourites and volume in the music window, and the mouse wheel over the music buttons changes the volume."},
 {3, L"Hidden but still in quick settings. A button with Combine on and Visible off stays off the bar and appears inside quick settings."},
 {3, L"Dock like a Mac. Set the icon size, the space between icons and the magnification, and icons jump when clicked."},

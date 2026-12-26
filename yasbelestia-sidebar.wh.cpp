@@ -170,6 +170,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Dot while the microphone (orange) or camera (green) is in use
 - showNotices: true
   $name: Short notices for charger, low battery and headphones
+- buddyEffect: next
+  $name: Screen effect when you click the buddy
+  $options:
+  - next: A different one each click
+  - snow: Snow
+  - rain: Rain
+  - leaves: Autumn leaves
+  - petals: Spring petals
+  - matrix: Matrix
+  - comet: Comets
+  - lightning: Lightning
+  - off: None
 - showBuddy: false
   $name: Buddy on the bar (a little face whose eyes follow the mouse)
 - buddyStyle: orb
@@ -807,6 +819,7 @@ struct Settings {
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
     bool showBuddy, showVis, showPriv, showNotices;
+    int buddyFx = 0;
     int visColor = 2;  // 0 white, 1 rainbow, 2 wallpaper
     int buddyStyle;
     bool buddyStill;
@@ -1192,6 +1205,12 @@ static void LoadSettings() {
     g_s.showDownloads = flag(L"showDownloads");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showBuddy = flag(L"showBuddy");
+    {
+        const std::wstring v = StrSetting(L"buddyEffect");
+        static const PCWSTR names[] = {L"snow", L"rain", L"leaves", L"petals", L"matrix", L"comet", L"lightning"};
+        g_s.buddyFx = v == L"off" ? -1 : 0;
+        for (int i = 0; i < 7; i++) if (v == names[i]) g_s.buddyFx = i + 1;
+    }
     g_s.showVis = flag(L"showVisualizer");
     g_s.showPriv = flag(L"showPrivacy");
     g_s.showNotices = flag(L"showNotices");
@@ -17772,6 +17791,300 @@ static void BuddyStep() {
     }
 }
 
+// ---------------------------------------------------------------- screen effects: a click on the buddy
+// Snow, rain, leaves, petals, matrix, comets or lightning over the main screen for 15 seconds, in a click-through layer the graphics
+// card draws on a thread of its own, one frame a screen refresh, so the bar is never held up by it. Snow, leaves and petals settle
+// at the bottom and the pointer sweeps them up again.
+namespace fx {
+enum { SNOW, RAIN, LEAVES, PETALS, MATRIX, COMET, LIGHTNING, COUNT };
+static const float kLife = 15, kFade = 2;
+struct P { float x, y, vx, vy, s, a, va; bool rest; };
+struct Scene {
+    int kind = SNOW;
+    float W = 0, H = 0, floorY = 0, px = 1, t = 0, next = 0, flash = 0;
+    std::vector<P> p;
+    std::vector<float> pile;  // snow depth, one value every 4 px
+    std::vector<D2D1_POINT_2F> bolt, fork;
+    unsigned seed = 1;
+    float R(float a, float b) { seed = seed * 1103515245u + 12345u; return a + (b - a) * ((seed >> 16) & 32767) / 32767.f; }
+    void Spawn(P& q, bool anywhere) {
+        q.rest = false;
+        q.x = R(-.1f, 1.1f) * W;
+        q.y = anywhere ? R(-.5f, .5f) * H : R(-60, -10) * px;  // the show starts half way in, and fades in
+        q.a = R(0, 6.28f);
+        q.va = R(-2.5f, 2.5f);
+        switch (kind) {
+            case SNOW: q.s = R(1.4f, 3.8f) * px; q.vy = R(70, 150) * px * (q.s / (2.6f * px)); q.vx = R(-12, 12) * px; break;
+            case RAIN: q.s = R(14, 30) * px; q.vy = R(900, 1300) * px; q.vx = -.18f * q.vy; break;
+            case LEAVES: q.s = R(7, 13) * px; q.vy = R(90, 160) * px; q.vx = R(40, 130) * px; q.x -= .2f * W; break;
+            case PETALS: q.s = R(4, 8) * px; q.vy = R(100, 170) * px; q.vx = R(-20, 50) * px; break;
+            case MATRIX: q.s = R(6, 18); q.x = (float)(int)(R(0, W) / (16 * px)) * 16 * px; q.vy = R(220, 520) * px; q.vx = 0; break;
+            case COMET: q.s = R(2, 4) * px; q.vx = R(500, 900) * px; q.vy = q.vx * R(.35f, .7f); q.x = R(-.6f, .8f) * W; q.y = R(-.5f, .3f) * H - 40 * px; break;
+            default: break;
+        }
+    }
+    void Init(int k, float w, float h, float ground, float scale) {
+        kind = k; W = w; H = h; floorY = ground; px = scale; t = next = flash = 0;
+        const float area = w * h / (1920.f * 1200.f);
+        const int n[COUNT] = {600, 520, 90, 140, (int)(w / (16 * px)), 9, 0};
+        p.assign((size_t)(kind == MATRIX || kind == COMET || kind == LIGHTNING ? n[kind] : n[kind] * std::max(area, .4f)), P{});
+        for (auto& q : p) Spawn(q, true);
+        pile.assign((size_t)(W / 4) + 1, 0.f);
+        bolt.clear(); fork.clear();
+    }
+    float Fade() const { return std::clamp(std::min(t / .8f, (kLife - t) / kFade), 0.f, 1.f); }
+    void Add(float x, float amount) {
+        const int c = (int)(x / 4);
+        for (int i = -4; i <= 4; i++)
+            if (c + i >= 0 && c + i < (int)pile.size()) pile[c + i] = std::min(pile[c + i] + amount * (1 - std::abs(i) / 5.f), 46 * px);
+    }
+    // the pointer, sweeping: what lies near it goes back into the air, thrown the way the pointer moves
+    void Sweep(float cx, float cy, float dx) {
+        if (cy < floorY - 90 * px || cy > floorY + 20 * px || fabsf(dx) < 1) return;
+        const float reach = 34 * px;
+        const int a = std::max(0, (int)((cx - reach) / 4)), b = std::min((int)pile.size() - 1, (int)((cx + reach) / 4));
+        float taken = 0;
+        for (int i = a; i <= b; i++) {
+            const float keep = std::max(0.f, floorY - cy - 8 * px);
+            if (pile[i] > keep) { taken += pile[i] - keep; pile[i] = keep; }
+        }
+        if (taken > 0) Add(cx + (dx > 0 ? 1 : -1) * (reach + 20 * px), taken / 5);
+        for (auto& q : p)
+            if (q.rest && fabsf(q.x - cx) < reach) {
+                q.rest = false;
+                q.vx = std::clamp(dx * 14, -600 * px, 600 * px) + R(-60, 60) * px;
+                q.vy = R(-320, -120) * px;
+            }
+    }
+    void Step(float dt) {
+        t += dt;
+        if (kind == LIGHTNING) {
+            flash = std::max(0.f, flash - dt * 4);
+            next -= dt;
+            if (next <= 0 && t < kLife - kFade) {
+                next = R(.7f, 1.8f);
+                flash = 1;
+                bolt.clear(); fork.clear();
+                float x = R(.1f, .9f) * W, y = 0;
+                const float end = R(.45f, .85f) * H;
+                for (bolt.push_back({x, y}); y < end;) {
+                    y += R(18, 46) * px; x += R(-34, 34) * px;
+                    bolt.push_back({x, y});
+                    if (fork.empty() && y > end * .4f) {
+                        float fxp = x, fyp = y;
+                        const float side = R(-1, 1) < 0 ? -1.f : 1.f;
+                        for (fork.push_back({fxp, fyp}); fork.size() < 7;) { fyp += R(12, 30) * px; fxp += side * R(8, 36) * px; fork.push_back({fxp, fyp}); }
+                    }
+                }
+            }
+            return;
+        }
+        const bool more = t < kLife - kFade;  // nothing new starts while it fades
+        for (auto& q : p) {
+            if (q.rest) continue;
+            q.a += q.va * dt;
+            float sway = 0;
+            if (kind == SNOW) sway = sinf(t * 1.3f + q.a) * 22 * px;
+            else if (kind == LEAVES) sway = sinf(t * 2 + q.a) * 70 * px;
+            else if (kind == PETALS) sway = sinf(t * 1.6f + q.a) * 45 * px;
+            if (kind == LEAVES || kind == PETALS) {  // thrown ones fall back into their drift
+                const float fall = (kind == LEAVES ? 130.f : 120.f) * px;
+                q.vy += (fall - q.vy) * std::min(1.f, dt * 2.5f);
+                q.vx += (40 * px - q.vx) * std::min(1.f, dt * .8f);
+            }
+            q.x += (q.vx + sway) * dt;
+            q.y += q.vy * dt;
+            if (kind == SNOW) {
+                const int c = std::clamp((int)(q.x / 4), 0, (int)pile.size() - 1);
+                if (q.y >= floorY - pile[c]) { if (q.x >= 0 && q.x < W) Add(q.x, 1.3f * q.s / px); if (more) Spawn(q, false); else q.y = H + 100; }
+            } else if (kind == LEAVES || kind == PETALS) {
+                if (q.vy > 0 && q.y >= floorY - q.s * .5f && q.x > 0 && q.x < W) { q.rest = true; q.y = floorY - q.s * .4f - R(0, 14) * px; }
+                else if (q.y > H + 40 * px || q.x > W + 60 * px) { if (more) Spawn(q, false); }
+            } else if (kind == MATRIX) {
+                if (q.y - q.s * 18 * px > H && more) Spawn(q, false);
+            } else if (q.y > H + 200 * px || q.x > W + 300 * px) {
+                if (more) Spawn(q, false);
+            }
+        }
+        // resting leaves and petals are replaced by new ones from above, up to a limit
+        if ((kind == LEAVES || kind == PETALS) && more && (next -= dt) <= 0 && p.size() < 420) { next = kind == LEAVES ? .12f : .08f; p.push_back({}); Spawn(p.back(), false); }
+    }
+    void Draw(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* br, IDWriteTextFormat* tf, ID2D1PathGeometry* leaf) {
+        const float fade = Fade();
+        auto col = [&](UINT32 c, float a) { br->SetColor(D2D1::ColorF(c, a * fade)); };
+        if (kind == LIGHTNING) {
+            if (flash <= 0) return;
+            col(0xBFD4FF, .07f * flash);  // a faint glow, not a white flash
+            rt->FillRectangle(D2D1::RectF(0, 0, W, H), br);
+            for (auto* v : {&bolt, &fork})
+                for (int pass = 0; pass < 3; pass++) {
+                    const float wide = (v == &fork ? .6f : 1.f) * px;
+                    if (pass == 0) col(0x7F8CFF, .25f * flash); else if (pass == 1) col(0xB8D0FF, .6f * flash); else col(0xFFFFFF, flash);
+                    for (size_t i = 1; i < v->size(); i++) rt->DrawLine((*v)[i - 1], (*v)[i], br, (pass == 0 ? 12.f : pass == 1 ? 4.f : 1.6f) * wide);
+                }
+            return;
+        }
+        for (auto& q : p) {
+            if (kind == SNOW) { col(0xFFFFFF, .9f); rt->FillEllipse(D2D1::Ellipse({q.x, q.y}, q.s, q.s), br); }
+            else if (kind == RAIN) { col(0x9FC4FF, .55f); rt->DrawLine({q.x, q.y}, {q.x + q.s * .18f, q.y - q.s}, br, 1.4f * px); }
+            else if (kind == LEAVES || kind == PETALS) {
+                static const UINT32 autumn[4] = {0xE8772E, 0xC94F1E, 0xD9A32B, 0x9A5A24}, pink[4] = {0xFFB7C9, 0xFF9DB5, 0xFFD3DE, 0xF584A6};
+                const unsigned k = (unsigned)(&q - p.data()) & 3;
+                col(kind == LEAVES ? autumn[k] : pink[k], .95f);
+                rt->SetTransform(D2D1::Matrix3x2F::Scale(q.s, q.s * (q.rest ? .45f : .35f + .65f * fabsf(cosf(q.a * 1.7f)))) *
+                                 D2D1::Matrix3x2F::Rotation(q.a * 57.3f) * D2D1::Matrix3x2F::Translation(q.x, q.y));
+                if (kind == LEAVES && leaf) rt->FillGeometry(leaf, br);
+                else rt->FillEllipse(D2D1::Ellipse({0, 0}, 1.f, .7f), br);
+                rt->SetTransform(D2D1::Matrix3x2F::Identity());
+            } else if (kind == MATRIX) {
+                if (!tf) continue;
+                const float step = 18 * px;
+                for (int i = 0; i < (int)q.s; i++) {
+                    const float y = floorf(q.y / step) * step - i * step;
+                    if (y < -step || y > H) continue;
+                    const unsigned h = (unsigned)((int)q.x * 7919 + (int)(y / step) * 104729 + (int)(t * 9 + q.a) * 31);
+                    const wchar_t c = (h >> 3) % 3 ? (wchar_t)(0xFF66 + (h >> 5) % 55) : (wchar_t)(L'0' + (h >> 7) % 10);
+                    if (i == 0) col(0xDFFFE8, 1); else col(0x39FF7A, 1 - i / q.s);
+                    rt->DrawTextW(&c, 1, tf, D2D1::RectF(q.x, y, q.x + 16 * px, y + step), br);
+                }
+            } else if (kind == COMET) {
+                const float len = 260 * px / hypotf(q.vx, q.vy), ux = q.vx * len, uy = q.vy * len;
+                for (int i = 0; i < 14; i++) {
+                    const float f = i / 14.f;
+                    col(0xBFD8FF, (1 - f) * .8f);
+                    rt->DrawLine({q.x - ux * f, q.y - uy * f}, {q.x - ux * (f + 1 / 14.f), q.y - uy * (f + 1 / 14.f)}, br, q.s * (1.4f - f));
+                }
+                col(0xFFFFFF, 1);
+                rt->FillEllipse(D2D1::Ellipse({q.x, q.y}, q.s * 1.3f, q.s * 1.3f), br);
+            }
+        }
+        if (kind == SNOW) {
+            ID2D1Factory* f = nullptr;
+            rt->GetFactory(&f);
+            ID2D1PathGeometry* pg = nullptr;
+            ID2D1GeometrySink* sk = nullptr;
+            if (f && SUCCEEDED(f->CreatePathGeometry(&pg)) && SUCCEEDED(pg->Open(&sk))) {
+                sk->BeginFigure({0, floorY + 1}, D2D1_FIGURE_BEGIN_FILLED);
+                for (size_t i = 0; i < pile.size(); i++) sk->AddLine({i * 4.f, floorY - pile[i]});
+                sk->AddLine({W, floorY + 1});
+                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+                sk->Close();
+                sk->Release();
+                col(0xF2F7FF, .95f);
+                rt->FillGeometry(pg, br);
+            }
+            Rel(pg); Rel(f);
+        }
+    }
+};
+// a leaf one unit long, pointed at both ends
+static ID2D1PathGeometry* Leaf(ID2D1Factory* f) {
+    ID2D1PathGeometry* pg = nullptr;
+    ID2D1GeometrySink* sk = nullptr;
+    if (!f || FAILED(f->CreatePathGeometry(&pg)) || FAILED(pg->Open(&sk))) return pg;
+    sk->BeginFigure({-1, 0}, D2D1_FIGURE_BEGIN_FILLED);
+    sk->AddBezier({{-.4f, -.9f}, {.4f, -.7f}, {1, 0}});
+    sk->AddBezier({{.4f, .7f}, {-.4f, .9f}, {-1, 0}});
+    sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+    sk->Close();
+    sk->Release();
+    return pg;
+}
+static volatile LONG want = -1, quit;  // the effect asked for; -1: none waiting
+static HANDLE thread;
+static int last = -1;                  // for "a different one each click"
+
+static DWORD WINAPI Run(void*) {
+    static const ATOM cls = [] { WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandle(nullptr); wc.lpszClassName = L"FsEffects"; return RegisterClassW(&wc); }();
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const RECT m = mi.rcMonitor;
+    const int W = m.right - m.left, H = m.bottom - m.top;
+    const float px = std::max(GetDpiForSystem() / 96.f, 1.f);
+    // one pixel short of the screen, or Windows takes it for a full-screen app and holds back notifications
+    HWND h = cls ? CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP, L"FsEffects", L"", WS_POPUP,
+                                   m.left, m.top, W, H - 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr) : nullptr;
+    ID3D11Device* d3d = nullptr;
+    ID3D11DeviceContext* ctx = nullptr;
+    IDXGIDevice* dx = nullptr;
+    IDCompositionDevice* dc = nullptr;
+    IDCompositionTarget* tgt = nullptr;
+    IDCompositionVisual* vis = nullptr;
+    IDXGIAdapter* ad = nullptr;
+    IDXGIFactory2* fac = nullptr;
+    IDXGISwapChain1* sc = nullptr;
+    IDXGISurface* surf = nullptr;
+    ID2D1Factory* d2 = nullptr;
+    ID2D1RenderTarget* rt = nullptr;
+    ID2D1SolidColorBrush* br = nullptr;
+    IDWriteFactory* dw = nullptr;
+    IDWriteTextFormat* tf = nullptr;
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    d.Width = W; d.Height = H - 1; d.Format = DXGI_FORMAT_B8G8R8A8_UNORM; d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; d.BufferCount = 2; d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL; d.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+    bool ok = h && GpuMake(&d3d, &ctx, &dx, &dc) && SUCCEEDED(dx->GetAdapter(&ad)) && SUCCEEDED(ad->GetParent(IID_PPV_ARGS(&fac))) && SUCCEEDED(fac->CreateSwapChainForComposition(d3d, &d, nullptr, &sc)) &&
+              SUCCEEDED(sc->GetBuffer(0, IID_PPV_ARGS(&surf))) && SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2));
+    const D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
+    ok = ok && SUCCEEDED(d2->CreateDxgiSurfaceRenderTarget(surf, &rp, &rt)) && SUCCEEDED(rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &br)) &&
+         SUCCEEDED(dc->CreateTargetForHwnd(h, TRUE, &tgt)) && SUCCEEDED(dc->CreateVisual(&vis)) && SUCCEEDED(vis->SetContent(sc)) && SUCCEEDED(tgt->SetRoot(vis)) && SUCCEEDED(dc->Commit()) &&
+         SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+    if (ok && SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&dw)))
+        dw->CreateTextFormat(L"MS Gothic", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 15 * px, L"", &tf);
+    if (ok) {
+        rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        ID2D1PathGeometry* leaf = Leaf(d2);
+        Scene s;
+        s.seed = (unsigned)GetTickCount64() | 1;
+        LARGE_INTEGER f, then, now;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&then);
+        POINT before{};
+        GetCursorPos(&before);
+        bool shown = false;
+        while (!quit) {
+            const LONG k = InterlockedExchange(&want, -1);
+            if (k >= 0) s.Init(k, (float)W, (float)H, (float)(mi.rcWork.bottom - m.top), px);
+            if (s.W <= 0 || s.t >= kLife) break;
+            QueryPerformanceCounter(&now);
+            const float dt = std::min((now.QuadPart - then.QuadPart) / (float)f.QuadPart, .05f);
+            then = now;
+            POINT c{};
+            if (GetCursorPos(&c)) { s.Sweep((float)(c.x - m.left), (float)(c.y - m.top), (float)(c.x - before.x)); before = c; }
+            s.Step(dt);
+            rt->BeginDraw();
+            rt->Clear(D2D1::ColorF(0, 0.f));
+            s.Draw(rt, br, tf, leaf);
+            if (FAILED(rt->EndDraw()) || FAILED(sc->Present(1, 0))) break;  // Present waits for the screen's refresh
+            if (!shown) { ShowWindow(h, SW_SHOWNOACTIVATE); shown = true; }
+            MSG msg;
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        }
+        Rel(leaf);
+    }
+    Rel(tf); Rel(dw); Rel(br); Rel(rt); Rel(d2); Rel(surf); Rel(sc); Rel(fac); Rel(ad); Rel(vis); Rel(tgt); Rel(dc); Rel(dx); Rel(ctx); Rel(d3d);
+    if (h) DestroyWindow(h);
+    return 0;
+}
+static bool Running() { return thread && WaitForSingleObject(thread, 0) == WAIT_TIMEOUT; }
+static void Stop() {
+    if (!thread) return;
+    quit = 1;
+    WaitForSingleObject(thread, 2000);
+    CloseHandle(thread);
+    thread = nullptr;
+}
+// choice: -1 off, 0 a different one each click, else one of the effects, counted from 1
+static void Start(int choice) {
+    if (choice < 0) return;
+    last = choice ? choice - 1 : (last + 1) % COUNT;
+    InterlockedExchange(&want, last);
+    if (Running()) return;  // it takes the new one up at its next frame
+    Stop();
+    quit = 0;
+    thread = CreateThread(nullptr, 0, Run, nullptr, 0, nullptr);
+}
+}  // namespace fx
+
 static void BuddyTimer() {  // from the refresh tick: runs only while there is a buddy to move
     static bool run;
     const bool want = g_s.showBuddy && !g_s.buddyStill && g_strips[0].hwnd;
@@ -17872,6 +18185,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (m == WM_LBUTTONUP) ShellExecuteW(nullptr, L"open", g_priv & 2 ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
                 } else if (hit.kind == K_BUDDY) {
                     g_budHop = GetTickCount64();
+                    if (m == WM_LBUTTONUP) fx::Start(g_s.buddyFx);
+                    else if (m == WM_RBUTTONUP) fx::Stop();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
                     LocalSendOpen();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
@@ -18463,6 +18778,7 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhSwitcher", GetModuleHandle(nullptr));
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     mp::Stop();
+    fx::Stop();
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();

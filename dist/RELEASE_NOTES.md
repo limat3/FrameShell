@@ -7,6 +7,7 @@
 
 ## New
 
+- **Screen effects.** Click the buddy on the bar for snow, rain, leaves, petals, matrix, comets or lightning for 15 seconds. Right-click stops it.
 - **Shuffle, favourites and volume** in the music window, and the mouse wheel over the music buttons changes the volume.
 - **Hidden but still in quick settings.** A button with Combine on and Visible off stays off the bar and appears inside quick settings.
 - **Dock like a Mac.** Set the icon size, the space between icons and the magnification, and icons jump when clicked.

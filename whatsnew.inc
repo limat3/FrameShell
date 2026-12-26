@@ -2,6 +2,7 @@
 {2, L"Fixed"},
 {3, L"Songs not listed. The music player now lists every song in your folders as soon as it opens, without typing."},
 {2, L"New"},
+{3, L"A buddy on the bar. A little face whose eyes follow the mouse. It bobs to music, dozes when you are away, cheers for downloads and charging, and looks worried at low battery or a very busy processor. Four looks: orb, cat, robot or just two eyes. Turn it on in Settings, Buttons."},
 {3, L"Combined button on every bar. One capsule like Ubuntu's, at the top, bottom or side. Settings, Buttons, Positions has a switch for it and a Combine switch for each button. Click Wi-Fi, volume or battery inside it for quick settings."},
 {3, L"Put every button where you like. Settings, Buttons, Positions lists each button, the apps, search, workspace dots and clock. Move each to the left, middle or right, change the order with the arrows, or hide it. Themes change the look and keep your places."},
 {3, L"Your music folders. The folder button in the music player adds folders to search, several at once. Click one in the list to remove it."},

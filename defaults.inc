@@ -37,6 +37,8 @@
 {L"hideOnDesktop", L"false"},
 {L"smartHide", L"false"},
 {L"combine", L""},
+{L"showBuddy", L"false"},
+{L"buddyStyle", L"orb"},
 {L"barLayout", L""},
 {L"buttonOrder", L"battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"},
 {L"buttonSize", L"36"},

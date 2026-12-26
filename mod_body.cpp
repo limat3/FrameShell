@@ -154,6 +154,15 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Smart hide - show the bar only on the empty desktop (all apps minimized); the pointer at its edge still reveals it
 - combine: ""
   $name: Buttons inside one combined button (made in Settings; empty = only a squeezed side bar has one; off = never)
+- showBuddy: false
+  $name: Buddy on the bar (a little face whose eyes follow the mouse)
+- buddyStyle: orb
+  $name: What the buddy looks like
+  $options:
+  - orb: Glowing orb
+  - cat: Little cat
+  - robot: Tiny robot
+  - eyes: Just two eyes
 - barLayout: ""
   $name: Where every item sits (made in Settings; empty = the places below)
 - buttonOrder: "battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"
@@ -844,6 +853,9 @@ struct Settings {
     int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameMorphMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
+    bool showBuddy;
+    int buddyStyle;
+    bool buddyStill;
     bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconSet = 0;  // a row of kIcons, or kWinGlyphs
     bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
@@ -1056,14 +1068,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1221,6 +1233,9 @@ static void LoadSettings() {
     g_s.quickLook = flag(L"quickLook");
     g_s.showDownloads = flag(L"showDownloads");
     g_s.showLaunch = flag(L"showLaunch");
+    g_s.showBuddy = flag(L"showBuddy");
+    g_s.buddyStill = false;
+    { const std::wstring v = StrSetting(L"buddyStyle").c_str(); g_s.buddyStyle = v == L"cat" ? 1 : v == L"robot" ? 2 : v == L"eyes" ? 3 : 0; }
     g_s.showWall = flag(L"showWallpaper");
     g_s.showGame = flag(L"showGaming");
     g_s.showWork = flag(L"showWorkspaces");
@@ -1409,7 +1424,7 @@ static void LoadSettings() {
         g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
         g_s.visB = Wh_GetIntSetting(L"visBar") != 0;
         g_s.visF = Wh_GetIntSetting(L"visFrame") != 0;
-        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.barChar = 0; g_s.barCharRandom = false; g_s.visW = g_s.visB = g_s.visF = false; g_s.actCharge = false; }
+        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.barChar = 0; g_s.barCharRandom = false; g_s.visW = g_s.visB = g_s.visF = false; g_s.actCharge = false; g_s.buddyStill = true; }
         { std::wstring v = StrSetting(L"visStyle"); g_s.visStyle = v == L"mirror" ? 1 : v == L"wave" ? 2 : v == L"area" ? 3 : v == L"dots" ? 4 : 0; }
         g_s.visGain = std::clamp((int)Wh_GetIntSetting(L"visGain"), 20, 300);
     }
@@ -1449,7 +1464,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_CHAR = 11, ID_BUD = 12 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -4613,6 +4628,63 @@ static D2D1_COLOR_F InkOn(ID2D1Brush* fill) {  // a number drawn on this fill: d
     D2D1_COLOR_F c = ((ID2D1SolidColorBrush*)fill)->GetColor();
     return (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) > 0.55f ? D2D1::ColorF(0.07f, 0.07f, 0.09f) : D2D1::ColorF(1.f, 1.f, 1.f);
 }
+// The buddy: a small face on the bar. Its eyes follow the mouse; it blinks, dozes when you are away, bobs to music, cheers
+// for downloads and charging, and looks worried when the battery is low or the processor is flat out.
+struct Buddy { int dx = 0, dy = 0, mood = 0, bob = 0, hop = 0; bool blink = false; };  // mood: 0 awake, 1 asleep, 2 happy, 3 worried
+static bool operator!=(const Buddy& a, const Buddy& b) { return a.dx != b.dx || a.dy != b.dy || a.mood != b.mood || a.bob != b.bob || a.hop != b.hop || a.blink != b.blink; }
+static Buddy g_bud;
+static RECT g_budAt;  // where it was last drawn, on the screen; empty: not on the bar
+static ULONGLONG g_budHop, g_budHappy;
+
+static void DrawBuddy(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F body, D2D1_COLOR_F ink, D2D1_COLOR_F white) {
+    ID2D1SolidColorBrush *b = nullptr, *k = nullptr, *w = nullptr;
+    rt->CreateSolidColorBrush(body, &b);
+    rt->CreateSolidColorBrush(ink, &k);
+    rt->CreateSolidColorBrush(white, &w);
+    if (b && k && w) {
+        const float u = std::min(rf.right - rf.left, rf.bottom - rf.top) / 26.f, x = (rf.left + rf.right) / 2,
+                    y = (rf.top + rf.bottom) / 2 + u * (g_bud.bob ? 1.5f * sinf(g_bud.bob * .7854f) : 0.f) - u * (g_bud.hop ? 4 * sinf(g_bud.hop * .3142f) : 0.f);
+        auto P = [&](float px, float py) { return D2D1::Point2F(x + px * u, y + py * u); };
+        auto dot = [&](float px, float py, float r, ID2D1Brush* br) { rt->FillEllipse(D2D1::Ellipse(P(px, py), r * u, r * u), br); };
+        auto line = [&](float ax, float ay, float bx, float by, ID2D1Brush* br, float wd = 1.5f) { rt->DrawLine(P(ax, ay), P(bx, by), br, wd * u, RoundStroke()); };
+        const int st = g_s.buddyStyle;
+        float ex = 3.8f, ey = -1, er = 1.9f;  // where the eyes are and how big
+        ID2D1Brush* eye = k;
+        if (st == 0) {  // orb
+            b->SetOpacity(0.25f); dot(0, 0, 12.5f, b); b->SetOpacity(1);
+            dot(0, 0, 9.5f, b);
+        } else if (st == 1) {  // cat
+            dot(0, 1.5f, 9.5f, b);
+            for (float s : {-1.f, 1.f})
+                for (float i = 0; i <= 1; i += .2f) line(s * (8.5f - 5 * i), -3 - 2 * i, s * 7.5f, -10.5f, b, 2.2f);
+            line(-.8f, 4.2f, 0, 5, k, 1); line(.8f, 4.2f, 0, 5, k, 1);
+            ex = 3.6f; ey = 0;
+        } else if (st == 2) {  // robot
+            line(0, -7, 0, -10.5f, b); dot(0, -10.8f, 1.6f, b);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(P(-10, 0).x, P(0, -7.5f).y, P(10, 0).x, P(0, 9).y), 4 * u, 4 * u), b);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(P(-8, 0).x, P(0, -5).y, P(8, 0).x, P(0, 5.5f).y), 3 * u, 3 * u), k);
+            eye = b; ey = .2f;
+        } else {  // just two eyes
+            ex = 5.8f; ey = 0; er = 2.5f;
+        }
+        const float dx = g_bud.dx * .45f, dy = g_bud.dy * .45f;
+        for (float s : {-1.f, 1.f}) {
+            const float cx = s * ex;
+            if (st == 3 && g_bud.mood != 1 && g_bud.mood != 2 && !g_bud.blink) dot(cx, ey, 5.4f, w);
+            ID2D1Brush* br = st == 3 && (g_bud.mood == 1 || g_bud.mood == 2 || g_bud.blink) ? (ID2D1Brush*)w : eye;
+            if (g_bud.mood == 1 || g_bud.blink) line(cx - er, ey + .5f, cx + er, ey + .5f, br);
+            else if (g_bud.mood == 2) { line(cx - er, ey + 1, cx, ey - 1.2f, br); line(cx, ey - 1.2f, cx + er, ey + 1, br); }
+            else {
+                dot(cx + dx, ey + dy, er, br);
+                if (g_bud.mood == 3) line(cx - 2.2f * s, ey - er - 2.6f, cx + 2.2f * s, ey - er - 1, br, 1.2f);  // worried brows, high in the middle
+            }
+        }
+        if (g_bud.mood == 3) { dot(10.5f, -4, 1.7f, w); line(10.5f, -6.6f, 10.5f, -4.5f, w); }  // a drop of sweat
+        if (g_bud.mood == 1) { line(7, -10, 11, -10, w, 1.1f); line(11, -10, 7, -6.5f, w, 1.1f); line(7, -6.5f, 11, -6.5f, w, 1.1f); }  // z
+    }
+    Rel(b); Rel(k); Rel(w);
+}
+
 static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging) {
     ID2D1StrokeStyle* ss = RoundStroke();
     const float w = 1.7f, cx = (rf.left + rf.right) / 2, cy = (rf.top + rf.bottom) / 2;
@@ -5791,6 +5863,7 @@ static void DrawStrip(Strip& st) {
         const int hovKind = g_hover >= 0 && g_hover < (int)g_hits.size() ? (int)g_hits[g_hover].kind : -1;
         const bool discs = g_s.accentButtons && !hy;  // Hyprland: bare icons
         g_hits.clear();
+        if (!mini) g_budAt = {};
         const float cx = B / 2, isz = (float)g_s.iconSize, item = isz + 10, gap = 4, btn = (float)g_s.buttonSize;
         const bool oneLine = hz && B < 40;  // a menu-bar-thin bar has no room for a second line: "Thu 3 Dec 11:54 PM"
         // The layout runs along a main axis (down a vertical bar, across a horizontal one); Rc and Pt turn
@@ -5949,6 +6022,7 @@ static void DrawStrip(Strip& st) {
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
+            {K_BUDDY, 0, L"", g_glyphFmt, false, false, g_s.showBuddy && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
@@ -6346,6 +6420,12 @@ static void DrawStrip(Strip& st) {
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
+            if (b.k == K_BUDDY) {
+                g_budAt = {(LONG)rf.left + st.rc.left, (LONG)rf.top + st.rc.top, (LONG)rf.right + st.rc.left, (LONG)rf.bottom + st.rc.top};
+                if (g_hover == id) Tint(rt, rf, g_s.text, 0.1f, 10);
+                DrawBuddy(rt, rf, onAcc ? g_s.text : g_s.accent, g_s.bg, g_s.text);
+                continue;
+            }
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
@@ -18239,7 +18319,8 @@ static void ReorderDrop(POINT p) {
 // Wheel over volume, microphone or brightness: a small pill with the new percentage appears beside the button, away
 // from the bar, stays about a second after the last notch and fades out. Clicks pass through it.
 static ULONGLONG g_tipT0;
-static const int kTipW = 60, kTipH = 28;
+static ULONGLONG g_tipFor = 1000;  // how long it stays: a word needs longer than a number
+static const int kTipW = 72, kTipH = 28;
 
 static void TipPaint(BYTE alpha) {
     POINT pos{g_tip.rc.left, g_tip.rc.top}, src{0, 0};
@@ -18248,7 +18329,8 @@ static void TipPaint(BYTE alpha) {
     UpdateLayeredWindow(g_tip.hwnd, nullptr, &pos, &sz, g_tip.mdc, &src, 0, &bf, ULW_ALPHA);
 }
 
-static void ShowTip(const RECT& hit, int pct) {
+static void ShowTip(const RECT& hit, int pct, PCWSTR word = nullptr) {
+    g_tipFor = word ? 2200 : 1000;
     Strip& bar = g_strips[0];
     if (!bar.hwnd || !g_clockFmt) return;
     RECT b{hit.left + bar.rc.left, hit.top + bar.rc.top, hit.right + bar.rc.left, hit.bottom + bar.rc.top};
@@ -18286,7 +18368,7 @@ static void ShowTip(const RECT& hit, int pct) {
     rt->DrawRoundedRectangle(pill, edge, 1);
     WCHAR s[16];
     swprintf_s(s, L"%d%%", std::clamp(pct, 0, 100));
-    Text(rt, g_clockFmt, s, D2D1::RectF(0, 0, kTipW, kTipH), tx);
+    Text(rt, g_clockFmt, word ? word : s, D2D1::RectF(0, 0, kTipW, kTipH), tx);
     Rel(bg); Rel(tx); Rel(edge);
     rt->EndDraw();
     g_tipT0 = GetTickCount64();
@@ -18295,14 +18377,68 @@ static void ShowTip(const RECT& hit, int pct) {
     SetTimer(bar.hwnd, ID_TIP, 30, nullptr);
 }
 
+static void BuddyStep() {
+    static bool dl, charging, low;
+    static ActState dlSt[ACT_N];
+    static ULONGLONG busySince;
+    const ULONGLONG now = GetTickCount64();
+    const bool seen = !IsRectEmpty(&g_budAt);
+    const bool dlNow = g_job[ACT_DOWNLOAD].on, chNow = g_bat.present && g_bat.charging,
+               lowNow = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
+    PCWSTR word = nullptr;
+    for (int k = 1; k < ACT_N; k++) { if (g_job[k].st == AS_DONE && dlSt[k] != AS_DONE) word = L"Done!"; dlSt[k] = g_job[k].st; }
+    if (dlNow && !dl) word = L"Food!";
+    if (chNow && !charging) word = L"Yum!";
+    if (lowNow && !low) word = L"Low...";
+    dl = dlNow; charging = chNow; low = lowNow;
+    if (word && seen) {
+        if (!lowNow) g_budHappy = now + 2500;
+        RECT r = g_budAt;
+        OffsetRect(&r, -g_strips[0].rc.left, -g_strips[0].rc.top);
+        ShowTip(r, 0, word);
+    }
+    if (g_cpu < 90) busySince = 0;
+    else if (!busySince) busySince = now;
+    Buddy n;
+    LASTINPUTINFO li{sizeof(li)};
+    const bool away = GetLastInputInfo(&li) && GetTickCount() - li.dwTime >= 120000;
+    const bool music = g_mPlaying || mp::Playing();
+    n.mood = lowNow || (busySince && now - busySince > 5000) ? 3 : now < g_budHappy ? 2 : away && !music ? 1 : 0;
+    n.hop = now - g_budHop < 500 && g_budHop ? (int)((now - g_budHop) / 50) : 0;
+    if (n.hop) n.mood = 2;
+    if (music && n.mood != 1) n.bob = 1 + (int)(now / 80 % 8);
+    n.blink = n.mood == 0 && now % 4000 < 120;
+    POINT p;
+    if (n.mood != 1 && n.mood != 2 && seen && GetCursorPos(&p)) {
+        const float vx = p.x - (g_budAt.left + g_budAt.right) / 2.f, vy = p.y - (g_budAt.top + g_budAt.bottom) / 2.f,
+                    len = std::max(1.f, sqrtf(vx * vx + vy * vy)), far_ = std::min(1.f, len / 80.f);
+        n.dx = (int)lroundf(vx / len * far_ * 4);
+        n.dy = (int)lroundf(vy / len * far_ * 4);
+    }
+    if (n != g_bud) {
+        g_bud = n;
+        if (seen && g_shown && !g_animOn) Redraw(false);
+    }
+}
+
+static void BuddyTimer() {  // from the refresh tick: runs only while there is a buddy to move
+    static bool run;
+    const bool want = g_s.showBuddy && !g_s.buddyStill && g_strips[0].hwnd;
+    if (!want) g_bud = {};
+    if (want == run) return;
+    run = want;
+    if (want) SetTimer(g_strips[0].hwnd, ID_BUD, 50, nullptr);
+    else KillTimer(g_strips[0].hwnd, ID_BUD);
+}
+
 static void TipTick() {
     ULONGLONG age = GetTickCount64() - g_tipT0;
-    if (age >= 1000 || !g_tip.hwnd) {
+    if (age >= g_tipFor || !g_tip.hwnd) {
         if (g_tip.hwnd) ShowWindow(g_tip.hwnd, SW_HIDE);
         KillTimer(g_strips[0].hwnd, ID_TIP);
         return;
     }
-    TipPaint(age < 750 ? 255 : (BYTE)(255 * (1000 - age) / 250));
+    TipPaint(age < g_tipFor - 250 ? 255 : (BYTE)(255 * (g_tipFor - age) / 250));
 }
 
 static void VolAt(const Hit& b, int x) {  // the Hyprland look's volume bar
@@ -18380,6 +18516,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
                     GameToggle();
+                } else if (hit.kind == K_BUDDY) {
+                    g_budHop = GetTickCount64();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
                     LocalSendOpen();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
@@ -18639,6 +18777,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (g_tick % 120 == 60) HooksRefresh();
                 PomoTick();
                 ActUpdate(g_tick);
+                BuddyTimer();
                 WallTick();
                 FolderTick();
                 if (!g_ov && !g_sw) BgPrepare();  // both draw these pictures
@@ -18650,6 +18789,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ActStep();
             } else if (w == ID_TIP) {
                 TipTick();
+            } else if (w == ID_BUD) {
+                BuddyStep();
             } else if (w == ID_HOT) {
                 PollHotCorner();
             } else if (w == ID_VIS) {

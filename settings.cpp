@@ -73,6 +73,7 @@ static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits",
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bubble"}, {L"off", L"Off"}};
 
+static const Opt kBuddy[] = {{L"orb", L"Glowing orb"}, {L"cat", L"Little cat"}, {L"robot", L"Tiny robot"}, {L"eyes", L"Just two eyes"}};
 static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
 static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
@@ -300,6 +301,8 @@ static Field g_fields[] = {
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
+    {L"showBuddy", L"Buddy on the bar (eyes follow the mouse)", T_CHK, nullptr, 0, 2},
+    {L"buddyStyle", L"Buddy look", T_CMB, OPTS(kBuddy), 2},
     {L"barLayout", L"Positions on the bar", T_LAY, nullptr, 0, 14},  // the list on the Positions page
     {L"combine", L"Combined button (like Ubuntu): one capsule on every bar", T_LAY, nullptr, 0, 14},  // its switch, and the rows' Combine
     {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
@@ -413,7 +416,7 @@ static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", 
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
@@ -507,9 +510,9 @@ static const LayName kLayNames[] = {  // the buttons first, in the bar's own ord
     {L"pomodoro", L"Focus timer", L"showPomodoro"}, {L"media", L"Music buttons", L"showMedia"}, {L"tray", L"Tray apps", L"showTray"}, {L"cpu", L"CPU", L"showCpu"},
     {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
     {L"net", L"Network speed", L"showNet"}, {L"weather", L"Weather", L"showWeather"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
-    {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"},
+    {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
     {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
-static const int kLayButtons = 23;
+static const int kLayButtons = 24;
 static std::vector<std::pair<int, int>> g_lay;  // index into kLayNames and place, sorted by place: the bar read from start to end
 static int LayIdx(const std::wstring& n) {
     for (int i = 0; i < (int)ARRAYSIZE(kLayNames); i++) if (n == kLayNames[i].name) return i;
@@ -611,7 +614,7 @@ static bool CombHas(PCWSTR name) {
     const auto list = CombNow();
     return std::find(list.begin(), list.end(), name) != list.end();
 }
-static bool CanCombine(int n) { return n < kLayButtons && wcscmp(kLayNames[n].name, L"media"); }
+static bool CanCombine(int n) { return n < kLayButtons && wcscmp(kLayNames[n].name, L"media") && wcscmp(kLayNames[n].name, L"buddy"); }
 static RECT CombSwitch(int y) { return Dr(kR - 342, y + 12, kR - 302, y + 34); }
 static void Switch(HDC dc, RECT c, bool on) {
     RRX(dc, c, 13, on ? kAccent : kOff);

@@ -1502,6 +1502,9 @@ static int g_panelKind = -1;   // K_BAT, K_CLOCK or -1
 static POINT g_menuOrigin;     // where an app's right-click menu was opened
 static DWORD g_menuAway;       // since when the pointer has been away from that menu (it closes after 100 ms)
 static bool g_panelKeep;       // opened by a key or a swipe: it waits for the pointer before the away timer counts
+static RECT g_subAt;           // where the next flyout goes: the place of the one it was opened from
+static bool g_subBack, g_sub;  // it came from quick settings, so it has a row back
+static bool g_subHold;         // the button that opened it is still down: that is not a click outside
 static DWORD g_panelAway;      // since when the pointer has been away from the sidebar and the flyout
 static int g_tick;
 static BYTE g_stripA = 255;        // 0 while the change of look plays: the overlay shows the bar and frame then
@@ -8687,6 +8690,11 @@ static std::vector<Row> BuildRows() {
             link(L"Date & time settings\x2026", L"ms-settings:dateandtime");
         }
     }
+    if (g_sub) {
+        Row r{};
+        r.type = R_ITEM; r.text = L"\x2039  Quick settings"; r.act = A_PANEL; r.arg = K_QS;
+        R.insert(R.begin(), r);
+    }
     return R;
 }
 
@@ -9173,6 +9181,8 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
     bool same = g_panelKind == kind;
     HidePanel();
     if (same) return;
+    g_sub = g_subBack;
+    g_subBack = false;
     g_panelKind = kind;
     RefreshPanelData(true);
     int h = 20;
@@ -9194,6 +9204,11 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
         x = std::clamp((int)((b.left + b.right) / 2 - kPanelW / 2), (int)g_mon.left + F, (int)g_mon.right - F - (int)kPanelW);
         y = b.top - 8 - h >= g_mon.top + F ? b.top - 8 - h : b.bottom + 8;
         y = std::clamp(y, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
+    }
+    if (g_subAt.bottom > g_subAt.top) {  // hangs where quick settings was: by its top under a top bar, by its bottom over a bottom one
+        x = g_subAt.left;
+        y = std::clamp((int)(g_s.barHz && g_s.barSide != 1 ? g_subAt.bottom - h : g_subAt.top), (int)g_mon.top + F, std::max((int)g_mon.top + F, (int)g_mon.bottom - F - h));
+        g_subAt = {};
     }
     g_panel.edge = 4;
     g_panel.rc = {x, y, x + (int)kPanelW, y + h};
@@ -10508,10 +10523,11 @@ static int QsAt(const Row& r, float x) {  // the tile at x, as g_qsHot counts; -
     return n * 2 + (g_qs[n].more && x > (n % 2 ? kPanelW - 10 : kPanelW / 2 - 3) - 32);
 }
 static void WpkToggle();
-static void SubPanel(int kind) {  // a flyout opened from the quick settings: under the pointer, which would close it from outside
-    POINT p;
-    GetCursorPos(&p);
-    TogglePanelD(kind, p.y, false);
+static void SubPanel(int kind) {  // a button's menu opens in the quick settings' own place, as GNOME's do
+    g_subBack = g_panelKind == K_QS && kind != K_QS;
+    if (g_panel.hwnd) g_subAt = g_panel.rc;
+    TogglePanelD(kind, g_subAt.top, false);
+    g_panelKeep = g_subHold = true;
 }
 static void QsClick(int hot) {
     const QsTile q = g_qs[hot / 2];
@@ -16881,7 +16897,7 @@ static bool loaded, playing, searching, fetchingMore, mute;
 static float scale = 1;
 static HFONT font, fontB, fontS, fontI;
 static IMFPMediaPlayer* player;
-static const int kW = 430, kH = 540, kTop = 52, kRowH = 44, kFoot = 92;  // units at 96 dpi
+static const int kW = 430, kH = 572, kTop = 52, kRowH = 44, kFoot = 124;  // units at 96 dpi
 enum { WM_RESULT = WM_APP + 1, ID_QUERY = 1, ID_TICK = 2 };
 static void Play(int i);
 static void Start(int what, const std::wstring& arg);
@@ -16968,21 +16984,21 @@ static std::wstring FolderFile() {
     if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
     return std::wstring(p) + L"\\FrameShell\\music-folders.txt";
 }
-static std::vector<std::wstring> Added() {  // the folders you chose, one a line
+static std::wstring HeartFile() { const std::wstring f = FolderFile(); return f.empty() ? f : f.substr(0, f.find_last_of(L'\\')) + L"\\music-hearts.txt"; }
+static std::vector<std::wstring> Lines(const std::wstring& f) {  // a list file, one a line
     std::vector<std::wstring> v;
     std::wstring line;
-    const std::wstring f = FolderFile();
-    if (GetFileAttributesW(f.c_str()) == INVALID_FILE_ATTRIBUTES) return v;  // no folder added yet
+    if (GetFileAttributesW(f.c_str()) == INVALID_FILE_ATTRIBUTES) return v;  // nothing saved yet
     for (wchar_t c : ql::ReadText(f) + L"\n")
         if (c == L'\n') { if (!line.empty()) v.push_back(line); line.clear(); }
         else if (c != L'\r' && c != 0xFEFF) line += c;
     return v;
 }
-static void SaveFolders(const std::vector<std::wstring>& v) {
-    const std::wstring f = FolderFile();
+static std::vector<std::wstring> Added() { return Lines(FolderFile()); }  // the folders you chose
+static void SaveLines(const std::wstring& f, const std::vector<std::wstring>& v) {
     CreateDirectoryW(f.substr(0, f.find_last_of(L'\\')).c_str(), nullptr);
     FILE* o = _wfopen(f.c_str(), L"wb");
-    if (!o) { status = L"Could not save the folder list"; return; }
+    if (!o) { status = L"Could not save the list"; return; }
     std::wstring all(1, 0xFEFF);
     for (auto& x : v) all += x + L"\r\n";
     fwrite(all.data(), sizeof(wchar_t), all.size(), o);
@@ -17058,6 +17074,18 @@ static void Start(int what, const std::wstring& arg) {
 }
 
 // ---- the panel
+static std::vector<std::wstring> hearts;  // your favourite songs, the newest first
+static bool shuffle, volDrag;
+static bool Loved(const std::wstring& p) { return std::find(hearts.begin(), hearts.end(), p) != hearts.end(); }
+static void Heart(const std::wstring& p) {
+    if (Loved(p)) std::erase(hearts, p);
+    else hearts.insert(hearts.begin(), p);
+    SaveLines(HeartFile(), hearts);
+}
+static void Mix_() {  // shuffles what comes after the song playing now
+    static std::mt19937 rng((unsigned)GetTickCount64());
+    if (cur + 1 < (int)queue.size()) std::shuffle(queue.begin() + cur + 1, queue.end(), rng);
+}
 static void ListFolders() {
     auto row = [](int kind, const std::wstring& path, PCWSTR hint) {
         return Row{kind, path.substr(path.find_last_of(L'\\') + 1), path + hint, path};
@@ -17073,13 +17101,13 @@ static void AddFolders(const std::vector<std::wstring>& more) {
     std::vector<std::wstring> v = Added();
     for (auto& m : more)
         if (std::none_of(v.begin(), v.end(), [&](auto& x) { return !_wcsicmp(x.c_str(), m.c_str()); })) v.push_back(m);
-    SaveFolders(v);
+    SaveLines(FolderFile(), v);
     ListFolders();
 }
 static void RemoveFolder(const std::wstring& path) {
     std::vector<std::wstring> v = Added();
     std::erase(v, path);
-    SaveFolders(v);
+    SaveLines(FolderFile(), v);
     ListFolders();
 }
 static void PickFolders() {
@@ -17119,6 +17147,10 @@ static void PickFolders() {
     SetFocus(edit);
 }
 static int S(int v) { return (int)(v * scale); }
+static RECT ShuffleBtn() { return {S(kW - 84), S(kH - kFoot + 6), S(kW - 48), S(kH - kFoot + 42)}; }
+static RECT HeartBtn() { return {S(kW - 46), S(kH - kFoot + 6), S(kW - 10), S(kH - kFoot + 42)}; }
+static RECT VolIcon() { return {S(14), S(kH - 36), S(50), S(kH - 4)}; }
+static RECT VolBar() { return {S(56), S(kH - 24), S(kW - 90), S(kH - 16)}; }
 static RECT FolderBtn() { return {S(kW - 44), S(10), S(kW - 10), S(42)}; }
 static const size_t kNext = 4;  // songs in line shown above the library
 static std::wstring Query() {
@@ -17142,9 +17174,13 @@ static std::vector<Row> Shown() {  // what was found; with nothing typed, the so
         return v;
     }
     std::vector<Row> v;
+    if (!hearts.empty()) {
+        v.push_back({0, L"Favourites  (" + std::to_wstring(hearts.size()) + L")"});
+        for (auto& p : hearts) v.push_back(Own(p));
+    }
     if (!queue.empty()) {
         v.push_back({0, L"Playing now and next"});
-        for (size_t i = std::max(cur, 0); i < queue.size() && v.size() <= kNext; i++) v.push_back(queue[i]);
+        for (size_t i = std::max(cur, 0), n = 0; i < queue.size() && n < kNext; i++, n++) v.push_back(queue[i]);
     }
     if (!library.empty()) {
         v.push_back({0, L"Your music  (" + std::to_wstring(library.size()) + L")"});
@@ -17153,8 +17189,8 @@ static std::vector<Row> Shown() {  // what was found; with nothing typed, the so
     return v;
 }
 static int MaxScroll() { return std::max(0, (int)Shown().size() * S(kRowH) - (S(kH) - S(kTop) - S(kFoot))); }
-static RECT Btn(int i) { return {S(14 + i * 40), S(kH - 46), S(50 + i * 40), S(kH - 10)}; }  // previous, play, next
-static RECT Bar() { return {S(146), S(kH - 32), S(kW - 90), S(kH - 24)}; }
+static RECT Btn(int i) { return {S(14 + i * 40), S(kH - 78), S(50 + i * 40), S(kH - 42)}; }  // previous, play, next
+static RECT Bar() { return {S(146), S(kH - 64), S(kW - 90), S(kH - 56)}; }
 static void Text(HDC dc, const std::wstring& t, RECT r, COLORREF c, HFONT f, UINT how = DT_LEFT) {
     SelectObject(dc, f);
     SetTextColor(dc, c);
@@ -17192,8 +17228,10 @@ static void Paint(HDC dc) {
         const bool on = loaded && cur >= 0 && cur < (int)queue.size() && queue[cur].src == r.src && !r.src.empty();
         if ((int)i == hover) Fill(dc, {S(8), y + S(2), S(kW - 8), y + S(kRowH - 2)}, soft, S(10));
         Text(dc, r.kind == 4 ? L"\xE710" : r.kind == 5 ? L"\xE74D" : r.kind == 6 ? L"\xE8B7" : r.kind == 2 ? L"\xE8A7" : on && playing ? L"\xE769" : L"\xE768", {S(12), y, S(44), y + S(kRowH)}, on ? ac : dim, fontI, DT_CENTER);
-        Text(dc, r.title, {S(50), y + S(3), S(kW - 16), y + S(25)}, on ? ac : tx, font);
-        Text(dc, r.sub, {S(50), y + S(23), S(kW - 16), y + S(41)}, dim, fontS);
+        const int right = S(r.kind == 1 ? kW - 48 : kW - 16);
+        Text(dc, r.title, {S(50), y + S(3), right, y + S(25)}, on ? ac : tx, font);
+        Text(dc, r.sub, {S(50), y + S(23), right, y + S(41)}, dim, fontS);
+        if (r.kind == 1) Text(dc, Loved(r.src) ? L"\xEB52" : L"\xEB51", {S(kW - 44), y, S(kW - 12), y + S(kRowH)}, Loved(r.src) ? ac : dim, fontI, DT_CENTER);
     }
     RestoreDC(dc, saved);
     if (v.empty())
@@ -17212,8 +17250,21 @@ static void Paint(HDC dc) {
         t = L"Nothing playing here";
         sub = L"The buttons control your other players";
     }
-    Text(dc, t, {S(16), S(kH - kFoot + 6), S(kW - 16), S(kH - kFoot + 28)}, tx, fontB);
-    Text(dc, sub, {S(16), S(kH - kFoot + 26), S(kW - 16), S(kH - kFoot + 44)}, dim, fontS);
+    Text(dc, t, {S(16), S(kH - kFoot + 6), S(kW - 92), S(kH - kFoot + 28)}, tx, fontB);
+    Text(dc, sub, {S(16), S(kH - kFoot + 26), S(kW - 92), S(kH - kFoot + 44)}, dim, fontS);
+    if (shuffle) Fill(dc, ShuffleBtn(), Mix(bg, ac, 30), S(12));
+    Text(dc, L"\xE8B1", ShuffleBtn(), shuffle ? tx : dim, fontI, DT_CENTER);
+    const bool loved = loaded && cur >= 0 && cur < (int)queue.size() && Loved(queue[cur].src);
+    Text(dc, loved ? L"\xEB52" : L"\xEB51", HeartBtn(), loved ? ac : loaded ? tx : dim, fontI, DT_CENTER);
+    {   // the volume of the PC, the same as the wheel over the music buttons on the bar
+        const float level = std::max(g_vol[0], 0.f);
+        Text(dc, g_mute[0] ? L"\xE74F" : L"\xE767", VolIcon(), tx, fontI, DT_CENTER);
+        RECT br = VolBar(), done = br;
+        Fill(dc, br, soft, S(8));
+        done.right = br.left + (int)((br.right - br.left) * level);
+        Fill(dc, done, g_mute[0] ? dim : ac, S(8));
+        Text(dc, std::to_wstring((int)(level * 100 + .5f)) + L"%", {br.right + S(6), S(kH - 36), S(kW - 8), S(kH - 4)}, dim, fontS, DT_CENTER);
+    }
     const bool pl = loaded ? playing : g_mPlaying;
     for (int i = 0; i < 3; i++) Text(dc, i == 0 ? L"\xE892" : i == 2 ? L"\xE893" : pl ? L"\xE769" : L"\xE768", Btn(i), tx, fontI, DT_CENTER);
     if (dur > 0) {
@@ -17223,8 +17274,15 @@ static void Paint(HDC dc) {
         Fill(dc, done, ac, S(8));
         WCHAR b[32];
         swprintf_s(b, L"%d:%02d / %d:%02d", (int)pos / 60, (int)pos % 60, (int)dur / 60, (int)dur % 60);
-        Text(dc, b, {br.right + S(6), S(kH - 46), S(kW - 8), S(kH - 10)}, dim, fontS, DT_CENTER);
+        Text(dc, b, {br.right + S(6), S(kH - 78), S(kW - 8), S(kH - 42)}, dim, fontS, DT_CENTER);
     }
+}
+static void VolTo(int x) {
+    const RECT br = VolBar();
+    g_vol[0] = std::clamp((float)(x - br.left) / (br.right - br.left), 0.f, 1.f);
+    AudioSetLevel(0, g_vol[0]);
+    Repaint();
+    Redraw();  // the bar's own volume icon follows
 }
 static int RowAt(int y) {
     if (y < S(kTop) || y >= S(kH - kFoot)) return -1;
@@ -17241,6 +17299,19 @@ static void Click(int x, int y) {
         Repaint();
         return;
     }
+    const RECT sh = ShuffleBtn(), he = HeartBtn(), vi = VolIcon();
+    if (PtInRect(&sh, p)) {
+        shuffle = !shuffle;
+        if (shuffle) Mix_();
+        Repaint();
+        return;
+    }
+    if (PtInRect(&he, p)) {
+        if (loaded && cur >= 0 && cur < (int)queue.size()) Heart(queue[cur].src);
+        Repaint();
+        return;
+    }
+    if (PtInRect(&vi, p)) { AudioAct(0, 0); ReadAudio(); Redraw(); Repaint(); return; }
     RECT br = Bar();
     InflateRect(&br, 0, S(8));
     if (loaded && player && PtInRect(&br, p)) {
@@ -17274,15 +17345,22 @@ static void Click(int x, int y) {
     if (r.kind == 4) PickFolders();
     else if (r.kind == 5) RemoveFolder(r.src);
     else if (r.kind == 2) YouTube();
-    else if (r.kind == 1 && !folders && Query().empty() && !queue.empty() && i <= (int)std::min(kNext, queue.size() - std::max(cur, 0))) Play(std::max(cur, 0) + i - 1);  // already in line: the line stays
-    else if (r.kind == 1) {  // this song, and the others of its list after it
-        std::vector<Row> q;
-        int at = 0, from = i;
+    else if (r.kind == 1 && x >= S(kW - 48)) Heart(r.src);
+    else if (r.kind == 1) {
+        int from = i;
         while (from > 0 && v[from - 1].kind == 1) from--;
-        for (int k = from; k < (int)v.size() && v[k].kind == 1; k++) { if (k == i) at = (int)q.size(); q.push_back(v[k]); }
-        queue = q;
-        fetchingMore = false;
-        Play(at);
+        if (from > 0 && v[from - 1].title == L"Playing now and next") Play(std::max(cur, 0) + i - from);  // already in line: the line stays
+        else {  // this song, and the others of its list after it
+            std::vector<Row> q;
+            int at = 0;
+            for (int k = from; k < (int)v.size() && v[k].kind == 1; k++) { if (k == i) at = (int)q.size(); q.push_back(v[k]); }
+            if (shuffle) { std::swap(q[0], q[at]); at = 0; }
+            queue = q;
+            cur = at;
+            if (shuffle) Mix_();
+            fetchingMore = false;
+            Play(at);
+        }
     }
     Repaint();
 }
@@ -17353,11 +17431,22 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSEMOVE: {
+            if (volDrag) { VolTo((short)LOWORD(l)); return 0; }
             const int i = RowAt((short)HIWORD(l));
             if (i != hover) { hover = i; Repaint(); }
             return 0;
         }
-        case WM_LBUTTONUP: Click((short)LOWORD(l), (short)HIWORD(l)); return 0;
+        case WM_LBUTTONDOWN: {
+            RECT br = VolBar();
+            InflateRect(&br, S(6), S(10));
+            const POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            if (PtInRect(&br, p)) { volDrag = true; SetCapture(h); VolTo(p.x); }
+            return 0;
+        }
+        case WM_LBUTTONUP:
+            if (volDrag) { volDrag = false; ReleaseCapture(); }
+            else Click((short)LOWORD(l), (short)HIWORD(l));
+            return 0;
         case WM_MOUSEWHEEL: scroll = std::clamp(scroll - GET_WHEEL_DELTA_WPARAM(w) * S(kRowH) / 120, 0, MaxScroll()); hover = -1; Repaint(); return 0;
         case WM_KEYDOWN: if (w == VK_ESCAPE) ShowWindow(h, SW_HIDE); return 0;
         case WM_ACTIVATE:
@@ -17408,6 +17497,8 @@ static void Toggle(const RECT& b) {
     hover = -1;
     folders = false;
     Start(3, L"");  // new downloads show up
+    hearts = Lines(HeartFile());
+    ReadAudio();
     SetWindowPos(wnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
     SetForegroundWindow(wnd);
     SetFocus(edit);
@@ -17896,7 +17987,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (id >= 0 && g_hits[id].kind == K_WORK) {
                     DeskGo(g_deskCur - dir);
                     Redraw();
-                } else if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC || g_hits[id].kind == K_VBAR || g_hits[id].kind == K_QS)) {
+                } else if (id >= 0 && (g_hits[id].kind == K_VOL || g_hits[id].kind == K_MIC || g_hits[id].kind == K_VBAR || g_hits[id].kind == K_QS ||
+                                       g_hits[id].kind == K_MEDPREV || g_hits[id].kind == K_MEDIA || g_hits[id].kind == K_MEDNEXT)) {
                     AudioAct(g_hits[id].kind == K_MIC, dir);
                     ReadAudio();
                     ShowTip(g_hits[id].r, (int)(std::max(g_vol[g_hits[id].kind == K_MIC], 0.f) * 100 + .5f));
@@ -18009,7 +18101,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     else if (GetTickCount() - g_menuAway >= 100) { HidePanel(); return 0; }
                 }
                 bool down = (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000;
-                if (down && g_panel.hwnd && !PtInRect(&g_panel.rc, p) && !PtInRect(&g_strips[0].rc, p)) HidePanel();
+                if (!down) g_subHold = false;
+                if (down && !g_subHold && g_panel.hwnd && !PtInRect(&g_panel.rc, p) && !PtInRect(&g_strips[0].rc, p)) HidePanel();
                 return 0;
             }
             if (w == ID_REFRESH) {

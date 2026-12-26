@@ -2,10 +2,12 @@
 
 ## Fixed
 
+- **Menus in quick settings** open where quick settings is, with a way back. They used to appear off to one side.
 - **Songs not listed.** The music player now lists every song in your folders as soon as it opens, without typing.
 
 ## New
 
+- **Shuffle, favourites and volume** in the music window, and the mouse wheel over the music buttons changes the volume.
 - **Hidden but still in quick settings.** A button with Combine on and Visible off stays off the bar and appears inside quick settings.
 - **Dock like a Mac.** Set the icon size, the space between icons and the magnification, and icons jump when clicked.
 - **Microphone slider** in quick settings.

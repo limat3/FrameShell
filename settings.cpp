@@ -68,7 +68,6 @@ static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"
 static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
-static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bubble"}, {L"off", L"Off"}};
 
 static const Opt kVisColor[] = {{L"white", L"White"}, {L"rainbow", L"Rainbow"}, {L"wallpaper", L"Wallpaper colour"}};
 static const Opt kBuddy[] = {{L"orb", L"Glowing orb"}, {L"cat", L"Little cat"}, {L"robot", L"Tiny robot"}, {L"eyes", L"Just two eyes"}};
@@ -259,16 +258,12 @@ static Field g_fields[] = {
     {L"spotlightHideSystem", L"Hide Windows system folders from file search", T_CHK, nullptr, 0, 5},
     {L"setupIndex", L"Set up the index helper (asks for administrator once)", T_BTN, nullptr, 0, 5, 0, 0, L"Set up"},
     {L"removeIndex", L"Remove the index helper", T_BTN, nullptr, 0, 5, 0, 0, L"Remove"},
-    {L"activeBarStyle", L"Activity bubbles beside the icons", T_CMB, OPTS(kActive), 7},
+    {L"activityIsland", L"Island that fills beside the clock", T_CHK, nullptr, 0, 7},
     {L"activeCharge", L"Battery charging", T_CHK, nullptr, 0, 7},
-    {L"activeChargeColor", L"   Charging colour", T_CLR, nullptr, 0, 7},
     {L"activeDownload", L"Downloads", T_CHK, nullptr, 0, 7},
-    {L"activeDownloadColor", L"   Downloads colour", T_CLR, nullptr, 0, 7},
     {L"activeCopy", L"File copy / heavy disk use", T_CHK, nullptr, 0, 7},
-    {L"activeCopyColor", L"   File copy colour", T_CLR, nullptr, 0, 7},
-    {L"activeBusy", L"Terminal / editor / server busy", T_CHK, nullptr, 0, 7},
-    {L"activeBusyColor", L"   Busy colour", T_CLR, nullptr, 0, 7},
-    {L"activeBusyApps", L"Programs for the busy bubble (exe names)", T_TXT, nullptr, 0, 7},
+    {L"activeMusic", L"Music (how far the song is)", T_CHK, nullptr, 0, 7},
+    {L"activeTimer", L"Timer and pomodoro", T_CHK, nullptr, 0, 7},
     {L"wallpaperOn", L"Wallpaper engine (draws behind the icons)", T_CHK, nullptr, 0, 8},
     {L"wallpaperFolder", L"Folder of pictures (or one picture)", T_TXT, nullptr, 0, 8},
     {L"wallpaperMinutes", L"Change every (minutes, 0 = manual)", T_NUM, nullptr, 0, 8, 0, 1440},
@@ -420,7 +415,7 @@ static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimi
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
     L"#SHELF AND QUICK LOOK", L"showShelf", L"showDownloads", L"quickLook", L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
-static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameSpeed", L"#ACTIVITY BUBBLES", L"activeBarStyle", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
+static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameSpeed", L"#ACTIVITY ISLAND", L"activityIsland", L"activeCharge", L"activeDownload", L"activeCopy", L"activeMusic", L"activeTimer"};
 static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperSpeed",
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
@@ -1205,16 +1200,11 @@ static void ApplyLook() {
     RedrawWindow(g_setWin, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
-// the glow styles of older versions became the filling bubble
-static std::wstring NewName(const std::wstring& key, const std::wstring& v) {
-    return key == L"activeBarStyle" && (v == L"particles" || v == L"progress" || v == L"pulse") ? L"fill" : v;
-}
 static void FillSettings() {
     for (auto& f : g_fields) {
         if (f.type == T_BTN) continue;
         f.val = Unquote(ShimGet(f.key));
         if (!wcscmp(f.key, L"autostart")) f.val = AutostartOn() ? L"true" : L"false";
-        else if (!wcscmp(f.key, L"activeBarStyle")) f.val = NewName(f.key, f.val);
         else if (!wcscmp(f.key, L"iconStyle") && f.val == L"glyphbold") f.val = L"glyph";  // the heavy glyphs of older versions
         else if (!wcscmp(f.key, L"checkUpdates") && f.val.empty()) f.val = L"true";
         if (f.type == T_CHK) f.val = f.val == L"true" || f.val == L"1" ? L"true" : L"false";
@@ -1330,7 +1320,7 @@ static void SaveSettings() {
 // A look is the settings below written as key=value;... The ready-made ones start from kLookBase and name only what differs.
 // Your own looks are kept in sidebar.ini under [looks], so exporting the settings takes them along.
 static const WCHAR kLookBase[] =
-    L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;activeBarStyle=fill;"
+    L"barSide=top;barStyle=solid;islandAccent=true;islandFloat=false;hyprApps=true;barWidth=30;frameWidth=8;cornerRadius=16;iconSize=20;buttonSize=26;iconStyle=macos;accentButtons=true;activityIsland=true;"
     L"theme=custom;backgroundColor=#1E1E2E;accentColor=#89B4FA;textColor=#FFFFFF;vividText=true;glassEffect=off;barOpacity=100;glassBlur=50;glassTint=45;glassEdge=40;"
     L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
@@ -1339,7 +1329,7 @@ static const Theme kThemes[] = {
     {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
     {L"Arch", L"Dark blue islands", L"barStyle=islands;islandAccent=false;barWidth=32;frameWidth=6;cornerRadius=14;iconStyle=arch;accentButtons=false;backgroundColor=#0F1B2D;accentColor=#1793D1;clockPos=center;widgetColors=accent"},
-    {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;activeBarStyle=off;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
+    {L"Minimal", L"Very thin, no frame", L"barWidth=24;frameWidth=0;cornerRadius=0;iconSize=16;buttonSize=20;iconStyle=lucide;accentButtons=false;activityIsland=false;backgroundColor=#16171A;accentColor=#ABABAE;vividText=false;widgetColors=plain"},
     {L"AMOLED", L"Black and purple", L"barSide=bottom;barWidth=40;frameWidth=6;cornerRadius=18;iconSize=26;buttonSize=32;iconStyle=phosphor;backgroundColor=#000000;accentColor=#BF00FF;appsPos=center;widgetColors=accent"},
     {L"Pastel", L"Soft Material You islands", L"barSide=bottom;barStyle=islands;islandFloat=true;barWidth=58;frameWidth=10;cornerRadius=28;iconSize=30;buttonSize=36;iconStyle=material;backgroundColor=#F3EDF7;accentColor=#CDB9F5;textColor=#1D1B20;appsPos=center"},
     {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetColors=accent"}};
@@ -1351,7 +1341,7 @@ static Look ParseLook(const std::wstring& t) {  // a later value replaces an ear
     for (size_t p = 0; p < t.size();) {
         size_t e = std::min(t.find(L';', p), t.size()), q = t.find(L'=', p);
         if (q < e) {
-            const std::wstring k = t.substr(p, q - p), v = NewName(k, t.substr(q + 1, e - q - 1));
+            const std::wstring k = t.substr(p, q - p), v = t.substr(q + 1, e - q - 1);
             auto it = std::find_if(o.begin(), o.end(), [&](auto& x) { return x.first == k; });
             if (it != o.end()) it->second = v;
             else if (base.find(L";" + k + L"=") != std::wstring::npos) o.push_back({k, v});

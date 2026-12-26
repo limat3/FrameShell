@@ -7,6 +7,8 @@
 
 ## New
 
+- **The island.** A pill beside the clock fills while something is going on: charging, a download or copy, the song, a timer.
+- **Drop files on the LocalSend button** and the shelf opens with them, ready to send.
 - **Screen effects.** Click the buddy on the bar for snow, rain, leaves, petals, matrix, comets or lightning for 15 seconds. Right-click stops it.
 - **Shuffle, favourites and volume** in the music window, and the mouse wheel over the music buttons changes the volume.
 - **Hidden but still in quick settings.** A button with Combine on and Visible off stays off the bar and appears inside quick settings.
@@ -32,6 +34,7 @@
 
 ## Removed
 
+- The activity bubbles and the busy-program watcher. The island takes their place.
 - The visualizer behind the app icons, the frame edge glow and the visualizer looks. Rounded bars is the one look left.
 - **The little traveller.** The figure that ran along the bar is removed.
 

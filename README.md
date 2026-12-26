@@ -44,10 +44,6 @@ Drawn by FrameShell itself, with made-up apps and wallpapers. The [website](http
 |---|---|---|
 | ![Music disc](docs/img/widget-disc.webp) | ![Date poster](docs/img/widget-bigclock.webp) | ![Glass card](docs/img/widget-card.webp) |
 
-**Activity bubbles** — charging, a download, a file copy and a busy program:
-
-![Activity bubbles](docs/img/bubbles.webp)
-
 ### Get things done
 
 | Window switcher (19 styles) | Activities overview | Spotlight |
@@ -137,20 +133,8 @@ Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Dist
 - **Mouse wheel and drag** both work on every slider.
 - **Place it where you like**: settings → Bar → *Quick-settings buttons position* puts the stack at the start, centre or end of the bar. The blocks (apps, quick settings, clock) keep clear of each other.
 
-### Activity bubbles
-A round bubble beside the quick-settings buttons for each thing the PC is busy with:
-
-| Activity | Default colour | Real percentage from |
-|---|---|---|
-| Charging | green | battery level |
-| Download | blue | (an arrow, browsers give no %) |
-| File copy / heavy disk use | yellow | the Explorer copy dialog, including phone and network copies |
-| Busy terminal / editor / server | violet | the `NN%` shown in the terminal |
-
-- Each job has its own bubble, so several can show at once. They make room for themselves and leave when the job ends.
-- Looks: **filling bubble** (fills up like water) and **ring bubble** (a ring closes around it).
-- States: running, paused (yellow breathing), failed (red shake), finished (check mark), canceled (drains away).
-- The charging bubble leaves at 100% or when a charge limit stops charging.
+### The island
+A pill beside the clock that fills while something is going on: battery charging, a download, a file copy, the song playing, or a timer or pomodoro. It grows out when a job starts and shrinks away when it ends.
 
 ### Hot corners
 Hold the pointer in a screen corner for the delay you set. Each corner can run: Activities overview (live window grid), Spotlight search, Task View, Show desktop, Start menu, Lock the PC, Turn the display off, Previous app, Screenshot, or the Pinned apps list. They pause while a screenshot overlay is on screen.
@@ -216,13 +200,14 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Music disc:** a ring of bars that moves with the sound, the song and artist (can be hidden), a progress arc round the rim and previous / play-pause / next buttons. They use the Windows media session, so Spotify, browsers and most players work; the media key is sent if an app has no session.
 - **Visualizer:** reacts to system audio. Rounded bars in the widget and in a spot of their own on the bar, in white, rainbow or the wallpaper colour, with a sensitivity setting.
 
+- **LocalSend drop:** drop files on the LocalSend button and the shelf opens with them, ready to send; a click without files opens LocalSend to receive.
 - **Screen effects:** click the buddy for snow, rain, autumn leaves, spring petals, matrix, comets or lightning over the main screen for 15 seconds; right-click stops it.
 
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
 - **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget colours together, with a soft change and no blinking. Eight ready-made ones (macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
 - **Dark mode for Settings** (settings → Colours and font → *Dark mode for this window*): pure black with electric purple.
-- **Nine icon styles** (settings → Icons and bubbles → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
+- **Nine icon styles** (settings → Icons and island → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
 - **Bar and frame on every screen** (settings → Bar and frame → *Other screens*; new, tested with a simulated second screen only): each extra screen gets the frame and a smaller bar with the workspace dots, the apps open there and the clock, in the look you choose. The wallpaper transition plays on all screens at once.
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
@@ -273,8 +258,8 @@ Inside a flyout, **scroll the mouse wheel** or **click and drag** a slider to ch
 ### Tray apps
 Click the chevron to list running tray apps, plus an **Eject** row for each pendrive or USB disk and a **Printers** entry. Left-click an app to open or focus it. Right-click for **Open / Pin to bar / Open file location / End task**. A pinned tray app shows its icon beside the quick-settings buttons; right-click it to unpin.
 
-### Activity bubbles
-In settings → **Icons and bubbles**: pick the look, switch each activity on or off, and set a colour per activity (hex, e.g. `#a6e3a1`). The "Busy apps" box is a comma list of programs that count as busy.
+### The island
+In settings → **Icons and island**, switch the island and each job on or off.
 
 ### Settings window
 `settings.exe` sections and their tabs: **Appearance** (Themes · Colours · Icons · Effects), **Bar and Dock** (Bar and frame · Dock · Clock and layout · Pinned apps), **Buttons** (Quick buttons · Live buttons · Meetings), **Desktop** (Wallpaper · Widget), **Mouse and Touch** (Touchpad · Window switcher · Mouse and corners), **Search** (Search · Hidden), **Focus**, **General** (General · What's new). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line).

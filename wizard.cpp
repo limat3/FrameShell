@@ -31,7 +31,7 @@ static const WzSw kWzSwitch[] = {
     {L"Clock on the desktop", L"Time, date and weather on your wallpaper.", L"true", L"false", false, {L"widgetOn"}},
     {L"Colours from the wallpaper", L"The bar takes its colours from your picture.", L"true", L"false", true, {L"autoColors"}},
     {L"Matching icons and font", L"The letters follow the icon style you use.", L"match", L"Segoe UI", true, {L"fontName"}},
-    {L"Activity bubbles", L"They fill up while the PC charges, copies or loads.", L"fill", L"off", true, {L"activeBarStyle"}},
+    {L"Island beside the clock", L"It fills while the PC charges, copies or plays.", L"true", L"false", true, {L"activityIsland"}},
     {L"Music on the bar", L"Little bars move with what is playing.", L"true", L"false", true, {L"showVisualizer"}},
     {L"Cursor trail", L"A line follows the pointer and fades.", L"true", L"false", false, {L"cursorTrail"}},
     // work
@@ -44,7 +44,7 @@ static const WzSw kWzSwitch[] = {
     {L"Google Keep for notes", L"Off: simple notes. On: the Keep website.", L"true", L"false", false, {L"notesKeep"}}};
 enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_VIS, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_KEEP, SW_N };
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activeBarStyle", L"showVisualizer", L"cursorTrail",
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activityIsland", L"showVisualizer", L"cursorTrail",
                                  L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"notesKeep"};
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
 struct WzHit { D2D1_RECT_F r; int id, card; };
@@ -342,17 +342,16 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
         if (hy > .01f) g_wzRt->DrawEllipse(D2D1::Ellipse(q, 3.8f, 3.8f), Ink(i == 1 ? c[1] : ink, hy), 2);
     }
 
-    // two bubbles beside the buttons, or three small meters in the same place
-    for (int i = 0; i < 2; i++) {
-        const D2D1_POINT_2F q = pt(-Mix(87, 55, hy) - i * 14.f);
-        const D2D1_COLOR_F bc = i ? D2D1::ColorF(0x89b4fa) : D2D1::ColorF(0xa6e3a1);
+    // the island beside the clock, half full, or three small meters by the buttons
+    {
+        const D2D1_POINT_2F q = pt(-Mix(92, 30, hy));
+        const float hw = Mix(13, 3.5f, vert) * std::max(bub, .01f), hh = Mix(3.5f, 13, vert) * std::max(bub, .01f);
+        const D2D1_COLOR_F bc = D2D1::ColorF(0xa6e3a1);
         g_wzA = keep * bub;
-        const float rr = 5.5f * std::max(bub, .01f);
-        Disc(q.x, q.y, rr, MixC(c[0], bc, .25f));
-        g_wzRt->PushAxisAlignedClip({q.x - 7, q.y + (i ? -1.5f : 1.5f), q.x + 7, q.y + 7}, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        Disc(q.x, q.y, rr, bc);
+        Box({q.x - hw, q.y - hh, q.x + hw, q.y + hh}, std::min(hw, hh), MixC(c[0], bc, .25f));
+        g_wzRt->PushAxisAlignedClip({q.x - hw, q.y - hh, q.x + hw * Mix(.2f, 1, vert), q.y + hh}, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        Box({q.x - hw, q.y - hh, q.x + hw, q.y + hh}, std::min(hw, hh), bc);
         g_wzRt->PopAxisAlignedClip();
-        g_wzRt->DrawEllipse(D2D1::Ellipse(q, rr, rr), Ink(bc, 1), 1);
     }
     g_wzA = keep * live;
     for (int i = 0; i < 3; i++) {

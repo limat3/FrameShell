@@ -94,30 +94,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - glyph: Windows
 - accentButtons: true
   $name: Accent buttons behind the bar icons (filled when on)
-- activeBarStyle: fill
-  $name: Activity bubbles beside the quick-settings icons (one for each job - charging, a download, a copy, a busy program)
-  $options:
-  - off: Off
-  - fill: Filling bubble (fills up like water)
-  - ring: Ring bubble (a ring shows how far it is)
+- activityIsland: true
+  $name: An island beside the clock that fills up while something is going on
 - activeCharge: true
-  $name: Activity bubble - battery charging (green)
+  $name: Island - battery charging
 - activeDownload: true
-  $name: Activity bubble - downloads (blue)
+  $name: Island - downloads
 - activeCopy: true
-  $name: Activity bubble - file copy and heavy disk use (amber)
-- activeBusy: true
-  $name: Activity bubble - a terminal, editor or server is working hard (violet)
-- activeChargeColor: "#a6e3a1"
-  $name: Bubble colour - charging
-- activeDownloadColor: "#89b4fa"
-  $name: Bubble colour - downloads
-- activeCopyColor: "#f9e2af"
-  $name: Bubble colour - file copy
-- activeBusyColor: "#cba6f7"
-  $name: Bubble colour - busy terminal / editor / server
-- activeBusyApps: "WindowsTerminal.exe,cmd.exe,powershell.exe,pwsh.exe,Code.exe,node.exe,python.exe,claude.exe"
-  $name: Programs that count for the busy bubble (exe names, commas)
+  $name: Island - file copy and heavy disk use
+- activeMusic: true
+  $name: Island - music, how far the song has played
+- activeTimer: true
+  $name: Island - timer and pomodoro
 - wallpaperOn: false
   $name: Wallpaper engine - draw your own wallpapers behind the desktop icons, with transitions
 - wallpaperFolder: ""
@@ -865,10 +853,9 @@ struct Settings {
     bool vividText = true;  // text pushed to bright or dark by the background
     bool autoCol = true;  // colours follow the wallpaper
     int glassFx = 0, glassBlur = 60, glassTint = 50, glassEdge = 50;  // glass: 0 off 1 frosted 2 clear 3 liquid 4 mica
-    int actStyle = 1;  // the activity bubbles: 0 off 1 filling 2 ring
-    D2D1_COLOR_F actCol[5];  // bubble colour per activity: [1] charge [2] download [3] copy [4] busy
-    bool actCharge, actDownload, actCopy, actBusy;
-    std::wstring actApps;
+    bool island = true;  // the pill that fills beside the clock
+    D2D1_COLOR_F actCol[6];  // island colour per job
+    bool actCharge, actDownload, actCopy, actMusic, actPomo;
     int pomoWork = 25, pomoBreak = 5;
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
     bool musicPlayer = true;
@@ -1281,17 +1268,16 @@ static void LoadSettings() {
     g_s.accentButtons = Wh_GetIntSetting(L"accentButtons") != 0;
     g_s.squeeze = Wh_GetIntSetting(L"squeezeBar") != 0;
     {
-        std::wstring as = StrSetting(L"activeBarStyle");
-        g_s.actStyle = as == L"off" ? 0 : as == L"ring" ? 2 : 1;  // the glow styles of older versions become the filling bubble
-        g_s.actCol[1] = ParseColor(StrSetting(L"activeChargeColor").c_str(), D2D1::ColorF(0xa6e3a1));
-        g_s.actCol[2] = ParseColor(StrSetting(L"activeDownloadColor").c_str(), D2D1::ColorF(0x89b4fa));
-        g_s.actCol[3] = ParseColor(StrSetting(L"activeCopyColor").c_str(), D2D1::ColorF(0xf9e2af));
-        g_s.actCol[4] = ParseColor(StrSetting(L"activeBusyColor").c_str(), D2D1::ColorF(0xcba6f7));
+        g_s.island = Wh_GetIntSetting(L"activityIsland") != 0;
+        {
+            static const UINT32 c[] = {0, 0xa6e3a1, 0x89b4fa, 0xf9e2af, 0xcba6f7, 0xf38ba8};  // charge, download, copy, music, timer
+            for (int k = 1; k < 6; k++) g_s.actCol[k] = D2D1::ColorF(c[k]);
+        }
         g_s.actCharge = Wh_GetIntSetting(L"activeCharge") != 0;
         g_s.actDownload = Wh_GetIntSetting(L"activeDownload") != 0;
         g_s.actCopy = Wh_GetIntSetting(L"activeCopy") != 0;
-        g_s.actBusy = Wh_GetIntSetting(L"activeBusy") != 0;
-        g_s.actApps = StrSetting(L"activeBusyApps");
+        g_s.actMusic = Wh_GetIntSetting(L"activeMusic") != 0;
+        g_s.actPomo = Wh_GetIntSetting(L"activeTimer") != 0;
     }
     {
         std::wstring ge = StrSetting(L"glassEffect");
@@ -3418,18 +3404,15 @@ static void FillCorner(ID2D1RenderTarget* rt, ID2D1Brush* br, float cx, float cy
     Rel(g);
 }
 
-// ---------------------------------------------------------------- activity bubbles
-// A round bubble beside the quick-settings icons for each thing that is going on. Everything is a cheap heuristic:
-// charging from the battery state, downloads from partial files in Downloads, copies from disk throughput,
-// "busy" from the CPU time of a list of programs. Detection runs from the 500 ms refresh tick, throttled.
-enum Activity { ACT_NONE, ACT_CHARGE, ACT_DOWNLOAD, ACT_COPY, ACT_BUSY, ACT_N };
-static bool g_actTimer, g_dlOn, g_dlPaused, g_cpOn, g_cpWin, g_busyOn;
+// ---------------------------------------------------------------- the activity island
+// What is going on, for the pill beside the clock: charging from the battery, downloads from partial files in Downloads, copies from disk
+// throughput, the song playing and a running timer. Detection runs from the 500 ms refresh tick, throttled.
+enum Activity { ACT_NONE, ACT_CHARGE, ACT_DOWNLOAD, ACT_COPY, ACT_MUSIC, ACT_TIMER, ACT_N };
+static bool g_actTimer, g_dlOn, g_dlPaused, g_cpOn, g_cpWin;
 static ULONGLONG g_actTick;
 static std::wstring g_dlPath;  // the newest partial download
 static float g_copyPct = -1;   // real progress of an Explorer copy window, -1 unknown
-static volatile LONG g_termPctBits, g_termBusy;  // terminal percentage (float bits) written by TermThread
-static volatile bool g_termErr;  // the terminal text looked like a failure
-// What a bubble shows: running, stalled (yellow, breathing), failed (red, shaking), finished (a check mark), canceled (drains)
+// What a job shows: running, stalled (yellow, breathing), failed (red, shaking), finished (a check mark), canceled (drains)
 enum ActState { AS_RUN, AS_PAUSED, AS_ERROR, AS_DONE, AS_CANCEL };
 struct Job {
     ActState st = AS_RUN;
@@ -3442,11 +3425,11 @@ struct Job {
 };
 static Job g_job[ACT_N];
 
-// The checks that can take 10-100 ms (Wi-Fi, sound, downloads, copies, busy programs) run on one worker thread, so they never hold up a frame.
-struct ScanJob { bool wifi = false, audio = false, dl = false, busy = false, copy = false; std::wstring apps; ULONGLONG t = 0; };
+// The checks that can take 10-100 ms (Wi-Fi, sound, downloads, copies) run on one worker thread, so they never hold up a frame.
+struct ScanJob { bool wifi = false, audio = false, dl = false, copy = false; ULONGLONG t = 0; };
 struct WifiUse { ULONGLONG id = 0, in = 0, out = 0; };  // bytes moved since the Wi-Fi connected; id 0: not on Wi-Fi
 static WifiUse g_wifiUse;
-struct ScanOut { ScanJob did; WifiState wifi; WifiUse use; AudioState audio; bool dlOn = false, dlPaused = false, cpOn = false, cpWin = false, busyOn = false; float copyPct = -1; std::wstring dlPath; };
+struct ScanOut { ScanJob did; WifiState wifi; WifiUse use; AudioState audio; bool dlOn = false, dlPaused = false, cpOn = false, cpWin = false; float copyPct = -1; std::wstring dlPath; };
 static ScanOut g_sc;  // the worker's own
 
 static void DownloadScan() {
@@ -3566,81 +3549,6 @@ static void CopyScan() {
     }
 }
 
-// Terminal output: the last "NN%" on screen of a Windows Terminal / console window (pytest prints "[ 55%]").
-// UI Automation can be slow, so it runs on its own short-lived thread, at most one at a time.
-static DWORD WINAPI TermThread(LPVOID) {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    IUIAutomation* ua = nullptr;
-    float pct = -1;
-    bool err = false;
-    if (SUCCEEDED(CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ua))) && ua) {
-        HWND fg = GetForegroundWindow();
-        for (PCWSTR cls : {L"CASCADIA_HOSTING_WINDOW_CLASS", L"ConsoleWindowClass"}) {
-            for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, cls, nullptr));) {
-                if (!IsWindowVisible(w) || IsIconic(w) || (pct >= 0 && w != fg)) continue;
-                IUIAutomationElement *root = nullptr, *tc = nullptr;
-                if (FAILED(ua->ElementFromHandle(w, &root)) || !root) continue;
-                IUIAutomationElement* target = root;
-                if (cls[0] == L'C' && cls[1] == L'A') {  // Windows Terminal: the text lives in a TermControl
-                    IUIAutomationCondition* cond = nullptr;
-                    VARIANT v;
-                    VariantInit(&v);
-                    v.vt = VT_BSTR;
-                    v.bstrVal = SysAllocString(L"TermControl");
-                    ua->CreatePropertyCondition(UIA_ClassNamePropertyId, v, &cond);
-                    VariantClear(&v);
-                    if (cond) { root->FindFirst(TreeScope_Descendants, cond, &tc); cond->Release(); }
-                    if (tc) target = tc;
-                }
-                IUIAutomationTextPattern* tp = nullptr;
-                if (SUCCEEDED(target->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&tp))) && tp) {
-                    IUIAutomationTextRangeArray* rs = nullptr;
-                    if (SUCCEEDED(tp->GetVisibleRanges(&rs)) && rs) {
-                        int n = 0;
-                        rs->get_Length(&n);
-                        for (int i = 0; i < n; i++) {
-                            IUIAutomationTextRange* r = nullptr;
-                            BSTR txt = nullptr;
-                            if (SUCCEEDED(rs->GetElement(i, &r)) && r && SUCCEEDED(r->GetText(20000, &txt)) && txt) {
-                                std::wstring s(txt, SysStringLen(txt));
-                                for (size_t k = s.rfind(L'%'); k != std::wstring::npos && k > 0; k = k ? s.rfind(L'%', k - 1) : std::wstring::npos) {
-                                    size_t b = k;
-                                    while (b > 0 && iswdigit(s[b - 1])) b--;
-                                    if (b < k && k - b <= 3) { pct = std::min(_wtoi(s.substr(b, k - b).c_str()), 100) / 100.f; break; }
-                                    if (k == 0) break;
-                                }
-                                std::wstring low = s;
-                                for (auto& c : low) c = towlower(c);
-                                err = low.find(L" failed") != std::wstring::npos || low.find(L" error") != std::wstring::npos ||
-                                      low.find(L"traceback") != std::wstring::npos;
-                            }
-                            if (txt) SysFreeString(txt);
-                            if (r) r->Release();
-                        }
-                        rs->Release();
-                    }
-                    tp->Release();
-                }
-                if (tc) tc->Release();
-                root->Release();
-            }
-        }
-        ua->Release();
-    }
-    g_termPctBits = *(volatile LONG*)&pct;  // a float in a LONG, so the UI thread reads it atomically
-    g_termErr = err;
-    InterlockedExchange(&g_termBusy, 0);
-    CoUninitialize();
-    return 0;
-}
-
-static void TermScan() {
-    if (InterlockedCompareExchange(&g_termBusy, 1, 0) != 0) return;
-    HANDLE t = CreateThread(nullptr, 0, TermThread, nullptr, 0, nullptr);
-    if (t) CloseHandle(t);
-    else InterlockedExchange(&g_termBusy, 0);
-}
-
 // shortcut: the PDH query handle is never closed (one handle until the process exits); fine for a bar that lives with the session.
 static void DiskSample() {
     static PDH_HQUERY q;
@@ -3663,47 +3571,6 @@ static void DiskSample() {
     if (streak >= 2) hold = 3;
     else if (hold) hold--;
     g_sc.cpOn = hold > 0;
-}
-
-static void BusyScan() {
-    static std::map<DWORD, ULONGLONG> prev;  // pid -> CPU time (100 ns units) at the last scan
-    static ULONGLONG at;
-    static int hold;
-    std::vector<std::wstring> names;
-    for (size_t i = 0, j; i < g_sc.did.apps.size(); i = j + 1) {
-        j = g_sc.did.apps.find_first_of(L",;|\n ", i);
-        if (j == std::wstring::npos) j = g_sc.did.apps.size();
-        if (j > i) names.push_back(g_sc.did.apps.substr(i, j - i));
-    }
-    ULONGLONG nowT = GetTickCount64(), elapsed = (nowT - at) * 10000;
-    std::map<DWORD, ULONGLONG> cur;
-    ULONGLONG used = 0;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
-    PROCESSENTRY32W pe{sizeof(pe)};
-    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
-        bool hit = false;
-        for (auto& n : names) if (!_wcsicmp(n.c_str(), pe.szExeFile)) { hit = true; break; }
-        if (!hit) continue;
-        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-        if (!p) continue;
-        FILETIME c, e, k, u;
-        if (GetProcessTimes(p, &c, &e, &k, &u)) {
-            ULONGLONG tot = (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime);
-            cur[pe.th32ProcessID] = tot;
-            auto it = prev.find(pe.th32ProcessID);
-            if (it != prev.end() && tot >= it->second) used += tot - it->second;
-        }
-        CloseHandle(p);
-    }
-    CloseHandle(snap);
-    prev.swap(cur);
-    bool first = at == 0;
-    at = nowT;
-    if (first || !elapsed) return;
-    if ((double)used / (double)elapsed > 0.30) hold = 2;  // over 30% of one core; stays on for one more scan
-    else if (hold) hold--;
-    g_sc.busyOn = hold > 0;
 }
 
 static HANDLE g_scanEv;
@@ -3760,7 +3627,6 @@ static DWORD WINAPI ScanThread(LPVOID) {
         if (g_sc.did.wifi) { g_sc.wifi = WifiQuery(wlan); if (g_s.showNet) g_sc.use = WifiSession(WifiCounter()); }
         if (g_sc.did.audio) g_sc.audio = AudioQuery();
         if (g_sc.did.dl) DownloadScan();
-        if (g_sc.did.busy) BusyScan();
         if (g_sc.did.copy) { CopyScan(); DiskSample(); }
         ScanOut* o = new ScanOut(g_sc);
         const HWND bar = g_strips[0].hwnd;
@@ -3772,9 +3638,8 @@ static void ScanKick(int tick) {  // from the 500 ms refresh
     static ScanJob want;  // kept while the worker is busy, so a slow round delays a check but never drops it
     want.audio = true;
     want.wifi |= tick % 4 == 0;
-    if (g_s.actStyle) {
+    if (g_s.island || g_s.showBuddy) {  // the buddy minds downloads too
         want.dl |= tick % 4 == 0 && g_s.actDownload;
-        want.busy |= tick % 4 == 0 && g_s.actBusy;
         want.copy |= tick % 2 == 0 && g_s.actCopy;
     }
     if (!g_scanEv) {
@@ -3783,7 +3648,6 @@ static void ScanKick(int tick) {  // from the 500 ms refresh
     }
     if (InterlockedCompareExchange(&g_scanBusy, 1, 0) != 0) return;
     want.t = GetTickCount64();
-    want.apps = g_s.actApps;
     g_scanJob = want;
     want = ScanJob();
     SetEvent(g_scanEv);
@@ -3793,91 +3657,11 @@ static void ScanTake(const ScanOut& o) {
     if (o.did.wifi && o.did.t > g_wifiAt) WifiTake(o.wifi);
     if (o.did.wifi) g_wifiUse = o.use;
     if (o.did.dl) { g_dlOn = o.dlOn; g_dlPaused = o.dlPaused; if (o.dlOn || o.dlPaused) g_dlPath = o.dlPath; }
-    if (o.did.busy) g_busyOn = o.busyOn;
     if (o.did.copy) { g_cpOn = o.cpOn; g_cpWin = o.cpWin; g_copyPct = o.copyPct; }
 }
 
 static IDWriteTextFormat* NumFmt();
 static ID2D1StrokeStyle* RoundStroke();
-// One bubble around c. The number is the percent; a job that reports none shows its sign instead, and keeps moving.
-static void DrawBubble(ID2D1RenderTarget* rt, Activity k, const Job& j, D2D1_POINT_2F c, float r, D2D1_COLOR_F col, ID2D1Brush* tx) {
-    const ULONGLONG now = GetTickCount64();
-    const float t = (float)(now % 600000) / 1000.f, el = j.Ending() ? (float)(now - j.endT) / 1000.f : 0.f;
-    float a = j.a;
-    r *= .5f + .5f * a;
-    if (j.st == AS_PAUSED) a *= .7f + .3f * sinf(t * 1.8f);
-    if (j.st == AS_ERROR) c.x += sinf(t * 45) * 2 * std::max(0.f, 1 - el / 1.8f);
-    ID2D1SolidColorBrush* br = nullptr;
-    rt->CreateSolidColorBrush(col, &br);
-    if (!br) return;
-    const D2D1_ELLIPSE ball = D2D1::Ellipse(c, r, r);
-    const bool known = j.target >= 0, ring = g_s.actStyle == 2;
-    const float f = std::clamp(j.fill, 0.f, 1.f);
-    auto sign = [&] {
-        const float s = r / 12;
-        auto line = [&](std::initializer_list<D2D1_POINT_2F> p) {
-            for (auto q = p.begin(); q + 1 != p.end(); q++) rt->DrawLine(D2D1::Point2F(c.x + q->x * s, c.y + q->y * s), D2D1::Point2F(c.x + q[1].x * s, c.y + q[1].y * s), tx, 1.7f, RoundStroke());
-        };
-        if (j.st == AS_DONE) line({{-4.5f, .5f}, {-1.5f, 3.5f}, {4.5f, -3.5f}});
-        else if (j.st == AS_ERROR) { line({{0, -5}, {0, 1}}); line({{0, 4.5f}, {0, 4.6f}}); }
-        else if (known && k != ACT_DOWNLOAD) {
-            WCHAR n[8];
-            swprintf_s(n, L"%d", (int)(f * 100 + .5f));
-            if (IDWriteTextFormat* tf = NumFmt()) rt->DrawText(n, (UINT32)wcslen(n), tf, D2D1::RectF(c.x - r, c.y - 8, c.x + r, c.y + 8), tx);
-        } else if (k == ACT_DOWNLOAD) { line({{0, -5}, {0, 4.5f}}); line({{-3.5f, 1}, {0, 4.5f}, {3.5f, 1}}); }
-        else if (k == ACT_COPY) { line({{-4.5f, -4.5f}, {1.5f, -4.5f}, {1.5f, 1.5f}, {-4.5f, 1.5f}, {-4.5f, -4.5f}}); line({{4.5f, -1.5f}, {4.5f, 4.5f}, {-1.5f, 4.5f}}); }
-        else { line({{-4.5f, -3.5f}, {-1, 0}, {-4.5f, 3.5f}}); line({{1, 3.5f}, {5, 3.5f}}); }
-    };
-    br->SetOpacity(.22f * a);
-    rt->FillEllipse(ball, br);
-    br->SetOpacity(a);
-    const float txOp = tx->GetOpacity();
-    tx->SetOpacity(txOp * a);
-    if (ring) {
-        const float w = 2.2f, rr = r - w / 2, from = known ? 0.f : t * 1.1f, part = known ? f : .3f;  // unknown: a piece of the ring goes round
-        auto pt = [&](float v) { const float g = (v - .25f) * 6.2831853f; return D2D1::Point2F(c.x + rr * cosf(g), c.y + rr * sinf(g)); };
-        if (part >= .995f) rt->DrawEllipse(D2D1::Ellipse(c, rr, rr), br, w);
-        else if (part > .005f) {
-            ID2D1PathGeometry* g = nullptr;
-            ID2D1GeometrySink* s = nullptr;
-            if (SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&s))) {
-                s->BeginFigure(pt(from), D2D1_FIGURE_BEGIN_HOLLOW);
-                s->AddArc(D2D1::ArcSegment(pt(from + part), D2D1::SizeF(rr, rr), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, part > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
-                s->EndFigure(D2D1_FIGURE_END_OPEN);
-                s->Close();
-                rt->DrawGeometry(g, br, w, RoundStroke());
-            }
-            Rel(s);
-            Rel(g);
-        }
-    } else {  // water: the part of the circle under a wave
-        const float lv = known ? f : .5f + .12f * sinf(t * 1.6f), top = c.y + r - 2 * r * lv, amp = lv <= .01f || lv >= .99f ? 0.f : r * .1f;
-        ID2D1EllipseGeometry* e = nullptr;
-        ID2D1PathGeometry *g = nullptr, *water = nullptr;
-        ID2D1GeometrySink* s = nullptr;
-        if (SUCCEEDED(g_d2d->CreateEllipseGeometry(ball, &e)) && SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&s))) {
-            s->BeginFigure(D2D1::Point2F(c.x - r - 1, c.y + r + 1), D2D1_FIGURE_BEGIN_FILLED);
-            for (int i = 0; i <= 16; i++) { const float x = -r - 1 + (2 * r + 2) * i / 16; s->AddLine(D2D1::Point2F(c.x + x, top + amp * sinf(x / r * 3.2f + t * 3))); }
-            s->AddLine(D2D1::Point2F(c.x + r + 1, c.y + r + 1));
-            s->EndFigure(D2D1_FIGURE_END_CLOSED);
-            s->Close();
-            Rel(s);
-            if (SUCCEEDED(g_d2d->CreatePathGeometry(&water)) && SUCCEEDED(water->Open(&s))) {
-                e->CombineWithGeometry(g, D2D1_COMBINE_MODE_INTERSECT, nullptr, .1f, s);
-                s->Close();
-                br->SetOpacity(.5f * a);  // soft, so the number in the text colour reads above and below the water line
-                rt->FillGeometry(water, br);
-            }
-        }
-        Rel(s); Rel(water); Rel(g); Rel(e);
-        br->SetOpacity(.8f * a);
-        rt->DrawEllipse(D2D1::Ellipse(c, r - .5f, r - .5f), br, 1);
-    }
-    sign();
-    tx->SetOpacity(txOp);
-    Rel(br);
-}
-
 static void Tint(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F c, float alpha, float radius) {
     ID2D1SolidColorBrush* b = nullptr;
     c.a = alpha;
@@ -5139,6 +4923,63 @@ static bool QsFolds(Kind k) {  // the buttons a squeezed side bar keeps in its f
     return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_WEATHER || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
            k == K_VOL || k == K_BRI || k == K_BT || k == K_WIFI || k == K_BAT || (k == K_POMO && g_phase == PH_IDLE);
 }
+// The island: one pill beside the clock for the job that matters most now, filling from one end as the job gets on.
+static const float kIslandLen = 150, kIslandSide = 58;  // units along the bar: a top bar, a side bar
+static int IslandJob() {  // a timer you set first, then what moves files, then the battery, then the music
+    for (int k : {ACT_TIMER, ACT_DOWNLOAD, ACT_COPY, ACT_CHARGE, ACT_MUSIC}) if (g_job[k].show) return k;
+    for (int k = 1; k < ACT_N; k++) if (g_job[k].a > .01f) return k;  // the one still closing
+    return 0;
+}
+static float IslandOpen() {  // 0 shut .. 1 open
+    float a = 0;
+    for (const Job& j : g_job) a = std::max(a, j.a);
+    return a;
+}
+static std::wstring IslandText(Activity k, const Job& j, bool hz) {
+    if (j.st == AS_DONE) return hz ? L"\x2713  Done" : L"\x2713";
+    if (j.st == AS_CANCEL) return hz ? L"\x2715  Stopped" : L"\x2715";
+    const std::wstring pct = j.target >= 0 ? std::to_wstring((int)(std::clamp(j.fill, 0.f, 1.f) * 100 + .5f)) + L"%" : L"";
+    auto clip = [](const std::wstring& s) { return s.size() > 18 ? s.substr(0, 17) + L"\x2026" : s; };
+    if (k == ACT_CHARGE) return L"\x26A1 " + pct;
+    if (k == ACT_DOWNLOAD) return hz ? L"\x2193  Downloading" : L"\x2193";
+    if (k == ACT_COPY) return hz ? L"Copying " + pct : pct.empty() ? L"\x21C9" : pct;
+    if (k == ACT_MUSIC) return hz ? L"\x266A  " + clip(g_mTitle) : L"\x266A";
+    const ULONGLONG s = ((g_phase != PH_IDLE ? PomoLeft() : TimerLeft()) + 999) / 1000;
+    WCHAR b[24];
+    swprintf_s(b, L"%llu:%02llu", s / 60, s % 60);
+    return !hz ? std::wstring(b) : std::wstring(g_phase == PH_IDLE ? L"Timer  " : g_phase == PH_WORK ? L"Focus  " : L"Break  ") + b;
+}
+static void DrawIsland(ID2D1RenderTarget* rt, D2D1_RECT_F r, bool hz, Activity k, const Job& j, D2D1_COLOR_F col, ID2D1Brush* tx) {
+    const float w = r.right - r.left, h = r.bottom - r.top, open = IslandOpen();
+    if (w < 6 || h < 6) return;
+    ID2D1SolidColorBrush* br = nullptr;
+    rt->CreateSolidColorBrush(col, &br);
+    if (!br) return;
+    const float t = (float)(GetTickCount64() % 600000) / 1000.f, rad = std::min(w, h) / 2;
+    const float a = open * (j.st == AS_PAUSED ? .7f + .3f * sinf(t * 1.8f) : 1.f);
+    const D2D1_ROUNDED_RECT pill{r, rad, rad};
+    br->SetOpacity(.2f * a);
+    rt->FillRoundedRectangle(pill, br);
+    // the filled part: from the left on a top bar, from the bottom on a side bar; unknown progress slides along
+    const float len = hz ? w : h;
+    float from = 0, to = len * std::clamp(j.fill, 0.f, 1.f);
+    if (j.target < 0 && !j.Ending()) { const float band = len * .35f; from = fmodf(t * .6f, 1.f) * (len + band) - band; to = from + band; }
+    if (to > from) {
+        rt->PushAxisAlignedClip(hz ? D2D1::RectF(r.left + from, r.top, r.left + to, r.bottom) : D2D1::RectF(r.left, r.bottom - to, r.right, r.bottom - from), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        br->SetOpacity(.55f * a);
+        rt->FillRoundedRectangle(pill, br);
+        rt->PopAxisAlignedClip();
+    }
+    br->Release();
+    if (IDWriteTextFormat* tf = NumFmt()) {
+        const std::wstring s = IslandText(k, j, hz);
+        const float was = tx->GetOpacity();
+        tx->SetOpacity(was * std::clamp(open * 2 - 1, 0.f, 1.f));  // the words come once there is room
+        rt->DrawText(s.c_str(), (UINT32)s.size(), tf, r, tx, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        tx->SetOpacity(was);
+    }
+}
+
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
     const bool mini = st.mon != nullptr;  // another screen: only the dots, its apps and the clock
@@ -5459,8 +5300,7 @@ static void DrawStrip(Strip& st) {
             ringL[i] = Track(g_ringA[i], hz && hovKind == rings[i].k ? TextWidth(g_smallFmt, t) + 8 : 0.f);
             hLen += ringW + ringL[i];
         }
-        float bubLen = 0;  // the activity bubbles come first in the quick-settings block; the room opens and closes with them
-        if (!mini && g_s.actStyle) for (const Job& j : g_job) bubLen += j.a * (btn + gap);
+        const float islLen = !mini && g_s.island ? IslandOpen() * ((hz ? kIslandLen : kIslandSide) + gap) : 0.f;  // the room beside the clock opens and shuts
         const int nA = docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
@@ -5475,7 +5315,7 @@ static void DrawStrip(Strip& st) {
         const bool meetAlone = !custom && g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
         // The bar is a row of blocks in three places: start, centre, end. Every button is a block too.
         // t: A apps, S search, C clock, P desktop dots, V volume bar, H gauges, Q a button, M the Meetings button, L a docked live button
-        enum { W_BTN, W_PIN, W_BUBBLES, W_PILL };
+        enum { W_BTN, W_PIN, W_ISLAND, W_PILL };
         struct Blk { char t; float len, at; int what; const Btn* b; int pin; float lead; bool comb; };
         Blk bA{'A', aLen}, bS{'S', sSlot}, bC{'C', clockLen}, bP{'P', pLen}, bV{'V', vLen}, bH{'H', hLen};
         std::deque<Blk> slots;  // the buttons' blocks; a deque: the pointers into it stay good
@@ -5500,10 +5340,9 @@ static void DrawStrip(Strip& st) {
                     if (*p == 'P' && r == 0) place(bP, r);
                     else if (*p == 'L' && r == 0) { for (Kind k : g_btnOrder) if (docked && IsLiveKind(k)) button(k, r, 'L'); }
                     else if (*p == 'M' && meetAlone && rM == r) { for (auto& b : btns) if (b.k == K_MEET) slot('M', r, btn, W_BTN, &b); }
-                    else if (*p == 'C' && rC == r) place(bC, r);
+                    else if (*p == 'C' && rC == r) { place(bC, r); slot('Q', r, islLen, W_ISLAND); }
                     else if (*p == 'A' && rA == r) { place(bS, r); place(bA, r); }
                     else if (*p == 'Q' && rQ == r) {
-                        slot('Q', r, bubLen, W_BUBBLES);
                         for (Kind k : g_btnOrder) if (!(docked && IsLiveKind(k))) button(k, r, 'Q');
                         if (pillN) slot('Q', r, pillLen + gap, W_PILL);
                         pins(r);
@@ -5511,14 +5350,13 @@ static void DrawStrip(Strip& st) {
                     else if (*p == 'H' && r == 2) place(bH, r);
                 }
         } else {
-            slot('Q', 2, bubLen, W_BUBBLES);
             place(bV, 2);
             int pillAt = -1;  // the squeezed pill goes where Wi-Fi, volume or battery is listed, after that place's buttons
             for (auto& [k, r] : g_layout) {
                 if (k == K_SEARCH) place(bS, r);
                 else if (k == K_APP) place(bA, r);
                 else if (k == K_WORK) place(bP, r);
-                else if (k == K_CLOCK) place(bC, r);
+                else if (k == K_CLOCK) { place(bC, r); slot('Q', r, islLen, W_ISLAND); }
                 else {
                     if (pillN && pillAt < 0 && (k == K_WIFI || k == K_VOL || k == K_BAT)) pillAt = r;
                     if (InOrder(k)) button(k, r, 'Q');
@@ -5536,6 +5374,7 @@ static void DrawStrip(Strip& st) {
             }
             place(bH, 2);
         }
+        if (islLen > 0 && std::none_of(slots.begin(), slots.end(), [](const Blk& o) { return o.what == W_ISLAND; })) slot('Q', 1, islLen, W_ISLAND);  // no clock on the bar
         if (!mini && !g_comb.empty())  // the chosen buttons of each place come together, where the first of them is, without gaps
             for (int r = 0; r < 3; r++) {
                 std::vector<Blk*> in, rest;
@@ -5650,18 +5489,12 @@ static void DrawStrip(Strip& st) {
             if (ID2D1Bitmap* bmp = IconBitmap(rt, ta))
                 rt->DrawBitmap(bmp, Rc(y + (btn - ts) / 2, cx - ts / 2, y + (btn + ts) / 2, cx + ts / 2));
         }
-        for (const Blk& sl : slots) if (sl.what == W_BUBBLES) {
-            float m = sl.at;
-            for (int k = 1; k < ACT_N; k++) {
-                const Job& j = g_job[k];
-                if (j.a <= .01f) continue;
-                const float w = j.a * btn;
-                at(m, m + w);
-                D2D1_COLOR_F col = j.st == AS_PAUSED ? D2D1::ColorF(0xffd866) : j.st == AS_ERROR ? D2D1::ColorF(0xf38ba8) : g_s.actCol[k];
-                if (onAcc && fabsf(col.r - g_s.accent.r) + fabsf(col.g - g_s.accent.g) + fabsf(col.b - g_s.accent.b) < .4f) col = D2D1::ColorF(0xffffff);  // its own colour is the bar's
-                DrawBubble(rt, (Activity)k, j, Pt(m + w / 2, cx), std::min(btn / 2, B / 2 - 2), Ink(col, 3), tx);
-                m += j.a * (btn + gap);
-            }
+        if (const int k = IslandJob()) for (const Blk& sl : slots) if (sl.what == W_ISLAND) {
+            const Job& j = g_job[k];
+            D2D1_COLOR_F col = j.st == AS_PAUSED ? D2D1::ColorF(0xffd866) : g_s.actCol[k];
+            if (onAcc && fabsf(col.r - g_s.accent.r) + fabsf(col.g - g_s.accent.g) + fabsf(col.b - g_s.accent.b) < .4f) col = D2D1::ColorF(0xffffff);  // its own colour is the bar's
+            const float th = std::min(btn, B - 6) / 2;
+            DrawIsland(rt, Rc(sl.at, cx - th, sl.at + std::max(0.f, sl.len - gap), cx + th), hz, (Activity)k, j, Ink(col, 3), tx);
         }
         drawClock();
         if (pLen > 0) {  // one ring per desktop; the mark of the current one glides between them
@@ -6120,15 +5953,15 @@ static bool RefreshApps() {
     return ch;
 }
 
-// Runs the timer as fast as the bubbles need it: every frame while one opens, closes or fills up, half that for the slow movement of
-// the water or a ring that goes round, not at all for a ring that stands still.
+// Runs the timer as fast as the island needs it: every frame while it opens, shuts or fills, a third of that while a band slides,
+// not at all while it stands still.
 static void ActTimer() {
     static UINT cur;
     bool slow = false, fast = false;
     for (const Job& j : g_job) {
         if (!j.show && j.a == 0) continue;
         fast |= j.a != (j.show ? 1.f : 0.f) || j.st == AS_ERROR || (j.target >= 0 && fabsf(j.target - j.fill) > .004f);
-        slow |= g_s.actStyle == 1 || j.target < 0 || j.st == AS_PAUSED;
+        slow |= (j.target < 0 && !j.Ending()) || j.st == AS_PAUSED;
     }
     const UINT iv = fast ? 10 : slow ? 33 : 0;
     if (!g_strips[0].hwnd || (g_actTimer ? iv == cur : !iv)) return;
@@ -6141,40 +5974,39 @@ static void ActTimer() {
 // Called from the refresh tick: what each job is doing now. The timer runs only while a bubble moves.
 static void ActUpdate(int tick) {
     const ULONGLONG now = GetTickCount64();
-    if (!g_s.actStyle) g_dlOn = g_dlPaused = g_cpOn = g_cpWin = g_busyOn = false;
-    else {
-        if (!g_s.actDownload) g_dlOn = g_dlPaused = false;
-        if (!g_s.actBusy) g_busyOn = false;
-        if (!g_s.actCopy) { g_cpOn = g_cpWin = false; g_copyPct = -1; }
-        if (g_busyOn && tick % 4 == 2) TermScan();
-    }
-    float noPct = -1, termPct;
-    if (!g_busyOn) memcpy((void*)&g_termPctBits, &noPct, sizeof(LONG));
+    if (!g_s.actDownload) g_dlOn = g_dlPaused = false;
+    if (!g_s.actCopy) { g_cpOn = g_cpWin = false; g_copyPct = -1; }
 #ifdef SIDEBAR_FAKE  // test build: a pretend copy that climbs 0..100% over 20 s, then waits 6 s and repeats
     { ULONGLONG ph = now % 26000; g_cpWin = ph < 20500; g_copyPct = g_cpWin ? std::min(1.f, ph / 20000.f) : -1; }
 #endif
-    { LONG b = g_termPctBits; memcpy(&termPct, &b, sizeof(termPct)); }
-    const bool on[ACT_N] = {false, g_s.actStyle && g_s.actCharge && g_bat.present && g_bat.charging, g_dlOn || g_dlPaused, g_cpOn || g_cpWin, g_busyOn};
-    // The real progress, where something reports it: the charge level, an Explorer copy window, the percentage on a terminal screen
-    const float pcts[ACT_N] = {-1, g_bat.pct / 100.f, -1, g_copyPct, termPct};
+    const bool isl = g_s.island, pomo = g_phase != PH_IDLE, timer = pomo || g_tmState != 0;
+    const bool on[ACT_N] = {false, isl && g_s.actCharge && g_bat.present && g_bat.charging, isl && (g_dlOn || g_dlPaused), isl && (g_cpOn || g_cpWin),
+                            isl && g_s.actMusic && g_mHas && g_mPlaying, isl && g_s.actPomo && timer};
+    // The real progress, where something reports it: the charge level, an Explorer copy window, the song's place, the time gone
+    float song = -1, gone = -1;
+    if (g_mDur > 0) song = (float)std::clamp((g_mPos + (g_mPlaying ? (now - g_mPosAt) / 1000.0 : 0.0)) / g_mDur, 0.0, 1.0);
+    if (pomo) gone = 1.f - (float)PomoLeft() / std::max<ULONGLONG>(1, PomoLen(g_phase));
+    else if (g_tmState) gone = 1.f - (float)TimerLeft() / std::max<ULONGLONG>(1, g_tmLen);
+    const float pcts[ACT_N] = {-1, g_bat.pct / 100.f, -1, g_copyPct, song, gone};
     for (int k = 1; k < ACT_N; k++) {
         Job& j = g_job[k];
         // Anti-flicker: a detector that misses for a tick or two (Explorer busy, a CPU dip, a title without a number) must not
         // restart the fill or play the end, so the job and its percentage are held for a short grace period.
         bool is = on[k];
         if (is) j.lost = 0;
-        else if (j.on && k != ACT_CHARGE && g_s.actStyle && j.st == AS_RUN && ++j.lost <= 3) is = true;
+        else if (j.on && (k == ACT_DOWNLOAD || k == ACT_COPY) && g_s.island && j.st == AS_RUN && ++j.lost <= 3) is = true;
         float pct = on[k] ? pcts[k] : -1;
         if (pct >= 0) j.lostPct = 0;
         else if (is && j.on && j.last >= 0 && j.last < 1 && ++j.lostPct <= 6) pct = j.last;
         if (is) {
             if (!j.on) { j.since = now; j.last = -1; j.lostPct = 0; if (j.a < .01f) j.fill = 0; }
             if (pct >= 0) j.last = pct;
-            j.st = k == ACT_DOWNLOAD && !g_dlOn ? AS_PAUSED : AS_RUN;  // a stalled download breathes yellow
-        } else if (j.on && k != ACT_CHARGE && g_s.actStyle && now - j.since >= 2500) {
+            const bool held = (k == ACT_DOWNLOAD && !g_dlOn) || (k == ACT_TIMER && (pomo ? !g_pRun : g_tmState == 2));
+            j.st = held ? AS_PAUSED : AS_RUN;  // a stalled download or a paused timer breathes yellow
+        } else if (j.on && (k == ACT_DOWNLOAD || k == ACT_COPY) && g_s.island && now - j.since >= 2500) {
             // a run that lasted a while is over: finished, failed or canceled (a copy closed early, a partial download that was deleted)
             const bool canceled = (k == ACT_COPY && j.last >= 0 && j.last < .9f) || (k == ACT_DOWNLOAD && !DownloadFinished());
-            j.st = k == ACT_BUSY && g_termErr ? AS_ERROR : canceled ? AS_CANCEL : AS_DONE;
+            j.st = canceled ? AS_CANCEL : AS_DONE;
             j.endT = now;
         }
         const bool ending = !is && j.Ending() && now - j.endT < (j.st == AS_DONE ? 1500u : j.st == AS_ERROR ? 1800u : 900u);
@@ -6182,8 +6014,13 @@ static void ActUpdate(int tick) {
         j.show = is || ending;
         if (is) j.target = pct;
         else if (ending) j.target = j.st == AS_CANCEL ? 0.f : 1.f;  // else it fades out as it is
+        if (j.show && j.target >= 0 && fabsf(j.target - j.fill) < .02f) j.fill = j.target;  // small steps need no glide
     }
     ActTimer();
+    static std::wstring was;  // the words and the fill move on by themselves: a song, a count down
+    const int top = IslandJob();
+    const std::wstring is = top ? IslandText((Activity)top, g_job[top], true) + std::to_wstring((int)(g_job[top].fill * 150)) : L"";
+    if (is != was) { was = is; if (g_shown && !FramesOn() && g_strips[0].hwnd) DrawStrip(g_strips[0]); }
 }
 
 static void ActStep() {
@@ -9633,7 +9470,7 @@ static void ShelfShow(bool downloads) {  // the list under the search box
         SendMessageW(c, WM_SETFONT, (WPARAM)g_shelfFont, TRUE);
         return c;
     };
-    mk(L"STATIC", downloads ? L"Nothing in Downloads yet." : L"Drop files on the search button to keep them here.", SS_CENTER, 30, 110, lw - 60, 40, SH_HINT);
+    mk(L"STATIC", downloads ? L"Nothing in Downloads yet." : L"Drop files on the search or LocalSend button to keep them here.", SS_CENTER, 30, 110, lw - 60, 40, SH_HINT);
     HWND list = mk(WC_LISTVIEWW, L"", WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS, 10, 10, lw - 20, 196, SH_LIST);
     SetWindowSubclass(list, ShelfKeys, 1, 0);
     SHFILEINFOW fi{};
@@ -18338,6 +18175,22 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 DragQueryPoint(d, &dp);
                 UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
                 const int on = HitTest(dp);
+                if (on >= 0 && g_hits[on].kind == K_LSEND) {  // dropped on LocalSend: held on the shelf, which opens with Send ready
+                    std::vector<int> sent;
+                    for (UINT i = 0; i < n; i++) {
+                        WCHAR p[MAX_PATH];
+                        if (DragQueryFileW(d, i, p, ARRAYSIZE(p))) { ShelfAdd(p); sent.push_back((int)sent.size()); }
+                    }
+                    DragFinish(d);
+                    ShelfChanged();
+                    if (!LocalSendRunning()) ShellExecuteW(nullptr, L"open", LocalSendExe().c_str(), L"--hidden", nullptr, SW_SHOWNORMAL);
+                    if (!g_s.showShelf) { if (sent.size() > ShelfList().size()) sent.resize(ShelfList().size()); ShelfSend(sent); return 0; }
+                    if (!g_spot.hwnd) OpenSpot(true);
+                    g_spotTab = 1;
+                    DrawSpot();
+                    SpotList();
+                    return 0;
+                }
                 if (on >= 0 && g_s.showShelf && g_hits[on].kind == K_SEARCH) {  // dropped on the button: held there, not pinned
                     for (UINT i = 0; i < n; i++) {
                         WCHAR p[MAX_PATH];

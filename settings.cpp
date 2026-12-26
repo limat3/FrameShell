@@ -283,7 +283,6 @@ static Field g_fields[] = {
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
     {L"trailLength", L"Trail length", T_CMB, OPTS(kTrailLen), 10},
-    {L"shakeToFind", L"Shake the mouse to make the pointer bigger", T_CHK, nullptr, 0, 10},
     {L"organiseDownloads", L"Put new downloads in Date\\Website or App folders", T_CHK, nullptr, 0, 5},
     {L"downloadsOther", L"Also file downloads with no known source (under Other)", T_CHK, nullptr, 0, 5},
     {L"downloadsLayout", L"Folder layout", T_CMB, OPTS(kDlLayout), 5},
@@ -425,7 +424,7 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
-    L"#MOUSE POINTER", L"shakeToFind", L"cursorTrail", L"trailStyle", L"trailLength"};
+    L"#MOUSE POINTER", L"cursorTrail", L"trailStyle", L"trailLength"};
 static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",

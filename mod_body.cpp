@@ -482,8 +482,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - short: Short
   - medium: Medium
   - long: Long
-- shakeToFind: true
-  $name: Shake the mouse to make the pointer bigger for a moment
 - swAltTab: false
   $name: Alt+Tab opens the window switcher (hold Alt, tap Tab, let go to pick)
 - swThumbs: true
@@ -827,7 +825,6 @@ struct Settings {
     bool trail = false;  // cursor trail
     int trailMs = 400;
     static constexpr int trailW = 6;
-    bool shake = true;  // shaking the mouse makes the pointer big for a moment
     int trailStyle = 0;  // 0 neon, 1 rainbow, 2 lightning, 3 comet
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
@@ -1244,7 +1241,6 @@ static void LoadSettings() {
         g_s.trail = Wh_GetIntSetting(L"cursorTrail") != 0;
         { std::wstring tl = StrSetting(L"trailLength"); g_s.trailMs = tl == L"short" ? 200 : tl == L"long" ? 800 : 400; }
         { std::wstring ts = StrSetting(L"trailStyle"); g_s.trailStyle = ts == L"rainbow" ? 1 : ts == L"lightning" ? 2 : ts == L"comet" ? 3 : 0; }
-        g_s.shake = Wh_GetIntSetting(L"shakeToFind") != 0;
         g_s.dlOrg = Wh_GetIntSetting(L"organiseDownloads") != 0;
         g_s.hide.clear();
         {
@@ -14576,93 +14572,46 @@ static void DlApply() {
     if (HANDLE t = CreateThread(nullptr, 0, DlThread, new std::pair<LONG, std::wstring>(g_dlGen, root), 0, nullptr)) CloseHandle(t);
 }
 
-// ---------------------------------------------------------------- cursor trail and shake to find
-// A click-through layered window that follows the pointer: the last moments of positions drawn as a glowing line, and, after the
-// mouse is shaken, a big pointer. The window is only as big as what is drawn; a still pointer costs one GetCursorPos per tick.
+// ---------------------------------------------------------------- cursor trail
+// A click-through layered window that follows the pointer: the last moments of positions drawn as a glowing line.
+// The window is only as big as what is drawn; a still pointer costs one GetCursorPos per tick.
 static HWND g_trail;
 struct TrailPt { POINT p; ULONGLONG t; };
-static std::vector<TrailPt> g_trailPts, g_shake;  // the trail; the last half second, to tell a shake
+static std::vector<TrailPt> g_trailPts;
 static ID2D1StrokeStyle* g_tFlat;
-static ID2D1PathGeometry* g_tArrow;  // the pointer's shape, tip at 0,0
 static HDC g_tDc;
 static HBITMAP g_tBmp;
 static HGDIOBJ g_tOld;
 static int g_tCapW, g_tCapH;
 static ID2D1DCRenderTarget* g_tRt;
-static ULONGLONG g_bigFrom, g_bigUntil;  // the pointer is big in between
-static bool g_curHidden;
 static void TrailSurfaceFree() {
     Rel(g_tRt);
     if (g_tDc) { SelectObject(g_tDc, g_tOld); DeleteDC(g_tDc); g_tDc = nullptr; }
     if (g_tBmp) { DeleteObject(g_tBmp); g_tBmp = nullptr; }
     g_tCapW = g_tCapH = 0;
 }
-// The small pointer is put away while the big one shows. Windows gives it back by itself if this program ends.
-// shortcut: where the call is not allowed (a 32-bit build on 64-bit Windows) the small pointer just stays at the tip.
-static void CursorShow(bool show) {
-    if (show != g_curHidden) return;
-    static HMODULE m = LoadLibraryW(L"Magnification.dll");
-    static auto init = m ? (BOOL(WINAPI*)())GetProcAddress(m, "MagInitialize") : nullptr;
-    static auto set = m ? (BOOL(WINAPI*)(BOOL))GetProcAddress(m, "MagShowSystemCursor") : nullptr;
-    static const bool ready = init && set && init();
-    if (ready && set(show)) g_curHidden = !show;
-}
-// Shaken: in the last half second the pointer went a long way and turned back at least three times
-static bool Shaken(const std::vector<TrailPt>& h, float px) {
-    if (h.size() < 4) return false;
-    float path = 0;
-    for (size_t i = 1; i < h.size(); i++) path += (float)hypot((double)(h[i].p.x - h[i - 1].p.x), (double)(h[i].p.y - h[i - 1].p.y));
-    if (path < 500 * px) return false;
-    for (int axis = 0; axis < 2; axis++) {
-        int dir = 0, turns = 0;
-        float far_ = (float)(axis ? h[0].p.y : h[0].p.x);  // the furthest point of the present stroke
-        for (auto& q : h) {
-            const float v = (float)(axis ? q.p.y : q.p.x);
-            if (dir >= 0 && v > far_) { far_ = v; dir = 1; }
-            else if (dir <= 0 && v < far_) { far_ = v; dir = -1; }
-            else if (fabsf(v - far_) > 40 * px) { dir = -dir; far_ = v; turns++; }
-        }
-        if (turns >= 3) return true;
-    }
-    return false;
-}
-static void TrailStep(POINT c, ULONGLONG now, bool held) {
-    const float px = GetDpiForSystem() / 96.f;
-    auto moved_ = [&](const std::vector<TrailPt>& v) { return v.empty() || c.x != v.back().p.x || c.y != v.back().p.y; };
+static void TrailStep(POINT c, ULONGLONG now) {
     bool moved = false;
-    if (g_s.shake) {
-        if (moved_(g_shake)) { g_shake.push_back({c, now}); moved = true; }
-        while (!g_shake.empty() && now - g_shake.front().t > 500) g_shake.erase(g_shake.begin());
-        if (!held && Shaken(g_shake, px)) {  // not while something is being dragged
-            if (now >= g_bigUntil) g_bigFrom = now;
-            g_bigUntil = now + 900;
-        }
-    }
-    if (g_s.trail) {
-        if (moved_(g_trailPts)) { g_trailPts.push_back({c, now}); moved = true; }
-        size_t drop = 0;
-        while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
-        g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
-    }
-    const float big = now < g_bigUntil ? std::min({1.f, (now - g_bigFrom) / 160.f, (g_bigUntil - now) / 260.f}) : 0.f;
-    const bool line = g_trailPts.size() >= 2, giant = big > 0;
+    if (g_trailPts.empty() || c.x != g_trailPts.back().p.x || c.y != g_trailPts.back().p.y) { g_trailPts.push_back({c, now}); moved = true; }
+    size_t drop = 0;
+    while (drop < g_trailPts.size() && now - g_trailPts[drop].t > (ULONGLONG)g_s.trailMs) drop++;
+    g_trailPts.erase(g_trailPts.begin(), g_trailPts.begin() + drop);
+    const bool line = g_trailPts.size() >= 2;
     // moving: one step per screen refresh from the frame pump; at rest a timer only watches for the pointer to start
-    const bool run = moved || line || now < g_bigUntil;
+    const bool run = moved || line;
     if (run != g_trailRun) {
         g_trailRun = run;
         if (run) { KillTimer(g_trail, 1); FrameKick(); } else SetTimer(g_trail, 1, 15, nullptr);
     }
-    if (!line && !giant) {
-        CursorShow(true);
+    if (!line) {
         if (IsWindowVisible(g_trail)) ShowWindow(g_trail, SW_HIDE);
         return;
     }
-    const float tw = (float)g_s.trailW, sc = (1 + 3.5f * big) * px;
+    const float tw = (float)g_s.trailW;
     const int pad = g_s.trailW * 2 + 14;
     RECT b{c.x, c.y, c.x, c.y};
     for (auto& q : g_trailPts) { b.left = std::min(b.left, q.p.x); b.right = std::max(b.right, q.p.x); b.top = std::min(b.top, q.p.y); b.bottom = std::max(b.bottom, q.p.y); }
     InflateRect(&b, pad, pad);
-    if (giant) { b.right = std::max<LONG>(b.right, c.x + (LONG)(14 * sc) + 4); b.bottom = std::max<LONG>(b.bottom, c.y + (LONG)(22 * sc) + 4); }
     const int W = b.right - b.left, H = b.bottom - b.top;
     HDC screen = GetDC(nullptr);
     if (W > g_tCapW || H > g_tCapH) {  // grow the one surface (with room to spare) instead of making one per frame
@@ -14791,26 +14740,6 @@ static void TrailStep(POINT c, ULONGLONG now, bool held) {
                 }
             }
         }
-        if (giant && !g_tArrow && SUCCEEDED(g_d2d->CreatePathGeometry(&g_tArrow))) {
-            ID2D1GeometrySink* gk = nullptr;
-            if (SUCCEEDED(g_tArrow->Open(&gk))) {
-                const D2D1_POINT_2F a[] = {{0, 17}, {4, 13}, {7, 20}, {10, 19}, {7, 12}, {12, 12}};
-                gk->BeginFigure(D2D1::Point2F(0, 0), D2D1_FIGURE_BEGIN_FILLED);
-                gk->AddLines(a, ARRAYSIZE(a));
-                gk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                gk->Close();
-                gk->Release();
-            }
-        }
-        if (giant && g_tArrow) {  // the pointer, grown: white with a black edge, its tip where the real one is
-            rt->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc) * D2D1::Matrix3x2F::Translation((float)(c.x - b.left), (float)(c.y - b.top)));
-            br->SetOpacity(1);
-            br->SetColor(D2D1::ColorF(1.f, 1.f, 1.f));
-            rt->FillGeometry(g_tArrow, br);
-            br->SetColor(D2D1::ColorF(0.f, 0.f, 0.f));
-            rt->DrawGeometry(g_tArrow, br, 1.1f);
-        }
-        rt->SetTransform(D2D1::Matrix3x2F::Identity());
         if (rt->EndDraw() == (HRESULT)D2DERR_RECREATE_TARGET) Rel(g_tRt);
         br->Release();
         POINT pos{b.left, b.top}, src{0, 0};
@@ -14819,14 +14748,12 @@ static void TrailStep(POINT c, ULONGLONG now, bool held) {
         UpdateLayeredWindow(g_trail, screen, &pos, &sz, g_tDc, &src, 0, &bf, ULW_ALPHA);
         if (!IsWindowVisible(g_trail)) SetWindowPos(g_trail, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
-    CursorShow(!giant);
     ReleaseDC(nullptr, screen);
 }
 static void TrailTick() {
     CURSORINFO ci{sizeof(ci)};  // a game or a video that hides the pointer gets nothing drawn over it
-    if (!GetCursorInfo(&ci) || (!(ci.flags & CURSOR_SHOWING) && !g_curHidden)) return;
-    const bool held = (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000;
-    TrailStep(ci.ptScreenPos, (ULONGLONG)NowMs(), held);
+    if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING)) return;
+    TrailStep(ci.ptScreenPos, (ULONGLONG)NowMs());
 }
 static LRESULT CALLBACK TrailProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_TIMER) { TrailTick(); return 0; }
@@ -14834,11 +14761,8 @@ static LRESULT CALLBACK TrailProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 static void TrailApply() {
-    if (g_trail) CursorShow(true);
     g_trailPts.clear();
-    g_shake.clear();
-    g_bigUntil = 0;
-    if (g_s.trail || g_s.shake) {
+    if (g_s.trail) {
         if (!g_trail) g_trail = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"WhTrail", L"", WS_POPUP,
                                                 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
         if (g_trail) { g_trailRun = false; ShowWindow(g_trail, SW_HIDE); SetTimer(g_trail, 1, 15, nullptr); }
@@ -18447,7 +18371,6 @@ static DWORD WINAPI UiThread(void*) {
     if (g_osd) { DestroyWindow(g_osd); g_osd = nullptr; }
     mp::Stop();
     UnregisterClassW(L"WhOsd", GetModuleHandle(nullptr));
-    CursorShow(true);
     if (g_trail) { DestroyWindow(g_trail); g_trail = nullptr; }
     WidgetKill();
     VisStop();
@@ -18455,7 +18378,6 @@ static DWORD WINAPI UiThread(void*) {
     UnregisterClassW(L"WhTrail", GetModuleHandle(nullptr));
     InterlockedIncrement(&g_dlGen);
     Rel(g_tFlat);
-    Rel(g_tArrow);
     CoUninitialize();
     return 0;
 }

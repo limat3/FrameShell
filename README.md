@@ -118,7 +118,6 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
 - **Downloads tab.** Your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
 - **Cursor trail** (off by default) — **neon glow**, **rainbow ribbon**, **lightning** or **comet**, short, medium or long.
-- **Shake to find** — shake the mouse and the pointer grows for a moment.
 
 
 

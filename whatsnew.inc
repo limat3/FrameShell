@@ -5,7 +5,6 @@
 {3, L"Hidden but still in quick settings. A button with Combine on and Visible off stays off the bar and appears inside quick settings."},
 {3, L"Dock like a Mac. Set the icon size, the space between icons and the magnification, and icons jump when clicked."},
 {3, L"Microphone slider in quick settings."},
-{3, L"Shake to find the pointer. Shake the mouse and the pointer grows for a moment, as on a Mac."},
 {3, L"Music visualizer on the bar. Its own spot that you can move in Positions; colour it white, rainbow or from the wallpaper (the colour applies to every visualizer)."},
 {3, L"Mic and camera dot. Orange while the microphone is in use, green for the camera; click it for the privacy settings."},
 {3, L"Short notices. \"Charging\", \"20% left\", \"10% left\" and \"Headphones\" appear beside the bar."},

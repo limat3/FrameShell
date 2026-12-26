@@ -138,7 +138,6 @@
 {L"cursorTrail", L"false"},
 {L"trailStyle", L"neon"},
 {L"trailLength", L"medium"},
-{L"shakeToFind", L"true"},
 {L"swAltTab", L"false"},
 {L"swThumbs", L"true"},
 {L"swWins", L"all"},

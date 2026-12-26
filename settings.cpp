@@ -74,6 +74,7 @@ static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bub
 static const Opt kVisColor[] = {{L"white", L"White"}, {L"rainbow", L"Rainbow"}, {L"wallpaper", L"Wallpaper colour"}};
 static const Opt kBuddy[] = {{L"orb", L"Glowing orb"}, {L"cat", L"Little cat"}, {L"robot", L"Tiny robot"}, {L"eyes", L"Just two eyes"}};
 static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
+static const Opt kSpeed3[] = {{L"fast", L"Fast"}, {L"medium", L"Medium"}, {L"slow", L"Slow"}};
 static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
 static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
@@ -123,6 +124,10 @@ static Field g_fields[] = {
     {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
+    {L"dockSize", L"Icon size", T_NUM, nullptr, 0, 0, 24, 64},
+    {L"dockSpacing", L"Space between icons", T_NUM, nullptr, 0, 0, 0, 32},
+    {L"dockZoom", L"Magnification % (0 = off)", T_NUM, nullptr, 0, 0, 0, 100},
+    {L"dockBounce", L"Icons jump when clicked", T_CHK, nullptr, 0, 0},
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
     {L"musicPlayer", L"Music player: middle-click play for search and songs", T_CHK, nullptr, 0, 11},
@@ -271,7 +276,7 @@ static Field g_fields[] = {
     {L"wallpaperFolder", L"Folder of pictures (or one picture)", T_TXT, nullptr, 0, 8},
     {L"wallpaperMinutes", L"Change every (minutes, 0 = manual)", T_NUM, nullptr, 0, 8, 0, 1440},
     {L"wallpaperTransition", L"Transition", T_CMB, OPTS(kTrans), 8},
-    {L"wallpaperMs", L"Transition time (ms)", T_NUM, nullptr, 0, 8, 100, 5000},
+    {L"wallpaperSpeed", L"Change speed", T_CMB, OPTS(kSpeed3), 8},
     {L"wallpaperShuffle", L"Shuffle the pictures", T_CHK, nullptr, 0, 8},
     {L"autoColors", L"Colours follow the wallpaper", T_CHK, nullptr, 0, 8},
     {L"vividText", L"Bright or dark text to suit the background", T_CHK, nullptr, 0, 8},
@@ -411,7 +416,7 @@ static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", 
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
-static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
+static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
@@ -419,7 +424,7 @@ static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimi
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
     L"#SHELF AND QUICK LOOK", L"showShelf", L"showDownloads", L"quickLook", L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
 static const PCWSTR kR7[] = {L"#ICONS", L"iconStyle", L"accentButtons", L"#ACTIVE APP", L"nameSpeed", L"#ACTIVITY BUBBLES", L"activeBarStyle", L"activeCharge", L"activeChargeColor", L"activeDownload", L"activeDownloadColor", L"activeCopy", L"activeCopyColor", L"activeBusy", L"activeBusyColor", L"activeBusyApps"};
-static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperMs",
+static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"wallpaperShuffle", L"wallpaperMinutes", L"#TRANSITION", L"wallpaperTransition", L"wallpaperSpeed",
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
@@ -630,7 +635,7 @@ static RECT LayPlace(int y) { return Dr(kR - 130, y + 7, kR - 14, y + 39); }
 static bool g_more[kPageCount];  // "More options" opened on that page, until the window closes
 static bool Fine(PCWSTR k) {
     for (PCWSTR n : {L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
-                     L"visGain", L"hotCornerDelayMs", L"wallpaperMs"})
+                     L"visGain", L"hotCornerDelayMs"})
         if (!wcscmp(k, n)) return true;
     return false;
 }

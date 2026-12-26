@@ -136,8 +136,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - wipe: Wipe
   - grow: Grow from the pointer
   - slide: Slide
-- wallpaperMs: 900
-  $name: Transition time in milliseconds
+- wallpaperSpeed: medium
+  $name: Wallpaper change speed
+  $options:
+  - fast: Fast
+  - medium: Medium
+  - slow: Slow
 - wallpaperShuffle: true
   $name: Shuffle the pictures
 - autoHide: false
@@ -308,6 +312,14 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - off: Off (apps stay on the bar)
   - left: At the left
   - bottom: At the bottom
+- dockSize: 40
+  $name: Dock icon size
+- dockSpacing: 8
+  $name: Space between dock icons
+- dockZoom: 55
+  $name: Dock magnification under the pointer, in percent (0 = off)
+- dockBounce: true
+  $name: Dock icons jump when clicked
 - dockStyle: full
   $name: Dock shape
   $options:
@@ -831,6 +843,8 @@ struct Settings {
     int trailStyle = 0;  // 0 neon, 1 rainbow, 2 lightning, 3 comet
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
+    int dockSize = 40, dockGap = 8, dockZoom = 55;
+    bool dockBounce = true;
     bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1093,6 +1107,8 @@ static PCWSTR LayoutName(Kind k) {
 static std::vector<Kind> g_comb;  // the buttons sharing one capsule, as in Ubuntu's top bar
 static bool g_combSet;          // chosen in Settings; else only the squeezed side bar has its pill
 static bool Combined(Kind k) { return std::find(g_comb.begin(), g_comb.end(), k) != g_comb.end(); }
+// Quick settings has every shown button, and a hidden one that is marked Combine: there, but not on the bar
+static bool InQs(bool show, Kind k) { return show || (g_combSet && Combined(k)); }
 static bool OpensQs(Kind k) { return k == K_WIFI || k == K_BT || k == K_BRI || k == K_VOL || k == K_MIC || k == K_BAT || k == K_DND || k == K_CAF; }
 static void LoadCombine() {
     g_comb.clear();
@@ -1157,6 +1173,10 @@ static void LoadSettings() {
         { const std::wstring d = StrSetting(L"dock"); g_s.dock = d == L"left" ? 1 : d == L"bottom" ? 2 : 0; }
         g_s.musicPlayer = Wh_GetIntSetting(L"musicPlayer") != 0;
         g_s.dockPlank = StrSetting(L"dockStyle") == L"plank";
+        g_s.dockSize = std::clamp((int)Wh_GetIntSetting(L"dockSize"), 24, 64);
+        g_s.dockGap = std::clamp((int)Wh_GetIntSetting(L"dockSpacing"), 0, 32);
+        g_s.dockZoom = std::clamp((int)Wh_GetIntSetting(L"dockZoom"), 0, 100);
+        g_s.dockBounce = Wh_GetIntSetting(L"dockBounce") != 0;
         if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
         g_s.barRight = g_s.barSide == 2;
         g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
@@ -1282,7 +1302,7 @@ static void LoadSettings() {
     g_s.wallFolder = StrSetting(L"wallpaperFolder");
     g_s.wallTrans = StrSetting(L"wallpaperTransition");
     g_s.wallMin = std::clamp((int)Wh_GetIntSetting(L"wallpaperMinutes"), 0, 1440);
-    g_s.wallMs = std::clamp((int)Wh_GetIntSetting(L"wallpaperMs"), 100, 5000);
+        { const std::wstring v = StrSetting(L"wallpaperSpeed"); g_s.wallMs = v == L"fast" ? 450 : v == L"slow" ? 1800 : 900; }
     g_s.wallShuffle = Wh_GetIntSetting(L"wallpaperShuffle") != 0;
     g_s.showMedia = Wh_GetIntSetting(L"showMedia") != 0;
     g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
@@ -4310,7 +4330,7 @@ static DWORD WINAPI WxThread(void* arg) {
 
 // Fetch when first needed, then every 30 minutes (a failed try is repeated after 2 minutes)
 static void WxTick(bool force = false) {
-    if (g_wxBusy || (!g_s.showWeather && !(g_s.wgOn && g_s.wgWx) && !force)) return;
+    if (g_wxBusy || (!InQs(g_s.showWeather, K_WEATHER) && !(g_s.wgOn && g_s.wgWx) && !force)) return;
     ULONGLONG now = GetTickCount64();
     bool stale = !g_wx.at || now - g_wx.at > 30ull * 60000;
     if (g_wx.failed && now - g_wxTry < 120000) stale = false;
@@ -8303,31 +8323,32 @@ static std::vector<Row> BuildRows() {
             add(R_TITLE, L"Quick settings");
             g_qs.clear();
             auto tile = [&](bool show, Kind k, std::wstring t, bool on, bool more = true) { if (show && InOrder(k)) g_qs.push_back({k, std::move(t), on, more}); };
-            tile(g_wifiHas && g_s.showWifi, K_WIFI, g_wifiOn && !g_wifiSsid.empty() ? g_wifiSsid : L"Wi-Fi", g_wifiRadio);
-            tile(g_btSeen && g_s.showBt, K_BT, L"Bluetooth", g_btOn);
-            tile(g_s.showDnd, K_DND, L"Do Not Disturb", g_dnd, false);
-            tile(g_s.showCaf, K_CAF, L"Caffeine", g_caffeine);
-            tile(g_s.showMic, K_MIC, L"Microphone", g_vol[1] >= 0 && !g_mute[1]);
-            tile(g_s.showPomo, K_POMO, L"Timer", g_phase != PH_IDLE && g_pRun);
-            tile(g_s.showGame, K_GAME, L"Gaming mode", g_game, false);
-            tile(g_s.showWall, K_WALL, L"Wallpapers", false, false);
-            if (g_s.showWeather) {
+            tile(g_wifiHas && InQs(g_s.showWifi, K_WIFI), K_WIFI, g_wifiOn && !g_wifiSsid.empty() ? g_wifiSsid : L"Wi-Fi", g_wifiRadio);
+            tile(g_btSeen && InQs(g_s.showBt, K_BT), K_BT, L"Bluetooth", g_btOn);
+            tile(InQs(g_s.showDnd, K_DND), K_DND, L"Do Not Disturb", g_dnd, false);
+            tile(InQs(g_s.showCaf, K_CAF), K_CAF, L"Caffeine", g_caffeine);
+            tile(InQs(g_s.showMic, K_MIC), K_MIC, L"Microphone", g_vol[1] >= 0 && !g_mute[1]);
+            tile(InQs(g_s.showPomo, K_POMO), K_POMO, L"Timer", g_phase != PH_IDLE && g_pRun);
+            tile(InQs(g_s.showGame, K_GAME), K_GAME, L"Gaming mode", g_game, false);
+            tile(InQs(g_s.showWall, K_WALL), K_WALL, L"Wallpapers", false, false);
+            if (InQs(g_s.showWeather, K_WEATHER)) {
                 const Wx w = WxGet();
                 swprintf_s(b, w.ok ? L"%d\xB0 outside" : L"Weather", (int)lroundf(WxTemp(w.t)));
                 tile(true, K_WEATHER, b, false);
             }
-            tile(g_s.showLaunch, K_LAUNCH, L"Quick launch", false);
+            tile(InQs(g_s.showLaunch, K_LAUNCH), K_LAUNCH, L"Quick launch", false);
             for (size_t i = 0; i < g_qs.size(); i += 2) add(R_TILES, L"").arg = (int)i;
-            if (g_s.showVol) { Row& s = add(R_SLIDER, L""); s.glyph = g_mute[0] ? L"\xE74F" : L"\xE767"; s.val = std::max(g_vol[0], 0.f); s.act = A_VOL; }
-            if (g_briOk && g_s.showBri) { Row& s = add(R_SLIDER, L""); s.glyph = L"\xE706"; s.val = std::max(g_bri, 0) / 100.f; s.act = A_BRI; }
+            if (InQs(g_s.showVol, K_VOL)) { Row& s = add(R_SLIDER, L""); s.glyph = g_mute[0] ? L"\xE74F" : L"\xE767"; s.val = std::max(g_vol[0], 0.f); s.act = A_VOL; }
+            if (g_vol[1] >= 0 && InQs(g_s.showMic, K_MIC)) { Row& s = add(R_SLIDER, L""); s.glyph = L"\xE720"; s.val = std::max(g_vol[1], 0.f); s.act = A_MIC; }
+            if (g_briOk && InQs(g_s.showBri, K_BRI)) { Row& s = add(R_SLIDER, L""); s.glyph = L"\xE706"; s.val = std::max(g_bri, 0) / 100.f; s.act = A_BRI; }
             if (g_mHas && g_s.showMedia) mediaCard();
-            if (g_s.showVol) {
+            if (InQs(g_s.showVol, K_VOL)) {
                 std::wstring dev = L"None";
                 for (auto& a : g_aud[0]) if (a.def) dev = a.name.size() > 18 ? a.name.substr(0, 17) + L"\x2026" : a.name;
                 Row& r = add(R_ITEM, L"Sound output", dev);
                 r.act = A_PANEL; r.arg = K_VOL;
             }
-            if (g_bat.present && g_s.showBat) {
+            if (g_bat.present && InQs(g_s.showBat, K_BAT)) {
                 swprintf_s(b, L"%d%%  %s", g_bat.pct, g_bat.charging ? L"charging" : g_bat.ac ? L"plugged in" : L"on battery");
                 Row& r = add(R_ITEM, L"Battery", b);
                 r.act = A_PANEL; r.arg = K_BAT;
@@ -9205,7 +9226,7 @@ static void RefreshPanelData(bool opening) {
         case K_APP: SampleApp(opening); break;
         case K_BAT: ReadBattery(true); break;
         case K_BRI: g_bri = Brightness(0); break;
-        case K_QS: if (opening) { g_qsHot = -1; if (g_briOk && g_s.showBri) g_bri = Brightness(0); ReadAudioDevs(0); } break;
+        case K_QS: if (opening) { g_qsHot = -1; if (g_briOk && InQs(g_s.showBri, K_BRI)) g_bri = Brightness(0); ReadAudioDevs(0); } break;
         case K_VOL: ReadAudioDevs(0); break;
         case K_MIC: ReadAudioDevs(1); break;
         case K_WIFI:
@@ -16789,7 +16810,16 @@ static float scale = 1, slide = 0;                  // slide: 0 shown, 1 hidden
 static bool full, strip, bottom, reserved;
 static ULONGLONG awayAt;
 static UINT interval;
-static const float kIcon = 40, kCell = 48, kThick = 56, kWin = 100;  // units at 96 dpi
+static float kIcon = 40, kCell = 48, kThick = 56, kWin = 110, kHop = 16, kZoom = .55f;  // units at 96 dpi, from the settings
+static void Measure() {
+    kIcon = (float)g_s.dockSize;
+    kCell = kIcon + g_s.dockGap;
+    kZoom = g_s.dockZoom / 100.f;
+    kThick = kIcon + 16;
+    kHop = kIcon * .4f;
+    kWin = kIcon * (1 + kZoom) + kHop + 22;  // room for a magnified, jumping icon
+}
+static bool Changed() { return kIcon != g_s.dockSize || kCell != g_s.dockSize + g_s.dockGap || kZoom != g_s.dockZoom / 100.f; }
 
 static void Tick();
 static void Stop() {
@@ -16822,7 +16852,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             const App* a = At(Along(l));
             if (!a) return 0;
             if (msg == WM_MBUTTONUP) { for (HWND x : a->wins) PostMessageW(x, WM_CLOSE, 0, 0); return 0; }
-            if (a->wins.empty()) launched[a->key] = GetTickCount64();
+            if (g_s.dockBounce) launched[a->key] = GetTickCount64();
             const App copy = *a;
             ClickApp(copy, false);
             Tick();
@@ -16864,6 +16894,7 @@ static void Start() {
     scale = std::max(GetDpiForSystem() / 96.f, 1.f);
     bottom = g_s.dock == 2;
     strip = !g_s.dockPlank;
+    Measure();
     st.edge = 9;
     st.rc = Place();
     st.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"FsDock", L"", WS_POPUP,
@@ -16899,9 +16930,9 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
     float start = strip && !bottom ? 10.f : (len - total) / 2;
     const float m = (bottom ? cur.x : cur.y) / scale;
     for (int i = 0; i < n; i++) {  // magnify: the nearer the pointer, the bigger
-        const float c = start + i * kCell + kCell / 2, f = over ? std::max(0.f, 1 - fabsf(m - c) / (2.4f * kCell)) : 0.f;
+        const float c = start + i * kCell + kCell / 2, f = over && kZoom > 0 ? std::max(0.f, 1 - fabsf(m - c) / (2.4f * kCell)) : 0.f;
         float& g = grow.try_emplace(g_apps[i].key, 1.f).first->second;
-        g += (1 + 0.55f * f * f * (3 - 2 * f) - g) * 0.35f;
+        g += (1 + kZoom * f * f * (3 - 2 * f) - g) * 0.35f;
         if (fabsf(g - 1) < .005f) g = 1;
         s[i] = g;
         extra += (g - 1) * kIcon;
@@ -16912,8 +16943,8 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
         rt->FillRectangle(r, bg);
     } else if (n) {
         const D2D1_RECT_F r = R(at - 8, 6, at + total + extra + 8, 6 + kThick);
-        rt->FillRoundedRectangle(D2D1::RoundedRect(r, 18, 18), bg);
-        rt->DrawRoundedRectangle(D2D1::RoundedRect(r, 18, 18), edge, 1);
+        rt->FillRoundedRectangle(D2D1::RoundedRect(r, kThick * .32f, kThick * .32f), bg);
+        rt->DrawRoundedRectangle(D2D1::RoundedRect(r, kThick * .32f, kThick * .32f), edge, 1);
     }
     cells.clear();
     const float base = strip ? 8.f : 14.f;
@@ -16924,8 +16955,12 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
         float hop = 0;
         auto it = launched.find(a.key);
         if (it != launched.end()) {
-            if (now - it->second > 6000 || (!a.wins.empty() && now - it->second > 700)) launched.erase(it);
-            else hop = 14 * fabsf(sinf((now - it->second) % 100000 * 3.14159f / 420));
+            const ULONGLONG age = now - it->second;
+            if (age > 6000 || (!a.wins.empty() && age >= 420)) launched.erase(it);  // ends on the ground
+            else {
+                const float t = (age % 420) / 420.f;
+                hop = kHop * 4 * t * (1 - t);  // thrown up and falling back
+            }
         }
         if (ID2D1Bitmap* b = IconBitmap(rt, a, icons))
             rt->DrawBitmap(b, R(at + gap / 2, base + hop, at + gap / 2 + z, base + hop + z), a.wins.empty() ? 0.85f : a.minimized ? 0.5f : 1.f);
@@ -16940,7 +16975,7 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
 }
 static void Tick() {
     if (!g_s.dock || !g_strips[0].hwnd) { Stop(); return; }
-    if (st.hwnd && (bottom != (g_s.dock == 2) || strip == g_s.dockPlank)) Stop();
+    if (st.hwnd && (bottom != (g_s.dock == 2) || strip == g_s.dockPlank || Changed())) Stop();
     if (!st.hwnd) Start();
     if (!st.hwnd) return;
     const ULONGLONG now = GetTickCount64();

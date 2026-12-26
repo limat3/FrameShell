@@ -6,6 +6,9 @@
 
 ## New
 
+- **Hidden but still in quick settings.** A button with Combine on and Visible off stays off the bar and appears inside quick settings.
+- **Dock like a Mac.** Set the icon size, the space between icons and the magnification, and icons jump when clicked.
+- **Microphone slider** in quick settings.
 - **Shake to find the pointer.** Shake the mouse and the pointer grows for a moment, as on a Mac.
 - **Music visualizer on the bar.** Its own spot that you can move in Positions; colour it white, rainbow or from the wallpaper (the colour applies to every visualizer).
 - **Mic and camera dot.** Orange while the microphone is in use, green for the camera; click it for the privacy settings.
@@ -17,6 +20,7 @@
 
 ## Changed
 
+- **Wallpaper change speed** is now Fast, Medium or Slow.
 - **A simpler cursor trail.** Four styles (neon, rainbow, lightning, comet) and a short, medium or long length. The other styles and the colour and thickness options are gone.
 - **A tidier settings menu.** The show/hide lists on Button options and Live buttons are gone (use Positions), fine-tuning sits under "More options", and the colour boxes appear only when colours do not follow the wallpaper.
 - **Wallpaper colours stay on.** Picking a theme or a saved look no longer switches "Colours follow the wallpaper" off; only you can.

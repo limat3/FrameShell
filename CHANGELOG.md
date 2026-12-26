@@ -8,6 +8,11 @@
 
 - **Music buttons missing from the bar.** Previous, play and next now always show. With a player that does not tell Windows what it is playing, they work like the keyboard's media keys.
 
+## Removed
+
+- **Dynamic Island.** The black pill at the top of the screen is gone. Meeting reminders arrive as ordinary notifications, and volume and brightness changes show the small on-screen bar again.
+- **Genie.** The minimise animation is gone; windows minimise the Windows way.
+
 # FrameShell v2.1.12
 
 ## New

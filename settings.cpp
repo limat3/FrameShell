@@ -74,7 +74,6 @@ static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bubble"}, {L"off", L"Off"}};
 
 static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
-static const Opt kGenie[] = {{L"off", L"Off (the Windows animation)"}, {L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
 static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
@@ -127,8 +126,6 @@ static Field g_fields[] = {
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
     {L"musicPlayer", L"Music player: the play button opens search and songs", T_CHK, nullptr, 0, 11},
-    {L"genie", L"Genie: minimised windows pour into their icon", T_CMB, OPTS(kGenie), 0},
-    {L"island", L"Dynamic Island (music, volume, brightness, timers, battery)", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},
     {L"showShelf", L"Search button: Shelf tab (send files to your phone with LocalSend)", T_CHK, nullptr, 0, 11},
@@ -414,9 +411,9 @@ static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", 
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
-static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#MINIMISE ANIMATION", L"genie"};
+static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
-    L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock", L"#DYNAMIC ISLAND", L"island"};
+    L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",

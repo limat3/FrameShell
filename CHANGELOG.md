@@ -7,6 +7,7 @@
 
 ## New
 
+- **LiMaT favorite.** A ready-made theme with the maker's full setup: look, buttons and their places, gestures, corners, window switcher and widget. "The look you had before" brings all of yours back.
 - **Click the island** for what it shows: the timer's controls, the music window, the battery panel, or your Downloads folder.
 - **The island.** A pill beside the clock fills while something is going on: charging, a download or copy, the song, a timer.
 - **Drop files on the LocalSend button** and the shelf opens with them, ready to send.

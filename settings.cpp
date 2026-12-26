@@ -449,7 +449,7 @@ static PCWSTR kPageDesc[] = {
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
     L"Every release and what it added, newest first",
-    L"One click changes the bar, frame, icons and colours together. Your clock style, pinned apps, buttons and wallpaper stay",
+    L"One click changes the bar, frame, icons and colours together. Only LiMaT favorite also sets buttons, gestures and the widget",
     L"Your apps in a dock of their own, at the left or the bottom",
     L"Where each item sits. Arrows change the order. On a side bar, Left is the top and Right the bottom"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
@@ -1325,6 +1325,30 @@ static const WCHAR kLookBase[] =
     L"appsPos=start;qsPos=end;clockPos=end;widgetColors=wallpaper;fontName=match;widgetFont=";
 struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {
+    {L"LiMaT favorite", L"Full setup",  // the maker's own: also the buttons, positions, gestures, switcher and widget; nothing private, no files or folders
+     L"theme=custom;backgroundColor=#1E1E22;accentColor=#E8E8EA;textColor=#FFFFFF;barSide=top;barWidth=28;otherScreens=true;otherStyle=same;otherDots=true;"
+     L"otherApps=true;otherClock=true;frameWidth=0;cornerRadius=0;iconSize=18;iconStyle=macos;showCpu=false;showRam=false;showDisk=false;showTemp=true;"
+     L"showWatt=true;hyprCpu=false;hyprRam=false;hyprBattery=false;hyprDisk=false;showNet=true;showWeather=false;dock=off;dockStyle=plank;dockSize=24;"
+     L"dockSpacing=10;dockZoom=31;dockBounce=true;localSendButton=true;localSendStart=true;musicPlayer=true;quickLook=true;showDownloads=true;showShelf=true;"
+     L"showLaunch=true;liveStyle=number;liveRate=1;netUnit=bytes;weatherUnit=c;gestOn=true;gestWin=true;gestSens=medium;g3Tap=middleclick;g3Left=switcher;"
+     L"g3Right=switcher;g3Up=activities;g3Down=desktop;g4Tap=playpause;g4Left=meeting;g4Right=focus;g4Up=volup;g4Down=voldown;swAltTab=true;swStyle=spotlight;"
+     L"swAltSame=true;swAltStyle=carousel;swSpeed=normal;swThumbs=true;swWins=all;autoHide=false;smartHide=false;hideOnDesktop=false;buttonSize=24;"
+     L"barOpacity=100;fontName=match;hideTaskbar=true;showClock=true;clockPos=end;barStyle=solid;widgetOn=true;widgetStyle=bigclock;widgetSeconds=false;"
+     L"widgetSong=false;widgetPins=true;widgetStatus=true;widgetWeather=true;widgetColors=wallpaper;widgetFont=;widgetOutline=true;visWidget=true;visGain=100;"
+     L"showVisualizer=true;visColor=rainbow;showPrivacy=true;showNotices=true;islandAccent=true;islandFloat=false;hyprApps=true;appsPos=start;qsPos=end;"
+     L"squeezeBar=false;meetingPos=center;searchButton=icon;clock24h=false;clockAmPm=false;clockSeconds=false;clockShowDay=true;clockShowDate=true;"
+     L"clockDateFormat=dd_mm;showMedia=true;showCaffeine=false;showMic=true;showVolume=true;showBrightness=true;showBluetooth=false;showWifi=true;"
+     L"showBattery=true;hotCornerTopLeft=activities;hotCornerTopRight=meetings;hotCornerBottomLeft=start;hotCornerBottomRight=desktop;hotCornerDelayMs=150;"
+     L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
+     L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=false;"
+     L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
+     L"pomodoroDnd=false;showDoNotDisturb=false;showMeeting=false;meetingNotify=true;meetingLeadMin=10;soundTheme=soft;soundVolume=60;typeSound=true;"
+     L"spotlightHotkey=true;activityIsland=true;activeCharge=true;activeDownload=true;activeCopy=true;activeMusic=true;activeTimer=true;wallpaperOn=true;"
+     L"wallpaperMinutes=1440;wallpaperTransition=grow;wallpaperSpeed=medium;wallpaperShuffle=true;autoColors=true;vividText=true;glassEffect=clear;"
+     L"glassBlur=50;glassTint=30;glassEdge=20;cursorTrail=true;trailStyle=comet;trailLength=medium;settingsDark=false;lowResource=false;showBuddy=true;"
+     L"buddyStyle=orb;buddyEffect=next;"
+     L"barLayout=workspaces:s,localsend:s,launch:s,search:s,apps:s,buddy:c,clock:c,meeting:c,privacy:c,media:c,visualizer:c,tray:e,temp:e,net:e,power:e,gaming:e,wallpaper:e,pomodoro:e,dnd:e,caffeine:e,cpu:e,ram:e,disk:e,bluetooth:e,wifi:e,volume:e,mic:e,brightness:e,battery:e,weather:e;"
+     L"combine=wifi,volume,battery,meeting,wallpaper,caffeine,dnd,cpu,ram,disk,mic,brightness,weather,pomodoro,gaming,bluetooth"},
     {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
     {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},
@@ -1335,8 +1359,7 @@ static const Theme kThemes[] = {
     {L"Neon", L"Dark glass, bright glow", L"barSide=left;barWidth=52;frameWidth=4;cornerRadius=22;iconSize=28;buttonSize=34;iconStyle=phosphor;backgroundColor=#0A0A18;accentColor=#00F5D4;glassEffect=frosted;glassTint=75;glassEdge=80;widgetColors=accent"}};
 
 typedef std::vector<std::pair<std::wstring, std::wstring>> Look;
-static Look ParseLook(const std::wstring& t) {  // a later value replaces an earlier one; a name that is not part of a look is left out
-    static const std::wstring base = std::wstring(L";") + kLookBase;
+static Look ParseLook(const std::wstring& t) {  // a later value replaces an earlier one; a name that is not a setting is left out
     Look o;
     for (size_t p = 0; p < t.size();) {
         size_t e = std::min(t.find(L';', p), t.size()), q = t.find(L'=', p);
@@ -1344,7 +1367,7 @@ static Look ParseLook(const std::wstring& t) {  // a later value replaces an ear
             const std::wstring k = t.substr(p, q - p), v = t.substr(q + 1, e - q - 1);
             auto it = std::find_if(o.begin(), o.end(), [&](auto& x) { return x.first == k; });
             if (it != o.end()) it->second = v;
-            else if (base.find(L";" + k + L"=") != std::wstring::npos) o.push_back({k, v});
+            else if (FieldIdx(k.c_str()) >= 0) o.push_back({k, v});
         }
         p = e + 1;
     }
@@ -1357,9 +1380,9 @@ static std::wstring FieldNow(const Field& f) {  // what is typed or picked now, 
     GetWindowTextW(f.edit, b, ARRAYSIZE(b));
     return b;
 }
-static std::wstring LookNow() {
+static std::wstring LookNow(const Look& l = ParseLook(kLookBase)) {  // the settings that l names, as they are now
     std::wstring o;
-    for (auto& [k, v] : ParseLook(kLookBase)) if (int f = FieldIdx(k.c_str()); f >= 0) o += (o.empty() ? L"" : L";") + k + L"=" + FieldNow(g_fields[f]);
+    for (auto& [k, v] : l) if (int f = FieldIdx(k.c_str()); f >= 0) o += (o.empty() ? L"" : L";") + k + L"=" + FieldNow(g_fields[f]);
     return o;
 }
 static bool IsNow(const Look& l) {
@@ -1374,7 +1397,7 @@ static std::vector<Card> g_cards;
 static void ScrollCards(int by) { for (auto& c : g_cards) c.y -= by; }
 static std::wstring LookKey(int i) { return i < 0 ? L"before" : L"look" + std::to_wstring(i + 1); }
 static Look LoadLook(int i) {
-    WCHAR b[2048];
+    WCHAR b[8192];
     GetPrivateProfileStringW(L"looks", LookKey(i).c_str(), L"", b, ARRAYSIZE(b), ShimIni().c_str());
     Look l = ParseLook(b);
     if (!l.empty() && std::none_of(l.begin(), l.end(), [](auto& x) { return x.first == L"islandFloat"; })) l.push_back({L"islandFloat", L"false"});  // saved before there was a choice
@@ -1406,6 +1429,7 @@ static int LayoutCards(int y) {  // fills g_cards and the headings; returns wher
     int n = 0;
     for (int i = 0; i < kMyLooks; i++) if (Look l = LoadLook(i); !l.empty()) { put(mine, C_MINE, i, L"My look " + std::to_wstring(i + 1), l); n++; }
     if (n < kMyLooks) mine.push_back({C_ADD, 0, 0, 0, L"Save the look I have now", {}, false});
+    for (auto* a : {&ready, &mine}) for (auto& c : *a) if (c.now) for (auto* b : {&ready, &mine}) for (auto& d : *b) if (d.look.size() < c.look.size()) d.now = false;  // a full setup outranks the plain look inside it
     head(L"READY-MADE");
     row(ready);
     y += 8;
@@ -1416,13 +1440,20 @@ static int LayoutCards(int y) {  // fills g_cards and the headings; returns wher
 static void UseLook(const Look& l) {
     bool known = false;  // a look that is kept nowhere is remembered, so there is always a way back
     for (auto& c : g_cards) known |= c.now;
-    if (!known) StoreLook(-1, LookNow().c_str());
+    if (!known) StoreLook(-1, LookNow(l).c_str());
+    else if (const Look plain = ParseLook(kLookBase); l.size() > plain.size() && std::none_of(g_cards.begin(), g_cards.end(), [&](auto& c) { return c.now && c.look.size() >= l.size(); })) {
+        std::wstring b = LookNow(l);  // a full setup also changes what a plain look does not keep: remember those, and the look already kept
+        const Look old = LoadLook(-1);
+        for (auto& [k, v] : old) if (std::any_of(plain.begin(), plain.end(), [&](auto& x) { return x.first == k; })) b += L";" + k + L"=" + v;
+        StoreLook(-1, b.c_str());
+    }
     for (auto& [k, v] : l) if (int f = FieldIdx(k.c_str()); f >= 0) {
         g_fields[f].val = v;
         if (g_fields[f].edit) SetWindowTextW(g_fields[f].edit, v.c_str());
     }
     SaveSettings();
     BuildItems();
+    ApplyLook();  // a full setup can switch dark mode
 }
 static void CardClick(int i, int x, int y) {
     const Card c = g_cards[i];

@@ -3,6 +3,7 @@
 {3, L"Menus in quick settings open where quick settings is, with a way back. They used to appear off to one side."},
 {3, L"Songs not listed. The music player now lists every song in your folders as soon as it opens, without typing."},
 {2, L"New"},
+{3, L"LiMaT favorite. A ready-made theme with the maker's full setup: look, buttons and their places, gestures, corners, window switcher and widget. \"The look you had before\" brings all of yours back."},
 {3, L"Click the island for what it shows: the timer's controls, the music window, the battery panel, or your Downloads folder."},
 {3, L"The island. A pill beside the clock fills while something is going on: charging, a download or copy, the song, a timer."},
 {3, L"Drop files on the LocalSend button and the shelf opens with them, ready to send."},

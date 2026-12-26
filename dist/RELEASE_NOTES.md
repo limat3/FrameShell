@@ -24,6 +24,7 @@
 
 ## Changed
 
+- **Smoother live buttons.** The ring gauge is thicker and coloured by the load, and glides to each new value. The icon-only look has a soft wash of colour that blends from green to amber to red.
 - **Wallpaper change speed** is now Fast, Medium or Slow.
 - **A simpler cursor trail.** Four styles (neon, rainbow, lightning, comet) and a short, medium or long length. The other styles and the colour and thickness options are gone.
 - **A tidier settings menu.** The show/hide lists on Button options and Live buttons are gone (use Positions), fine-tuning sits under "More options", and the colour boxes appear only when colours do not follow the wallpaper.

@@ -18,6 +18,7 @@
 {3, L"Put every button where you like. Settings, Buttons, Positions lists each button, the apps, search, workspace dots and clock. Move each to the left, middle or right, change the order with the arrows, or hide it. Themes change the look and keep your places."},
 {3, L"Your music folders. The folder button in the music player adds folders to search, several at once. Click one in the list to remove it."},
 {2, L"Changed"},
+{3, L"Smoother live buttons. The ring gauge is thicker and coloured by the load, and glides to each new value. The icon-only look has a soft wash of colour that blends from green to amber to red."},
 {3, L"Wallpaper change speed is now Fast, Medium or Slow."},
 {3, L"A simpler cursor trail. Four styles (neon, rainbow, lightning, comet) and a short, medium or long length. The other styles and the colour and thickness options are gone."},
 {3, L"A tidier settings menu. The show/hide lists on Button options and Live buttons are gone (use Positions), fine-tuning sits under \"More options\", and the colour boxes appear only when colours do not follow the wallpaper."},

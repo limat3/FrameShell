@@ -4289,11 +4289,14 @@ static float LiveFrac(Kind k) {
     if (k == K_WEATHER) return std::clamp((WxTemp(WxGet().t) - (g_s.wxF ? 14.f : -10.f)) / (g_s.wxF ? 90.f : 50.f), 0.f, 1.f);
     return 0;
 }
-// the tint of the icon-only style
+static float LiveEased(Kind k);  // LiveFrac, gliding there on a spring
+// the tint of the icon-only style and the ring
 static D2D1_COLOR_F LiveTint(Kind k) {
     if (k == K_CPU || k == K_RAM || k == K_DISK || k == K_TEMP) {
-        const float l = 100 * LiveFrac(k) - (k == K_DISK || k == K_RAM ? 10 : 0);  // a disk or memory at 65 % is nothing to look at
-        return l < 60 ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : l < 85 ? D2D1::ColorF(1.f, 0.78f, 0.28f) : D2D1::ColorF(1.f, 0.42f, 0.42f);
+        const float l = 100 * LiveEased(k) - (k == K_DISK || k == K_RAM ? 10 : 0);  // a disk or memory at 65 % is nothing to look at
+        auto mix = [](D2D1_COLOR_F a, D2D1_COLOR_F b, float t) { t = std::clamp(t, 0.f, 1.f); return D2D1::ColorF(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t); };
+        const D2D1_COLOR_F green = D2D1::ColorF(0.45f, 0.90f, 0.55f), amber = D2D1::ColorF(1.f, 0.78f, 0.28f), red = D2D1::ColorF(1.f, 0.42f, 0.42f);
+        return l < 70 ? mix(green, amber, (l - 45) / 25) : mix(amber, red, (l - 75) / 20);  // one colour runs into the next
     }
     if (k == K_NET) return g_netDn + g_netUp > 10240 ? g_s.accent : g_s.text;
     if (k == K_WATT) return D2D1::ColorF(1.f, 0.78f, 0.28f);
@@ -4456,16 +4459,36 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         Rel(g);
     };
     if (IsLiveKind(k) && g_s.liveStyle == 2) {  // ring gauge: the ring fills with the load, the number sits inside
-        const float frac = LiveFrac(k), r = 11;
-        br->SetOpacity(0.28f);
-        rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), br, w, ss);
+        const float frac = LiveEased(k), r = 12, rw = 2.6f;  // a thick ring with round ends, coloured by the load
+        br->SetOpacity(0.2f);
+        rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), br, rw, ss);
         br->SetOpacity(1);
-        if (frac >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), br, w, ss);
-        else if (frac > 0.01f) arc(0, 0, r, -90, -90 + 360 * frac);
+        ID2D1SolidColorBrush* rc = nullptr;
+        rt->CreateSolidColorBrush(Ink(LiveTint(k), 3), &rc);
+        ID2D1PathGeometry* g = nullptr;
+        ID2D1GeometrySink* sk = nullptr;
+        if (rc && frac >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(P(0, 0), r, r), rc, rw, ss);
+        else if (rc && frac > 0.01f && SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&sk))) {
+            const float a1 = (360 * frac - 90) * 3.14159265f / 180;
+            sk->BeginFigure(P(0, -r), D2D1_FIGURE_BEGIN_HOLLOW);
+            sk->AddArc(D2D1::ArcSegment(P(r * cosf(a1), r * sinf(a1)), D2D1::SizeF(r, r), 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, frac > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+            sk->EndFigure(D2D1_FIGURE_END_OPEN);
+            sk->Close();
+            rt->DrawGeometry(g, rc, rw, ss);
+        }
+        Rel(sk);
+        Rel(g);
+        Rel(rc);
         WCHAR t[16] = L"";
         LiveLabel(k, t, ARRAYSIZE(t));
         if (size_t n = wcslen(t); n && t[n - 1] == L'%') t[n - 1] = 0;
-        if (IDWriteTextFormat* tf = NumFmt(); tf && t[0]) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
+        if (IDWriteTextFormat* tf = NumFmt(); tf && t[0]) {
+            D2D1_MATRIX_3X2_F old;
+            rt->GetTransform(&old);
+            if (wcslen(t) > 2) rt->SetTransform(D2D1::Matrix3x2F::Scale(.82f, .82f, P(0, 0)) * old);  // a long network speed stays inside
+            rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 14, cy - 8, cx + 14, cy + 8), br);
+            rt->SetTransform(old);
+        }
         return;
     }
     switch (k) {
@@ -4587,6 +4610,8 @@ static float Track(Anim& a, float target) {
     if (!a.init) { a.init = true; a.x = target; }  // a new item starts in place
     return a.x;
 }
+static std::map<Kind, Anim> g_liveA;  // the load each live button shows, in percent
+static float LiveEased(Kind k) { return std::clamp(Track(g_liveA[k], std::round(100 * LiveFrac(k))) / 100, 0.f, 1.f); }
 
 static bool SpringAnim(Anim& a, float dt) {
     const float k = 520.f, c = 2 * sqrtf(k) * 0.92f;
@@ -4605,6 +4630,7 @@ static bool StepAnims(float dt) {
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_deskA, dt);
     for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
+    for (auto& [key, a] : g_liveA) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_nameLen, dt * 300.f / std::max(g_s.nameMorphMs, 1)) | g_nameSliding;  // the gap keeps pace with the name
     return moving;
 }
@@ -4614,6 +4640,7 @@ static bool AnimsUnsettled() {
     for (auto& [key, a] : g_ay) if (un(a)) return true;
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
+    for (auto& [key, a] : g_liveA) if (un(a)) return true;
     return un(g_deskA) || un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
@@ -5660,7 +5687,11 @@ static void DrawStrip(Strip& st) {
                 float s = std::min(1.f, btn / 28.f);  // small buttons (menu-bar size) shrink the icon around its centre
                 rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s, D2D1::Point2F((r.left + r.right) / 2, (r.top + r.bottom) / 2)) * old);
                 ID2D1SolidColorBrush* lt = nullptr;  // "icon only" style: tinted by load / weather
-                if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) rt->CreateSolidColorBrush(Ink(LiveTint(b.k), 4.5f), &lt);
+                if (!filled && IsLiveKind(b.k) && g_s.liveStyle == 1) {
+                    const D2D1_COLOR_F tc = LiveTint(b.k);
+                    Tint(rt, r, tc, .2f, (r.bottom - r.top) / 2);  // a soft wash of the same colour behind
+                    rt->CreateSolidColorBrush(Ink(tc, 4.5f), &lt);
+                }
                 MacIcon(rt, b.k, r, lt ? (ID2D1Brush*)lt : col, muted, g_bat.pct, g_bat.charging);
                 Rel(lt);
                 rt->SetTransform(old);

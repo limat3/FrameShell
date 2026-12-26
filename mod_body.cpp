@@ -152,6 +152,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Hide the bar on the empty desktop (no app windows); it comes back as soon as an app window is open, or when the pointer touches its edge
 - smartHide: false
   $name: Smart hide - show the bar only on the empty desktop (all apps minimized); the pointer at its edge still reveals it
+- combine: ""
+  $name: Buttons inside one combined button (made in Settings; empty = only a squeezed side bar has one; off = never)
 - barLayout: ""
   $name: Where every item sits (made in Settings; empty = the places below)
 - buttonOrder: "battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"
@@ -1123,7 +1125,24 @@ static PCWSTR LayoutName(Kind k) {
     for (auto& n : kBtnNames) if (n.k == k) return n.name;
     return L"";
 }
+static std::vector<Kind> g_comb;  // the buttons sharing one capsule, as in Ubuntu's top bar
+static bool g_combSet;          // chosen in Settings; else only the squeezed side bar has its pill
+static bool Combined(Kind k) { return std::find(g_comb.begin(), g_comb.end(), k) != g_comb.end(); }
+static bool OpensQs(Kind k) { return k == K_WIFI || k == K_BT || k == K_BRI || k == K_VOL || k == K_MIC || k == K_BAT || k == K_DND || k == K_CAF; }
+static void LoadCombine() {
+    g_comb.clear();
+    const std::wstring list = StrSetting(L"combine").c_str();
+    g_combSet = !list.empty();
+    std::wstring word;
+    for (WCHAR c : list + L",")
+        if (c != L',' && c != L' ') word += (WCHAR)towlower(c);
+        else {
+            for (auto& n : kBtnNames) if (word == n.name && n.k != K_MEDIA) g_comb.push_back(n.k);  // the music buttons have a capsule already
+            word.clear();
+        }
+}
 static void LoadLayout() {
+    LoadCombine();
     g_layout.clear();
     g_layoutBase = StrSetting(L"barLayout");
     std::vector<WCHAR> over(1024, 0), base(1024, 0);  // a Shift+drag on the bar lasts until the list is changed in Settings
@@ -5960,13 +5979,16 @@ static void DrawStrip(Strip& st) {
         float pillLen = 0;
         const bool batNum = batMac || !g_s.macIcons;  // the other battery styles show their own number
         const float pSlot = std::min(btn, 26.f), pBat = std::min(btn, 30.f) + (batNum ? 13.f : 0.f);
-        if (g_s.squeeze && !hz && !mini) {
+        if (g_s.squeeze && !hz && !mini && !g_combSet) {
             for (Kind k : {K_WIFI, K_VOL, K_BAT}) for (auto& b : btns) if (b.k == k && b.show && InOrder(k)) pill[pillN++] = &b;
             if (!pillN) for (auto& b : btns) if (b.k == K_VOL) pill[pillN++] = &b;  // the way into the flyout is always there
             for (auto& b : btns) if (QsFolds(b.k)) b.show = false;
             pillLen = 10;
             for (int i = 0; i < pillN; i++) pillLen += pill[i]->k == K_BAT ? pBat : pSlot;
         }
+        // a squeezed side bar with a chosen list still keeps its other switches in the flyout, as long as something on the bar opens it
+        if (g_s.squeeze && !hz && !mini && g_combSet && (Combined(K_WIFI) || Combined(K_VOL) || Combined(K_BAT)))
+            for (auto& b : btns) if (QsFolds(b.k) && !Combined(b.k) && b.k != K_WIFI && b.k != K_VOL && b.k != K_BAT && b.k != K_MEDIA && b.k != K_MEDPREV && b.k != K_MEDNEXT) b.show = false;
         int ai = -1;  // the active app: its name opens a gap after its icon
         const bool docked = g_s.dock && !mini;  // the apps are in the dock, not here
         for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
@@ -6019,7 +6041,7 @@ static void DrawStrip(Strip& st) {
         // The bar is a row of blocks in three places: start, centre, end. Every button is a block too.
         // t: A apps, S search, C clock, P desktop dots, V volume bar, H gauges, Q a button, M the Meetings button, L a docked live button
         enum { W_BTN, W_PIN, W_BUBBLES, W_PILL };
-        struct Blk { char t; float len, at; int what; const Btn* b; int pin; };
+        struct Blk { char t; float len, at; int what; const Btn* b; int pin; float lead; bool comb; };
         Blk bA{'A', aLen}, bS{'S', sSlot}, bC{'C', clockLen}, bP{'P', pLen}, bV{'V', vLen}, bH{'H', hLen};
         std::deque<Blk> slots;  // the buttons' blocks; a deque: the pointers into it stay good
         std::vector<Blk*> seq[3];
@@ -6079,6 +6101,21 @@ static void DrawStrip(Strip& st) {
             }
             place(bH, 2);
         }
+        if (!mini && !g_comb.empty())  // the chosen buttons of each place come together, where the first of them is, without gaps
+            for (int r = 0; r < 3; r++) {
+                std::vector<Blk*> in, rest;
+                size_t first = 0;
+                for (Blk* o : seq[r])
+                    if (o->what == W_BTN && o->b && Combined(o->b->k)) { if (in.empty()) first = rest.size(); in.push_back(o); }
+                    else rest.push_back(o);
+                if (in.empty()) continue;
+                for (Blk* o : in) { o->comb = true; o->len -= gap; }
+                in.front()->lead = gap / 2 + 4;
+                in.front()->len += gap / 2 + 4;
+                in.back()->len += gap / 2 + 4;
+                rest.insert(rest.begin() + first, in.begin(), in.end());
+                seq[r] = std::move(rest);
+            }
         auto gapBetween = [](const Blk& from, const Blk& to) {
             if (from.t == 'S' && to.t == 'A') return 0.f;  // the search button's room already holds its gap
             if ((from.t == 'Q' && (to.t == 'Q' || to.t == 'C')) || (from.t == 'L' && to.t == 'L')) return 0.f;  // so does a button's
@@ -6291,6 +6328,13 @@ static void DrawStrip(Strip& st) {
                 m += bat ? pBat : pSlot;
             }
         }
+        for (int r = 0; r < 3; r++) {  // the combined button's capsule, under its icons
+            float a = -1, b = 0;
+            for (const Blk* o : seq[r]) if (o->comb) { if (a < 0) a = o->at + gap / 2; b = o->at + o->len - gap / 2; }
+            if (a < 0) continue;
+            const D2D1_RECT_F cap = Rc(a, 4, b, B - 4);
+            Tint(rt, cap, discs && !onAcc ? g_s.accent : g_s.text, discs && !onAcc ? 0.24f : 0.1f, std::min((B - 8) / 2, 14.f));
+        }
         for (auto sl = slots.rbegin(); sl != slots.rend(); ++sl) {  // last first: next is drawn before play, which shares its capsule
             if (sl->what != W_BTN) continue;
             Btn b = *sl->b;
@@ -6298,7 +6342,7 @@ static void DrawStrip(Strip& st) {
             const bool batPc = b.k == K_BAT && batMac;
             const float tl = bh - btn;
             if (tl <= 0) b.label = nullptr;  // the other battery styles show their own number
-            y = sl->at;
+            y = sl->at + sl->lead;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
@@ -6306,7 +6350,7 @@ static void DrawStrip(Strip& st) {
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
             bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
                           b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI;  // brightness is always on
-            bool filled = discs && toggle && b.on;
+            bool filled = discs && toggle && b.on && !sl->comb;
             if (discs) {
                 float ds = std::min(btn, bh) - 2, dcy = y + bh / 2;
                 D2D1_RECT_F dr = b.label ? rf : Rc(dcy - ds / 2, cx - ds / 2, dcy + ds / 2, cx + ds / 2);
@@ -6317,7 +6361,7 @@ static void DrawStrip(Strip& st) {
                     Tint(rt, cap, onAcc ? g_s.text : g_s.accent, onAcc ? 0.1f : 0.24f, rad);  // clearly visible, like the clock pill
                 }
                 if (filled) Tint(rt, dr, onAcc ? g_s.text : g_s.accent, onAcc ? 0.24f : 0.95f, rad);  // on an accent island: the soft pill the active app has
-                else if (!toggle && !media3 && b.k != K_BAT && !b.label) Tint(rt, dr, g_s.text, 0.08f, rad);  // the battery and the live numbers stand free, as on a Mac
+                else if (!toggle && !media3 && b.k != K_BAT && !b.label && !sl->comb) Tint(rt, dr, g_s.text, 0.08f, rad);  // the battery and the live numbers stand free, as on a Mac
                 if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
@@ -18341,8 +18385,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LAUNCH) {
                     LaunchRun(false);
                 } else if (m == WM_LBUTTONUP && hit.kind != K_APP) {
-                    // Every other button opens its flyout beside the sidebar
-                    TogglePanelD(hit.kind, HitAnchor(hit.r), false);
+                    // Every other button opens its flyout beside the sidebar; the switches in the combined button share one
+                    TogglePanelD(Combined(hit.kind) && OpensQs(hit.kind) ? K_QS : hit.kind, HitAnchor(hit.r), false);
                 } else if (m == WM_MBUTTONUP) {  // middle click: toggle mute / radio
                     if (hit.kind == K_VOL || hit.kind == K_MIC || hit.kind == K_QS) { AudioAct(hit.kind == K_MIC, 0); ReadAudio(); }
                     else if (hit.kind == K_WIFI) ToggleWifi();

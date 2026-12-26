@@ -187,7 +187,7 @@ static Field g_fields[] = {
     {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
     {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 14},
     {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 14},
-    {L"squeezeBar", L"Bar at the side: quick settings in one button", T_CHK, nullptr, 0, 1},
+    {L"squeezeBar", L"Bar at the side: quick settings in one button", T_CHK, nullptr, 0, 14},
     {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 14},
     {L"searchButton", L"Search button before the apps", T_CMB, OPTS(kSearchBtn), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
@@ -301,6 +301,7 @@ static Field g_fields[] = {
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
     {L"barLayout", L"Positions on the bar", T_LAY, nullptr, 0, 14},  // the list on the Positions page
+    {L"combine", L"Combined button (like Ubuntu): one capsule on every bar", T_LAY, nullptr, 0, 14},  // its switch, and the rows' Combine
     {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
 };
 static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
@@ -409,7 +410,7 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"squeezeBar", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
@@ -586,6 +587,37 @@ static void LayShow(const LayName& n) {  // flip the setting that shows the item
     if (!wcscmp(n.show, L"searchButton")) v = v == L"off" ? L"icon" : L"off";
     else v = v == L"true" ? L"false" : L"true";
 }
+// The buttons in the combined button now. Nothing chosen yet: a squeezed side bar has Wi-Fi, volume and battery in one.
+static std::vector<std::wstring> CombNow() {
+    const std::wstring v = g_fields[FieldIdx(L"combine")].val, side = g_fields[FieldIdx(L"barSide")].val;
+    if (v == L"off") return {};
+    if (!v.empty()) return Split(v);
+    if ((side == L"left" || side == L"right") && g_fields[FieldIdx(L"squeezeBar")].val == L"true") return {L"wifi", L"volume", L"battery"};
+    return {};
+}
+static void CombSave(const std::vector<std::wstring>& list) {
+    std::wstring s;
+    for (auto& w : list) s += (s.empty() ? L"" : L",") + w;
+    g_fields[FieldIdx(L"combine")].val = s.empty() ? L"off" : s;
+    Dirty();
+}
+static void CombFlip(PCWSTR name) {
+    auto list = CombNow();
+    if (auto it = std::find(list.begin(), list.end(), name); it != list.end()) list.erase(it);
+    else list.push_back(name);
+    CombSave(list);
+}
+static bool CombHas(PCWSTR name) {
+    const auto list = CombNow();
+    return std::find(list.begin(), list.end(), name) != list.end();
+}
+static bool CanCombine(int n) { return n < kLayButtons && wcscmp(kLayNames[n].name, L"media"); }
+static RECT CombSwitch(int y) { return Dr(kR - 342, y + 12, kR - 302, y + 34); }
+static void Switch(HDC dc, RECT c, bool on) {
+    RRX(dc, c, 13, on ? kAccent : kOff);
+    const int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
+    RRX(dc, RECT{x, c.top + Sc(3), x + d, c.top + Sc(3) + d}, 20, RGB(255, 255, 255));
+}
 static void LayMove(int row, int by) {  // one step; past the last of its place it joins the next place
     const int to = row + by;
     if (to < 0 || to >= (int)g_lay.size()) {
@@ -628,6 +660,8 @@ static void BuildItems() {
         if (g_page == 21) {
             LoadLay();
             const int lf = FieldIdx(L"barLayout");
+            g_items.push_back({FieldIdx(L"combine"), nullptr, y, 5});
+            y += kRowStep + 10;
             for (int i = 0; i < (int)g_lay.size(); i++) { g_items.push_back({lf, nullptr, y, 4, i}); y += kRowStep; }
         }
         for (auto& pl : kLay) {
@@ -868,7 +902,7 @@ static void Paint(HDC dc, int W, int H) {
     for (size_t a = 0; a < g_items.size();) {  // each run of settings is one rounded card, with a hairline between the rows
         if (g_items[a].f < 0) { a++; continue; }
         size_t b = a;
-        while (b + 1 < g_items.size() && g_items[b + 1].f >= 0) b++;
+        while (b + 1 < g_items.size() && g_items[b + 1].f >= 0 && g_items[a].kind != 5) b++;  // the master switch is a card of its own
         const RECT card = Dr(kL, g_items[a].y, kR, g_items[b].y + kRowH);
         RRX(dc, card, 12, kPanel);
         if (g_hoverRow >= (int)a && g_hoverRow <= (int)b) {  // the row under the pointer, square where it meets its neighbours
@@ -893,6 +927,11 @@ static void Paint(HDC dc, int W, int H) {
             DrawTextW(dc, it.head, -1, &r, DT_LEFT | DT_WORDBREAK);
             continue;
         }
+        if (it.kind == 5) {
+            Txt(dc, g_fields[it.f].label, Dr(kL + 16, it.y, kR - 70, it.y + kRowH), kText, g_font);
+            Switch(dc, Dr(kR - 54, it.y + 12, kR - 14, it.y + 34), !CombNow().empty());
+            continue;
+        }
         if (it.kind == 4) {
             const auto& [n, r] = g_lay[it.h];
             const bool on = LayOn(kLayNames[n]);
@@ -901,10 +940,11 @@ static void Paint(HDC dc, int W, int H) {
             Txt(dc, kLayNames[n].label, Dr(kL + 82, it.y, kR - 270, it.y + kRowH), on ? kText : kDim, g_font);
             if (kLayNames[n].show) {
                 Txt(dc, L"Visible", Dr(kR - 262, it.y, kR - 204, it.y + kRowH), kDim, g_fontS, DT_RIGHT);
-                const RECT c = LaySwitch(it.y);
-                RRX(dc, c, 13, on ? kAccent : kOff);
-                const int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
-                RRX(dc, RECT{x, c.top + Sc(3), x + d, c.top + Sc(3) + d}, 20, RGB(255, 255, 255));
+                Switch(dc, LaySwitch(it.y), on);
+            }
+            if (CanCombine(n) && !CombNow().empty()) {
+                Txt(dc, L"Combine", Dr(kR - 426, it.y, kR - 350, it.y + kRowH), kDim, g_fontS, DT_RIGHT);
+                Switch(dc, CombSwitch(it.y), CombHas(kLayNames[n].name));
             }
             const RECT p = LayPlace(it.y);
             RRX(dc, p, 9, kButton);
@@ -1813,11 +1853,17 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& it : g_items) {
                 if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
+                if (it.kind == 5) {
+                    CombSave(CombNow().empty() ? std::vector<std::wstring>{L"wifi", L"volume", L"battery"} : std::vector<std::wstring>{});
+                    InvalidateRect(h, nullptr, FALSE);
+                    return 0;
+                }
                 if (it.kind == 4) {  // a row of the Positions list
                     const int row = it.h, n = g_lay[row].first;
                     if (In(LayUp(it.y), x, y)) { LayMove(row, -1); SaveLay(); }
                     else if (In(LayDown(it.y), x, y)) { LayMove(row, 1); SaveLay(); }
                     else if (kLayNames[n].show && In(LaySwitch(it.y), x, y)) { LayShow(kLayNames[n]); SaveLay(); }
+                    else if (CanCombine(n) && !CombNow().empty() && In(CombSwitch(it.y), x, y)) CombFlip(kLayNames[n].name);
                     else if (In(LayPlace(it.y), x, y)) {
                         const RECT b = LayPlace(it.y);
                         POINT p{b.left, b.bottom + Sc(4)};

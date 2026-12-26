@@ -250,7 +250,7 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 | Drag a `.exe` or shortcut onto the bar | pin that app |
 | Drag a file or folder onto the bar | pin it after a divider (left-click opens, middle-click shows in Explorer, right-click unpins) |
 | Shift + drag a quick-settings button | reorder it |
-| Settings → Buttons → Positions | place each button, the apps, search, workspaces and clock on the left, middle or right, and set their order |
+| Settings → Buttons → Positions | place each button, the apps, search, workspaces and clock on the left, middle or right, set their order, and pick which buttons share one combined button |
 | Right-click an empty part of the bar | open settings |
 
 ### App menu (right-click an icon or the title)

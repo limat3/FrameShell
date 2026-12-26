@@ -36,6 +36,7 @@
 {L"nameSpeed", L"medium"},
 {L"hideOnDesktop", L"false"},
 {L"smartHide", L"false"},
+{L"combine", L""},
 {L"barLayout", L""},
 {L"buttonOrder", L"battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"},
 {L"buttonSize", L"36"},

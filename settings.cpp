@@ -72,6 +72,7 @@ static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits",
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 static const Opt kActive[] = {{L"fill", L"Filling bubble"}, {L"ring", L"Ring bubble"}, {L"off", L"Off"}};
 
+static const Opt kVisColor[] = {{L"white", L"White"}, {L"rainbow", L"Rainbow"}, {L"wallpaper", L"Wallpaper colour"}};
 static const Opt kBuddy[] = {{L"orb", L"Glowing orb"}, {L"cat", L"Little cat"}, {L"robot", L"Tiny robot"}, {L"eyes", L"Just two eyes"}};
 static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
 static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
@@ -182,6 +183,10 @@ static Field g_fields[] = {
     {L"visFrame", L"Frame edge glows with the bass", T_CHK, nullptr, 0, 16},
     {L"visStyle", L"Visualizer look", T_CMB, OPTS(kVisStyle), 16},
     {L"visGain", L"Visualizer sensitivity (%)", T_NUM, nullptr, 0, 16, 20, 300},
+    {L"showVisualizer", L"Visualizer on the bar (move it in Positions)", T_CHK, nullptr, 0, 16},
+    {L"visColor", L"Visualizer colour", T_CMB, OPTS(kVisColor), 16},
+    {L"showPrivacy", L"Dot while the mic or camera is in use", T_CHK, nullptr, 0, 2},
+    {L"showNotices", L"Charger, battery and headphone notices", T_CHK, nullptr, 0, 2},
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
     {L"islandFloat", L"Islands float inside a full frame", T_CHK, nullptr, 0, 1},
     {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
@@ -414,7 +419,7 @@ static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", 
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
@@ -441,7 +446,7 @@ static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
 static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
-    L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
+    L"#MUSIC VISUALIZER", L"showVisualizer", L"visColor", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
 static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11), PR(21, kR18),
                                 PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
@@ -509,8 +514,9 @@ static const LayName kLayNames[] = {  // the buttons first, in the bar's own ord
     {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
     {L"net", L"Network speed", L"showNet"}, {L"weather", L"Weather", L"showWeather"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
     {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
+    {L"visualizer", L"Music visualizer", L"showVisualizer"}, {L"privacy", L"Mic / camera dot", L"showPrivacy"},
     {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
-static const int kLayButtons = 24;
+static const int kLayButtons = 26;
 static std::vector<std::pair<int, int>> g_lay;  // index into kLayNames and place, sorted by place: the bar read from start to end
 static int LayIdx(const std::wstring& n) {
     for (int i = 0; i < (int)ARRAYSIZE(kLayNames); i++) if (n == kLayNames[i].name) return i;
@@ -612,7 +618,7 @@ static bool CombHas(PCWSTR name) {
     const auto list = CombNow();
     return std::find(list.begin(), list.end(), name) != list.end();
 }
-static bool CanCombine(int n) { return n < kLayButtons && wcscmp(kLayNames[n].name, L"media") && wcscmp(kLayNames[n].name, L"buddy"); }
+static bool CanCombine(int n) { return n < kLayButtons && wcscmp(kLayNames[n].name, L"media") && wcscmp(kLayNames[n].name, L"buddy") && wcscmp(kLayNames[n].name, L"visualizer") && wcscmp(kLayNames[n].name, L"privacy"); }
 static RECT CombSwitch(int y) { return Dr(kR - 342, y + 12, kR - 302, y + 34); }
 static void Switch(HDC dc, RECT c, bool on) {
     RRX(dc, c, 13, on ? kAccent : kOff);

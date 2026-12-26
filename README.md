@@ -251,6 +251,7 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 | Drag a file or folder onto the bar | pin it after a divider (left-click opens, middle-click shows in Explorer, right-click unpins) |
 | Shift + drag a quick-settings button | reorder it |
 | Click the buddy (Settings → Buttons → Quick buttons) | it hops; its eyes follow the mouse |
+| Click the mic / camera dot | opens the Windows privacy page for it |
 | Settings → Buttons → Positions | place each button, the apps, search, workspaces and clock on the left, middle or right, set their order, and pick which buttons share one combined button |
 | Right-click an empty part of the bar | open settings |
 

@@ -6,6 +6,9 @@
 
 ## New
 
+- **Music visualizer on the bar.** Its own spot that you can move in Positions; colour it white, rainbow or from the wallpaper (the colour applies to every visualizer).
+- **Mic and camera dot.** Orange while the microphone is in use, green for the camera; click it for the privacy settings.
+- **Short notices.** "Charging", "20% left", "10% left" and "Headphones" appear beside the bar.
 - **A buddy on the bar.** A little face whose eyes follow the mouse. It bobs to music, dozes when you are away, cheers for downloads and charging, and looks worried at low battery or a very busy processor. Four looks: orb, cat, robot or just two eyes. Turn it on in Settings, Buttons.
 - **Combined button on every bar.** One capsule like Ubuntu's, at the top, bottom or side. Settings, Buttons, Positions has a switch for it and a Combine switch for each button. Click Wi-Fi, volume or battery inside it for quick settings.
 - **Put every button where you like.** Settings, Buttons, Positions lists each button, the apps, search, workspace dots and clock. Move each to the left, middle or right, change the order with the arrows, or hide it. Themes change the look and keep your places.

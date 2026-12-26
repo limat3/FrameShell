@@ -154,6 +154,18 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Smart hide - show the bar only on the empty desktop (all apps minimized); the pointer at its edge still reveals it
 - combine: ""
   $name: Buttons inside one combined button (made in Settings; empty = only a squeezed side bar has one; off = never)
+- showVisualizer: true
+  $name: Music visualizer on the bar (its own spot; move it in Positions)
+- visColor: wallpaper
+  $name: Visualizer colour
+  $options:
+  - white: White
+  - rainbow: Rainbow
+  - wallpaper: Wallpaper colour
+- showPrivacy: true
+  $name: Dot while the microphone (orange) or camera (green) is in use
+- showNotices: true
+  $name: Short notices for charger, low battery and headphones
 - showBuddy: false
   $name: Buddy on the bar (a little face whose eyes follow the mouse)
 - buddyStyle: orb
@@ -842,7 +854,8 @@ struct Settings {
     int barWidth, frameWidth, cornerRadius, iconSize, hotDelay, buttonSize, barOpacity, nameMorphMs;
     int barSide = 0;  // 0 left 1 top 2 right 3 bottom
     bool barHz = false;
-    bool showBuddy;
+    bool showBuddy, showVis, showPriv, showNotices;
+    int visColor = 2;  // 0 white, 1 rainbow, 2 wallpaper
     int buddyStyle;
     bool buddyStill;
     bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
@@ -1057,14 +1070,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"}, {K_VIS, L"visualizer"}, {K_PRIV, L"privacy"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1223,6 +1236,10 @@ static void LoadSettings() {
     g_s.showDownloads = flag(L"showDownloads");
     g_s.showLaunch = flag(L"showLaunch");
     g_s.showBuddy = flag(L"showBuddy");
+    g_s.showVis = flag(L"showVisualizer");
+    g_s.showPriv = flag(L"showPrivacy");
+    g_s.showNotices = flag(L"showNotices");
+    { std::wstring v = StrSetting(L"visColor"); g_s.visColor = v == L"white" ? 0 : v == L"rainbow" ? 1 : 2; }
     g_s.buddyStill = false;
     { const std::wstring v = StrSetting(L"buddyStyle").c_str(); g_s.buddyStyle = v == L"cat" ? 1 : v == L"robot" ? 2 : v == L"eyes" ? 3 : 0; }
     g_s.showWall = flag(L"showWallpaper");
@@ -1412,7 +1429,7 @@ static void LoadSettings() {
         g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
         g_s.visB = Wh_GetIntSetting(L"visBar") != 0;
         g_s.visF = Wh_GetIntSetting(L"visFrame") != 0;
-        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.barChar = 0; g_s.barCharRandom = false; g_s.visW = g_s.visB = g_s.visF = false; g_s.actCharge = false; g_s.buddyStill = true; }
+        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.barChar = 0; g_s.barCharRandom = false; g_s.visW = g_s.visB = g_s.visF = g_s.showVis = false; g_s.actCharge = false; g_s.buddyStill = true; }
         { std::wstring v = StrSetting(L"visStyle"); g_s.visStyle = v == L"mirror" ? 1 : v == L"wave" ? 2 : v == L"area" ? 3 : v == L"dots" ? 4 : 0; }
         g_s.visGain = std::clamp((int)Wh_GetIntSetting(L"visGain"), 20, 300);
     }
@@ -4621,6 +4638,7 @@ static D2D1_COLOR_F InkOn(ID2D1Brush* fill) {  // a number drawn on this fill: d
 struct Buddy { int dx = 0, dy = 0, mood = 0, bob = 0, hop = 0; bool blink = false; };  // mood: 0 awake, 1 asleep, 2 happy, 3 worried
 static bool operator!=(const Buddy& a, const Buddy& b) { return a.dx != b.dx || a.dy != b.dy || a.mood != b.mood || a.bob != b.bob || a.hop != b.hop || a.blink != b.blink; }
 static Buddy g_bud;
+static int g_priv;       // 1 microphone, 2 camera in use
 static RECT g_budAt;  // where it was last drawn, on the screen; empty: not on the bar
 static ULONGLONG g_budHop, g_budHappy;
 
@@ -4864,7 +4882,7 @@ static volatile LONG g_visGen;
 static float g_vis[32], g_visBass;
 static volatile ULONGLONG g_visAt;  // when sound was last heard
 static bool g_visRun;
-static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.visB || g_s.visF; }
+static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.visB || g_s.visF || g_s.showVis; }
 
 static void VisFft(float* re, float* im, int n) {
     for (int i = 1, j = 0; i < n; i++) {
@@ -5017,7 +5035,7 @@ static void VisApply() {
         InterlockedIncrement(&g_visGen);
         if (HANDLE t = CreateThread(nullptr, 0, VisThread, (LPVOID)(INT_PTR)g_visGen, 0, nullptr)) CloseHandle(t);
     }
-    if ((g_s.visB || g_s.visF) && g_strips[0].hwnd) SetTimer(g_strips[0].hwnd, ID_VIS, 33, nullptr);
+    if ((g_s.visB || g_s.visF || g_s.showVis) && g_strips[0].hwnd) SetTimer(g_strips[0].hwnd, ID_VIS, 33, nullptr);
 }
 
 // the value of the spectrum at t (0..1 along the width), smoothly between bands
@@ -5033,8 +5051,14 @@ static void DrawVis(ID2D1RenderTarget* rt, D2D1_RECT_F r, int style, D2D1_COLOR_
     if (w < 8 || h < 4) return;
     ID2D1GradientStopCollection* gs = nullptr;
     ID2D1LinearGradientBrush* br = nullptr;
-    D2D1_GRADIENT_STOP st[2] = {{0.f, c1}, {1.f, c2}};
-    if (FAILED(rt->CreateGradientStopCollection(st, 2, &gs))) return;
+    D2D1_GRADIENT_STOP st[6] = {{0.f, c1}, {1.f, c2}};
+    UINT32 stops = 2;
+    if (g_s.visColor == 1) {
+        static const UINT32 rb[6] = {0xFF5F57, 0xFFBD2E, 0x30D158, 0x40C8E0, 0x5E7CFF, 0xD96BFF};
+        for (stops = 0; stops < 6; stops++) st[stops] = {stops / 5.f, D2D1::ColorF(rb[stops])};
+    } else
+        st[0].color = st[1].color = g_s.visColor ? g_s.accent : D2D1::ColorF(1, 1, 1);
+    if (FAILED(rt->CreateGradientStopCollection(st, stops, &gs))) return;
     rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, 0), D2D1::Point2F(r.right, 0)), gs, &br);
     gs->Release();
     if (!br) return;
@@ -5911,7 +5935,7 @@ static void DrawStrip(Strip& st) {
             c = {t, w + textGap};
             return c.second;
         };
-        auto btnLen = [&](auto& b) { return btn + textLen(b.k, b.label); };
+        auto btnLen = [&](auto& b) { return b.k == K_VIS ? 80.f : btn + textLen(b.k, b.label); };
         bool lowBat = g_bat.present && !g_bat.charging && !g_bat.ac && g_bat.pct <= 15;
         WCHAR lbl[8][16];  // the live numbers (style "icon with number")
         auto num = [&](Kind k, int i) -> PCWSTR {
@@ -5929,6 +5953,8 @@ static void DrawStrip(Strip& st) {
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
             {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
             {K_BUDDY, 0, L"", g_glyphFmt, false, false, g_s.showBuddy && !mini, nullptr, ac},
+            {K_VIS, 0, L"", g_glyphFmt, false, false, g_s.showVis && !mini, nullptr, ac},
+            {K_PRIV, 0, L"", g_glyphFmt, false, false, g_s.showPriv && g_priv && !mini, nullptr, ac},
             {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
@@ -6325,6 +6351,31 @@ static void DrawStrip(Strip& st) {
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
+            if (b.k == K_VIS) {
+                if (hz) DrawVis(rt, D2D1::RectF(rf.left + 2, rf.top + 5, rf.right - 2, rf.bottom - 5), g_s.visStyle, g_s.text, g_s.text, 0.95f);
+                else {  // a bar at the side: drawn lying down and turned
+                    const float mx = (rf.left + rf.right) / 2, my = (rf.top + rf.bottom) / 2, hl = (rf.bottom - rf.top) / 2 - 2, hw = (rf.right - rf.left) / 2 - 5;
+                    D2D1_MATRIX_3X2_F old;
+                    rt->GetTransform(&old);
+                    rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * old);
+                    DrawVis(rt, D2D1::RectF(mx - hl, my - hw, mx + hl, my + hw), g_s.visStyle, g_s.text, g_s.text, 0.95f);
+                    rt->SetTransform(old);
+                }
+                continue;
+            }
+            if (b.k == K_PRIV) {  // as on a Mac: orange for the microphone, green for the camera
+                if (g_hover == id) Tint(rt, rf, g_s.text, 0.1f, 10);
+                const float mx = (rf.left + rf.right) / 2, my = (rf.top + rf.bottom) / 2;
+                ID2D1SolidColorBrush* dot = nullptr;
+                rt->CreateSolidColorBrush(D2D1::ColorF(0), &dot);
+                for (int i = 0; dot && i < 2; i++) {
+                    if (!(g_priv >> i & 1)) continue;
+                    dot->SetColor(D2D1::ColorF(i ? 0x30D158 : 0xFF9F0A));
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx + (g_priv == 3 ? (i ? 6.f : -6.f) : 0.f), my), 4.5f, 4.5f), dot);
+                }
+                Rel(dot);
+                continue;
+            }
             if (b.k == K_BUDDY) {
                 g_budAt = {(LONG)rf.left + st.rc.left, (LONG)rf.top + st.rc.top, (LONG)rf.right + st.rc.left, (LONG)rf.bottom + st.rc.top};
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.1f, 10);
@@ -13485,7 +13536,7 @@ static void VisTick() {  // the bar's and the frame's own repaint while sound pl
     static bool wasLive;
     if (!live && !wasLive) return;
     wasLive = live;
-    if ((g_s.visB || (g_s.visF && Floats())) && g_shown && !FramesOn()) Redraw();  // floating islands: part of the frame is in the bar's window
+    if ((g_s.visB || g_s.showVis || (g_s.visF && Floats())) && g_shown && !FramesOn()) Redraw();  // floating islands: part of the frame is in the bar's window
     if (g_s.visF) FramesDraw();
 }
 
@@ -18225,7 +18276,7 @@ static void ReorderDrop(POINT p) {
 // from the bar, stays about a second after the last notch and fades out. Clicks pass through it.
 static ULONGLONG g_tipT0;
 static ULONGLONG g_tipFor = 1000;  // how long it stays: a word needs longer than a number
-static const int kTipW = 72, kTipH = 28;
+static const int kTipW = 130, kTipH = 28;
 
 static void TipPaint(BYTE alpha) {
     POINT pos{g_tip.rc.left, g_tip.rc.top}, src{0, 0};
@@ -18245,6 +18296,7 @@ static void ShowTip(const RECT& hit, int pct, PCWSTR word = nullptr) {
         y = g_s.barSide == 1 ? b.bottom + 8 : b.top - 8 - kTipH;
     } else {
         x = g_s.barRight ? b.left - 8 - kTipW : b.right + 8;
+        
         y = (b.top + b.bottom - kTipH) / 2;
     }
     x = std::clamp(x, (int)g_mon.left, (int)g_mon.right - kTipW);
@@ -18268,18 +18320,95 @@ static void ShowTip(const RECT& hit, int pct, PCWSTR word = nullptr) {
     rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.96f), &bg);
     rt->CreateSolidColorBrush(g_s.text, &tx);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.14f), &edge);
-    D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kTipW - 0.5f, kTipH - 0.5f), kTipH / 2.f, kTipH / 2.f);
+    const float pw = word ? std::clamp(TextWidth(g_clockFmt, word) + 24, 72.f, (float)kTipW) : 72.f;
+    const float px = g_s.barHz ? (kTipW - pw) / 2 : g_s.barRight ? kTipW - pw : 0.f;  // hugging the bar
+    D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(D2D1::RectF(px + 0.5f, 0.5f, px + pw - 0.5f, kTipH - 0.5f), kTipH / 2.f, kTipH / 2.f);
     rt->FillRoundedRectangle(pill, bg);
     rt->DrawRoundedRectangle(pill, edge, 1);
     WCHAR s[16];
     swprintf_s(s, L"%d%%", std::clamp(pct, 0, 100));
-    Text(rt, g_clockFmt, word ? word : s, D2D1::RectF(0, 0, kTipW, kTipH), tx);
+    Text(rt, g_clockFmt, word ? word : s, D2D1::RectF(px, 0, px + pw, kTipH), tx);
     Rel(bg); Rel(tx); Rel(edge);
     rt->EndDraw();
     g_tipT0 = GetTickCount64();
     TipPaint(255);
     SetWindowPos(g_tip.hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     SetTimer(bar.hwnd, ID_TIP, 30, nullptr);
+}
+
+// Microphone (bit 0) or camera (bit 1) in use, from Windows' own record of who is using them
+static int PrivScan() {
+    int bits = 0;
+    for (int i = 0; i < 2; i++) {
+        std::wstring base = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\";
+        base += i ? L"webcam" : L"microphone";
+        for (const wchar_t* sub : {L"", L"\\NonPackaged"}) {
+            HKEY k;
+            if (RegOpenKeyExW(HKEY_CURRENT_USER, (base + sub).c_str(), 0, KEY_READ, &k)) continue;
+            WCHAR name[512];
+            for (DWORD n = 0, len = ARRAYSIZE(name); !RegEnumKeyExW(k, n, name, &len, nullptr, nullptr, nullptr, nullptr); n++, len = ARRAYSIZE(name)) {
+                ULONGLONG stop = 1;
+                DWORD size = sizeof(stop);
+                if (!RegGetValueW(k, name, L"LastUsedTimeStop", RRF_RT_REG_QWORD, nullptr, &stop, &size) && !stop) bits |= 1 << i;
+            }
+            RegCloseKey(k);
+        }
+    }
+    return bits;
+}
+
+// The default output, when it is a pair of headphones or a headset: its id, else empty
+static std::wstring HeadphonesId() {
+    std::wstring out;
+    IMMDeviceEnumerator* en = nullptr;
+    IMMDevice* d = nullptr;
+    IPropertyStore* ps = nullptr;
+    static const PROPERTYKEY kForm = {{0x1da5d803, 0xd492, 0x4edd, {0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e}}, 0};
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))) &&
+        SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &d)) && SUCCEEDED(d->OpenPropertyStore(STGM_READ, &ps))) {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        PWSTR id = nullptr;
+        if (SUCCEEDED(ps->GetValue(kForm, &v)) && v.vt == VT_UI4 && (v.uintVal == 3 || v.uintVal == 5) && SUCCEEDED(d->GetId(&id))) out = id;
+        CoTaskMemFree(id);
+        PropVariantClear(&v);
+    }
+    Rel(ps); Rel(d); Rel(en);
+    return out;
+}
+
+// What to say about the charger, the battery and headphones; nullptr when nothing changed. The first call only takes note.
+static PCWSTR NoticeWord(bool present, bool ac, int pct, const std::wstring& phones) {
+    static bool seen, wasAc;
+    static int wasPct;
+    static std::wstring wasPhones;
+    PCWSTR word = nullptr;
+    if (seen) {
+        if (present && ac && !wasAc) word = L"Charging";
+        else if (present && !ac && pct <= 10 && wasPct > 10) word = L"10% left";
+        else if (present && !ac && pct <= 20 && wasPct > 20) word = L"20% left";
+        else if (!phones.empty() && phones != wasPhones) word = L"Headphones";
+    }
+    seen = true;
+    wasAc = ac;
+    wasPct = pct;
+    wasPhones = phones;
+    return word;
+}
+
+static void NoticeTick(UINT tick) {
+    if (g_s.showPriv && tick % 4 == 1) {
+        const int p = PrivScan();
+        if (p != g_priv) { g_priv = p; Redraw(); }
+    }
+    static std::wstring phones;
+    if (!g_s.showNotices) return;
+    if (tick % 4 == 3 || tick == 0) phones = HeadphonesId();
+    PCWSTR word = NoticeWord(g_bat.present, g_bat.ac, g_bat.pct, phones);
+    if (!word || !g_shown) return;
+    for (Kind k : {K_BAT, K_VOL, K_CLOCK})  // beside the battery, else what is there
+        for (auto& h : g_hits)
+            if (h.kind == k) { ShowTip(h.r, 0, word); return; }
 }
 
 static void BuddyStep() {
@@ -18421,6 +18550,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
                     GameToggle();
+                } else if (hit.kind == K_VIS) {
+                } else if (hit.kind == K_PRIV) {
+                    if (m == WM_LBUTTONUP) ShellExecuteW(nullptr, L"open", g_priv & 2 ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
                 } else if (hit.kind == K_BUDDY) {
                     g_budHop = GetTickCount64();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_LSEND) {
@@ -18683,6 +18815,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 PomoTick();
                 ActUpdate(g_tick);
                 BuddyTimer();
+                NoticeTick(g_tick);
                 WallTick();
                 FolderTick();
                 if (!g_ov && !g_sw) BgPrepare();  // both draw these pictures

@@ -7,6 +7,7 @@
 
 ## New
 
+- **Liquid pop-ups.** Quick settings, the calendar and every other pop-up of the bar run out of its edge as one shape, with curved joins and a soft swing. Open another and the same drop glides over to it. With floating islands or the Hyprland look they grow as a drop of their own.
 - **LiMaT favorite.** A ready-made theme with the maker's full setup: look, buttons and their places, gestures, corners, window switcher and widget. "The look you had before" brings all of yours back.
 - **Click the island** for what it shows: the timer's controls, the music window, the battery panel, or your Downloads folder.
 - **The island.** A pill beside the clock fills while something is going on: charging, a download or copy, the song, a timer.
@@ -26,6 +27,7 @@
 
 ## Changed
 
+- **One way of moving.** The bar, pop-ups, search box, dock and wallpaper picker share the same three springs. With "Animation effects" off in Windows they change without moving.
 - **The mouse wheel switches windows anywhere on the bar** where it has nothing else to do, not only over the app icons.
 - **The visualizer hides while nothing is playing** and comes back with the sound.
 - **Notes, Meetings and Rewrite window.** A new sheet design: one segmented switch for the tabs, your list on the left, the form in soft cards, and minus and plus for the reminder.

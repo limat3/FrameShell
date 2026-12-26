@@ -4581,12 +4581,13 @@ static double NowMs() {
     return (double)c.QuadPart * f;
 }
 static volatile bool g_ovPump, g_swPump, g_wpkPump;  // the overview, the window switcher and the wallpaper picker want their next frame
+static volatile bool g_lqRun, g_spotRun;  // the pop-up, the search box
 static volatile bool g_animOn, g_slideRun, g_trailRun;  // what needs a frame each refresh: springs, the auto-hide slide, the cursor trail
 static double g_animLast, g_slideLast;
 static HANDLE g_frameEv;
 static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
 static bool g_wBusy;  // the wallpaper is changing: the bar's colours and glass go with it
-static bool Moving() { return g_wBusy || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
+static bool Moving() { return g_wBusy || g_lqRun || g_spotRun || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
 static bool FramesOn() { return g_shown && g_animOn; }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
@@ -4611,14 +4612,26 @@ static bool VisShown();
 static std::map<Kind, Anim> g_liveA;  // the load each live button shows, in percent
 static float LiveEased(Kind k) { return std::clamp(Track(g_liveA[k], std::round(100 * LiveFrac(k))) / 100, 0.f, 1.f); }
 
-static bool SpringAnim(Anim& a, float dt) {
-    const float k = 520.f, c = 2 * sqrtf(k) * 0.92f;
-    int n = std::max(1, (int)ceilf(dt / 0.004f));
-    float h = dt / n;
-    for (int i = 0; i < n; i++) { a.v += (-k * (a.x - a.t) - c * a.v) * h; a.x += a.v * h; }
-    if (fabsf(a.x - a.t) < 0.25f && fabsf(a.v) < 3.f) { a.x = a.t; a.v = 0; return false; }
+// The one motion style: whatever moves on the bar, in pop-ups, the search box, the dock and the wallpaper picker takes one of these three springs.
+// (The window switcher and the overview follow the speed chosen for them.)
+enum Motion { M_MOVE, M_OPEN, M_SHUT };  // from place to place: quick, no swing; opening: a little past the end and back; closing: quicker, straight
+static bool MotionOn() {  // Windows' own "Animation effects" switch, looked up once a second
+    static ULONGLONG at;
+    static BOOL on = TRUE;
+    if (const ULONGLONG now = GetTickCount64(); !at || now - at > 1000) { at = now; if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) on = TRUE; }
+    return on != FALSE;
+}
+static bool SpringStep(float& x, float& v, float to, float dt, Motion m, float eps) {  // false once it rests, within eps of the end
+    static const struct { float k, z; } kS[] = {{520, .92f}, {330, .74f}, {1100, 1}};
+    if (!MotionOn()) { x = to; v = 0; return false; }
+    const float k = kS[m].k, c = 2 * sqrtf(k) * kS[m].z;
+    const int n = std::max(1, (int)ceilf(dt / 0.004f));
+    const float h = dt / n;
+    for (int i = 0; i < n; i++) { v += (-k * (x - to) - c * v) * h; x += v * h; }
+    if (fabsf(x - to) < eps && fabsf(v) < eps * 12) { x = to; v = 0; return false; }
     return true;
 }
+static bool SpringAnim(Anim& a, float dt, Motion m = M_MOVE) { return SpringStep(a.x, a.v, a.t, dt, m, .25f); }
 
 static bool StepAnims(float dt) {
     bool moving = false;
@@ -8814,18 +8827,207 @@ static float RowHeight(RowType t) {
     }
 }
 
+// ---------------------------------------------------------------- the liquid pop-up
+// A flyout is one drop with the bar it hangs from: it runs out of the bar's edge with curved joins, its front edge bulging with the
+// speed, and runs back in when it closes. Opening another one while it is out makes the same drop glide there and change its size.
+// g_panel holds the rows, drawn without a background; this window paints the shape and the rows inside it. Lengths are screen
+// pixels: "along" the bar and "deep", away from it. A flyout away from the bar (a hot corner, the widget) is a drop without joins.
+static D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { c.a = a; return c; }
+static struct Liquid {
+    Strip s;            // the buffers; s.rc is the window. edge 7: neither the bar's nor the flyout's icons hang on it
+    HWND hwnd = nullptr;
+    RECT box{};         // where the rows are at rest
+    int side = 1;       // the screen edge it comes from: 0 left 1 top 2 right 3 bottom
+    bool joined = false, slide = false, closing = false;  // slide: the rows ride out with the front edge
+    Anim at, len, deep;
+    float fade = 1;     // the rows
+    double last = 0;
+    ID2D1Bitmap* shot = nullptr;
+} g_lq;
+static const int kLqPad = 36, kLqIn = 2;  // room beside the shape for joins and lean; how far it reaches into the bar, over the bright line of a glass one
+static const float kLqJoin = 16;
+
+static void LqFree() {
+    Rel(g_lq.shot);
+    g_lq.s.edge = 7;
+    FreeBuffers(g_lq.s);
+}
+static void LqEnd() {  // gone at once
+    g_lqRun = false;
+    LqFree();
+    if (g_lq.hwnd) DestroyWindow(g_lq.hwnd);
+    g_lq.hwnd = nullptr;
+    g_lq.closing = false;
+}
+static void LqShot() {  // the rows as they are now, as a picture for this window's own target
+    Rel(g_lq.shot);
+    DIBSECTION ds{};
+    if (!g_lq.s.rt || !g_panel.dib || !GetObjectW(g_panel.dib, sizeof(ds), &ds)) return;
+    GdiFlush();
+    g_lq.s.rt->CreateBitmap(D2D1::SizeU(ds.dsBm.bmWidth, abs(ds.dsBm.bmHeight)), ds.dsBm.bmBits, ds.dsBm.bmWidthBytes,
+                            D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &g_lq.shot);
+}
+static void LqPaint() {
+    Liquid& q = g_lq;
+    if (!q.hwnd) return;
+    const bool hz = q.side == 1 || q.side == 3, rest = !g_lqRun;
+    const int in = q.joined ? kLqIn : 0, u0 = (int)floorf(q.at.x) - kLqPad;
+    const int needA = (int)ceilf(std::max(q.len.x, q.len.t)) + 2 * kLqPad + 1, needD = (int)ceilf(std::max(q.deep.x, q.closing ? 0.f : q.deep.t)) + in + 30;
+    int A = hz ? q.s.rc.right - q.s.rc.left : q.s.rc.bottom - q.s.rc.top, D = hz ? q.s.rc.bottom - q.s.rc.top : q.s.rc.right - q.s.rc.left;
+    const bool fresh = !q.s.rt || needA > A || needD > D || (rest && (needA != A || needD != D));
+    if (fresh) { A = needA + (rest ? 0 : 48); D = needD + (rest ? 0 : 48); }  // moving: some room, so that not every frame asks for a new one
+    const int base = (q.side == 0 ? q.box.left : q.side == 1 ? q.box.top : q.side == 2 ? q.box.right : q.box.bottom) + (q.side < 2 ? -in : in);
+    const int W = hz ? A : D, H = hz ? D : A, x = hz ? u0 : q.side == 0 ? base : base - D, y = !hz ? u0 : q.side == 1 ? base : base - D;
+    if (fresh) { LqFree(); q.s.rc = {x, y, x + W, y + H}; CreateBuffers(q.s); LqShot(); }
+    q.s.rc = {x, y, x + W, y + H};
+    ID2D1DCRenderTarget* rt = q.s.rt;
+    if (!rt) return;
+    RECT rc{0, 0, W, H};
+    rt->BindDC(q.s.mdc, &rc);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    const float d = q.deep.x, dt = std::max(q.deep.t, q.closing ? (float)(hz ? q.box.bottom - q.box.top : q.box.right - q.box.left) : 1.f);
+    float vis = 1;
+    if (d > 1.5f) {
+        const auto P = [&](float u, float v) {  // along, deep -> this window
+            v += in;
+            return q.side == 0 ? D2D1::Point2F(v, u) : q.side == 1 ? D2D1::Point2F(u, v) : q.side == 2 ? D2D1::Point2F(W - v, u) : D2D1::Point2F(u, H - v);
+        };
+        const float open = std::clamp(d / dt, 0.f, 1.f), narrow = q.slide || q.closing ? q.len.x * .14f * (1 - open) * (1 - open) : 0;
+        const float L = q.at.x - u0 + narrow + .5f, R = q.at.x - u0 + q.len.x - narrow - .5f, far_ = d - .5f, K = .5523f;
+        const float r = std::min({20.f, d * .5f, (R - L) / 2}), f = q.joined ? std::min(kLqJoin, d * .45f) : -r, af = fabsf(f), near_ = q.joined ? 0.f : .5f;
+        const float lean = std::clamp(-q.at.v * .006f, -14.f, 14.f), bulge = std::clamp(q.deep.v * .007f, -8.f, 16.f), mid = (af + far_ - r) / 2;
+        if (!q.joined) vis = std::clamp(d / 80, 0.f, 1.f);
+        ID2D1PathGeometry* g = nullptr;
+        ID2D1GeometrySink* k = nullptr;
+        if (SUCCEEDED(g_d2d->CreatePathGeometry(&g)) && SUCCEEDED(g->Open(&k))) {
+            const auto B = [&](float a, float b, float c, float e, float m, float n) { k->AddBezier(D2D1::BezierSegment(P(a, b), P(c, e), P(m, n))); };
+            const float l2 = L + lean, r2 = R + lean;
+            k->BeginFigure(P(L - f, near_), D2D1_FIGURE_BEGIN_FILLED);
+            B(L - f + K * f, near_, L, near_ + af - K * af, L, near_ + af);  // the join with the bar, or a round corner
+            B(L, mid, l2, mid, l2, far_ - r);
+            B(l2, far_ - r + K * r, l2 + r - K * r, far_, l2 + r, far_);
+            B(l2 + (r2 - l2) * .33f, far_ + bulge, r2 - (r2 - l2) * .33f, far_ + bulge, r2 - r, far_);
+            B(r2 - r + K * r, far_, r2, far_ - r + K * r, r2, far_ - r);
+            B(r2, mid, R, mid, R, near_ + af);
+            B(R, near_ + af - K * af, R + f - K * f, near_, R + f, near_);
+            k->EndFigure(q.joined ? D2D1_FIGURE_END_OPEN : D2D1_FIGURE_END_CLOSED);  // open: no line across the bar's edge
+            k->Close();
+            ID2D1SolidColorBrush *bg = nullptr, *edge = nullptr;
+            rt->CreateSolidColorBrush(Alpha(g_s.bg, q.joined && g_s.barOpacity >= 100 ? 1.f : .96f), &bg);
+            rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, .12f), &edge);
+            const D2D1_POINT_2F a = P(L - f, -(float)in), b = P(R + f, 0);
+            const D2D1_RECT_F lip = D2D1::RectF(std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y));  // over the bar's own edge line
+            const auto fill = [&](ID2D1Brush* w) { if (!w) return; rt->FillGeometry(g, w); if (in) rt->FillRectangle(lip, w); };
+            ID2D1Brush* glass = GlassBrush(q.s, rt, 1.f);
+            if (glass) { fill(GlassPrev(rt)); fill(glass); } else fill(bg);
+            if (q.shot) {
+                const float out = q.slide || q.closing ? std::min(0.f, d - dt) : 0.f, go = q.closing ? 0.f : q.at.x - q.at.t;
+                const float sx = q.side == 0 ? out : q.side == 2 ? -out : go, sy = q.side == 1 ? out : q.side == 3 ? -out : go;
+                ID2D1BitmapBrush* rows = nullptr;
+                rt->CreateBitmapBrush(q.shot, D2D1::BitmapBrushProperties(),
+                                      D2D1::BrushProperties(q.closing ? open : q.fade, D2D1::Matrix3x2F::Translation(q.box.left - x + sx, q.box.top - y + sy)), &rows);
+                if (rows) rt->FillGeometry(g, rows);
+                Rel(rows);
+            }
+            if (edge && !(q.joined && !glass)) rt->DrawGeometry(g, edge, 1);  // a flat bar has no line along it, so its drop has none
+            if (glass && g_s.glassEdge > 0) {
+                ID2D1SolidColorBrush* wb = nullptr;
+                rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, .55f * g_s.glassEdge / 100.f), &wb);
+                if (wb) rt->DrawGeometry(g, wb, 1.2f);
+                Rel(wb);
+            }
+            Rel(bg); Rel(edge);
+        }
+        Rel(k);
+        Rel(g);
+    }
+    rt->EndDraw();
+    POINT pos{x, y}, src{0, 0};
+    SIZE sz{W, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * vis), AC_SRC_ALPHA};
+    UpdateLayeredWindow(q.hwnd, nullptr, &pos, &sz, q.s.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+static void LqAim(bool snap) {  // towards the flyout's place and size
+    const RECT& b = g_panel.rc;
+    const bool hz = g_lq.side == 1 || g_lq.side == 3;
+    g_lq.box = b;
+    if (snap) g_lq.at = g_lq.len = g_lq.deep = Anim{};
+    Track(g_lq.at, (float)(hz ? b.left : b.top));
+    Track(g_lq.len, (float)(hz ? b.right - b.left : b.bottom - b.top));
+    if (snap) g_lq.deep.init = true;  // from nothing
+    Track(g_lq.deep, (float)(hz ? b.bottom - b.top : b.right - b.left));
+}
+static void LqKick() {
+    if (!g_lqRun) g_lq.last = NowMs();
+    g_lqRun = true;
+    FrameKick();
+}
+static void LqTick(float dt) {  // one frame
+    if (!g_lq.hwnd) { g_lqRun = false; return; }
+    const Motion m = g_lq.closing ? M_SHUT : M_OPEN;
+    bool on = SpringAnim(g_lq.at, dt) | SpringAnim(g_lq.len, dt) | SpringAnim(g_lq.deep, dt, m);
+    if (g_lq.closing) {
+        if (!on || g_lq.deep.x < 8) { LqEnd(); return; }
+    } else if (g_lq.fade < 1) { g_lq.fade = MotionOn() ? std::min(1.f, g_lq.fade + dt / .16f) : 1.f; on = true; }
+    if (!on) { g_lqRun = false; g_lq.slide = false; }
+    LqPaint();
+}
+static void LqTick() {
+    const double now = NowMs();
+    const float dt = (float)std::clamp((now - g_lq.last) / 1000., 0., .05);
+    g_lq.last = now;
+    LqTick(dt);
+}
+static void LqClose() {  // the rows are gone; the drop runs back into the bar
+    if (!g_lq.hwnd) return;
+    if (!MotionOn() || !g_shown || !g_strips[0].hwnd) { LqEnd(); return; }
+    g_lq.closing = true;
+    g_lq.deep.t = 0;
+    SetWindowLongPtrW(g_lq.hwnd, GWL_EXSTYLE, GetWindowLongPtrW(g_lq.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT);  // clicks go through what is leaving
+    LqKick();
+}
+// Makes the window for g_panel.rc, or takes the one that is just closing: from the same edge and not far away the drop glides over
+static HWND LqOpen(int side, bool joined) {
+    const RECT& b = g_panel.rc, &o = g_lq.box;
+    const bool hz = side == 1 || side == 3;
+    const auto base = [&](const RECT& r) { return side == 0 ? r.left : side == 1 ? r.top : side == 2 ? r.right : r.bottom; };
+    const bool on = g_lq.hwnd && g_lq.closing && g_lq.deep.x > 40 && side == g_lq.side && joined == g_lq.joined && base(b) == base(o) &&
+                    abs(hz ? b.left - o.left : b.top - o.top) < 900;
+    if (!g_lq.hwnd)
+        g_lq.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"WhSidebarFrame", L"", WS_POPUP,
+                                    b.left, b.top, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), &g_panel);
+    else SetWindowLongPtrW(g_lq.hwnd, GWL_EXSTYLE, GetWindowLongPtrW(g_lq.hwnd, GWL_EXSTYLE) & ~(LONG_PTR)WS_EX_TRANSPARENT);
+    g_lq.side = side;
+    g_lq.joined = joined;
+    g_lq.closing = false;
+    g_lq.fade = 0;
+    if (!on) g_lq.slide = true;
+    LqAim(!on);
+    LqKick();
+    return g_lq.hwnd;
+}
+// a mouse message's place in this window, as a place among the rows
+static D2D1_POINT_2F LqAt(LPARAM l) {
+    return D2D1::Point2F((float)((short)LOWORD(l) + g_lq.s.rc.left - g_panel.rc.left), (float)((short)HIWORD(l) + g_lq.s.rc.top - g_panel.rc.top));
+}
+
+static int PanelFit(int v, int a, int b, int size, bool joined) {  // along the bar: inside the frame, with room for the joins
+    const int m = g_s.frameWidth + (joined ? g_s.cornerRadius + (int)kLqJoin : 0);
+    return std::max(std::min(v, b - m - size), a + m);
+}
 static void ResizePanel(int h) {
     POINT anchor{g_panel.rc.left, g_panel.rc.top};
     int mid = anchor.y + (g_panel.rc.bottom - g_panel.rc.top) / 2;
-    int y = g_s.barHz ? (g_panel.rc.top > (g_mon.top + g_mon.bottom) / 2 - 1 ? g_panel.rc.bottom - h : g_panel.rc.top)  // horizontal bar: grow away from the bar
-                      : std::clamp(mid - h / 2, (int)g_mon.top + g_s.frameWidth, (int)g_mon.bottom - g_s.frameWidth - h);
+    int y = g_lq.side == 3 ? g_panel.rc.bottom - h : g_lq.side == 1 ? g_panel.rc.top  // grow away from the edge it hangs from
+          : PanelFit(mid - h / 2, g_mon.top, g_mon.bottom, h, g_lq.joined);
     FreeBuffers(g_panel);
     g_panel.rc = {anchor.x, y, anchor.x + (int)kPanelW, y + h};
-    SetWindowPos(g_panel.hwnd, HWND_TOPMOST, anchor.x, y, (int)kPanelW, h, SWP_NOACTIVATE);
     CreateBuffers(g_panel);
+    LqAim(false);
+    LqKick();
 }
 
-static D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { c.a = a; return c; }
 
 static void DrawPanel() {
     if (!g_panel.hwnd) return;
@@ -8853,16 +9055,8 @@ static void DrawPanel() {
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.12f), &edge);
     rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.08f), &hov);
 
-    D2D1_ROUNDED_RECT card = D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, W - 0.5f, (float)H - 0.5f), 20, 20);
-    ID2D1Brush* glass = GlassBrush(g_panel, rt, 1.f);
-    if (glass) {
-        if (ID2D1Brush* old = GlassPrev(rt)) rt->FillRoundedRectangle(card, old);
-        rt->FillRoundedRectangle(card, glass);
-    } else rt->FillRoundedRectangle(card, bg);
-    rt->DrawRoundedRectangle(card, edge, 1);
-    if (glass) GlassRim(rt, card);
-
-    for (size_t i = 0; i < g_rows.size(); i++) {
+    rt->PushAxisAlignedClip(D2D1::RectF(1, 1, W - 1, H - 1.f), D2D1_ANTIALIAS_MODE_ALIASED);  // a clear rim: the picture's edge is stretched while the drop is bigger
+    for (size_t i = 0; i < g_rows.size(); i++) {  // only the rows: LqPaint puts the background under them
         const Row& r = g_rows[i];
         D2D1_RECT_F line = D2D1::RectF(16, r.y, W - 16, r.y + r.h);
         switch (r.type) {
@@ -9041,11 +9235,10 @@ static void DrawPanel() {
         }
     }
     Rel(bg); Rel(tx); Rel(dim); Rel(ac); Rel(white); Rel(track); Rel(edge); Rel(hov);
+    rt->PopAxisAlignedClip();
     rt->EndDraw();
-    POINT pos{g_panel.rc.left, g_panel.rc.top}, src{0, 0};
-    SIZE sz{(LONG)W, H};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    UpdateLayeredWindow(g_panel.hwnd, nullptr, &pos, &sz, g_panel.mdc, &src, 0, &bf, ULW_ALPHA);
+    LqShot();
+    LqPaint();
 }
 
 static void HidePanel() {
@@ -9057,8 +9250,8 @@ static void HidePanel() {
     if (!g_panel.hwnd) return;
     if (GetCapture() == g_panel.hwnd) ReleaseCapture();
     FreeBuffers(g_panel);
-    DestroyWindow(g_panel.hwnd);
     g_panel.hwnd = nullptr;
+    LqClose();
 }
 
 // Data a panel shows that is not read on every tick
@@ -9106,39 +9299,45 @@ static void TogglePanel(int kind, int anchor, int xOverride = -1, int edgeY = 0)
     RefreshPanelData(true);
     int h = 20;
     for (auto& r : BuildRows()) h += (int)RowHeight(r.type);
-    int F = g_s.frameWidth, x, y;
+    int F = g_s.frameWidth, x, y, side = g_s.barSide;
+    // one shape with a solid bar; islands and the see-through bar have no edge to run out of
+    bool joined = !g_s.islands && !g_s.hypr && (g_s.barHz ? !edgeY : xOverride < 0) && g_panelFrom.right <= g_panelFrom.left;
+    const int gap = joined ? 0 : 6;
     if (g_s.barHz) {
-        x = xOverride >= 0 ? xOverride : std::clamp(anchor - (int)kPanelW / 2, (int)g_mon.left + F, (int)g_mon.right - F - (int)kPanelW);
+        x = PanelFit(xOverride >= 0 ? xOverride : anchor - (int)kPanelW / 2, g_mon.left, g_mon.right, (int)kPanelW, joined);
         y = edgeY == 1 ? g_mon.top + F + 8 : edgeY == 2 ? g_mon.bottom - F - 8 - h
-          : g_s.barSide == 1 ? g_mon.top + g_s.barWidth + 6 : g_mon.bottom - g_s.barWidth - 6 - h;
+          : g_s.barSide == 1 ? g_mon.top + g_s.barWidth + gap : g_mon.bottom - g_s.barWidth - gap - h;
+        if (edgeY) side = edgeY == 1 ? 1 : 3;
     } else {
         x = xOverride >= 0 ? xOverride
-          : g_s.barRight ? g_mon.right - g_s.barWidth - g_s.cornerRadius - 6 - (int)kPanelW
-                         : g_mon.left + g_s.barWidth + g_s.cornerRadius + 6;
-        y = std::clamp(anchor - h / 2, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
+          : g_s.barRight ? g_mon.right - g_s.barWidth - (joined ? 0 : g_s.cornerRadius + 6) - (int)kPanelW
+                         : g_mon.left + g_s.barWidth + (joined ? 0 : g_s.cornerRadius + 6);
+        y = PanelFit(anchor - h / 2, g_mon.top, g_mon.bottom, h, joined);
+        if (xOverride >= 0) side = x + (int)kPanelW / 2 > (g_mon.left + g_mon.right) / 2 ? 2 : 0;
     }
     if (g_panelFrom.right > g_panelFrom.left) {  // from the desktop widget: above its button, or below when there is no room
         RECT b = g_panelFrom;
         g_panelFrom = {};
         x = std::clamp((int)((b.left + b.right) / 2 - kPanelW / 2), (int)g_mon.left + F, (int)g_mon.right - F - (int)kPanelW);
         y = b.top - 8 - h >= g_mon.top + F ? b.top - 8 - h : b.bottom + 8;
+        side = y < b.top ? 3 : 1;
         y = std::clamp(y, (int)g_mon.top + F, (int)g_mon.bottom - F - h);
     }
     if (g_subAt.bottom > g_subAt.top) {  // hangs where quick settings was: by its top under a top bar, by its bottom over a bottom one
+        side = g_lq.side;
+        joined = g_lq.joined;
         x = g_subAt.left;
-        y = std::clamp((int)(g_s.barHz && g_s.barSide != 1 ? g_subAt.bottom - h : g_subAt.top), (int)g_mon.top + F, std::max((int)g_mon.top + F, (int)g_mon.bottom - F - h));
+        y = std::clamp((int)(side == 3 ? g_subAt.bottom - h : g_subAt.top), (int)g_mon.top + F, std::max((int)g_mon.top + F, (int)g_mon.bottom - F - h));
         g_subAt = {};
     }
     g_panel.edge = 4;
     g_panel.rc = {x, y, x + (int)kPanelW, y + h};
-    g_panel.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                                   L"WhSidebarFrame", L"", WS_POPUP, x, y, (int)kPanelW, h, nullptr, nullptr,
-                                   GetModuleHandle(nullptr), &g_panel);
+    g_panel.hwnd = LqOpen(side, joined);
     CreateBuffers(g_panel);
-    ShowWindow(g_panel.hwnd, SW_SHOWNOACTIVATE);
     g_panelAway = 0;
     SetTimer(g_strips[0].hwnd, ID_PANELCLICK, 30, nullptr);  // a click outside dismisses the flyout
     DrawPanel();
+    ShowWindow(g_panel.hwnd, SW_SHOWNOACTIVATE);
 }
 
 // left click: the quick flyout; right click: the details flyout of the live buttons
@@ -11444,6 +11643,8 @@ static std::wstring g_spotQ;
 static std::vector<Entry> g_spotRes;
 static int g_spotSel, g_spotTop;  // the selected row and the first row shown
 static ULONGLONG g_spotOpened;
+static Anim g_spotA;  // 0 hidden .. 1 open
+static double g_spotLast;
 static std::map<std::wstring, ID2D1Bitmap*> g_spotBmp;
 static const int kSpotW = 640, kSpotRow = 54, kSpotVis = 7, kSpotMax = 10;
 
@@ -11757,13 +11958,22 @@ static void DrawSpot(float anim) {
     Rel(bg); Rel(tx); Rel(dim); Rel(ac); Rel(edge); Rel(sel);
     rt->EndDraw();
     // Opening: fade in while sliding down a few pixels
-    POINT pos{g_spot.rc.left, g_spot.rc.top + (int)((1 - anim) * 14)}, src{0, 0};
+    POINT pos{g_spot.rc.left, g_spot.rc.top + (int)lroundf((1 - anim) * 22)}, src{0, 0};
     SIZE sz{kSpotW, H};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * anim), AC_SRC_ALPHA};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * std::clamp(anim, 0.f, 1.f)), AC_SRC_ALPHA};
     UpdateLayeredWindow(g_spot.hwnd, nullptr, &pos, &sz, g_spot.mdc, &src, 0, &bf, ULW_ALPHA);
 }
 
+static void SpotTick() {
+    const double now = NowMs();
+    const float dt = (float)std::clamp((now - g_spotLast) / 1000., 0., .05);
+    g_spotLast = now;
+    g_spotRun = g_spot.hwnd && SpringStep(g_spotA.x, g_spotA.v, 1, dt, M_OPEN, .004f);
+    DrawSpot(g_spotA.x);
+}
+
 static void HideSpot() {
+    g_spotRun = false;
     if (!g_spot.hwnd) return;
     if (g_shelfWnd) DestroyWindow(g_shelfWnd);
     KillTimer(g_spot.hwnd, 3);
@@ -11794,7 +12004,11 @@ static void OpenSpot(bool hub) {
                                   x, y, kSpotW, 66, nullptr, nullptr, GetModuleHandle(nullptr), &g_spot);
     CreateBuffers(g_spot);
     g_spotOpened = GetTickCount64();
+    g_spotA = {0, 0, 1, true};
+    g_spotLast = NowMs();
+    g_spotRun = true;
     DrawSpot(0);
+    FrameKick();
     ShowWindow(g_spot.hwnd, SW_SHOW);
     FocusSoon(g_spot.hwnd);
     SetTimer(g_spot.hwnd, 3, 15, nullptr);
@@ -11828,8 +12042,7 @@ static void SpotRun(bool reveal = false) {
 static LRESULT SpotMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER: {
-            float t = std::min((GetTickCount64() - g_spotOpened) / 160.f, 1.f);
-            DrawSpot(1 - (1 - t) * (1 - t) * (1 - t));  // ease out
+            if (!g_spotRun) DrawSpot();  // the caret; while it opens the frame pump draws
             return 0;
         }
         case WM_ACTIVATE:
@@ -13390,10 +13603,10 @@ static void WallTick() {  // from the 500 ms refresh
 struct WpkItem {
     std::wstring path;
     ID2D1Bitmap* thumb = nullptr;
-    float in = 0, hot = 0;  // fading in once loaded; growing under the pointer
+    float in = 0, hot = 0, hotV = 0;  // fading in once loaded; growing under the pointer
 };
 static std::vector<WpkItem> g_wpkItems;
-static float g_wpkPos, g_wpkVel, g_wpkTarget, g_wpkOpen;
+static float g_wpkPos, g_wpkVel, g_wpkTarget, g_wpkOpen, g_wpkOpenV;
 static int g_wpkW, g_wpkH, g_wpkHover = -1, g_wpkCur = -1;
 static bool g_wpkClosing, g_wpkBrowseHot;
 static ULONGLONG g_wpkLastUs;
@@ -13702,12 +13915,10 @@ static void WpkTick() {  // one frame, from the frame pump
     if (!g_wpkLastUs) g_wpkLastUs = us - 16000;  // the first frame already shows something
     float dt = std::min((us - g_wpkLastUs) / 1e6f, .05f);
     g_wpkLastUs = us;
-    int steps = std::max(1, (int)ceilf(dt / .004f));
-    float hs = dt / steps, k = 220.f, c = 2 * sqrtf(k) * .9f;
-    for (int i = 0; i < steps; i++) { g_wpkVel += (-k * (g_wpkPos - g_wpkTarget) - c * g_wpkVel) * hs; g_wpkPos += g_wpkVel * hs; }
+    SpringStep(g_wpkPos, g_wpkVel, g_wpkTarget, dt, M_MOVE, .0005f);
     const float was = g_wpkOpen;
-    g_wpkOpen += ((g_wpkClosing ? 0.f : 1.f) - g_wpkOpen) * (1 - expf(-dt * 18));
-    if (!g_wpkClosing && g_wpkOpen > .997f) g_wpkOpen = 1;
+    SpringStep(g_wpkOpen, g_wpkOpenV, g_wpkClosing ? 0.f : 1.f, dt, g_wpkClosing ? M_SHUT : M_MOVE, .003f);
+    g_wpkOpen = std::clamp(g_wpkOpen, 0.f, 1.f);
     if (g_wpkClosing && g_wpkOpen < .03f) { WpkFinish(); return; }
     WpkTake(3);
     g.backIn = std::min(1.f, g.backIn + dt * 4);
@@ -13715,7 +13926,7 @@ static void WpkTick() {  // one frame, from the frame pump
     for (int i = 0; i < (int)g_wpkItems.size(); i++) {
         WpkItem& it = g_wpkItems[i];
         if (it.thumb) it.in = std::min(1.f, it.in + dt * 6);
-        it.hot += ((i == g_wpkHover ? 1.f : 0.f) - it.hot) * (1 - expf(-dt * 18));
+        SpringStep(it.hot, it.hotV, i == g_wpkHover ? 1.f : 0.f, dt, M_MOVE, .003f);
     }
     if (!WpkDraw()) { WpkFinish(true); return; }  // the graphics driver was restarted
     if (g_wpkOpen != was) { g.fx->SetOpacity(g_wpkOpen); g.dc->Commit(); }
@@ -13814,7 +14025,7 @@ static void WpkWarm() {  // from the 500 ms refresh, while nothing moves: everyt
 
 static void WpkOpen() {
     if (g_wpk || !WpkReady()) return;
-    g_wpkVel = g_wpkOpen = 0;
+    g_wpkVel = g_wpkOpen = g_wpkOpenV = 0;
     g_wpkHover = -1;
     for (auto& it : g_wpkItems) it.hot = 0;
     g_wpkClosing = g_wpkBrowseHot = false;
@@ -16559,7 +16770,7 @@ static void GestRegister(HWND h) {
 namespace dk {
 static Strip st;
 static std::map<std::wstring, ID2D1Bitmap*> icons;
-static std::map<std::wstring, float> grow;          // each icon's magnification, easing
+static std::map<std::wstring, Anim> grow;           // each icon's magnification
 static std::map<std::wstring, ULONGLONG> launched;  // apps that were just started: they hop
 struct Cell { float a, b; std::wstring key; };      // along the edge, in units
 static std::vector<Cell> cells;
@@ -16681,6 +16892,9 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
     const auto R = [&](float m, float d, float m2, float d2) { return bottom ? D2D1::RectF(m, kWin - d2, m2, kWin - d) : D2D1::RectF(d, m, d2, m2); };
     const int n = (int)std::min<size_t>(g_apps.size(), 64);
     const float gap = kCell - kIcon;
+    static double last;
+    const float dt = (float)std::clamp((NowMs() - last) / 1000., 0., .05);
+    last = NowMs();
     std::vector<float> s(n, 1.f);
     float total = 0, extra = 0;
     for (int i = 0; i < n; i++) total += kCell;
@@ -16688,11 +16902,12 @@ static void Draw(float len, POINT cur, bool over, ULONGLONG now) {
     const float m = (bottom ? cur.x : cur.y) / scale;
     for (int i = 0; i < n; i++) {  // magnify: the nearer the pointer, the bigger
         const float c = start + i * kCell + kCell / 2, f = over && kZoom > 0 ? std::max(0.f, 1 - fabsf(m - c) / (2.4f * kCell)) : 0.f;
-        float& g = grow.try_emplace(g_apps[i].key, 1.f).first->second;
-        g += (1 + kZoom * f * f * (3 - 2 * f) - g) * 0.35f;
-        if (fabsf(g - 1) < .005f) g = 1;
-        s[i] = g;
-        extra += (g - 1) * kIcon;
+        Anim& g = grow.try_emplace(g_apps[i].key, Anim{1, 0, 1, true}).first->second;
+        Track(g, 1 + kZoom * f * f * (3 - 2 * f));
+        if (kZoom <= 0) g.x = 1;
+        else SpringStep(g.x, g.v, g.t, dt, M_MOVE, .003f);
+        s[i] = g.x;
+        extra += (g.x - 1) * kIcon;
     }
     float at = std::max(4.f, start - extra / 2);
     if (strip) {
@@ -16760,7 +16975,7 @@ static void Tick() {
         if (slide > .99f) slide = 1;
     }
     bool moving = slide > 0 && slide < 1;
-    for (auto& [k, g] : grow) moving |= g != 1 && !over;
+    for (auto& [k, g] : grow) moving |= g.x != 1 && !over;
     const UINT want = moving || over || !launched.empty() ? 10 : strip ? 150 : 50;
     if (want != interval) SetTimer(st.hwnd, 1, interval = want, nullptr);
     if (hidden || slide >= 1) {
@@ -18015,7 +18230,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
                 TrackMouseEvent(&te);
             } else if (st && st->edge == 4) {
-                PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+                PanelMouse(h, m, LqAt(l).x, LqAt(l).y);
             }
             return 0;
         case WM_MOUSELEAVE:
@@ -18099,7 +18314,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RefreshApps();
                 Redraw();
             } else if (st && st->edge == 4) {
-                PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+                PanelMouse(h, m, LqAt(l).x, LqAt(l).y);
             }
             return 0;
         case WM_LBUTTONDOWN:
@@ -18108,7 +18323,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id >= 0 && IsBtnKind(g_hits[id].kind)) { g_reorder = g_hits[id].kind; SetCapture(h); }
             }
-            if (st && st->edge == 4) PanelMouse(h, m, (float)(short)LOWORD(l), (float)(short)HIWORD(l));
+            if (st && st->edge == 4) PanelMouse(h, m, LqAt(l).x, LqAt(l).y);
             return 0;
         case WM_RBUTTONUP:
             if (side) {
@@ -18157,17 +18372,18 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 else StandaloneSettings();  // a right-click on the bar itself opens the separate settings app
 #endif
             } else if (st && st->edge == 4 && g_panelKind == K_TRAY) {  // a tray row: its menu
-                int i = PanelRowAt((float)(short)HIWORD(l));
+                int i = PanelRowAt(LqAt(l).y);
                 if (i >= 0 && g_rows[i].act == A_TRAYOPEN && g_rows[i].arg < (int)g_tray.size()) TrayMenu(g_strips[0].hwnd, g_tray[g_rows[i].arg].exe);
             } else if (st && st->edge == 4 && g_panelKind == K_WORK) {
-                int i = PanelRowAt((float)(short)HIWORD(l));
+                int i = PanelRowAt(LqAt(l).y);
                 if (i >= 0 && g_rows[i].act == A_WSOPEN) WsMenu(g_strips[0].hwnd, g_rows[i].text);
             }
             return 0;
         case WM_MOUSEWHEEL:
             if (st && st->edge == 4) {  // a panel with a slider (volume, mic, brightness): the wheel moves it, 5% a notch, anywhere over the panel
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-                ScreenToClient(h, &p);
+                p.x -= g_panel.rc.left;
+                p.y -= g_panel.rc.top;
                 const int at = PanelRowAt((float)p.y);
                 const bool on = at >= 0 && g_rows[at].type == R_SLIDER;  // two sliders: the one under the pointer, else the first
                 for (auto& r : g_rows)
@@ -18179,7 +18395,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (st && st->edge == 4 && g_panelKind == K_POMO) {
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
-                ScreenToClient(h, &p);
+                p.x -= g_panel.rc.left;
+                p.y -= g_panel.rc.top;
                 int i = PanelRowAt((float)p.y);
                 if (i >= 0 && g_rows[i].type == R_CLOCK) { ClockWheel((float)p.x, (float)p.y - g_rows[i].y, GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1); DrawPanel(); }
                 return 0;
@@ -18288,6 +18505,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_swPump) { g_swPump = false; if (g_sw) SwTick(); }
             if (g_ovPump) { g_ovPump = false; if (g_ov) OverlayTick(); }
             if (g_wpkPump) { g_wpkPump = false; if (g_wpk) WpkTick(); }
+            if (g_lqRun) LqTick();
+            if (g_spotRun) SpotTick();
             if (g_slideRun) BarSlideStep();
             const bool blend = g_wBusy && (g_acAnim || g_glassFade);
             if (blend) TransitionStep();
@@ -18560,6 +18779,7 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     if (g_tip.hwnd) { DestroyWindow(g_tip.hwnd); FreeBuffers(g_tip); g_tip.hwnd = nullptr; }
     if (!noTaskbar) HideTaskbars(false);
     HidePanel();
+    LqEnd();
     HideSpot();
     dk::Stop();
     g_ovFocus = nullptr;

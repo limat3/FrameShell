@@ -30,6 +30,7 @@
 
 ## Removed
 
+- The visualizer behind the app icons, the frame edge glow and the visualizer looks. Rounded bars is the one look left.
 - **The little traveller.** The figure that ran along the bar is removed.
 
 # FrameShell v2.1.13

@@ -22,6 +22,7 @@
 {3, L"Play button. Left click plays and pauses again. Middle-click opens the music player with search."},
 {3, L"YouTube instead of the Internet Archive. Type and press Enter to search YouTube in your browser. The player itself plays your own music."},
 {2, L"Removed"},
+{3, L"The visualizer behind the app icons, the frame edge glow and the visualizer looks. Rounded bars is the one look left."},
 {3, L"The little traveller. The figure that ran along the bar is removed."},
 {1, L"v2.1.13"},
 {2, L"New"},

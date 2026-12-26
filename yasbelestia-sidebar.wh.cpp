@@ -276,18 +276,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Outline the widget text (dark or light, whichever contrasts with the text)
 - visWidget: false
   $name: Music visualizer in the desktop widget
-- visBar: false
-  $name: Music visualizer behind the app icons on the bar
-- visFrame: false
-  $name: Frame edge glows with the bass
-- visStyle: bars
-  $name: Visualizer look
-  $options:
-  - bars: Rounded bars
-  - mirror: Mirrored bars
-  - wave: Waveform line
-  - area: Filled wave
-  - dots: Dots
 - visGain: 100
   $name: Visualizer sensitivity (%)
 - showCpu: false
@@ -850,10 +838,10 @@ struct Settings {
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
-    bool wgOn = false, wgSec = true, wgWx = true, wgOut = true, visW = false, visB = false, visF = false;
+    bool wgOn = false, wgSec = true, wgWx = true, wgOut = true, visW = false;
     std::wstring wgFont;
     bool wgSong = true, wgPins = true, wgStat = true;
-    int wgStyle = 0, wgCol = 0, visStyle = 0, visGain = 100;
+    int wgStyle = 0, wgCol = 0, visGain = 100;
     bool hyprCpu = true, hyprRam = true, hyprBat = true, hyprDisk = true;  // its gauges
     bool hypr = false, hyprApps = false;  // the Hyprland look
     bool islandAccent = true, islandFloat = false;
@@ -1392,10 +1380,7 @@ static void LoadSettings() {
         { std::wstring c = StrSetting(L"widgetColors"); g_s.wgCol = c == L"accent" ? 1 : c == L"plain" ? 2 : 0; }
         g_s.wgOut = Wh_GetIntSetting(L"widgetOutline") != 0;
         g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
-        g_s.visB = Wh_GetIntSetting(L"visBar") != 0;
-        g_s.visF = Wh_GetIntSetting(L"visFrame") != 0;
-        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.visW = g_s.visB = g_s.visF = g_s.showVis = false; g_s.actCharge = false; g_s.buddyStill = true; }
-        { std::wstring v = StrSetting(L"visStyle"); g_s.visStyle = v == L"mirror" ? 1 : v == L"wave" ? 2 : v == L"area" ? 3 : v == L"dots" ? 4 : 0; }
+        if (Wh_GetIntSetting(L"lowResource")) { g_s.trail = false; g_s.visW = g_s.showVis = false; g_s.actCharge = false; g_s.buddyStill = true; }
         g_s.visGain = std::clamp((int)Wh_GetIntSetting(L"visGain"), 20, 300);
     }
     g_s.text = ParseColor(StrSetting(L"textColor").c_str(), D2D1::ColorF(0xcdd6f4));
@@ -4835,10 +4820,10 @@ static bool AnimsUnsettled() {
 // One worker thread runs only while a visualizer is switched on. shortcut: follows the output device that was default when it
 // started; a device change shows after the next settings reload.
 static volatile LONG g_visGen;
-static float g_vis[32], g_visBass;
+static float g_vis[32];
 static volatile ULONGLONG g_visAt;  // when sound was last heard
 static bool g_visRun;
-static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.visB || g_s.visF || g_s.showVis; }
+static bool VisWanted() { return (g_s.wgOn && g_s.visW) || g_s.showVis; }
 
 static void VisFft(float* re, float* im, int n) {
     for (int i = 1, j = 0; i < n; i++) {
@@ -4867,7 +4852,7 @@ static void VisAnalyse(const float* in, float sr) {
     for (int i = 0; i < N; i++) { re[i] = in[i] * (0.5f - 0.5f * cosf(6.2831853f * i / (N - 1))); im[i] = 0; }
     VisFft(re, im, N);
     const float hi = std::min(16000.f, sr / 2 - 100), lo = 50.f, gain = g_s.visGain / 100.f;
-    float peak = 0, bass = 0;
+    float peak = 0;
     for (int b = 0; b < 32; b++) {
         float f0 = lo * powf(hi / lo, b / 32.f), f1 = lo * powf(hi / lo, (b + 1) / 32.f);
         int k0 = std::max(1, (int)(f0 * N / sr)), k1 = std::max(k0, (int)(f1 * N / sr));
@@ -4879,9 +4864,7 @@ static void VisAnalyse(const float* in, float sr) {
         float& o = g_vis[b];
         o = v > o ? o + (v - o) * 0.65f : o * 0.86f + v * 0.14f;
         peak = std::max(peak, o);
-        if (b < 5) bass += o / 5;
     }
-    g_visBass = bass;
     if (peak > 0.06f) g_visAt = GetTickCount64();
 }
 
@@ -4935,8 +4918,7 @@ static DWORD WINAPI VisThread(LPVOID p) {
                 if (!got) {  // nothing playing: the bars fall back
                     float peak = 0;
                     for (float& o : g_vis) { o *= 0.88f; peak = std::max(peak, o); }
-                    g_visBass *= 0.88f;
-                    if (peak < 0.004f) { for (float& o : g_vis) o = 0; g_visBass = 0; }
+                    if (peak < 0.004f) for (float& o : g_vis) o = 0;
                 }
             }
             ac->Stop();
@@ -4955,7 +4937,6 @@ static void VisStop() {
     InterlockedIncrement(&g_visGen);
     g_visRun = false;
     for (float& o : g_vis) o = 0;
-    g_visBass = 0;
 }
 
 // Everything that moves on the bar steps once per screen refresh: a thread waits for each refresh (DwmFlush) and asks the bar for a frame.
@@ -4987,7 +4968,7 @@ static void VisApply() {
         InterlockedIncrement(&g_visGen);
         if (HANDLE t = CreateThread(nullptr, 0, VisThread, (LPVOID)(INT_PTR)g_visGen, 0, nullptr)) CloseHandle(t);
     }
-    if ((g_s.visB || g_s.visF || g_s.showVis) && g_strips[0].hwnd) SetTimer(g_strips[0].hwnd, ID_VIS, 33, nullptr);
+    if (g_s.showVis && g_strips[0].hwnd) SetTimer(g_strips[0].hwnd, ID_VIS, 33, nullptr);
 }
 
 // the value of the spectrum at t (0..1 along the width), smoothly between bands
@@ -4997,8 +4978,8 @@ static float VisAt(float t) {
     return g_vis[i] + (g_vis[j] - g_vis[i]) * (x - i);
 }
 
-// The spectrum inside r, in one of five looks, filled with a gradient from c1 (low notes) to c2 (high notes)
-static void DrawVis(ID2D1RenderTarget* rt, D2D1_RECT_F r, int style, D2D1_COLOR_F c1, D2D1_COLOR_F c2, float alpha) {
+// The spectrum inside r as rounded bars, filled with a gradient from c1 (low notes) to c2 (high notes)
+static void DrawVis(ID2D1RenderTarget* rt, D2D1_RECT_F r, D2D1_COLOR_F c1, D2D1_COLOR_F c2, float alpha) {
     const float w = r.right - r.left, h = r.bottom - r.top;
     if (w < 8 || h < 4) return;
     ID2D1GradientStopCollection* gs = nullptr;
@@ -5017,41 +4998,9 @@ static void DrawVis(ID2D1RenderTarget* rt, D2D1_RECT_F r, int style, D2D1_COLOR_
     br->SetOpacity(alpha);
     const int n = std::clamp((int)(w / 7), 8, 32);
     const float slot = w / n, bw = std::max(slot * 0.62f, 2.f);
-    if (style == 2 || style == 3) {  // a smooth line (or a filled shape) through the spectrum
-        ID2D1PathGeometry* pg = nullptr;
-        ID2D1GeometrySink* sk = nullptr;
-        if (SUCCEEDED(g_d2d->CreatePathGeometry(&pg)) && SUCCEEDED(pg->Open(&sk))) {
-            const int pts = std::clamp((int)(w / 6), 12, 64);
-            auto Y = [&](int i) { return r.bottom - 1 - VisAt((float)i / pts) * (h - 2); };
-            sk->BeginFigure(D2D1::Point2F(r.left, style == 3 ? r.bottom : Y(0)), style == 3 ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
-            if (style == 3) sk->AddLine(D2D1::Point2F(r.left, Y(0)));
-            for (int i = 1; i <= pts; i++) {
-                float x0 = r.left + w * (i - 1) / pts, x1 = r.left + w * i / pts, xm = (x0 + x1) / 2;
-                sk->AddBezier(D2D1::BezierSegment(D2D1::Point2F(xm, Y(i - 1)), D2D1::Point2F(xm, Y(i)), D2D1::Point2F(x1, Y(i))));
-            }
-            if (style == 3) sk->AddLine(D2D1::Point2F(r.right, r.bottom));
-            sk->EndFigure(style == 3 ? D2D1_FIGURE_END_CLOSED : D2D1_FIGURE_END_OPEN);
-            sk->Close();
-            sk->Release();
-            if (style == 3) { br->SetOpacity(alpha * 0.8f); rt->FillGeometry(pg, br); }  // the filled look has no outline round the base
-            else rt->DrawGeometry(pg, br, 2.5f);
-            pg->Release();
-        }
-    } else {
-        for (int i = 0; i < n; i++) {
-            float v = VisAt((i + 0.5f) / n), x = r.left + slot * i + (slot - bw) / 2;
-            if (style == 4) {  // stacks of dots
-                const float d = std::max(bw, 3.f) * 0.9f;
-                int cnt = (int)(v * h / (d + 2));
-                for (int k = 0; k <= cnt; k++) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + bw / 2, r.bottom - d / 2 - k * (d + 2)), d / 2, d / 2), br);
-            } else if (style == 1) {  // mirrored round the middle
-                float bh = std::max(v * h, 3.f);
-                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, (r.top + r.bottom - bh) / 2, x + bw, (r.top + r.bottom + bh) / 2), bw / 2, bw / 2), br);
-            } else {
-                float bh = std::max(v * h, 3.f);
-                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, r.bottom - bh, x + bw, r.bottom), bw / 2, bw / 2), br);
-            }
-        }
+    for (int i = 0; i < n; i++) {
+        const float v = VisAt((i + 0.5f) / n), x = r.left + slot * i + (slot - bw) / 2, bh = std::max(v * h, 3.f);
+        rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, r.bottom - bh, x + bw, r.bottom), bw / 2, bw / 2), br);
     }
     br->Release();
 }
@@ -5247,25 +5196,6 @@ static void DrawStrip(Strip& st) {
             seg(0, 1.2f);
             if (g_s.glassFx == 3) { wb->SetOpacity(0.35f); seg(inward, 3); }
             wb->Release();
-        }
-    }
-    if (g_s.visF && (!bar || flt) && g_visBass > 0.01f) {  // the inner edge of the frame glows and swells with the bass
-        ID2D1SolidColorBrush* gb = nullptr;
-        rt->CreateSolidColorBrush(Bright(g_s.accent), &gb);
-        if (gb) {
-            const bool vert = side == 0 || side == 2;
-            const float b = std::min(g_visBass * 1.4f, 1.f);
-            const float p = side == 0 ? th[0] - 0.6f : side == 2 ? W - th[2] + 0.6f : side == 1 ? th[1] - 0.6f : H - th[3] + 0.6f;
-            const float dir = side == 0 || side == 1 ? -1.f : 1.f;  // from the edge, towards the middle of the frame
-            const float a0 = vert ? th[1] + R : th[0] + R, a1 = vert ? H - th[3] - R : W - th[2] - R;
-            auto seg = [&](float off, float wd, float op) {
-                gb->SetOpacity(op);
-                rt->DrawLine(vert ? D2D1::Point2F(p + off, a0) : D2D1::Point2F(a0, p + off), vert ? D2D1::Point2F(p + off, a1) : D2D1::Point2F(a1, p + off), gb, wd);
-            };
-            seg(dir * 5.f * b, 10.f * b + 2.f, 0.10f + 0.22f * b);
-            seg(dir * 2.f * b, 5.f * b + 1.5f, 0.25f + 0.35f * b);
-            seg(0, 1.2f + 1.8f * b, 0.45f + 0.5f * b);
-            gb->Release();
         }
     }
     const float contentB = flt ? (float)FloatB() : B;
@@ -5688,18 +5618,6 @@ static void DrawStrip(Strip& st) {
             }
             Rel(accFill);
         }
-        if (g_s.visB && bA.len > 0) {  // the music, faint behind the app icons
-            D2D1_COLOR_F vc = g_s.text;
-            vc.a = 1;
-            const float a0 = bS.len > 0 && fabsf(bS.at + bS.len - bA.at) < .5f ? bS.at : bA.at, a1 = bA.at + bA.len;
-            if (hz) DrawVis(rt, D2D1::RectF(a0, 2, a1, B - 2), g_s.visStyle, vc, vc, 0.28f);
-            else {  // a vertical bar: draw it sideways and turn it
-                float mx = (B) / 2, my = (a0 + a1) / 2;
-                rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * D2D1::Matrix3x2F::Translation(ox, oy));
-                DrawVis(rt, D2D1::RectF(mx - (a1 - a0) / 2, my - (B - 4) / 2, mx + (a1 - a0) / 2, my + (B - 4) / 2), g_s.visStyle, vc, vc, 0.28f);
-                rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
-            }
-        }
         for (auto sl = slots.rbegin(); sl != slots.rend(); ++sl) {  // tray apps pinned to the bar: their own icon
             if (sl->what != W_PIN) continue;
             const size_t i = sl->pin;
@@ -5833,13 +5751,13 @@ static void DrawStrip(Strip& st) {
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
             if (b.k == K_VIS) {
-                if (hz) DrawVis(rt, D2D1::RectF(rf.left + 2, rf.top + 5, rf.right - 2, rf.bottom - 5), g_s.visStyle, g_s.text, g_s.text, 0.95f);
+                if (hz) DrawVis(rt, D2D1::RectF(rf.left + 2, rf.top + 5, rf.right - 2, rf.bottom - 5), g_s.text, g_s.text, 0.95f);
                 else {  // a bar at the side: drawn lying down and turned
                     const float mx = (rf.left + rf.right) / 2, my = (rf.top + rf.bottom) / 2, hl = (rf.bottom - rf.top) / 2 - 2, hw = (rf.right - rf.left) / 2 - 5;
                     D2D1_MATRIX_3X2_F old;
                     rt->GetTransform(&old);
                     rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, D2D1::Point2F(mx, my)) * old);
-                    DrawVis(rt, D2D1::RectF(mx - hl, my - hw, mx + hl, my + hw), g_s.visStyle, g_s.text, g_s.text, 0.95f);
+                    DrawVis(rt, D2D1::RectF(mx - hl, my - hw, mx + hl, my + hw), g_s.text, g_s.text, 0.95f);
                     rt->SetTransform(old);
                 }
                 continue;
@@ -12706,7 +12624,7 @@ static void WgPoster(ID2D1RenderTarget* rt, float ox, float oy, float W, D2D1_CO
     rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, mid));
     put(d, mid.x - wD / 2, mid.y - 11, .85f);
     rt->SetTransform(D2D1::Matrix3x2F::Identity());
-    if (waveRoom > 0 && wave > .01f) DrawVis(rt, D2D1::RectF(x0 + side, top - waveRoom + 4, x0 + cw, top - 10), g_s.visStyle, c1, c2, .9f * wave);
+    if (waveRoom > 0 && wave > .01f) DrawVis(rt, D2D1::RectF(x0 + side, top - waveRoom + 4, x0 + cw, top - 10), c1, c2, .9f * wave);
     Rel(n); Rel(m); Rel(tl); Rel(d);
     float y = top + capN + 12;
     ink->SetOpacity(1.f);
@@ -12747,7 +12665,7 @@ static void WidgetDraw(bool force) {
         }
     }
     const bool vis = g_s.wgOn && g_s.visW;
-    const bool live = vis && (GetTickCount64() - g_visAt < 1500 || g_visBass > 0.01f);
+    const bool live = vis && GetTickCount64() - g_visAt < 1500;
     std::wstring key = std::wstring(tm) + sec + day + date + wx;
     const bool poster = !card && !discStyle;
     static float wave;  // the poster's sound wave: fades in with sound and out again in silence
@@ -12904,7 +12822,7 @@ static void WidgetDraw(bool force) {
     put(date, fa, x, y, W - 2 * pad, hDate);
     y += hDate;
     if (!wx.empty()) { put(wx.c_str(), fw, x, y, W - 2 * pad, hWx); y += hWx; }
-    if (vis) DrawVis(rt, D2D1::RectF(x, y + 14, ox + W - pad, y + 14 + hVis), g_s.visStyle, c1, c2, 0.92f);
+    if (vis) DrawVis(rt, D2D1::RectF(x, y + 14, ox + W - pad, y + 14 + hVis), c1, c2, 0.92f);
     WgRow(rt, ox + W / 2, oy + H - pad - 20, c1, fill);
     Rel(ft); Rel(fs); Rel(fd); Rel(fa); Rel(fw); Rel(fill); Rel(ol);
     rt->EndDraw();
@@ -13012,13 +12930,12 @@ static void WidgetApply() {
     if (!g_wgIv) { g_wgIv = 120; SetTimer(g_wg, 1, 120, nullptr); }
 }
 
-static void VisTick() {  // the bar's and the frame's own repaint while sound plays (and for a moment after, so the bars settle)
-    bool live = GetTickCount64() - g_visAt < 1500 || g_visBass > 0.01f;
+static void VisTick() {  // the bar's own repaint while sound plays (and for a moment after, so the bars settle)
+    bool live = GetTickCount64() - g_visAt < 1500;
     static bool wasLive;
     if (!live && !wasLive) return;
     wasLive = live;
-    if ((g_s.visB || g_s.showVis || (g_s.visF && Floats())) && g_shown && !FramesOn()) Redraw();  // floating islands: part of the frame is in the bar's window
-    if (g_s.visF) FramesDraw();
+    if (g_s.showVis && g_shown && !FramesOn()) Redraw();
 }
 
 static void RedrawAll() {  // the bar, then the thin frame windows (Redraw alone only does the bar)

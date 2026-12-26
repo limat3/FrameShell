@@ -54,7 +54,6 @@ static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L
 static const Opt kSwSpeed[] = {{L"slow", L"Slow"}, {L"normal", L"Normal"}, {L"fast", L"Fast"}, {L"instant", L"Instant (hardly any animation)"}};
 static const Opt kWgStyle[] = {{L"bigclock", L"Date poster (tall day number, month and day)"}, {L"card", L"Glass card"}, {L"disc", L"Music disc (round, with the song and play, next, previous)"}};
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
-static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass", L"Glass"}, {L"retro", L"Retro"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
@@ -183,9 +182,6 @@ static Field g_fields[] = {
     {L"widgetFont", L"Widget font", T_CMB, nullptr, 0, 16},
     {L"widgetOutline", L"Outline the text", T_CHK, nullptr, 0, 16},
     {L"visWidget", L"Music visualizer in the widget", T_CHK, nullptr, 0, 16},
-    {L"visBar", L"Music visualizer behind the app icons", T_CHK, nullptr, 0, 16},
-    {L"visFrame", L"Frame edge glows with the bass", T_CHK, nullptr, 0, 16},
-    {L"visStyle", L"Visualizer look", T_CMB, OPTS(kVisStyle), 16},
     {L"visGain", L"Visualizer sensitivity (%)", T_NUM, nullptr, 0, 16, 20, 300},
     {L"showVisualizer", L"Visualizer on the bar (move it in Positions)", T_CHK, nullptr, 0, 16},
     {L"visColor", L"Visualizer colour", T_CMB, OPTS(kVisColor), 16},
@@ -441,7 +437,7 @@ static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
 static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
-    L"#MUSIC VISUALIZER", L"showVisualizer", L"visColor", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
+    L"#MUSIC VISUALIZER", L"showVisualizer", L"visColor", L"visWidget", L"visGain"};
 static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11), PR(21, kR18),
                                 PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};

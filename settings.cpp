@@ -125,7 +125,7 @@ static Field g_fields[] = {
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
-    {L"musicPlayer", L"Music player: the play button opens search and songs", T_CHK, nullptr, 0, 11},
+    {L"musicPlayer", L"Music player: middle-click play for search and songs", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},
     {L"showShelf", L"Search button: Shelf tab (send files to your phone with LocalSend)", T_CHK, nullptr, 0, 11},

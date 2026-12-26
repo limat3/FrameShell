@@ -110,7 +110,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ## Features
 
 ### Bar decoration
-- **Music player.** Click the play button on the bar to search your own music and the openly licensed recordings on the Internet Archive, and play them, in lossless FLAC where there is one. When the list ends, similar songs follow. Previous and next on the bar control it while it plays.
+- **Music player.** Middle-click the play button on the bar to search your own music and play it, lossless files included; when the list ends, similar songs from your folders follow. Press Enter to search YouTube in your browser instead. The folder button adds your own music folders. Left click plays and pauses; previous and next control the player while it plays.
 - **LocalSend at hand.** If [LocalSend](https://localsend.org) is installed, FrameShell starts it hidden in the tray, and a send button on the bar brings it up. Both can be turned off in Settings → Buttons.
 - **Dock.** Move your apps into a dock at the left or the bottom (Settings → Bar and Dock → Dock): a full-length strip that windows stop beside, or a floating plank that hides until you touch the edge. Icons magnify under the pointer and hop when an app starts. The bar becomes a top bar with the clock in the middle.
 - **One search button.** It opens search with two more tabs, **Shelf** and **Downloads**, in the middle of the screen. Click a tab or press Tab; start typing to search. Alt+Space stays plain search.

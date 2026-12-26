@@ -6,6 +6,7 @@
 
 ## New
 
+- **Put every button where you like.** Settings, Buttons, Positions lists each button, the apps, search, workspace dots and clock. Move each to the left, middle or right, change the order with the arrows, or hide it. Themes change the look and keep your places.
 - **Your music folders.** The folder button in the music player adds folders to search, several at once. Click one in the list to remove it.
 
 ## Changed

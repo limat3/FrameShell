@@ -83,7 +83,7 @@ static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppu
 static const Opt kGlass[] = {{L"off", L"Off"}, {L"frosted", L"Frosted glass (acrylic)"}, {L"clear", L"Clear glass"},
     {L"liquid", L"Liquid glass (Apple style)"}, {L"mica", L"Mica / tinted glass"}};
 
-enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN };
+enum { T_NUM, T_TXT, T_CHK, T_CMB, T_CLR, T_BTN, T_LAY };
 struct Field {
     PCWSTR key, label;
     int type;
@@ -165,7 +165,7 @@ static Field g_fields[] = {
     {L"fontName", L"Font", T_CMB, nullptr, 0, 0},
     {L"hideTaskbar", L"Hide the Windows taskbar", T_CHK, nullptr, 0, 1},
     {L"showClock", L"Show the clock", T_CHK, nullptr, 0, 1},
-    {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 1},
+    {L"clockPos", L"Clock position", T_CMB, OPTS(kClockPos), 14},
     {L"barStyle", L"Look of the bar", T_CMB, OPTS(kBarStyle), 1},
     {L"widgetOn", L"Show the desktop clock widget", T_CHK, nullptr, 0, 16},
     {L"widgetStyle", L"Widget style", T_CMB, OPTS(kWgStyle), 16},
@@ -185,10 +185,10 @@ static Field g_fields[] = {
     {L"islandAccent", L"Fill the floating islands with the accent colour", T_CHK, nullptr, 0, 1},
     {L"islandFloat", L"Islands float inside a full frame", T_CHK, nullptr, 0, 1},
     {L"hyprApps", L"Hyprland look: show the app icons too", T_CHK, nullptr, 0, 1},
-    {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 1},
-    {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 1},
+    {L"appsPos", L"Apps position", T_CMB, OPTS(kPlace), 14},
+    {L"qsPos", L"Quick-settings buttons position", T_CMB, OPTS(kPlace), 14},
     {L"squeezeBar", L"Bar at the side: quick settings in one button", T_CHK, nullptr, 0, 1},
-    {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 17},
+    {L"meetingPos", L"Where the button sits on the bar", T_CMB, OPTS(kMeetPos), 14},
     {L"searchButton", L"Search button before the apps", T_CMB, OPTS(kSearchBtn), 1},
     {L"clock24h", L"24-hour clock", T_CHK, nullptr, 0, 1},
     {L"clockAmPm", L"Show AM or PM (12-hour clock)", T_CHK, nullptr, 0, 1},
@@ -300,9 +300,11 @@ static Field g_fields[] = {
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
+    {L"barLayout", L"Positions on the bar", T_LAY, nullptr, 0, 14},  // the list on the Positions page
+    {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
 };
-static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock"};
-static const int kPageCount = 21, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
+static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
+static const int kPageCount = 22, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens, after macOS System Settings: neutral greys, white cards, and blue only for what is on or chosen.
 //   radius  8 (sidebar row) / 9 (control) / 12 (card)   type  13 small, 14 body, 16 title
@@ -407,7 +409,7 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#WHERE THINGS SIT", L"appsPos", L"searchButton", L"qsPos", L"squeezeBar", L"clockPos", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"squeezeBar", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
     L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
@@ -433,12 +435,13 @@ static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"ge
 static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
+static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
 static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
     L"#MUSIC VISUALIZER", L"visWidget", L"visBar", L"visFrame", L"visStyle", L"visGain"};
-static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"meetingPos", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
-static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11),
+static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
+static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11), PR(21, kR18),
                                 PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
@@ -454,9 +457,10 @@ static PCWSTR kPageDesc[] = {
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
     L"Every release and what it added, newest first",
     L"One click changes the bar, frame, icons and colours together. Your clock style, pinned apps, buttons and wallpaper stay",
-    L"Your apps in a dock of their own, at the left or the bottom"};
+    L"Your apps in a dock of their own, at the left or the bottom",
+    L"Where each item sits. Arrows change the order. On a side bar, Left is the top and Right the bottom"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
-static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771, 0xE90E};
+static const WCHAR kGlyph[] = {0xE790, 0xE823, 0xE8A9, 0xE7F4, 0xE8B0, 0xE721, 0xE718, 0xE706, 0xE8B9, 0xE713, 0xE794, 0xE8C0, 0xE7C9, 0xE708, 0xE7B3, 0xE7C4, 0xE8A1, 0xE714, 0xE789, 0xE771, 0xE90E, 0xE8CB};
 // "FOCUS AND DND" -> "Focus and DND": the small headings in sentence case, a few words kept in capitals
 static std::wstring Sentence(PCWSTR s) {
     std::wstring o = s;
@@ -494,6 +498,106 @@ static int NewsH(PCWSTR t) {  // height of a wrapped line
 }
 static int LayoutCards(int y);  // the Themes page
 static void ScrollCards(int by);
+// The Positions page: every item on the bar, its place (0 start, 1 centre, 2 end) and the setting that shows it
+struct LayName { PCWSTR name, label, show; };
+static const LayName kLayNames[] = {  // the buttons first, in the bar's own order (kBtnNames), then the rest
+    {L"battery", L"Battery", L"showBattery"}, {L"wifi", L"Wi-Fi", L"showWifi"}, {L"bluetooth", L"Bluetooth", L"showBluetooth"}, {L"brightness", L"Brightness", L"showBrightness"},
+    {L"volume", L"Volume", L"showVolume"}, {L"mic", L"Microphone", L"showMic"}, {L"caffeine", L"Caffeine", L"showCaffeine"}, {L"dnd", L"Do Not Disturb", L"showDoNotDisturb"},
+    {L"pomodoro", L"Focus timer", L"showPomodoro"}, {L"media", L"Music buttons", L"showMedia"}, {L"tray", L"Tray apps", L"showTray"}, {L"cpu", L"CPU", L"showCpu"},
+    {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
+    {L"net", L"Network speed", L"showNet"}, {L"weather", L"Weather", L"showWeather"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
+    {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"},
+    {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
+static const int kLayButtons = 23;
+static std::vector<std::pair<int, int>> g_lay;  // index into kLayNames and place, sorted by place: the bar read from start to end
+static int LayIdx(const std::wstring& n) {
+    for (int i = 0; i < (int)ARRAYSIZE(kLayNames); i++) if (n == kLayNames[i].name) return i;
+    return -1;
+}
+static std::vector<std::wstring> Split(const std::wstring& s) {
+    std::vector<std::wstring> o;
+    std::wstring w;
+    for (WCHAR c : s + L",")
+        if (c != L',' && c != L' ') w += (WCHAR)towlower(c);
+        else if (!w.empty()) { o.push_back(w); w.clear(); }
+    return o;
+}
+static std::wstring StateText(PCWSTR key) {
+    WCHAR b[1024];
+    GetPrivateProfileStringW(L"state", key, L"", b, ARRAYSIZE(b), ShimState().c_str());
+    return b;
+}
+static void LoadLay() {
+    g_lay.clear();
+    auto val = [](PCWSTR key) { return g_fields[FieldIdx(key)].val; };
+    auto add = [](int i, int r) {
+        if (i >= 0 && std::none_of(g_lay.begin(), g_lay.end(), [&](auto& x) { return x.first == i; })) g_lay.push_back({i, r});
+    };
+    std::wstring list = val(L"barLayout");
+    if (!list.empty()) {
+        if (const std::wstring o = StateText(L"layoutOver"); !o.empty() && StateText(L"layoutBase") == list) list = o;  // Shift+dragged on the bar since
+        for (auto& w : Split(list)) {
+            const size_t q = w.find(L':');
+            const wchar_t at = q == std::wstring::npos || q + 1 >= w.size() ? L'e' : w[q + 1];
+            add(LayIdx(w.substr(0, q)), at == L's' ? 0 : at == L'c' ? 1 : 2);
+        }
+        for (int i = 0; i < (int)ARRAYSIZE(kLayNames); i++) add(i, 2);
+    } else {  // nothing arranged yet: what the bar does with the older settings, as it draws them
+        std::wstring order = val(L"buttonOrder");
+        if (const std::wstring o = StateText(L"orderOver"); !o.empty() && StateText(L"orderBase") == order) order = o;
+        std::vector<int> btns;
+        for (auto& w : Split(order)) if (int i = LayIdx(w); i >= 0 && i < kLayButtons && std::find(btns.begin(), btns.end(), i) == btns.end()) btns.push_back(i);
+        for (int i = 0; i < kLayButtons; i++) {
+            if (std::find(btns.begin(), btns.end(), i) != btns.end()) continue;
+            if (i >= 12 && i <= 15) btns.insert(std::find(btns.begin(), btns.end(), i - 1) + 1, i);  // the meters go beside the CPU
+            else btns.push_back(i);
+        }
+        const bool hy = val(L"barStyle") == L"hyprland", docked = val(L"dock") == L"left" || val(L"dock") == L"bottom";
+        auto live = [](int i) { return (i >= 11 && i <= 17); };  // with a dock the live buttons sit at the start
+        auto at = [&](PCWSTR key, int other) { const std::wstring v = val(key); return v == L"start" ? 0 : v == L"center" ? 1 : v == L"end" ? 2 : other; };
+        const int rA = hy ? 0 : at(L"appsPos", 0), rQ = hy ? 2 : at(L"qsPos", 2), rC = docked ? 1 : hy ? 1 : at(L"clockPos", 2), rM = at(L"meetingPos", 3);
+        const int meet = LayIdx(L"meeting");
+        for (int r = 0; r < 3; r++)
+            for (const char* p = r == 0 ? "PLMCAQ" : "AQCM"; *p; p++) {
+                if (*p == 'P' && r == 0) add(LayIdx(L"workspaces"), r);
+                else if (*p == 'L' && r == 0) { for (int i : btns) if (docked && live(i)) add(i, r); }
+                else if (*p == 'M' && rM == r) add(meet, r);
+                else if (*p == 'C' && rC == r) add(LayIdx(L"clock"), r);
+                else if (*p == 'A' && rA == r) { add(LayIdx(L"search"), r); add(LayIdx(L"apps"), r); }
+                else if (*p == 'Q' && rQ == r) for (int i : btns) if ((i != meet || rM == 3) && !(docked && live(i))) add(i, r);
+            }
+    }
+    std::stable_sort(g_lay.begin(), g_lay.end(), [](auto& a, auto& b) { return a.second < b.second; });
+}
+static void SaveLay() {
+    std::wstring s;
+    for (auto& [i, r] : g_lay) s += (s.empty() ? L"" : L",") + std::wstring(kLayNames[i].name) + (r == 0 ? L":s" : r == 1 ? L":c" : L":e");
+    g_fields[FieldIdx(L"barLayout")].val = s;
+    WritePrivateProfileStringW(L"state", L"layoutOver", nullptr, ShimState().c_str());
+    Dirty();
+}
+static bool LayOn(const LayName& n) {
+    if (!n.show) return true;
+    const std::wstring& v = g_fields[FieldIdx(n.show)].val;
+    return !wcscmp(n.show, L"searchButton") ? v != L"off" : v == L"true";
+}
+static void LayShow(const LayName& n) {  // flip the setting that shows the item
+    std::wstring& v = g_fields[FieldIdx(n.show)].val;
+    if (!wcscmp(n.show, L"searchButton")) v = v == L"off" ? L"icon" : L"off";
+    else v = v == L"true" ? L"false" : L"true";
+}
+static void LayMove(int row, int by) {  // one step; past the last of its place it joins the next place
+    const int to = row + by;
+    if (to < 0 || to >= (int)g_lay.size()) {
+        g_lay[row].second = std::clamp(g_lay[row].second + by, 0, 2);
+    } else if (g_lay[to].second == g_lay[row].second) std::swap(g_lay[row], g_lay[to]);
+    else g_lay[row].second += g_lay[to].second > g_lay[row].second ? 1 : -1;
+}
+static RECT LayUp(int y) { return Dr(kL + 10, y + 9, kL + 38, y + 37); }
+static RECT LayDown(int y) { return Dr(kL + 40, y + 9, kL + 68, y + 37); }
+static RECT LaySwitch(int y) { return Dr(kR - 196, y + 12, kR - 156, y + 34); }
+static RECT LayPlace(int y) { return Dr(kR - 130, y + 7, kR - 14, y + 39); }
+
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
@@ -521,6 +625,11 @@ static void BuildItems() {
                 else if (n.kind == 2) { g_items.push_back({-1, n.text, y, 2}); y += 24; }
                 else { int h = NewsH(n.text); g_items.push_back({-1, n.text, y, 3, h}); y += h; }
             }
+        if (g_page == 21) {
+            LoadLay();
+            const int lf = FieldIdx(L"barLayout");
+            for (int i = 0; i < (int)g_lay.size(); i++) { g_items.push_back({lf, nullptr, y, 4, i}); y += kRowStep; }
+        }
         for (auto& pl : kLay) {
             if (pl.page != g_page) continue;
             PCWSTR pend = nullptr;  // a heading is shown only once a setting under it is
@@ -586,14 +695,14 @@ struct Sect { PCWSTR name; WCHAR glyph; COLORREF col; int n, page[4]; };
 static const Sect kSects[] = {
     {L"Appearance", 0xE790, RGB(175, 82, 222), 4, {19, 0, 7, 10}},
     {L"Bar and Dock", 0xE7F4, RGB(0, 122, 255), 4, {3, 20, 1, 6}},
-    {L"Buttons", 0xE8A9, RGB(255, 149, 0), 3, {2, 11, 17}},
+    {L"Buttons", 0xE8A9, RGB(255, 149, 0), 4, {21, 2, 11, 17}},
     {L"Desktop", 0xE8B9, RGB(48, 176, 80), 2, {8, 16}},
     {L"Mouse and Touch", 0xE8B0, RGB(99, 99, 102), 3, {12, 15, 4}},
     {L"Search", 0xE721, RGB(0, 150, 200), 2, {5, 14}},
     {L"Focus", 0xE708, RGB(88, 86, 214), 1, {13}},
     {L"General", 0xE713, RGB(142, 142, 147), 2, {9, 18}}};
 static PCWSTR kTabName[] = {L"Colours", L"Clock and layout", L"Quick buttons", L"Bar and frame", L"Mouse and corners", L"Search", L"Pinned apps", L"Icons",
-    L"Wallpaper", L"General", L"Effects", L"Live buttons", L"Touchpad", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock"};
+    L"Wallpaper", L"General", L"Effects", L"Live buttons", L"Touchpad", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
 static const int kSectCount = (int)ARRAYSIZE(kSects), kNavTop = 96, kNavItem = 36, kTabTop = 50;
 static int g_last[kSectCount], g_hoverTab = -1;  // the tab each section was left on
 static int SectOf(int page) {
@@ -782,6 +891,25 @@ static void Paint(HDC dc, int W, int H) {
             RECT r = Dr(kL + 34, it.y, kL + 34 + kNewsW, it.y + it.h);
             SelectObject(dc, g_font); SetTextColor(dc, kText); SetBkMode(dc, TRANSPARENT);
             DrawTextW(dc, it.head, -1, &r, DT_LEFT | DT_WORDBREAK);
+            continue;
+        }
+        if (it.kind == 4) {
+            const auto& [n, r] = g_lay[it.h];
+            const bool on = LayOn(kLayNames[n]);
+            glyph(0xE70E, LayUp(it.y), it.h || r ? kText : kOff);
+            glyph(0xE70D, LayDown(it.y), it.h + 1 < (int)g_lay.size() || r < 2 ? kText : kOff);
+            Txt(dc, kLayNames[n].label, Dr(kL + 82, it.y, kR - 270, it.y + kRowH), on ? kText : kDim, g_font);
+            if (kLayNames[n].show) {
+                Txt(dc, L"Visible", Dr(kR - 262, it.y, kR - 204, it.y + kRowH), kDim, g_fontS, DT_RIGHT);
+                const RECT c = LaySwitch(it.y);
+                RRX(dc, c, 13, on ? kAccent : kOff);
+                const int d = c.bottom - c.top - Sc(6), x = on ? c.right - Sc(3) - d : c.left + Sc(3);
+                RRX(dc, RECT{x, c.top + Sc(3), x + d, c.top + Sc(3) + d}, 20, RGB(255, 255, 255));
+            }
+            const RECT p = LayPlace(it.y);
+            RRX(dc, p, 9, kButton);
+            Txt(dc, r == 0 ? L"Left" : r == 1 ? L"Middle" : L"Right", RECT{p.left + Sc(14), p.top, p.right - Sc(26), p.bottom}, kText, g_font);
+            glyph(0xE70D, RECT{p.right - Sc(28), p.top, p.right - Sc(6), p.bottom}, kDim);
             continue;
         }
         if (it.f < 0) {
@@ -1685,6 +1813,27 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& it : g_items) {
                 if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
+                if (it.kind == 4) {  // a row of the Positions list
+                    const int row = it.h, n = g_lay[row].first;
+                    if (In(LayUp(it.y), x, y)) { LayMove(row, -1); SaveLay(); }
+                    else if (In(LayDown(it.y), x, y)) { LayMove(row, 1); SaveLay(); }
+                    else if (kLayNames[n].show && In(LaySwitch(it.y), x, y)) { LayShow(kLayNames[n]); SaveLay(); }
+                    else if (In(LayPlace(it.y), x, y)) {
+                        const RECT b = LayPlace(it.y);
+                        POINT p{b.left, b.bottom + Sc(4)};
+                        ClientToScreen(h, &p);
+                        HMENU pm = CreatePopupMenu();
+                        for (int i = 0; i < 3; i++) AppendMenuW(pm, MF_STRING | (g_lay[row].second == i ? MF_CHECKED : 0), i + 1, i == 0 ? L"Left (top)" : i == 1 ? L"Middle (centre)" : L"Right (bottom)");
+                        const int id = TrackPopupMenu(pm, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, h, nullptr);
+                        DestroyMenu(pm);
+                        if (!id || id - 1 == g_lay[row].second) return 0;
+                        g_lay[row].second = id - 1;
+                        SaveLay();
+                    } else return 0;
+                    BuildItems();  // the list is kept in bar order
+                    InvalidateRect(h, nullptr, FALSE);
+                    return 0;
+                }
                 if (f.type == T_CHK) {
                     f.val = f.val == L"true" ? L"false" : L"true";
                     if (!wcscmp(f.key, L"settingsDark")) {  // seen and kept at once: the bar has nothing to reload for it
@@ -1706,6 +1855,14 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         pick(L"barCharacter", 1);
                         g_fields[FieldIdx(L"cursorTrail")].val = L"true";
                         SaveSettings();
+                    }
+                    else if (!wcscmp(f.key, L"layoutReset")) {
+                        g_fields[FieldIdx(L"barLayout")].val.clear();
+                        WritePrivateProfileStringW(L"state", L"layoutOver", nullptr, ShimState().c_str());
+                        Dirty();
+                        BuildItems();
+                        InvalidateRect(h, nullptr, FALSE);
+                        return 0;
                     }
                     else if (!wcscmp(f.key, L"exportSettings")) ExportImport(h, false);
                     else if (!wcscmp(f.key, L"importSettings")) ExportImport(h, true);

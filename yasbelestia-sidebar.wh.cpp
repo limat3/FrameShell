@@ -152,6 +152,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Hide the bar on the empty desktop (no app windows); it comes back as soon as an app window is open, or when the pointer touches its edge
 - smartHide: false
   $name: Smart hide - show the bar only on the empty desktop (all apps minimized); the pointer at its edge still reveals it
+- barLayout: ""
+  $name: Where every item sits (made in Settings; empty = the places below)
 - buttonOrder: "battery,wifi,bluetooth,brightness,volume,mic,caffeine,dnd,pomodoro,media,tray"
   $name: Button order, from the start of the bar to the clock (leave a name out to hide it; Shift+drag a button on the bar to reorder)
 - buttonSize: 36
@@ -781,6 +783,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <shlguid.h>
 #include <mfplay.h>
 #include <set>
+#include <deque>
 #include <atomic>
 #include <winhttp.h>
 #include <wbemidl.h>
@@ -1073,9 +1076,11 @@ static std::wstring OrderToString() {
 
 static void LoadMeets();
 static bool MeetSoon();
+static void LoadLayout();
 
 static void LoadOrder() {
     g_btnOrderBase = StrSetting(L"buttonOrder");
+    LoadLayout();
     std::vector<WCHAR> buf(512, 0), base(512, 0);
     Wh_GetStringValue(L"orderOver", buf.data(), buf.size());
     Wh_GetStringValue(L"orderBase", base.data(), base.size());
@@ -1107,6 +1112,48 @@ static void OvrSave(PCWSTR key, const std::wstring& cur, const std::wstring& val
     Wh_SetStringValue((std::wstring(L"ovrb_") + key).c_str(), cur.c_str());
 }
 
+
+// Your own arrangement, made on the Layout page of Settings: every item with its place (0 start, 1 centre, 2 end), in order.
+// Empty: the older separate settings decide, as before.
+static std::vector<std::pair<Kind, int>> g_layout;
+static std::wstring g_layoutBase;
+static const struct { Kind k; PCWSTR name; } kOtherNames[] = {{K_SEARCH, L"search"}, {K_APP, L"apps"}, {K_WORK, L"workspaces"}, {K_CLOCK, L"clock"}};
+static PCWSTR LayoutName(Kind k) {
+    for (auto& n : kOtherNames) if (n.k == k) return n.name;
+    for (auto& n : kBtnNames) if (n.k == k) return n.name;
+    return L"";
+}
+static void LoadLayout() {
+    g_layout.clear();
+    g_layoutBase = StrSetting(L"barLayout");
+    std::vector<WCHAR> over(1024, 0), base(1024, 0);  // a Shift+drag on the bar lasts until the list is changed in Settings
+    Wh_GetStringValue(L"layoutOver", over.data(), over.size());
+    Wh_GetStringValue(L"layoutBase", base.data(), base.size());
+    const std::wstring src = over[0] && g_layoutBase == base.data() ? over.data() : g_layoutBase.c_str();
+    if (src.empty()) return;
+    std::wstring word;
+    auto add = [](const std::wstring& name, int r) {
+        auto put = [&](Kind k) { if (std::none_of(g_layout.begin(), g_layout.end(), [&](auto& x) { return x.first == k; })) g_layout.push_back({k, r}); };
+        for (auto& n : kOtherNames) if (name == n.name) put(n.k);
+        for (auto& n : kBtnNames) if (name == n.name) put(n.k);
+    };
+    for (WCHAR c : src + L",")
+        if (c != L',' && c != L' ') word += (WCHAR)towlower(c);
+        else if (!word.empty()) {
+            const size_t q = word.find(L':');
+            const wchar_t at = q == std::wstring::npos || q + 1 >= word.size() ? L'e' : word[q + 1];
+            add(word.substr(0, q), at == L's' ? 0 : at == L'c' ? 1 : 2);
+            word.clear();
+        }
+    for (auto& n : kOtherNames) add(n.name, 2);  // an item the list does not name (a later version's) goes to the end
+    for (auto& n : kBtnNames) add(n.name, 2);
+}
+static void SaveLayout() {
+    std::wstring s;
+    for (auto& [k, r] : g_layout) s += (s.empty() ? L"" : L",") + std::wstring(LayoutName(k)) + (r == 0 ? L":s" : r == 1 ? L":c" : L":e");
+    Wh_SetStringValue(L"layoutOver", s.c_str());
+    Wh_SetStringValue(L"layoutBase", g_layoutBase.c_str());
+}
 
 static void SaveOrder() {
     Wh_SetStringValue(L"orderOver", OrderToString().c_str());
@@ -5878,7 +5925,7 @@ static void DrawStrip(Strip& st) {
             Kind k; int idx; PCWSTR glyph; IDWriteTextFormat* fmt; bool on; bool slash; bool show; PCWSTR label;
             ID2D1Brush* onBrush;
         } btns[] = {
-            {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet && g_s.meetPos == 3, nullptr, ac},  // placed elsewhere: drawn on its own, below
+            {K_MEET, 0, L"", g_glyphFmt, MeetSoon(), false, g_s.showMeet && (g_s.meetPos == 3 || !g_layout.empty()), nullptr, ac},  // placed elsewhere: a slot of its own, below
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
@@ -5957,36 +6004,89 @@ static void DrawStrip(Strip& st) {
         }
         float bubLen = 0;  // the activity bubbles come first in the quick-settings block; the room opens and closes with them
         if (!mini && g_s.actStyle) for (const Job& j : g_job) bubLen += j.a * (btn + gap);
-        float qLen = (float)g_trayPins.size() * (btn + gap) + bubLen + (pillN ? pillLen + gap : 0.f), lLen = 0;
-        for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
-            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi] || !b.show) continue;
-            (docked && IsLiveKind(b.k) ? lLen : qLen) += btnLen(b) + gap;
-        }
         const int nA = docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256);
         float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const bool finder = g_s.showShelf || g_s.showDownloads;  // the search button also opens the Shelf and Downloads
         const float sBoxW = 96.f, sLen = !finder && (g_s.searchBtn == 0 || mini) ? 0.f : g_s.searchBtn == 2 && hz && !mini ? sBoxW + gap : item + gap;  // the search button before the apps
         aLen += sLen;
+        aLen -= sLen;
         if (aLen > 0) aLen -= gap;
-        if (noApps) aLen = 0;
-        const bool meetAlone = g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
-        struct Blk { float len, at; } bA{aLen, 0}, bQ{qLen, 0}, bC{clockLen, 0}, bM{meetAlone ? btn : 0.f, 0}, bL{lLen, 0}, bP{pLen, 0}, bV{vLen, 0}, bH{hLen, 0};
-        const int rA = hy ? 0 : g_s.appsPos, rQ = hy ? 2 : g_s.qsPos, rC = hy ? 1 : g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
-        const int rP = 0;  // the dots come first on the bar
-        auto blk = [&](char c) -> Blk& { return c == 'A' ? bA : c == 'Q' ? bQ : c == 'M' ? bM : c == 'L' ? bL : c == 'P' ? bP : c == 'V' ? bV : c == 'H' ? bH : bC; };
-        auto regOf = [&](char c) { return c == 'A' ? rA : c == 'Q' ? rQ : c == 'M' ? rM : c == 'P' || c == 'L' ? rP : c == 'V' || c == 'H' ? 2 : rC; };
-        auto gapBetween = [](char from, char to) { return from == 'Q' && to == 'C' ? 0.f : from == 'C' && to == 'A' ? 12.f : 6.f; };
-        float regTot[3] = {0, 0, 0}, regAt[3];
-        std::vector<char> seq[3];
-        for (int r = 0; r < 3; r++)
-            for (const char* p = r == 0 ? "PLMCAQ" : "VAQCMH"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
-                const float len = blk(*p).len;
-                if (regOf(*p) != r || len <= 0) continue;
-                if (!seq[r].empty()) regTot[r] += gapBetween(seq[r].back(), *p);
-                regTot[r] += len;
-                seq[r].push_back(*p);
+        float sSlot = aLen > 0 ? sLen : std::max(0.f, sLen - gap);  // the search button is an item of its own
+        if (noApps) aLen = sSlot = 0;
+        const bool custom = !g_layout.empty();
+        const bool meetAlone = !custom && g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
+        // The bar is a row of blocks in three places: start, centre, end. Every button is a block too.
+        // t: A apps, S search, C clock, P desktop dots, V volume bar, H gauges, Q a button, M the Meetings button, L a docked live button
+        enum { W_BTN, W_PIN, W_BUBBLES, W_PILL };
+        struct Blk { char t; float len, at; int what; const Btn* b; int pin; };
+        Blk bA{'A', aLen}, bS{'S', sSlot}, bC{'C', clockLen}, bP{'P', pLen}, bV{'V', vLen}, bH{'H', hLen};
+        std::deque<Blk> slots;  // the buttons' blocks; a deque: the pointers into it stay good
+        std::vector<Blk*> seq[3];
+        auto place = [&](Blk& b, int r) { if (b.len > 0) seq[r].push_back(&b); };
+        auto slot = [&](char t, int r, float len, int what, const Btn* b = nullptr, int pin = 0) {
+            if (len <= 0) return;
+            slots.push_back({t, len, 0, what, b, pin});
+            seq[r].push_back(&slots.back());
+        };
+        auto button = [&](Kind k, int r, char t) {  // the media button is three: previous, play, next
+            for (int i = (int)ARRAYSIZE(btns) - 1; i >= 0; i--) {
+                const Btn& b = btns[i];
+                if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) == k && b.show) slot(t, r, btnLen(b) + gap, W_BTN, &b);
             }
+        };
+        auto pins = [&](int r) { for (size_t i = 0; i < g_trayPins.size(); i++) slot('Q', r, btn + gap, W_PIN, nullptr, (int)i); };
+        const int rA = hy ? 0 : g_s.appsPos, rQ = hy ? 2 : g_s.qsPos, rC = hy ? 1 : g_s.showClock ? (g_s.clockPos == 1 ? 0 : g_s.clockPos == 2 ? 1 : 2) : 2, rM = g_s.meetPos;
+        if (!custom) {
+            for (int r = 0; r < 3; r++)
+                for (const char* p = r == 0 ? "PLMCAQ" : "VAQCMH"; *p; p++) {  // the Meetings button is the outermost: first at the start, last at the end
+                    if (*p == 'P' && r == 0) place(bP, r);
+                    else if (*p == 'L' && r == 0) { for (Kind k : g_btnOrder) if (docked && IsLiveKind(k)) button(k, r, 'L'); }
+                    else if (*p == 'M' && meetAlone && rM == r) { for (auto& b : btns) if (b.k == K_MEET) slot('M', r, btn, W_BTN, &b); }
+                    else if (*p == 'C' && rC == r) place(bC, r);
+                    else if (*p == 'A' && rA == r) { place(bS, r); place(bA, r); }
+                    else if (*p == 'Q' && rQ == r) {
+                        slot('Q', r, bubLen, W_BUBBLES);
+                        for (Kind k : g_btnOrder) if (!(docked && IsLiveKind(k))) button(k, r, 'Q');
+                        if (pillN) slot('Q', r, pillLen + gap, W_PILL);
+                        pins(r);
+                    } else if (*p == 'V' && r == 2) place(bV, r);
+                    else if (*p == 'H' && r == 2) place(bH, r);
+                }
+        } else {
+            slot('Q', 2, bubLen, W_BUBBLES);
+            place(bV, 2);
+            int pillAt = -1;  // the squeezed pill goes where Wi-Fi, volume or battery is listed, after that place's buttons
+            for (auto& [k, r] : g_layout) {
+                if (k == K_SEARCH) place(bS, r);
+                else if (k == K_APP) place(bA, r);
+                else if (k == K_WORK) place(bP, r);
+                else if (k == K_CLOCK) place(bC, r);
+                else {
+                    if (pillN && pillAt < 0 && (k == K_WIFI || k == K_VOL || k == K_BAT)) pillAt = r;
+                    if (InOrder(k)) button(k, r, 'Q');
+                    if (k == K_TRAY) pins(r);
+                }
+            }
+            if (pillN) {
+                const int r = pillAt < 0 ? 2 : pillAt;
+                slot('Q', r, pillLen + gap, W_PILL);
+                Blk* p = seq[r].back();
+                seq[r].pop_back();
+                size_t to = seq[r].size();
+                while (to > 0 && !(seq[r][to - 1]->t == 'Q' && seq[r][to - 1]->what == W_BTN)) to--;
+                seq[r].insert(to ? seq[r].begin() + to : seq[r].end(), p);
+            }
+            place(bH, 2);
+        }
+        auto gapBetween = [](const Blk& from, const Blk& to) {
+            if (from.t == 'S' && to.t == 'A') return 0.f;  // the search button's room already holds its gap
+            if ((from.t == 'Q' && (to.t == 'Q' || to.t == 'C')) || (from.t == 'L' && to.t == 'L')) return 0.f;  // so does a button's
+            return from.t == 'C' && (to.t == 'A' || to.t == 'S') ? 12.f : 6.f;
+        };
+        float regTot[3] = {0, 0, 0}, regAt[3];
+        for (int r = 0; r < 3; r++)
+            for (size_t i = 0; i < seq[r].size(); i++) regTot[r] += seq[r][i]->len + (i ? gapBetween(*seq[r][i - 1], *seq[r][i]) : 0.f);
         // floating: a round island needs more room inside, and a gap to the frame's corner and to the next island
         const float inPad = flt ? 10.f : 7.f, edgeP = flt ? inPad + kFloatGap + std::max(0.f, R - B / 2 - kFloatGap) * .7f : 8.f, midP = flt ? 2 * inPad + 6 : 6.f;
         regAt[0] = startM + edgeP;
@@ -5995,23 +6095,18 @@ static void DrawStrip(Strip& st) {
         regAt[1] = hi < lo ? lo : std::clamp(std::round((M - regTot[1]) / 2), lo, hi);
         for (int r = 0; r < 3; r++) {
             float p = regAt[r];
-            char prev = 0;
-            for (char c : seq[r]) {
-                if (prev) p += gapBetween(prev, c);
-                Blk& b = blk(c);
-                b.at = p;
-                p += b.len;
-                prev = c;
+            for (size_t i = 0; i < seq[r].size(); i++) {
+                if (i) p += gapBetween(*seq[r][i - 1], *seq[r][i]);
+                seq[r][i]->at = p;
+                p += seq[r][i]->len;
             }
         }
         yc = bC.at;
-        y = bQ.at + bQ.len;
         if (g_s.islands) {  // floating islands: no bar, one capsule behind each group; the wallpaper shows between them
             struct Sp { float a, b; int r; };
             std::vector<Sp> sp;
-            const Blk* bl[6] = {&bA, &bQ, &bC, &bM, &bP, &bL};
-            const int rg[6] = {rA, rQ, rC, rM, rP, rP};
-            for (int k = 0; k < 6; k++) if (bl[k]->len > 0) sp.push_back({bl[k]->at - inPad, bl[k]->at + bl[k]->len + inPad, rg[k]});
+            for (int r = 0; r < 3; r++)
+                for (const Blk* o : seq[r]) if (o->t != 'V' && o->t != 'H') sp.push_back({o->at - inPad, o->at + o->len + inPad, r});
             std::sort(sp.begin(), sp.end(), [](const Sp& x, const Sp& y) { return x.a < y.a; });
             for (size_t k = 1; k < sp.size();) {  // groups in the same region share one capsule
                 if (sp[k].r == sp[k - 1].r) { sp[k - 1].b = std::max(sp[k - 1].b, sp[k].b); sp.erase(sp.begin() + k); } else k++;
@@ -6072,7 +6167,7 @@ static void DrawStrip(Strip& st) {
         if (g_s.visB && bA.len > 0) {  // the music, faint behind the app icons
             D2D1_COLOR_F vc = g_s.text;
             vc.a = 1;
-            const float a0 = bA.at, a1 = bA.at + bA.len;
+            const float a0 = bS.len > 0 && fabsf(bS.at + bS.len - bA.at) < .5f ? bS.at : bA.at, a1 = bA.at + bA.len;
             if (hz) DrawVis(rt, D2D1::RectF(a0, 2, a1, B - 2), g_s.visStyle, vc, vc, 0.28f);
             else {  // a vertical bar: draw it sideways and turn it
                 float mx = (B) / 2, my = (a0 + a1) / 2;
@@ -6082,8 +6177,10 @@ static void DrawStrip(Strip& st) {
             }
         }
         if (g_s.barChar && !mini) DrawBarChar(rt, g_s.barChar, hz, cx, ox, oy, startM, M - endM, B, yc, clockLen);  // behind the icons and the clock
-        for (size_t i = g_trayPins.size(); i-- > 0;) {  // tray apps pinned to the bar: their own icon, just above the clock
-            y -= btn + gap;
+        for (auto sl = slots.rbegin(); sl != slots.rend(); ++sl) {  // tray apps pinned to the bar: their own icon
+            if (sl->what != W_PIN) continue;
+            const size_t i = sl->pin;
+            y = sl->at;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
             int id = AddHit(rf, K_TRAYPIN, (int)i);
             if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
@@ -6094,8 +6191,8 @@ static void DrawStrip(Strip& st) {
             if (ID2D1Bitmap* bmp = IconBitmap(rt, ta))
                 rt->DrawBitmap(bmp, Rc(y + (btn - ts) / 2, cx - ts / 2, y + (btn + ts) / 2, cx + ts / 2));
         }
-        if (bubLen > 0) {
-            float m = bQ.at;
+        for (const Blk& sl : slots) if (sl.what == W_BUBBLES) {
+            float m = sl.at;
             for (int k = 1; k < ACT_N; k++) {
                 const Job& j = g_job[k];
                 if (j.a <= .01f) continue;
@@ -6165,9 +6262,8 @@ static void DrawStrip(Strip& st) {
             if (pb) DrawIco(rt, IC_POWER, Pt(m + ringW / 2, cx), pb, std::min(1.f, btn / 28.f));
             Rel(pb);
         }
-        const float yStack = y;
-        if (pillN) {
-            y -= pillLen + gap;
+        for (const Blk& sl : slots) if (sl.what == W_PILL) {
+            y = sl.at;
             const D2D1_RECT_F rf = Rc(y, 4, y + pillLen, B - 4);
             at(y, y + pillLen);
             const bool hot = g_hover == AddHit(rf, K_QS, 0) || g_panelKind == K_QS;
@@ -6195,20 +6291,14 @@ static void DrawStrip(Strip& st) {
                 m += bat ? pBat : pSlot;
             }
         }
-        float yL = bL.at + bL.len;
-        for (int pass = 0; pass < 3; pass++) {  // pass 1 draws the Meetings button, pass 2 the phone and Drop buttons, when they sit apart from the stack
-        if (pass == 1) { if (!meetAlone) continue; y = bM.at + btn + gap; }
-        if (pass == 2) break;
-        for (int oi = (int)g_btnOrder.size() - 1; oi >= 0; oi--) for (auto& b : btns) {
-            if ((b.k == K_MEDPREV || b.k == K_MEDNEXT ? K_MEDIA : b.k) != g_btnOrder[oi]) continue;  // the three media buttons move as one
-            if (pass == 0 ? !b.show : b.k != K_MEET) continue;
-            struct Aside { float &y, &o; bool on; Aside(float& y, float& o, bool on) : y(y), o(o), on(on) { if (on) std::swap(y, o); } ~Aside() { if (on) std::swap(y, o); } };
-            const Aside left(y, yL, docked && IsLiveKind(b.k));  // drawn at the left end instead
+        for (auto sl = slots.rbegin(); sl != slots.rend(); ++sl) {  // last first: next is drawn before play, which shares its capsule
+            if (sl->what != W_BTN) continue;
+            Btn b = *sl->b;
             const float bh = btnLen(b);
             const bool batPc = b.k == K_BAT && batMac;
             const float tl = bh - btn;
             if (tl <= 0) b.label = nullptr;  // the other battery styles show their own number
-            y -= bh + gap;
+            y = sl->at;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
             at(y, y + bh);
@@ -6258,8 +6348,6 @@ static void DrawStrip(Strip& st) {
             if (b.slash && !mac)
                 rt->DrawLine(D2D1::Point2F(rf.left + 9, rf.top + 9), D2D1::Point2F(rf.right - 9, rf.bottom - 9), tx, 2);
         }
-        }
-        y = yStack;
         Rel(warn);
         Rel(green);
 
@@ -6267,13 +6355,37 @@ static void DrawStrip(Strip& st) {
         // Every item's slot is a target; what is drawn is its spring-animated position, so icons slide when apps
         // open, close or reorder, and one highlight pill glides from the old active app to the new one.
         float appsTop = startM, appsEnd = M - endM;  // the free stretch the apps may use: from the block before them to the block after
-        for (const Blk* o : {&bQ, &bC, &bM, &bP, &bV, &bH}) {
-            if (o->len <= 0) continue;
-            if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + 4);
-            else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
+        for (int r = 0; r < 3; r++)
+            for (const Blk* o : seq[r]) {
+                if (o == &bA || o->t == 'L') continue;
+                if (o->at + o->len <= bA.at + 1) appsTop = std::max(appsTop, o->at + o->len + (o->t == 'S' ? 0 : 4));
+                else if (o->at > bA.at) appsEnd = std::min(appsEnd, o->at);
+            }
+        if (bS.len > 0) {  // search: a magnifier, alone or in a wide box; either opens Spotlight
+            const bool box = g_s.searchBtn == 2 && hz && sLen > item + gap;
+            const float sw = box ? sBoxW : item;
+            D2D1_RECT_F srf = Rc(bS.at, cx - item / 2, bS.at + sw, cx + item / 2);
+            int sid = AddHit(srf, K_SEARCH, 0);
+            at(bS.at, bS.at + sw);
+            if (box || g_hover == sid || (g_spot.hwnd && g_spotHub)) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
+            DrawIco(rt, IC_SEARCH, Pt(bS.at + item / 2, cx), tx, std::min(1.f, isz / 24));
+            if (box) Text(rt, g_smallFmt, L"Search", Rc(bS.at + item - 4, cx - item / 2, bS.at + sw - 6, cx + item / 2), tx);
+            if (g_s.showShelf && !g_shelf.empty()) {  // how many files wait on the shelf
+                const float br = std::max(6.f, isz * 0.24f);
+                const D2D1_POINT_2F bc = Pt(bS.at + 5 + isz - br + 1, cx + isz / 2 - br + 1);
+                ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
+                rt->CreateSolidColorBrush(g_s.accent, &fill);
+                rt->CreateSolidColorBrush(g_s.bg, &num);
+                rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
+                const std::wstring n = g_shelf.size() > 9 ? L"9+" : std::to_wstring(g_shelf.size());
+                Text(rt, g_smallFmt, n.c_str(), D2D1::RectF(bc.x - br - 2, bc.y - br, bc.x + br + 2, bc.y + br), num);
+                Rel(fill);
+                Rel(num);
+            }
         }
+        const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         if (noApps) { g_listRect = {}; g_nameSliding = false; } else {
-        float ay = bA.at + sLen, listTop = ay;
+        float ay = bA.at, listTop = ay;
         if (hz) g_listRect = {(LONG)appsTop, (LONG)oy, (LONG)(appsEnd - 4), (LONG)(B + oy)};
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -6304,28 +6416,6 @@ static void DrawStrip(Strip& st) {
             Tint(rt, pr, pillCol, (onAcc || hy ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
-        if (sLen > 0) {  // search: a magnifier, alone or in a wide box; either opens Spotlight
-            const bool box = g_s.searchBtn == 2 && hz && sLen > item + gap;
-            const float sw = box ? sBoxW : item;
-            D2D1_RECT_F srf = Rc(bA.at, cx - item / 2, bA.at + sw, cx + item / 2);
-            int sid = AddHit(srf, K_SEARCH, 0);
-            at(bA.at, bA.at + sw);
-            if (box || g_hover == sid || (g_spot.hwnd && g_spotHub)) Tint(rt, srf, g_s.text, g_hover == sid ? 0.2f : 0.1f, item / 2);
-            DrawIco(rt, IC_SEARCH, Pt(bA.at + item / 2, cx), tx, std::min(1.f, isz / 24));
-            if (box) Text(rt, g_smallFmt, L"Search", Rc(bA.at + item - 4, cx - item / 2, bA.at + sw - 6, cx + item / 2), tx);
-            if (g_s.showShelf && !g_shelf.empty()) {  // how many files wait on the shelf
-                const float br = std::max(6.f, isz * 0.24f);
-                const D2D1_POINT_2F bc = Pt(bA.at + 5 + isz - br + 1, cx + isz / 2 - br + 1);
-                ID2D1SolidColorBrush *fill = nullptr, *num = nullptr;
-                rt->CreateSolidColorBrush(g_s.accent, &fill);
-                rt->CreateSolidColorBrush(g_s.bg, &num);
-                rt->FillEllipse(D2D1::Ellipse(bc, br, br), fill);
-                const std::wstring n = g_shelf.size() > 9 ? L"9+" : std::to_wstring(g_shelf.size());
-                Text(rt, g_smallFmt, n.c_str(), D2D1::RectF(bc.x - br - 2, bc.y - br, bc.x + br + 2, bc.y + br), num);
-                Rel(fill);
-                Rel(num);
-            }
-        }
         for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
@@ -18062,6 +18152,29 @@ static void ReorderDrop(POINT p) {
     g_reorder = -1;
     ReleaseCapture();
     float pos = (float)(g_s.barHz ? p.x : p.y);
+    if (!g_layout.empty()) {
+        const Hit* near_ = nullptr;
+        float best = 1e9f;
+        for (auto& h : g_hits) {
+            if (h.kind == k || !IsBtnKind(h.kind)) continue;
+            const float d = fabsf((g_s.barHz ? (h.r.left + h.r.right) / 2.f : (h.r.top + h.r.bottom) / 2.f) - pos);
+            if (d < best) { best = d; near_ = &h; }
+        }
+        auto from = std::find_if(g_layout.begin(), g_layout.end(), [&](auto& x) { return x.first == k; });
+        if (near_ && from != g_layout.end()) {
+            std::pair<Kind, int> moved = *from;
+            g_layout.erase(from);
+            auto to = std::find_if(g_layout.begin(), g_layout.end(), [&](auto& x) { return x.first == near_->kind; });
+            if (to != g_layout.end()) {
+                moved.second = to->second;
+                const float c = g_s.barHz ? (near_->r.left + near_->r.right) / 2.f : (near_->r.top + near_->r.bottom) / 2.f;
+                g_layout.insert(c >= pos ? to : to + 1, moved);
+            } else g_layout.push_back(moved);
+            SaveLayout();
+        }
+        Redraw();
+        return;
+    }
     g_btnOrder.erase(std::remove(g_btnOrder.begin(), g_btnOrder.end(), k), g_btnOrder.end());
     int before = -1, after = -1;
     for (auto& h : g_hits) {

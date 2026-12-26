@@ -288,7 +288,7 @@ static Field g_fields[] = {
     {L"settingsDark", L"Dark mode for this window (pure black)", T_CHK, nullptr, 0, 0},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
-    {L"lowResource", L"Low resource mode: no cursor trail, sound bars or charging bubble", T_CHK, nullptr, 0, 9},
+    {L"lowResource", L"Low resource mode: no cursor trail, sound bars or charging island", T_CHK, nullptr, 0, 9},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
@@ -299,7 +299,7 @@ static Field g_fields[] = {
     {L"combine", L"Combined button (like Ubuntu): one capsule on every bar", T_LAY, nullptr, 0, 14},  // its switch, and the rows' Combine
     {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
 };
-static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and bubbles", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
+static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and island", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
 static const int kPageCount = 22, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens, after macOS System Settings: neutral greys, white cards, and blue only for what is on or chosen.
@@ -441,7 +441,7 @@ static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
     L"Settings for the buddy, music, LocalSend, gaming mode and the indicators", L"Which edge the bar is on, how thick it is, and the look of the bar",
     L"What the mouse wheel does over the bar, and the screen corners", L"Spotlight, finding files anywhere, and download folders",
-    L"Programs pinned to the bar", L"Icon look, the active app, and the bubbles that show real progress",
+    L"Programs pinned to the bar", L"Icon look, the active app, and the island beside the clock",
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",

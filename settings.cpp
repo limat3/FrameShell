@@ -57,7 +57,6 @@ static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, l
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass", L"Glass"}, {L"retro", L"Retro"}};
 static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
-static const Opt kBatStyle[] = {{L"ios", L"macOS (outline, bar inside, lightning bolt while charging)"}, {L"outline", L"Outline with the percent beside it"}, {L"ring", L"Ring gauge"}, {L"vertical", L"Vertical cell"}, {L"pill", L"Pill bar"}, {L"dots", L"Row of five dots"}, {L"number", L"Percent only, with a status dot"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
 static const Opt kOtherStyle[] = {{L"same", L"Same as the main screen"}, {L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
@@ -205,7 +204,6 @@ static Field g_fields[] = {
     {L"showBluetooth", L"Bluetooth button", T_CHK, nullptr, 0, 2},
     {L"showWifi", L"Wi-Fi button", T_CHK, nullptr, 0, 2},
     {L"showBattery", L"Battery button (solid bar and islands)", T_CHK, nullptr, 0, 2},
-    {L"batteryStyle", L"Battery icon style", T_CMB, OPTS(kBatStyle), 2},
     {L"hotCornerTopLeft", L"Top-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerTopRight", L"Top-right corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerBottomLeft", L"Bottom-left corner", T_CMB, OPTS(kCorner), 3},
@@ -416,7 +414,7 @@ static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", 
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#BATTERY ICON", L"batteryStyle", L"#ORDER", L"buttonOrder"};
+    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#ORDER", L"buttonOrder"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};

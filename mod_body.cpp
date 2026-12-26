@@ -453,17 +453,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - off: Off
   - icon: Search icon
   - box: Search box (a wide button on a horizontal bar)
-- batteryStyle: ios
-  $name: Battery icon style
-  $options:
-  - ios: macOS (outline, bar inside, lightning bolt while charging)
-  - outline: Outline with the percent beside it
-  - ring: Ring gauge
-  - vertical: Vertical cell
-  - pill: Pill bar
-  - dots: Row of five dots
-  - number: Percent only, with a status dot
-  - random: Random (a new one every time the bar restarts)
 - barCharacter: none
   $name: Little traveller on the bar (drives end to end and back, behind the icons; on Random, clicking the clock or the battery swaps it through a portal)
   $options:
@@ -908,7 +897,7 @@ struct Settings {
     bool showClock, showCaf, showMic, showVol, showBri, showBt, showWifi, showBat;
     bool musicPlayer = true;
     int dock = 0;  // the apps dock: 0 off, 1 left, 2 bottom
-    int batStyle = 0, searchBtn = 1;  // 0 off, 1 icon, 2 box
+    int searchBtn = 1;  // 0 off, 1 icon, 2 box
     bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
     int clipKeep = 30;
     std::wstring meetingCal, researchUrl;
@@ -1363,7 +1352,6 @@ static void LoadSettings() {
     g_s.hotDelay = std::clamp((int)Wh_GetIntSetting(L"hotCornerDelayMs"), 0, 5000);
     g_s.clock24h = Wh_GetIntSetting(L"clock24h") != 0;
     g_s.clockAmPm = Wh_GetIntSetting(L"clockAmPm") != 0;
-    { std::wstring bs = StrSetting(L"batteryStyle"); g_s.batStyle = bs == L"outline" ? 1 : bs == L"ring" ? 2 : bs == L"vertical" ? 3 : bs == L"pill" ? 4 : bs == L"dots" ? 5 : bs == L"number" ? 6 : bs == L"random" ? (int)(GetTickCount64() / 5 % 7) : 0; }
     { std::wstring sb = StrSetting(L"searchButton"); g_s.searchBtn = sb == L"off" ? 0 : sb == L"box" ? 2 : 1; }
     g_s.clockSec = Wh_GetIntSetting(L"clockSeconds") != 0;
     g_s.spotHotkey = Wh_GetIntSetting(L"spotlightHotkey") != 0;
@@ -4721,87 +4709,6 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
     switch (k) {
         case K_BAT: {  // macOS look: an outline with a bar inside; upright on a vertical bar
             IDWriteTextFormat* tf = NumFmt();
-            if (g_s.batStyle) {  // the other models: 1 outline with the percent beside, 2 ring, 3 vertical cell, 4 pill, 5 dots, 6 percent only
-                const float f = std::clamp(pct, 0, 100) / 100.f;
-                ID2D1SolidColorBrush* dk = nullptr;
-                rt->CreateSolidColorBrush(InkOn(br), &dk);
-                WCHAR t[8];
-                swprintf_s(t, L"%d", pct);
-                auto RR = [](float l, float tp, float r, float b, float rad) { return D2D1::RoundedRect(D2D1::RectF(l, tp, r, b), rad, rad); };
-                auto bolt = [&](float x, float y, float s, ID2D1Brush* b) {  // a small lightning bolt centred on (x, y), s = half its height
-                    ID2D1PathGeometry* g = nullptr;
-                    ID2D1GeometrySink* sk = nullptr;
-                    if (FAILED(g_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&sk))) { Rel(g); return; }
-                    sk->BeginFigure(D2D1::Point2F(x + s * .25f, y - s), D2D1_FIGURE_BEGIN_FILLED);
-                    for (auto q : {D2D1::Point2F(x - s * .5f, y + s * .1f), D2D1::Point2F(x, y + s * .1f), D2D1::Point2F(x - s * .25f, y + s), D2D1::Point2F(x + s * .5f, y - s * .1f), D2D1::Point2F(x, y - s * .1f)}) sk->AddLine(q);
-                    sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                    sk->Close();
-                    rt->FillGeometry(g, b);
-                    Rel(sk);
-                    Rel(g);
-                };
-                switch (g_s.batStyle) {
-                    case 1: {  // an outlined body, its fill inside, the percent beside it
-                        const float bl = cx - 15, br2 = cx - 1;
-                        br->SetOpacity(0.9f);
-                        rt->DrawRoundedRectangle(RR(bl, cy - 6.5f, br2, cy + 6.5f, 3.5f), br, 1.4f);
-                        br->SetOpacity(1);
-                        rt->FillRoundedRectangle(RR(br2 + 1.2f, cy - 2.2f, br2 + 3.f, cy + 2.2f, .9f), br);
-                        if (pct > 0) rt->FillRoundedRectangle(RR(bl + 2.4f, cy - 4.3f, bl + 2.4f + std::max(2.f, (br2 - bl - 4.8f) * f), cy + 4.3f, 1.8f), br);
-                        if (charging && dk) bolt(bl + (br2 - bl) / 2, cy, 4.2f, dk);
-                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx + 3, cy - 8, cx + 17, cy + 8), br);
-                        break;
-                    }
-                    case 2: {  // a ring that fills clockwise, the number inside
-                        const float r = 11;
-                        br->SetOpacity(0.28f);
-                        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, w, ss);
-                        br->SetOpacity(1);
-                        if (f >= 0.995f) rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, w, ss);
-                        else if (f > 0.01f) arc(0, 0, r, -90, -90 + 360 * f);
-                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 11, cy - 8, cx + 11, cy + 8), br);
-                        break;
-                    }
-                    case 3: {  // an upright cell that fills from the bottom
-                        const float l = cx - 6.5f, r = cx + 6.5f, tp = cy - 8.5f, bt = cy + 10.5f;
-                        rt->FillRoundedRectangle(RR(cx - 2.6f, tp - 2.6f, cx + 2.6f, tp + 1.f, 1.f), br);
-                        br->SetOpacity(0.35f);
-                        rt->FillRoundedRectangle(RR(l, tp, r, bt, 3.2f), br);
-                        br->SetOpacity(1);
-                        if (pct > 0) rt->FillRoundedRectangle(RR(l, std::min(bt - 4.f, bt - (bt - tp) * f), r, bt, 3.2f), br);
-                        if (charging && dk) bolt(cx, (tp + bt) / 2, 4.6f, dk);
-                        break;
-                    }
-                    case 4: {  // a slim pill that fills left to right, the percent inside
-                        const float l = cx - 14, r = cx + 14, tp = cy - 6.5f, bt = cy + 6.5f;
-                        br->SetOpacity(0.35f);
-                        rt->FillRoundedRectangle(RR(l, tp, r, bt, 6.5f), br);
-                        br->SetOpacity(1);
-                        if (pct > 0) rt->FillRoundedRectangle(RR(l, tp, l + std::max(13.f, 28.f * f), bt, 6.5f), br);
-                        if (tf && dk) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(l, tp, r, bt), dk);
-                        break;
-                    }
-                    case 5: {  // five dots that fill as it charges
-                        for (int i = 0; i < 5; i++) {
-                            br->SetOpacity(0.28f + 0.72f * std::clamp(pct / 20.f - i, 0.f, 1.f));
-                            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 12 + i * 6, cy), 2.4f, 2.4f), br);
-                        }
-                        br->SetOpacity(1);
-                        if (charging) bolt(cx, cy - 9.5f, 3.f, br);
-                        break;
-                    }
-                    default: {  // the percent alone, a dot beside it for the state
-                        const bool low = !charging && pct <= 20;
-                        ID2D1SolidColorBrush* st = nullptr;
-                        rt->CreateSolidColorBrush(charging ? D2D1::ColorF(0.45f, 0.90f, 0.55f) : low ? D2D1::ColorF(1.f, 0.42f, 0.42f) : g_s.text, &st);
-                        if (tf) rt->DrawText(t, (UINT32)wcslen(t), tf, D2D1::RectF(cx - 14, cy - 9, cx + 10, cy + 9), br);
-                        if (st) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 11.5f, cy), 2.6f, 2.6f), st);
-                        Rel(st);
-                    }
-                }
-                Rel(dk);
-                break;
-            }
             const bool lightInk = LinLum(g_s.text) > .18f;  // the same colours, darker on a light bar
             const bool low = !g_bat.ac && pct <= 20;
             ID2D1SolidColorBrush* st = nullptr;
@@ -5980,13 +5887,12 @@ static void DrawStrip(Strip& st) {
         ID2D1SolidColorBrush* green = nullptr;
         rt->CreateSolidColorBrush(D2D1::ColorF(0xa6e3a1), &green);
         WCHAR batLabel[8] = L"";
-        const bool batMac = g_s.macIcons && !g_s.batStyle;  // the macOS battery: the percent left of it, below it on a vertical bar
-        if (g_bat.present) swprintf_s(batLabel, batMac && (hz || B >= 34) ? L"%d%%" : L"%d", g_bat.pct);
+        if (g_bat.present) swprintf_s(batLabel, hz || B >= 34 ? L"%d%%" : L"%d", g_bat.pct);
         // The room a button's text takes: beside the icon on a flat bar, under it on a bar at the side. A live number gets the room of
         // its usual longest text, so the buttons around it do not move with every new value.
         const float textGap = g_s.iconSet == 7 ? 8.f : 5.f;  // pixel art fills its whole box
         auto textLen = [&](Kind k, PCWSTR t) {
-            if (!t || (g_s.macIcons && !IsLiveKind(k) && !(k == K_BAT && batMac))) return 0.f;
+            if (!t || (g_s.macIcons && !IsLiveKind(k) && k != K_BAT)) return 0.f;
             if (!hz) return 13.f;
             auto& c = g_lblW[k];
             if (c.first == t) return c.second;  // measuring is slow: only when the text is new
@@ -6051,8 +5957,7 @@ static void DrawStrip(Strip& st) {
         const Btn* pill[3];
         int pillN = 0;
         float pillLen = 0;
-        const bool batNum = batMac || !g_s.macIcons;  // the other battery styles show their own number
-        const float pSlot = std::min(btn, 26.f), pBat = std::min(btn, 30.f) + (batNum ? 13.f : 0.f);
+        const float pSlot = std::min(btn, 26.f), pBat = std::min(btn, 30.f) + 13.f;
         if (g_s.squeeze && !hz && !mini && !g_combSet) {
             for (Kind k : {K_WIFI, K_VOL, K_BAT}) for (auto& b : btns) if (b.k == k && b.show && InOrder(k)) pill[pillN++] = &b;
             if (!pillN) for (auto& b : btns) if (b.k == K_VOL) pill[pillN++] = &b;  // the way into the flyout is always there
@@ -6387,9 +6292,9 @@ static void DrawStrip(Strip& st) {
                 const bool bat = b.k == K_BAT;
                 const float s = bat ? std::min(btn, 30.f) : pSlot;
                 const D2D1_RECT_F ir = Rc(m, cx - s / 2, m + s, cx + s / 2);
-                ID2D1Brush* col = bat && b.onBrush != ac && !batMac ? b.onBrush : tx;
+                ID2D1Brush* col = tx;
                 if (!b.on && b.k == K_WIFI) tx->SetOpacity(0.4f);
-                if (g_s.macIcons) {
+                if (g_s.macIcons || bat) {
                     D2D1_MATRIX_3X2_F old;
                     rt->GetTransform(&old);
                     const float z = s / 30.f;
@@ -6398,7 +6303,7 @@ static void DrawStrip(Strip& st) {
                     rt->SetTransform(old);
                 } else Text(rt, b.fmt, b.glyph, ir, col);
                 tx->SetOpacity(1);
-                if (bat && batNum) Text(rt, g_smallFmt, b.label, D2D1::RectF(0, m + s - 2, B, m + s + 13), tx);
+                if (bat) Text(rt, g_smallFmt, b.label, D2D1::RectF(0, m + s - 2, B, m + s + 13), tx);
                 m += bat ? pBat : pSlot;
             }
         }
@@ -6413,9 +6318,9 @@ static void DrawStrip(Strip& st) {
             if (sl->what != W_BTN) continue;
             Btn b = *sl->b;
             const float bh = btnLen(b);
-            const bool batPc = b.k == K_BAT && batMac;
+            const bool batPc = b.k == K_BAT;
             const float tl = bh - btn;
-            if (tl <= 0) b.label = nullptr;  // the other battery styles show their own number
+            if (tl <= 0) b.label = nullptr;
             y = sl->at + sl->lead;
             D2D1_RECT_F rf = Rc(y, cx - btn / 2, y + bh, cx + btn / 2);
             int id = AddHit(rf, b.k, b.idx);
@@ -6445,8 +6350,8 @@ static void DrawStrip(Strip& st) {
                 if (g_hover == id && !filled) Tint(rt, dr, g_s.text, 0.12f, rad);
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
-            ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (g_bat.charging && !(g_s.macIcons && !g_s.batStyle) ? (ID2D1Brush*)green : (ID2D1Brush*)tx) : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
-            bool mac = (g_s.macIcons && b.k != K_LSEND) || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
+            ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (ID2D1Brush*)tx : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
+            bool mac = (g_s.macIcons && b.k != K_LSEND) || b.k == K_BAT || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;

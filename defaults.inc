@@ -129,7 +129,6 @@
 {L"downloadsOther", L"true"},
 {L"downloadsFolder", L""},
 {L"searchButton", L"icon"},
-{L"batteryStyle", L"ios"},
 {L"barCharacter", L"none"},
 {L"barCharPace", L"medium"},
 {L"barCharReact", L"true"},

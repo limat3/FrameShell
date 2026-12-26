@@ -56,14 +56,12 @@ static const Opt kWgStyle[] = {{L"bigclock", L"Date poster (tall day number, mon
 static const Opt kWgColors[] = {{L"wallpaper", L"From the wallpaper (gradient, light or dark to suit it)"}, {L"accent", L"Your accent colour"}, {L"plain", L"Plain light or dark"}};
 static const Opt kVisStyle[] = {{L"bars", L"Rounded bars"}, {L"mirror", L"Mirrored bars"}, {L"wave", L"Waveform line"}, {L"area", L"Filled wave"}, {L"dots", L"Dots"}};
 static const Opt kSoundTheme[] = {{L"off", L"Off"}, {L"soft", L"Soft"}, {L"glass", L"Glass"}, {L"retro", L"Retro"}};
-static const Opt kCharPace[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kSearchBtn[] = {{L"off", L"Off"}, {L"icon", L"Search icon"}, {L"box", L"Search box (a wide button on a horizontal bar)"}};
 static const Opt kBarStyle[] = {{L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
 static const Opt kOtherStyle[] = {{L"same", L"Same as the main screen"}, {L"solid", L"One solid bar"}, {L"islands", L"Floating islands"}, {L"hyprland", L"Hyprland"}};
 static const Opt kPlace[] = {{L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kMeetPos[] = {{L"stack", L"Beside the clock"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}, {L"end", L"End of the bar (right / bottom)"}};
 static const Opt kClockPos[] = {{L"end", L"End of the bar (right / bottom)"}, {L"start", L"Start of the bar (left / top)"}, {L"center", L"Centre of the bar"}};
-static const Opt kBarChar[] = {{L"none", L"Off"}, {L"f1", L"F1 car"}, {L"bike", L"Bike"}, {L"astronaut", L"Astronaut"}, {L"comet", L"Comet"}, {L"basketball", L"Basketball (bounces)"}, {L"cat", L"Cat (walks)"}, {L"ufo", L"UFO (hovers, sometimes beams down)"}, {L"train", L"Train (puffs smoke)"}, {L"rocket", L"Rocket (flies with a flame)"}, {L"dino", L"Dinosaur (trots)"}, {L"jet", L"Jet plane (with a contrail)"}, {L"boat", L"Sailboat (rocks on the waves)"}, {L"skater", L"Skateboarder (ollies and kickflips)"}, {L"turtle", L"Turtle (a slow crawl)"}, {L"helicopter", L"Helicopter (a spinning rotor)"}, {L"bee", L"Bee (buzzing)"}, {L"balloon", L"Hot-air balloon (drifting)"}, {L"ghost", L"Ghost (floaty)"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kTrailStyle[] = {{L"line", L"Line (a thinning, fading line)"}, {L"ghost", L"Ghost cursors (faded copies of the pointer)"}, {L"rocket", L"Rocket flame (a glowing exhaust)"}, {L"sparkle", L"Sparkle dust (twinkling stars)"}, {L"bubbles", L"Bubbles (rising soap bubbles)"}, {L"rainbow", L"Rainbow ribbon"}, {L"neon", L"Neon glow (a bright glowing line)"}, {L"fire", L"Fire and smoke (embers that cool into smoke)"}, {L"lightning", L"Lightning (a crackling bolt)"}, {L"comet", L"Comet (a bright head, a tapering tail and stars)"}, {L"hearts", L"Hearts and confetti (drifting down)"}, {L"snow", L"Snow (flakes sinking slowly)"}, {L"petals", L"Blossom petals (tumbling down)"}, {L"matrix", L"Matrix rain (green streaks falling)"}, {L"notes", L"Music notes (floating up)"}, {L"pixels", L"Retro pixels (arcade blocks)"}, {L"random", L"Random (a new one every time the bar restarts)"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
@@ -110,17 +108,17 @@ static Field g_fields[] = {
     {L"cornerRadius", L"Inner corner radius", T_NUM, nullptr, 0, 0, 0, 80},
     {L"iconSize", L"Icon size", T_NUM, nullptr, 0, 0, 12, 100},
     {L"iconStyle", L"Icon style", T_CMB, OPTS(kIconStyle), 2},
-    {L"showCpu", L"CPU button (solid bar and islands)", T_CHK, nullptr, 0, 11},
-    {L"showRam", L"Memory button (solid bar and islands)", T_CHK, nullptr, 0, 11},
-    {L"showDisk", L"Disk button (solid bar and islands)", T_CHK, nullptr, 0, 11},
-    {L"showTemp", L"Temperature button", T_CHK, nullptr, 0, 11},
-    {L"showWatt", L"Power button (watts used now)", T_CHK, nullptr, 0, 11},
+    {L"showCpu", L"CPU button (solid bar and islands)", T_CHK, nullptr, 0, 14},
+    {L"showRam", L"Memory button (solid bar and islands)", T_CHK, nullptr, 0, 14},
+    {L"showDisk", L"Disk button (solid bar and islands)", T_CHK, nullptr, 0, 14},
+    {L"showTemp", L"Temperature button", T_CHK, nullptr, 0, 14},
+    {L"showWatt", L"Power button (watts used now)", T_CHK, nullptr, 0, 14},
     {L"hyprCpu", L"CPU gauge", T_CHK, nullptr, 0, 11},
     {L"hyprRam", L"Memory (RAM) gauge", T_CHK, nullptr, 0, 11},
     {L"hyprBattery", L"Battery gauge", T_CHK, nullptr, 0, 11},
     {L"hyprDisk", L"Disk gauge", T_CHK, nullptr, 0, 11},
-    {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 11},
-    {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 11},
+    {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 14},
+    {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 14},
     {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
@@ -130,7 +128,7 @@ static Field g_fields[] = {
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},
     {L"showShelf", L"Search button: Shelf tab (send files to your phone with LocalSend)", T_CHK, nullptr, 0, 11},
-    {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 11},
+    {L"showLaunch", L"Quick-launch button", T_CHK, nullptr, 0, 14},
     {L"liveStyle", L"Look of the live buttons", T_CMB, OPTS(kLiveStyle), 11},
     {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
     {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
@@ -202,19 +200,19 @@ static Field g_fields[] = {
     {L"clockShowDate", L"Clock shows the date", T_CHK, nullptr, 0, 1},
     {L"clockDateFormat", L"Clock date format", T_CMB, OPTS(kDate), 1},
     {L"showMedia", L"Now-playing button", T_CHK, nullptr, 0, 2},
-    {L"showCaffeine", L"Caffeine button", T_CHK, nullptr, 0, 2},
-    {L"showMic", L"Microphone button", T_CHK, nullptr, 0, 2},
-    {L"showVolume", L"Volume button", T_CHK, nullptr, 0, 2},
-    {L"showBrightness", L"Brightness button", T_CHK, nullptr, 0, 2},
-    {L"showBluetooth", L"Bluetooth button", T_CHK, nullptr, 0, 2},
-    {L"showWifi", L"Wi-Fi button", T_CHK, nullptr, 0, 2},
-    {L"showBattery", L"Battery button (solid bar and islands)", T_CHK, nullptr, 0, 2},
+    {L"showCaffeine", L"Caffeine button", T_CHK, nullptr, 0, 14},
+    {L"showMic", L"Microphone button", T_CHK, nullptr, 0, 14},
+    {L"showVolume", L"Volume button", T_CHK, nullptr, 0, 14},
+    {L"showBrightness", L"Brightness button", T_CHK, nullptr, 0, 14},
+    {L"showBluetooth", L"Bluetooth button", T_CHK, nullptr, 0, 14},
+    {L"showWifi", L"Wi-Fi button", T_CHK, nullptr, 0, 14},
+    {L"showBattery", L"Battery button (solid bar and islands)", T_CHK, nullptr, 0, 14},
     {L"hotCornerTopLeft", L"Top-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerTopRight", L"Top-right corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerBottomLeft", L"Bottom-left corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerBottomRight", L"Bottom-right corner", T_CMB, OPTS(kCorner), 3},
     {L"hotCornerDelayMs", L"Dwell time (ms)", T_NUM, nullptr, 0, 3, 0, 1000},
-    {L"buttonOrder", L"Button order (names, commas)", T_TXT, nullptr, 0, 2},
+    {L"buttonOrder", L"Button order (names, commas)", T_TXT, nullptr, 0, 14},
     {L"barBlur", L"Blur behind a see-through bar", T_CHK, nullptr, 0, 1},
     {L"nameSpeed", L"App name morph speed", T_CMB, OPTS(kNameSpeed), 1},
     {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 1},
@@ -225,11 +223,11 @@ static Field g_fields[] = {
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
     {L"wheelBrowsers", L"Browser exes", T_TXT, nullptr, 0, 4},
-    {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 13},
-    {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 13},
-    {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 2},
-    {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 2},
-    {L"showWorkspaces", L"Workspace dots (right-click them for saved workspaces)", T_CHK, nullptr, 0, 2},
+    {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 14},
+    {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 14},
+    {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 14},
+    {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 14},
+    {L"showWorkspaces", L"Workspace dots (right-click them for saved workspaces)", T_CHK, nullptr, 0, 14},
     {L"workspaceHotkey", L"Win+Ctrl+W opens Workspaces", T_CHK, nullptr, 0, 2},
     {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
     {L"gameAuto", L"Start by itself in a full-screen game", T_CHK, nullptr, 0, 2},
@@ -238,7 +236,7 @@ static Field g_fields[] = {
     {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 13, 1, 180},
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
-    {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 13},
+    {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 14},
     {L"showMeeting", L"Show the Meetings button", T_CHK, nullptr, 0, 17},
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 17},
     {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
@@ -280,12 +278,9 @@ static Field g_fields[] = {
     {L"glassBlur", L"Blur amount", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassTint", L"Tint strength", T_NUM, nullptr, 0, 10, 0, 100},
     {L"glassEdge", L"Edge highlight", T_NUM, nullptr, 0, 10, 0, 100},
-    {L"barCharacter", L"Little traveller on the bar", T_CMB, OPTS(kBarChar), 10},
-    {L"barCharPace", L"Traveller speed", T_CMB, OPTS(kCharPace), 10},
-    {L"barCharReact", L"It reacts: naps when you are away, hops when a download finishes or the charger goes in", T_CHK, nullptr, 0, 10},
     {L"cursorTrail", L"Cursor trail", T_CHK, nullptr, 0, 10},
     {L"trailStyle", L"Trail style", T_CMB, OPTS(kTrailStyle), 10},
-    {L"shuffleFx", L"Pick a random trail and traveller now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
+    {L"shuffleFx", L"Pick a random cursor trail now", T_BTN, nullptr, 0, 10, 0, 0, L"Surprise me"},
     {L"trailGradient", L"Line trail fades to the text colour at its tail", T_CHK, nullptr, 0, 10},
     {L"trailMs", L"Trail length (ms)", T_NUM, nullptr, 0, 10, 50, 3000},
     {L"trailWidth", L"Trail thickness / ghost size (px)", T_NUM, nullptr, 0, 10, 1, 40},
@@ -300,7 +295,7 @@ static Field g_fields[] = {
     {L"settingsDark", L"Dark mode for this window (pure black)", T_CHK, nullptr, 0, 0},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
-    {L"lowResource", L"Low resource mode: no traveller, cursor trail, sound bars or charging bubble", T_CHK, nullptr, 0, 9},
+    {L"lowResource", L"Low resource mode: no cursor trail, sound bars or charging bubble", T_CHK, nullptr, 0, 9},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
@@ -418,8 +413,7 @@ static std::wstring Unquote(std::wstring v) {
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
-static const PCWSTR kR2[] = {L"#SHOW THESE BUTTONS", L"showCaffeine", L"showMic", L"showVolume", L"showBrightness", L"showBluetooth", L"showWifi", L"showBattery",
-    L"showTray", L"showPomodoro", L"showDoNotDisturb", L"showWallpaper", L"showGaming", L"showWorkspaces", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd", L"#ORDER", L"buttonOrder"};
+static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
@@ -432,10 +426,9 @@ static const PCWSTR kR8[] = {L"#ENGINE", L"wallpaperOn", L"wallpaperFolder", L"w
     L"#OVERVIEW", L"overviewBackground"};
 static const PCWSTR kR9[] = {L"#STARTUP", L"autostart", L"copilotRightCtrl", L"checkUpdates", L"#PERFORMANCE", L"lowResource", L"#MAINTENANCE", L"updateNow", L"restartNow", L"#BACK UP AND MOVE", L"exportSettings", L"importSettings"};
 static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
-    L"#TRAVELLER ON THE BAR", L"barCharacter", L"barCharPace", L"barCharReact",
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#CURSOR TRAIL", L"cursorTrail", L"trailStyle", L"shuffleFx", L"trailGradient", L"trailMs", L"trailWidth", L"trailAccent", L"trailColor"};
-static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#SHOW THESE BUTTONS", L"showCpu", L"showRam", L"showDisk", L"showTemp", L"showWatt", L"showNet", L"showWeather", L"showLaunch", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
+static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
@@ -452,7 +445,7 @@ static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10)
                                 PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
-    L"Which quick-settings buttons show, and their order", L"Which edge the bar is on, how thick it is, and the look of the bar",
+    L"Settings for the buddy, music, LocalSend, gaming mode and the indicators", L"Which edge the bar is on, how thick it is, and the look of the bar",
     L"What the mouse wheel does over the bar, and the screen corners", L"Spotlight, finding files anywhere, and download folders",
     L"Programs pinned to the bar", L"Icon look, the active app, and the bubbles that show real progress",
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
@@ -637,6 +630,18 @@ static RECT LayDown(int y) { return Dr(kL + 40, y + 9, kL + 68, y + 37); }
 static RECT LaySwitch(int y) { return Dr(kR - 196, y + 12, kR - 156, y + 34); }
 static RECT LayPlace(int y) { return Dr(kR - 130, y + 7, kR - 14, y + 39); }
 
+static bool g_more[kPageCount];  // "More options" opened on that page, until the window closes
+static bool Fine(PCWSTR k) {
+    for (PCWSTR n : {L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize", L"barOpacity", L"barBlur", L"glassBlur", L"glassTint", L"glassEdge",
+                     L"trailMs", L"trailWidth", L"visGain", L"hotCornerDelayMs", L"wallpaperMs"})
+        if (!wcscmp(k, n)) return true;
+    return false;
+}
+static bool FromWallpaper(PCWSTR k) {
+    if (wcscmp(k, L"backgroundColor") && wcscmp(k, L"accentColor") && wcscmp(k, L"textColor")) return false;
+    const int a = FieldIdx(L"autoColors");
+    return a >= 0 && g_fields[a].val == L"true";
+}
 static void BuildItems() {
     g_items.clear();
     int y = kItemTop;
@@ -671,16 +676,25 @@ static void BuildItems() {
             y += kRowStep + 10;
             for (int i = 0; i < (int)g_lay.size(); i++) { g_items.push_back({lf, nullptr, y, 4, i}); y += kRowStep; }
         }
+        std::vector<int> fine;
         for (auto& pl : kLay) {
             if (pl.page != g_page) continue;
             PCWSTR pend = nullptr;  // a heading is shown only once a setting under it is
             for (int r = 0; r < pl.n; r++) {
                 if (pl.rows[r][0] == L'#') pend = pl.rows[r] + 1;
                 else if (int fi = FieldIdx(pl.rows[r]); fi >= 0) {
+                    if (FromWallpaper(g_fields[fi].key)) continue;
+                    if (Fine(g_fields[fi].key)) { fine.push_back(fi); continue; }
                     if (pend) { head(pend); pend = nullptr; }
                     add(fi);
                 }
             }
+        }
+        if (!fine.empty()) {
+            y += 14;
+            g_items.push_back({FieldIdx(L"autoColors"), nullptr, y, 6, g_more[g_page]});  // the field is a stand-in: the row only opens
+            y += kRowStep;
+            if (g_more[g_page]) { y += 10; for (int fi : fine) add(fi); }
         }
         if (g_page == 19) y = LayoutCards(y);
         if (g_page == 9) {  // a setting no page lists is still reachable
@@ -742,7 +756,7 @@ static const Sect kSects[] = {
     {L"Search", 0xE721, RGB(0, 150, 200), 2, {5, 14}},
     {L"Focus", 0xE708, RGB(88, 86, 214), 1, {13}},
     {L"General", 0xE713, RGB(142, 142, 147), 2, {9, 18}}};
-static PCWSTR kTabName[] = {L"Colours", L"Clock and layout", L"Quick buttons", L"Bar and frame", L"Mouse and corners", L"Search", L"Pinned apps", L"Icons",
+static PCWSTR kTabName[] = {L"Colours", L"Clock and layout", L"Button options", L"Bar and frame", L"Mouse and corners", L"Search", L"Pinned apps", L"Icons",
     L"Wallpaper", L"General", L"Effects", L"Live buttons", L"Touchpad", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
 static const int kSectCount = (int)ARRAYSIZE(kSects), kNavTop = 96, kNavItem = 36, kTabTop = 50;
 static int g_last[kSectCount], g_hoverTab = -1;  // the tab each section was left on
@@ -773,7 +787,7 @@ static void Dirty(int ms) {
 static void LayoutEdits() {
     for (auto& f : g_fields) if (f.edit) ShowWindow(f.edit, SW_HIDE);
     for (auto& it : g_items) {
-        if (it.f < 0) continue;
+        if (it.f < 0 || it.kind == 6) continue;
         Field& f = g_fields[it.f];
         if (!f.edit || it.y < kViewTop || it.y + kRowH > kViewBot) continue;  // scrolled out of sight
         RECT c = CtlRect(f, it.y);
@@ -909,7 +923,7 @@ static void Paint(HDC dc, int W, int H) {
     for (size_t a = 0; a < g_items.size();) {  // each run of settings is one rounded card, with a hairline between the rows
         if (g_items[a].f < 0) { a++; continue; }
         size_t b = a;
-        while (b + 1 < g_items.size() && g_items[b + 1].f >= 0 && g_items[a].kind != 5) b++;  // the master switch is a card of its own
+        while (b + 1 < g_items.size() && g_items[b + 1].f >= 0 && g_items[a].kind != 5 && g_items[a].kind != 6 && g_items[b + 1].kind != 6) b++;  // the master switch and "More options" are cards of their own
         const RECT card = Dr(kL, g_items[a].y, kR, g_items[b].y + kRowH);
         RRX(dc, card, 12, kPanel);
         if (g_hoverRow >= (int)a && g_hoverRow <= (int)b) {  // the row under the pointer, square where it meets its neighbours
@@ -932,6 +946,11 @@ static void Paint(HDC dc, int W, int H) {
             RECT r = Dr(kL + 34, it.y, kL + 34 + kNewsW, it.y + it.h);
             SelectObject(dc, g_font); SetTextColor(dc, kText); SetBkMode(dc, TRANSPARENT);
             DrawTextW(dc, it.head, -1, &r, DT_LEFT | DT_WORDBREAK);
+            continue;
+        }
+        if (it.kind == 6) {
+            Txt(dc, L"More options", Dr(kL + 16, it.y, kR - 70, it.y + kRowH), kText, g_font);
+            glyph(it.h ? 0xE70E : 0xE70D, Dr(kR - 46, it.y + 12, kR - 16, it.y + 34), kDim);
             continue;
         }
         if (it.kind == 5) {
@@ -1860,6 +1879,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& it : g_items) {
                 if (it.f < 0 || y < Sc(kViewTop) || !In(RowRect(it.y), x, y)) continue;
                 Field& f = g_fields[it.f];
+                if (it.kind == 6) {
+                    g_more[g_page] = !g_more[g_page];
+                    BuildItems();
+                    LayoutEdits();
+                    InvalidateRect(h, nullptr, FALSE);
+                    return 0;
+                }
                 if (it.kind == 5) {
                     CombSave(CombNow().empty() ? std::vector<std::wstring>{L"wifi", L"volume", L"battery"} : std::vector<std::wstring>{});
                     InvalidateRect(h, nullptr, FALSE);
@@ -1896,16 +1922,21 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     }
                     Dirty();
                     if (!wcscmp(f.key, L"autostart")) SetAutostart(f.val == L"true");  // takes effect at once
+                    if (!wcscmp(f.key, L"autoColors")) {  // the colour boxes come and go with it
+                        BuildItems();
+                        LayoutEdits();
+                        InvalidateRect(h, nullptr, FALSE);
+                        return 0;
+                    }
                 }
                 else if (f.type == T_BTN && In(CtlRect(f, it.y), x, y)) {
-                    if (!wcscmp(f.key, L"shuffleFx")) {  // a random trail (not "random", not the plain line) and a random traveller, switched on and saved
+                    if (!wcscmp(f.key, L"shuffleFx")) {  // a random trail (not "random", not the plain line), switched on and saved
                         auto pick = [](PCWSTR key, int first) {
                             Field& g = g_fields[FieldIdx(key)];
                             int n = g.nopts - 1 - first;  // the last option is "Random"
                             g.val = g.opts[first + (int)(GetTickCount64() / 3 % n)].val;
                         };
                         pick(L"trailStyle", 1);
-                        pick(L"barCharacter", 1);
                         g_fields[FieldIdx(L"cursorTrail")].val = L"true";
                         SaveSettings();
                     }
@@ -1943,7 +1974,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             hand = hand || CardAt(cp.x, cp.y) >= 0 || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
-                int t = g_fields[it.f].type;
+                int t = it.kind == 6 ? (int)T_CHK : g_fields[it.f].type;
                 hand = t == T_CHK || (t == T_CMB && !Locked(g_fields[it.f])) || ((t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
                        (t == T_CLR && In(SwatchRect(it.y), cp.x, cp.y));
             }
@@ -1962,7 +1993,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             for (auto& it : g_items) {
-                if (it.f < 0) continue;
+                if (it.f < 0 || it.kind == 6) continue;
                 Field& f = g_fields[it.f];
                 if (f.type != T_NUM || !In(RowRect(it.y), p.x, p.y)) continue;
                 int step = std::max(1, (f.hi - f.lo) / 40), v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi);

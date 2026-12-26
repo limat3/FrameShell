@@ -21,7 +21,7 @@ static const WzTheme kWzThemes[] = {
 static const WzOpt kWzGlass[] = {{L"glassEffect", L"off", L"Off", nullptr}, {L"glassEffect", L"frosted", L"Frosted", nullptr},
                                  {L"glassEffect", L"clear", L"Clear", nullptr}, {L"glassEffect", L"liquid", L"Liquid", nullptr},
                                  {L"glassEffect", L"mica", L"Mica", nullptr}};
-// A switch writes on or off to all of its keys. A choice made earlier (a font, a traveller) comes back when it is switched on again.
+// A switch writes on or off to all of its keys. A choice made earlier (a font) comes back when it is switched on again.
 struct WzSw { PCWSTR label, sub, on, off; bool def; PCWSTR keys[3]; };  // def: what an empty setting means, as the bar reads it
 static const WzSw kWzSwitch[] = {
     // on the page with the place of the bar
@@ -32,7 +32,7 @@ static const WzSw kWzSwitch[] = {
     {L"Colours from the wallpaper", L"The bar takes its colours from your picture.", L"true", L"false", true, {L"autoColors"}},
     {L"Matching icons and font", L"The letters follow the icon style you use.", L"match", L"Segoe UI", true, {L"fontName"}},
     {L"Activity bubbles", L"They fill up while the PC charges, copies or loads.", L"fill", L"off", true, {L"activeBarStyle"}},
-    {L"Little traveller", L"A small figure rides along the bar.", L"random", L"none", false, {L"barCharacter"}},
+    {L"Music on the bar", L"Little bars move with what is playing.", L"true", L"false", true, {L"showVisualizer"}},
     {L"Cursor trail", L"A line follows the pointer and fades.", L"true", L"false", false, {L"cursorTrail"}},
     // work
     {L"Alt+Space opens Spotlight", L"Apps, files and quick answers in one box.", L"true", L"false", true, {L"spotlightHotkey"}},
@@ -42,9 +42,9 @@ static const WzSw kWzSwitch[] = {
     {L"Meetings", L"A button and a reminder before each one.", L"true", L"false", true, {L"showMeeting"}},
     {L"Sort my downloads", L"New files go into folders by month and website.", L"true", L"false", false, {L"organiseDownloads"}},
     {L"Google Keep for notes", L"Off: simple notes. On: the Keep website.", L"true", L"false", false, {L"notesKeep"}}};
-enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_FIGURE, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_KEEP, SW_N };
+enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_VIS, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_KEEP, SW_N };
 
-static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activeBarStyle", L"barCharacter", L"cursorTrail",
+static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activeBarStyle", L"showVisualizer", L"cursorTrail",
                                  L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"notesKeep"};
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
 struct WzHit { D2D1_RECT_F r; int id, card; };
@@ -289,7 +289,7 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
     const float ga = Sp(SP_BAR + 4, kGlass[gl]), shine = Sp(SP_BAR + 5, gl == 3 ? .75f : gl == 1 || gl == 2 ? .22f : 0.f), wg = Sp(SP_BAR + 6, g_wzSt.on[SW_CLOCK] ? 1.f : 0.f),
                 spot = Sp(SP_BAR + 7, g_wzSt.on[SW_SPOT] ? 1.f : 0.f) * pw, fing = Sp(SP_BAR + 8, g_wzSt.on[SW_GEST] ? 1.f : 0.f) * pw;
     auto fx = [&](int sw, float w = 9) { return Sp(SP_FX + sw, g_wzSt.on[sw] ? 1.f : 0.f, w); };
-    const float font = fx(SW_FONT), bub = fx(SW_BUBBLES) * pl, fig = fx(SW_FIGURE, 5) * pl, trail = fx(SW_TRAIL, 6) * pl, alt = fx(SW_ALTTAB) * pw, live = fx(SW_LIVE) * pw, meet = fx(SW_MEET) * pw, sort = fx(SW_SORT) * pw;
+    const float font = fx(SW_FONT), bub = fx(SW_BUBBLES) * pl, vis = fx(SW_VIS, 5) * pl, trail = fx(SW_TRAIL, 6) * pl, alt = fx(SW_ALTTAB) * pw, live = fx(SW_LIVE) * pw, meet = fx(SW_MEET) * pw, sort = fx(SW_SORT) * pw;
 
     // a window, which makes room for the bar and the desktop clock
     const D2D1_RECT_F win = SpR(SP_WIN, {(g_wzSt.on[SW_CLOCK] ? 158.f : 70.f) + (side == 0 ? 12 : 0), 46.f + (side == 2 ? 10 : 0), 346.f - (side == 1 ? 12 : 0), 196.f - (side == 3 ? 10 : 0) - (g_wzSt.on[SW_TASKBAR] ? 0 : 8)}, 11);
@@ -360,16 +360,11 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
         Box({q.x - 2.5f, q.y - 6, q.x + 2.5f, q.y + 6}, 1.5f, ink, .3f);
         Box({q.x - 2.5f, q.y + 6 - (4 + i * 3.f) * live, q.x + 2.5f, q.y + 6}, 1.5f, MixC(c[1], ink, isl));
     }
-    g_wzA = keep * std::min(1.f, fig * 3);  // the traveller drives in from the start of the bar
-    {
-        const D2D1_POINT_2F q = pt(Mix(-90, -32, fig), true);
-        const D2D1_MATRIX_3X2_F was = [] { D2D1_MATRIX_3X2_F m; g_wzRt->GetTransform(&m); return m; }();
-        g_wzRt->SetTransform(D2D1::Matrix3x2F::Rotation(90 * vert) * D2D1::Matrix3x2F::Translation(q.x, q.y) * was);
-        const D2D1_COLOR_F red = D2D1::ColorF(0xe5484d);
-        Box({-10, -1.5f, 10, 3}, 2, red);
-        Box({-4, -5, 4, 0}, 2, MixC(red, white, .75f));
-        for (float x : {-5.5f, 5.5f}) { Disc(x, 3.5f, 2.7f, black); Disc(x, 3.5f, 1.1f, white); }
-        g_wzRt->SetTransform(was);
+    g_wzA = keep * vis;  // the music bars rise on the bar
+    for (int i = 0; i < 5; i++) {
+        const D2D1_POINT_2F q = pt(-42 + i * 6.f, false);
+        const float hh = (3 + (i * 7 % 5) * 1.6f) * vis;
+        Box({q.x - 2, q.y - hh, q.x + 2, q.y + hh}, 2, MixC(c[1], ink, isl));
     }
     g_wzA = keep * std::min(1.f, trail * 2);
     for (int i = 0; i < 40; i++) {  // the trail, and the pointer at its head

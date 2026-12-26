@@ -118,11 +118,9 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 - **Shelf.** Drag files onto the search button to hold them: drag them out again, open them, zip them, or send them to your phone with [LocalSend](https://localsend.org) (install it on the PC and the phone). Files your phone sends land in the shelf with a notice.
 - **Downloads tab.** Your 20 newest downloads. Double-click to open, drag one out, or send it to your phone, zip it or put it on the shelf.
 - **Cursor trail** (off by default) — a fading line, ghost cursors, a flickering **rocket flame**, **sparkle dust**, **bubbles**, a **rainbow ribbon** or a **neon glow**, **fire and smoke**, **lightning**, a **comet**, **hearts and confetti**, **snow**, **blossom petals**, **matrix rain**, **music notes** or **retro pixels** that follows the pointer, or **Random** (a new one each time the bar restarts). Settings -> Glass and trail, where **Surprise me** picks a random trail and traveller at once.
-- **Little traveller** (off by default) — an F1 car, a bike, an astronaut, a comet, a bouncing basketball, a cat, a UFO, a train, a rocket, a dinosaur, a jet, a sailboat, a skateboarder, a turtle, a helicopter, a bee, a hot-air balloon or a ghost (or **Random**) that travels the bar end to end and back, behind the icons. Settings -> Glass and trail. To use your own pictures, put `f1.png`, `bike.png`, `astronaut.png` and `basketball.png` (transparent, facing right) in a `traveller` folder next to `frameshell.exe`.
 
 ![The sixteen cursor trail styles](docs/img/trails.webp)
 
-![The eighteen bar travellers](docs/img/travellers.webp)
 
 ### Apps
 - Pinned apps first, then running apps, one icon per window.

@@ -292,8 +292,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the network speed button (live up and down; right-click for details)
 - showWeather: false
   $name: Show the weather button (Open-Meteo; right-click for the forecast)
-- notesKeep: false
-  $name: Notes open Google Keep in the browser, instead of the simple notes on this PC
 - dock: off
   $name: Dock for your apps (the bar moves to the top and keeps everything else)
   $options:
@@ -695,7 +693,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Activities overview backdrop
   $options:
   - wallpaper: Blurred wallpaper (sharp to blurred as windows glide)
-  - acrylic: Blurred live desktop (experimental, drawn by Windows)
   - solid: Flat frame colour
 - spotlightHideSystem: true
   $name: Hide Windows system folders from Spotlight file search (WindowsApps, Windows, ProgramData, Recycle Bin)
@@ -831,7 +828,7 @@ struct Settings {
     bool typeSound = false, snippets = false;
     int dockSize = 40, dockGap = 8, dockZoom = 55;
     bool dockBounce = true;
-    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, notesKeep = false, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
+    bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
@@ -865,7 +862,7 @@ struct Settings {
     int clipKeep = 30;
     std::wstring meetingCal, researchUrl;
     std::wstring browsers;  // exe names whose tabs the wheel steps through
-    int ovMode;  // overview backdrop: 0 blurred wallpaper, 1 acrylic, 2 flat
+    int ovMode;  // overview backdrop: 0 blurred wallpaper, 2 flat
     std::wstring datePattern;
     D2D1_COLOR_F bg, accent, text;
     std::wstring corner[4];  // TL, TR, BL, BR
@@ -1186,7 +1183,6 @@ static void LoadSettings() {
     g_s.hyprCpu = flag(L"hyprCpu"); g_s.hyprRam = flag(L"hyprRam"); g_s.hyprBat = flag(L"hyprBattery"); g_s.hyprDisk = flag(L"hyprDisk");
     g_s.showNet = flag(L"showNet");
     g_s.showWeather = flag(L"showWeather");
-    g_s.notesKeep = flag(L"notesKeep");
     g_s.showShelf = flag(L"showShelf");
     g_s.quickLook = flag(L"quickLook");
     g_s.showDownloads = flag(L"showDownloads");
@@ -1350,7 +1346,7 @@ static void LoadSettings() {
     g_s.showDay = Wh_GetIntSetting(L"clockShowDay") != 0;
     g_s.showDate = Wh_GetIntSetting(L"clockShowDate") != 0;
     std::wstring ob = StrSetting(L"overviewBackground");
-    g_s.ovMode = ob == L"acrylic" ? 1 : ob == L"solid" ? 2 : 0;
+    g_s.ovMode = ob == L"solid" ? 2 : 0;
     std::wstring df = StrSetting(L"clockDateFormat");
     g_s.datePattern = df == L"mmm_d" ? L"MMM d" : df == L"dd_mm" ? L"dd/MM" : df == L"mm_dd" ? L"MM/dd" : L"d MMM";
     g_s.bg = ParseColor(StrSetting(L"backgroundColor").c_str(), D2D1::ColorF(0x11111b));
@@ -7604,7 +7600,6 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RECT t = MdTabRect(i);
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
                 if (PtInRect(&t, p) && i != g_mdTab) {
-                    if (i == 0 && g_s.notesKeep) { ShellExecuteW(nullptr, L"open", L"https://keep.google.com", nullptr, nullptr, SW_SHOWNORMAL); DestroyWindow(h); return 0; }
                     MdTab(i);
                 }
             }
@@ -7700,13 +7695,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 // tab 0 = notes, 1 = meetings, 2 = rewrite; stamp adds a dated heading to the notes (Meeting mode, Research mode).
 // Asking for the tab that is already showing closes the window, the way the clipboard window toggles.
-static void KeepOpen() { ShellExecuteW(nullptr, L"open", L"https://keep.google.com", nullptr, nullptr, SW_SHOWNORMAL); }
 static void MeetDialog(int tab, PCWSTR stamp) {
-    if (tab == 0 && g_s.notesKeep) {  // Google Keep chosen: its website is the notes
-        if (g_meetDlg) DestroyWindow(g_meetDlg);
-        KeepOpen();
-        return;
-    }
     if (g_meetDlg) {
         if (!stamp && g_mdTab == tab) { DestroyWindow(g_meetDlg); return; }
         if (g_mdTab != tab) MdTab(tab);
@@ -10954,14 +10943,6 @@ static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {
     wb->Release();
 }
 
-// Frosted glass of the live desktop, from the window manager (experimental: the system decides how it looks)
-static void ApplyAcrylic(HWND h) {
-    struct Accent { int state, flags; DWORD color; int anim; } accent{4, 0, 0x99000000u | Cr(g_s.bg), 0};
-    struct Attr { int attr; PVOID data; ULONG size; } a{19, &accent, sizeof(accent)};
-    auto fn = (BOOL(WINAPI*)(HWND, Attr*))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
-    if (fn) fn(h, &a);
-}
-
 static bool g_ovNoMinAnim;  // the system's restore zoom is off while the overview hands a minimized window back
 static void OvMinAnim(bool on) {
     ANIMATIONINFO ai{sizeof(ai), on ? 1 : 0};
@@ -11146,7 +11127,6 @@ static void OpenActivities() {
     g_ovDirty = true;
     g_ovPump = false;
     if (g_s.ovMode == 0 && !BuildBackgrounds()) Wh_Log(L"Wallpaper blur unavailable, using a flat backdrop");
-    if (g_s.ovMode == 1) ApplyAcrylic(g_ov);
     {  // one off-screen buffer for the whole life of the overview, not one per frame
         HDC dc = GetDC(g_ov);
         g_ovMem = CreateCompatibleDC(dc);
@@ -11288,8 +11268,8 @@ static void PaintOverlay(HWND h) {
                 AlphaBlend(m, 0, 0, rc.right, rc.bottom, g_dcBlur, 0, 0, rc.right, rc.bottom, bf);
             }
         }
-    } else {  // acrylic shows the window manager's blur through black; otherwise a flat colour
-        HBRUSH bg = CreateSolidBrush(g_s.ovMode == 1 ? RGB(0, 0, 0) : Cr(g_s.bg));
+    } else {  // a flat colour
+        HBRUSH bg = CreateSolidBrush(Cr(g_s.bg));
         FillRect(m, &rc, bg);
         DeleteObject(bg);
     }
@@ -15397,16 +15377,6 @@ static void QtSaveNotes() {
 // "note …" in Spotlight: adds a line to the quick notes. When a notes editor is open the line goes into it (and is saved), so
 // that editor does not later save over the file without it.
 static void NoteAppend(const std::wstring& line) {
-    if (g_s.notesKeep) {  // Keep takes no text from other apps: copy it and open Keep to paste
-        if (OpenClipboard(nullptr)) {
-            EmptyClipboard();
-            if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (line.size() + 1) * sizeof(WCHAR))) { memcpy(GlobalLock(g), line.c_str(), (line.size() + 1) * sizeof(WCHAR)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
-            CloseClipboard();
-        }
-        ToastText(L"Note copied. Paste it into Google Keep.");
-        KeepOpen();
-        return;
-    }
     MdSaveNotes();
     if (!g_meetDlg) NotesLoad();
     int i = NoteFind(L"quick");

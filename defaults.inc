@@ -82,7 +82,6 @@
 {L"showWatt", L"false"},
 {L"showNet", L"false"},
 {L"showWeather", L"false"},
-{L"notesKeep", L"false"},
 {L"dock", L"off"},
 {L"dockSize", L"40"},
 {L"dockSpacing", L"8"},

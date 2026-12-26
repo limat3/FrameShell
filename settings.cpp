@@ -25,7 +25,7 @@ static const Opt kCorner[] = {
     {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
     {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}, {L"workspaces", L"Workspaces"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
-static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"acrylic", L"Blurred live desktop"}, {L"solid", L"Flat colour"}};
+static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
 static const Opt kDate[] = {{L"d_mmm", L"3 Dec"}, {L"mmm_d", L"Dec 3"}, {L"dd_mm", L"03/12"}, {L"mm_dd", L"12/03"}};
 static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"}, {L"arch", L"Arch Linux"}, {L"gnome", L"GNOME"}, {L"phosphor", L"Phosphor (rounded)"},
@@ -120,7 +120,6 @@ static Field g_fields[] = {
     {L"hyprDisk", L"Disk gauge", T_CHK, nullptr, 0, 11},
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 14},
     {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 14},
-    {L"notesKeep", L"Notes: open Google Keep instead of simple notes", T_CHK, nullptr, 0, 11},
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
     {L"dockSize", L"Icon size", T_NUM, nullptr, 0, 0, 24, 64},
@@ -1205,6 +1204,7 @@ static void FillSettings() {
         if (f.type == T_BTN) continue;
         f.val = Unquote(ShimGet(f.key));
         if (!wcscmp(f.key, L"autostart")) f.val = AutostartOn() ? L"true" : L"false";
+        else if (!wcscmp(f.key, L"overviewBackground") && f.val == L"acrylic") f.val = L"wallpaper";  // the live-desktop blur is gone
         else if (!wcscmp(f.key, L"iconStyle") && f.val == L"glyphbold") f.val = L"glyph";  // the heavy glyphs of older versions
         else if (!wcscmp(f.key, L"checkUpdates") && f.val.empty()) f.val = L"true";
         if (f.type == T_CHK) f.val = f.val == L"true" || f.val == L"1" ? L"true" : L"false";

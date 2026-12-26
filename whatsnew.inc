@@ -27,6 +27,8 @@
 {3, L"Play button. Left click plays and pauses again. Middle-click opens the music player with search."},
 {3, L"YouTube instead of the Internet Archive. Type and press Enter to search YouTube in your browser. The player itself plays your own music."},
 {2, L"Removed"},
+{3, L"Google Keep for notes. Notes are the simple notes on this PC."},
+{3, L"Blurred live desktop overview backdrop. The blurred wallpaper and flat colour stay."},
 {3, L"The activity bubbles and the busy-program watcher. The island takes their place."},
 {3, L"The visualizer behind the app icons, the frame edge glow and the visualizer looks. Rounded bars is the one look left."},
 {3, L"The little traveller. The figure that ran along the bar is removed."},

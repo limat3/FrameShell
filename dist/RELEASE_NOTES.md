@@ -35,6 +35,8 @@
 
 ## Removed
 
+- **Google Keep for notes.** Notes are the simple notes on this PC.
+- **Blurred live desktop** overview backdrop. The blurred wallpaper and flat colour stay.
 - The activity bubbles and the busy-program watcher. The island takes their place.
 - The visualizer behind the app icons, the frame edge glow and the visualizer looks. Rounded bars is the one look left.
 - **The little traveller.** The figure that ran along the bar is removed.

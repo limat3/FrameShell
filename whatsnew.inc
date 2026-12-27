@@ -2,6 +2,7 @@
 {2, L"New"},
 {3, L"Your browser's tabs on the bar. See the tabs of Helium, Edge or Chrome beside the browser's icon on your bar, each with its site's icon, title and an X. Click a tab to open it, middle-click or X to close it, + for a new one. With many tabs they shrink, then scroll with the wheel. With two browsers open, the bar shows the tabs of the one you used last. Turn it on in Settings, Mouse and Touch, Mouse and corners; the buttons there help you add the small extension it needs. Titles and icons stay on your PC."},
 {3, L"Close apps from the bar. Point at a running app and its name opens beside it; a click on the name switches to that app. Rest on its icon for half a second and the icon turns into an X. Only the X closes, and only the app's front window; a middle click still closes all of its windows. A quick click on the icon works as before. You can turn it off in Settings, Mouse and Touch, Mouse and corners."},
+{3, L"The welcome guide offers the extras. A new page adds LocalSend, fast file search, SpeedCraft (video speed and zoom for your browser) and your browser tabs on the bar, each only when you click it."},
 {3, L"LocalSend installs itself. If this PC does not have LocalSend, FrameShell installs it once with Windows' package installer (winget) and tells you. Windows may ask for permission. Turn it off in the LocalSend settings."},
 {3, L"LiMaT favorite theme updated with a thin frame, rounded corners, the neon mouse trail, the wallpaper button, browser tabs and the close X."},
 {1, L"v2.1.16"},

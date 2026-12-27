@@ -1,4 +1,4 @@
-// The first-run setup guide (settings.exe --welcome): six short pages that set the few things most people change first.
+// The first-run setup guide (settings.exe --welcome): seven short pages that set the few things most people change first, and offer the extras.
 // Every choice is written to sidebar.ini at once and the running bar reloads, so the bar changes behind the window as you pick.
 // Skipping (or closing the window) puts back what was there before. It reuses the settings helpers and colours of settings.cpp.
 // One small picture of the screen stays on every page. Pages do not swap: the picture, the cards, the selection and the buttons
@@ -44,10 +44,10 @@ static const WzSw kWzSwitch[] = {
 enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_VIS, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_N };
 
 static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activityIsland", L"showVisualizer", L"cursorTrail",
-                                 L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads"};
+                                 L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"heliumTabs"};
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
 struct WzHit { D2D1_RECT_F r; int id, card; };
-static const int kWzSteps = 6, kWzLast = kWzSteps - 1;
+static const int kWzSteps = 7, kWzLast = kWzSteps - 1;
 static const float kWzW = 880, kWzH = 560;  // the page, before scaling
 static HWND g_wz;
 static int g_wzStep, g_wzHover = -1, g_wzFocus = -1;
@@ -159,7 +159,7 @@ static void Say(PCWSTR t, D2D1_RECT_F r, IDWriteTextFormat* f, D2D1_COLOR_F c, f
 }
 
 // ---- the cards of each page
-static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < kWzLast ? 6 : 4; }
+static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < 5 ? 6 : 4; }
 static int WzSwAt(int s, int k) { return s == 1 ? (k == 7 ? SW_TASKBAR : k == 8 ? SW_AUTO : -1) : s == 3 ? SW_CLOCK + k : s == 4 ? SW_SPOT + k : -1; }  // the switch on card k of page s
 static D2D1_RECT_F WzCardAt(int s, int k) {
     switch (s) {
@@ -171,6 +171,7 @@ static D2D1_RECT_F WzCardAt(int s, int k) {
             return RF(40 + (k % 4) * 97.f, 150 + (k / 4) * 100.f, 89, 90);
         case 3: return RF(40, 150 + k * 54.f, 380, 49);
         case 4: return RF(40, 146 + k * 47.f, 380, 44);  // seven rows: a little closer
+        case 5: return RF(40, 150 + k * 54.f, 380, 49);  // the extras
         default: return RF(40 + (k % 2) * 408.f, 276 + (k / 2) * 98.f, 392, 86);
     }
 }
@@ -185,10 +186,33 @@ static int WzNear(int s, D2D1_RECT_F r) {
     }
     return best;
 }
+// The extras. A click installs or opens the steps at once; "Cancel and undo" cannot take these back.
+static bool g_wzSend, g_wzFind;  // LocalSend, the file search helper: already on this PC
+static void WzExtrasRead() {
+    g_wzSend = false;
+    for (PCWSTR p : {L"%ProgramFiles%\\LocalSend\\localsend_app.exe", L"%LOCALAPPDATA%\\Programs\\LocalSend\\localsend_app.exe"})
+        if (WCHAR b[MAX_PATH]; ExpandEnvironmentStringsW(p, b, MAX_PATH)) g_wzSend |= GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES;
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Global\\FrameShellIndexHelper");  // it runs elevated: "access denied" also means it is there
+    g_wzFind = m || GetLastError() == ERROR_ACCESS_DENIED;
+    if (m) CloseHandle(m);
+}
+static void WzExtra(int k) {
+    if (k == 0 && !g_wzSend) {  // winget in its own window, so the progress is in sight
+        if ((INT_PTR)ShellExecuteW(g_wz, nullptr, L"winget.exe", L"install --id LocalSend.LocalSend --exact --source winget --accept-source-agreements --accept-package-agreements", nullptr, SW_SHOWNORMAL) <= 32)
+            ShellExecuteW(g_wz, nullptr, L"https://localsend.org/download", nullptr, nullptr, SW_SHOWNORMAL);
+    } else if (k == 1 && !g_wzFind) IndexHelper(L"/install");
+    else if (k == 2) SpeedCraftSteps(g_wz);
+    else if (k == 3) {
+        WzSet(L"heliumTabs", L"true");  // the running bar writes the extension's folder
+        for (int i = 0; i < 30 && GetFileAttributesW(ShimData(L"Helium tabs").c_str()) == INVALID_FILE_ATTRIBUTES; i++) Sleep(100);
+        TabSteps(g_wz, HeliumExe().empty());
+    }
+}
 static const WzTheme& WzThemeOf(int k) { return k == 12 ? g_wzMine : kWzThemes[k]; }
 static void WzClick(int k) {
     const int s = g_wzStep;
     if (const int w = WzSwAt(s, k); w >= 0) WzFlip(w);
+    else if (s == 5) { WzExtra(k); WzExtrasRead(); }
     else if (s == 1) { const WzOpt& o = k < 4 ? kWzSide[k] : kWzStyle[k - 4]; WzSet(o.key, o.val); }
     else if (s == 2 && k >= 7 && k < 12) WzSet(kWzGlass[k - 7].key, kWzGlass[k - 7].val);
     else if (s == 2 && k == 12) { for (int i = 0; i < (int)ARRAYSIZE(kWzKeys); i++) if (!wcscmp(kWzKeys[i], L"theme")) WzPut(i); WzNotify(); }
@@ -213,6 +237,14 @@ static void WzInside(int s, int k, D2D1_RECT_F r) {
         const D2D1_RECT_F t = RF(r.right - 56, y + h / 2 - 11, 40, 22);
         Box(t, 11, MixC(off, acc, on));
         Disc(Mix(t.left + 11, t.right - 11, on), y + h / 2, 8, D2D1::ColorF(1, 1, 1));
+    } else if (s == 5) {
+        static const PCWSTR a[] = {L"LocalSend", L"Fast file search", L"SpeedCraft for video", L"Browser tabs on the bar"},
+            b[] = {L"Send files to and from your phone.", L"Find any file at once. Windows asks first.", L"Speed and zoom, for Edge, Chrome, Helium.", L"Helium, Edge or Chrome tabs on the bar."};
+        two(a[k], b[k], 4, 86);
+        const bool have = k == 0 ? g_wzSend : k == 1 && g_wzFind;
+        const D2D1_RECT_F t = RF(r.right - 80, y + h / 2 - 13, 64, 26);
+        Box(t, 13, have ? off : CF(kAction));
+        Say(have ? L"Added" : L"Add", t, g_wzFS, have ? tx : D2D1::ColorF(1, 1, 1), 1, 1);
     } else if (s == 1 && k < 4) {
         const D2D1_RECT_F scr = RF(x + 14, y + 16, w - 28, 40);
         const float q = 6;
@@ -250,7 +282,7 @@ static void WzInside(int s, int k, D2D1_RECT_F r) {
 
 // ---- the picture of the screen. It is drawn on a 388 x 242 page of its own and scaled to where it stands.
 static void WzStage(float p0, float pl, float pw) {  // how much of the first, the looks and the productivity page is here
-    static const D2D1_RECT_F at[] = {RF(0, 0, 880, 248), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(40, 40, 321, 200)};
+    static const D2D1_RECT_F at[] = {RF(0, 0, 880, 248), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(460, 150, 380, 238), RF(40, 40, 321, 200)};
     const D2D1_RECT_F st = SpR(SP_STAGE, at[g_wzStep], 11);
     const float rad = Sp(SP_STAGE + 4, g_wzStep ? 14.f : 0.f, 11), sw = st.right - st.left, sh = st.bottom - st.top, W = 388, H = 242;
     D2D1_COLOR_F c[3];  // background, accent, text
@@ -454,9 +486,9 @@ static void WzScene(float dt) {
     for (int i = 0; i < kWzSteps; i++) { p[i] = Sp(SP_PAGE + i, i == g_wzStep ? 1.f : 0.f, 12); vis[i] = std::clamp(p[i] * 1.7f - .7f, 0.f, 1.f); }
     WzStage(p[0], p[3], p[4]);
 
-    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Place your bar", L"Choose a look", L"Make it yours", L"Get things done", L"You are all set"};
-    static const PCWSTR kSub[] = {L"Four short steps. Your real bar changes while you choose.", L"Pick an edge and a shape.", L"Pick a colour theme and a glass effect.",
-                                  L"The looks. Switch on what you like.", L"The helpers. Switch on what you need.", L"Your bar is ready. This is how you get around."};
+    static const PCWSTR kTitle[] = {L"Welcome to FrameShell", L"Place your bar", L"Choose a look", L"Make it yours", L"Get things done", L"Add the extras", L"You are all set"};
+    static const PCWSTR kSub[] = {L"Five short steps. Your real bar changes while you choose.", L"Pick an edge and a shape.", L"Pick a colour theme and a glass effect.",
+                                  L"The looks. Switch on what you like.", L"The helpers. Switch on what you need.", L"Each one is added only when you click it.", L"Your bar is ready. This is how you get around."};
     for (int i = 0; i < kWzSteps; i++) {
         if (vis[i] <= 0) continue;
         g_wzA = i == kWzLast ? std::clamp(p[i] * 9 - 8, 0.f, 1.f) : vis[i];  // the last title waits until the picture has passed
@@ -465,7 +497,7 @@ static void WzScene(float dt) {
         Say(kSub[i], RF(x, y + 44, i && i < kWzLast ? 400.f : 460.f, 24), g_wzF, dim);
         if (i == 1) Say(L"Shape", RF(40, 272, 200, 24), g_wzFB, tx);
         if (i == 2) Say(L"Glass", RF(40, 364, 200, 24), g_wzFB, tx);
-        if (i && i < kWzLast) Say(i > 2 ? L"A preview. Your own screen follows along." : L"A preview. Your real bar changes too.", RF(460, 396, 380, 22), g_wzFS, dim, 1, 1);
+        if (i && i < kWzLast) Say(i == 5 ? L"What you add stays, even if you cancel." : i > 2 ? L"A preview. Your own screen follows along." : L"A preview. Your real bar changes too.", RF(460, 396, 380, 22), g_wzFS, dim, 1, 1);
     }
     g_wzA = 1;
 
@@ -524,7 +556,7 @@ static void WzScene(float dt) {
     const float hs = Sp(SP_NEXT + 4, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_SKIP ? 1.f : 0.f, 24), hb = Sp(SP_NEXT + 5, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_BACK ? 1.f : 0.f, 24),
                 hn = Sp(SP_NEXT + 6, g_wzHover >= 0 && g_wzHits[g_wzHover].id == WZ_NEXT ? 1.f : 0.f, 24);
     Say(L"Skip setup", RF(40, 494, 200, 38), g_wzF, MixC(dim, tx, hs), vis[0]);
-    Say(L"Cancel and undo", RF(40, 494, 200, 38), g_wzF, MixC(dim, tx, hs), std::min(1.f, vis[1] + vis[2] + vis[3] + vis[4]));
+    Say(L"Cancel and undo", RF(40, 494, 200, 38), g_wzF, MixC(dim, tx, hs), std::min(1.f, vis[1] + vis[2] + vis[3] + vis[4] + vis[5]));
     for (int i = 0; i < kWzSteps; i++) Disc(440 + (i - kWzLast / 2.f) * 18, 513, 4, CF(kOff));
     const float dl = Sp(SP_DOT, 440 + (g_wzStep - kWzLast / 2.f) * 18, 20), dr = Sp(SP_DOT + 1, 440 + (g_wzStep - kWzLast / 2.f) * 18, 11);  // one side leads, so it stretches as it moves
     Box({std::min(dl, dr) - 5, 508, std::max(dl, dr) + 5, 518}, 5, acc);
@@ -539,7 +571,7 @@ static void WzScene(float dt) {
     Box(nr, 10, MixC(CF(kAction), CF(kActHi), hn));
     const D2D1_COLOR_F white = D2D1::ColorF(1, 1, 1);
     Say(L"Get started", nr, g_wzFB, white, vis[0], 1);
-    Say(L"Next", nr, g_wzFB, white, std::min(1.f, p[1] + p[2] + p[3] + p[4]), 1);
+    Say(L"Next", nr, g_wzFB, white, std::min(1.f, p[1] + p[2] + p[3] + p[4] + p[5]), 1);
     Say(L"Finish", nr, g_wzFB, white, vis[kWzLast], 1);
     if (g_wzFocus >= 0 && g_wzFocus < (int)g_wzHits.size()) {  // moving with the Tab key
         D2D1_RECT_F r = g_wzHits[g_wzFocus].r;
@@ -555,6 +587,10 @@ static void WzGo(int step) {
         if (auto a = g_wzSp.find(SP_CARD + k * 8 + 4); a != g_wzSp.end() && a->second.x < .02f)
             for (int i = 0, from = WzNear(old, WzCardAt(g_wzStep, k)); i < 4; i++) g_wzSp[SP_CARD + k * 8 + i] = g_wzSp[SP_CARD + from * 8 + i];
     g_wzMoved = true;
+    if (g_wzStep == 5) {  // the guide has asked: the bar does not install LocalSend by itself after this
+        WzExtrasRead();
+        WritePrivateProfileStringW(L"state", L"localSendTried", L"1", ShimState().c_str());
+    }
     g_wzHits.clear();
     if (g_wzStep < kWzLast) for (int k = 0; k < WzCount(g_wzStep); k++) g_wzHits.push_back({WzCardAt(g_wzStep, k), WZ_CARD, k});
     if (g_wzStep < kWzLast) g_wzHits.push_back({RF(34, 494, g_wzStep ? 128.f : 86.f, 38), WZ_SKIP, 0});
@@ -565,6 +601,7 @@ static void WzGo(int step) {
 static void WzNext() {
     if (g_wzStep < kWzSteps - 1) { WzGo(g_wzStep + 1); return; }
     g_wzDone = true;
+    WzNotify();  // what was added a moment ago gets its button
     DestroyWindow(g_wz);
 }
 static void WzDo(WzHit h) {

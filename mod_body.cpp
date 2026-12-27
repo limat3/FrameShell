@@ -9776,7 +9776,12 @@ static HANDLE LocalSendGet(const std::wstring& winget) {  // the installing thre
 static void LocalSendLoad() {  // with the settings: is it installed, and once a run, start it
     const std::wstring exe = LocalSendExe();
     g_s.showSend = !exe.empty() && Wh_GetIntSetting(L"localSendButton") != 0;
-    if (WCHAR wg[MAX_PATH]; exe.empty() && ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget.exe", wg, MAX_PATH))
+    bool waits = false;
+#ifdef STANDALONE
+    WCHAR done[4] = L"";  // a new install: the welcome guide opens first, and it asks
+    waits = !Wh_GetStringValue(L"welcomeDone", done, ARRAYSIZE(done));
+#endif
+    if (WCHAR wg[MAX_PATH]; !waits && exe.empty() && ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget.exe", wg, MAX_PATH))
         if (HANDLE t = LocalSendGet(wg)) CloseHandle(t);
     static bool started;
     if (started || exe.empty() || !Wh_GetIntSetting(L"localSendStart")) return;

@@ -1192,6 +1192,45 @@ static void EditSnippets() {
     ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+static std::wstring HeliumExe() {
+    for (PCWSTR p : {L"%ProgramFiles%\\imput\\Helium\\Application\\chrome.exe", L"%LOCALAPPDATA%\\imput\\Helium\\Application\\chrome.exe"})
+        if (WCHAR b[MAX_PATH]; ExpandEnvironmentStringsW(p, b, MAX_PATH) && GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES) return b;
+    return L"";
+}
+static void CopyText(HWND owner, const std::wstring& s) {
+    if (!OpenClipboard(owner)) return;
+    EmptyClipboard();
+    const size_t n = (s.size() + 1) * sizeof(WCHAR);
+    if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, n)) {
+        memcpy(GlobalLock(g), s.c_str(), n);
+        GlobalUnlock(g);
+        if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
+    }
+    CloseClipboard();
+}
+#include "speedcraft.inc"
+// SpeedCraft is carried inside settings.exe: its files are written out, then the browser loads that folder
+static bool SpeedCraftWrite(const std::wstring& dir) {
+    CreateDirectoryW(dir.substr(0, dir.find_last_of(L'\\')).c_str(), nullptr);
+    CreateDirectoryW(dir.c_str(), nullptr);
+    bool ok = true;
+    for (const auto& f : kSpeedCraft) {
+        const std::wstring path = dir + L"\\" + f.name;
+        CreateDirectoryW(path.substr(0, path.find_last_of(L'\\')).c_str(), nullptr);
+        HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        DWORD n = 0;
+        ok &= h != INVALID_HANDLE_VALUE && WriteFile(h, f.data, f.size, &n, nullptr) && n == f.size;
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    }
+    return ok;
+}
+static void SpeedCraftSteps(HWND owner) {
+    const std::wstring dir = ShimData(L"SpeedCraft");
+    if (!SpeedCraftWrite(dir)) { MessageBoxW(owner, L"SpeedCraft's files could not be written. Close the browser and try again.", L"SpeedCraft", MB_OK | MB_ICONWARNING); return; }
+    CopyText(owner, dir);
+    MessageBoxW(owner, (L"1.  In your browser, open  edge://extensions  (Edge) or  chrome://extensions  (Chrome, Helium)\n2.  Turn on \"Developer mode\".\n3.  Click \"Load unpacked\", paste this folder (it is already copied) and choose it:\n\n" + dir).c_str(), L"Add SpeedCraft", MB_OK);
+}
+
 // The running sidebar writes the extension when the setting is saved; here only the steps, with the folder's path ready to paste
 static void TabSteps(HWND owner, bool edge) {
     const std::wstring dir = ShimData(L"Helium tabs");
@@ -1203,23 +1242,12 @@ static void TabSteps(HWND owner, bool edge) {
         const std::wstring url = (edge ? L"https://microsoftedge.microsoft.com/addons/detail/" : L"https://chromewebstore.google.com/detail/") + id;
         std::wstring exe = L"msedge.exe";
         if (!edge) {
-            exe = L"chrome.exe";
-            for (PCWSTR p : {L"%ProgramFiles%\\imput\\Helium\\Application\\chrome.exe", L"%LOCALAPPDATA%\\imput\\Helium\\Application\\chrome.exe"})
-                if (WCHAR b[MAX_PATH]; ExpandEnvironmentStringsW(p, b, MAX_PATH) && GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES) { exe = b; break; }
+            exe = HeliumExe().empty() ? L"chrome.exe" : HeliumExe();
         }
         if ((INT_PTR)ShellExecuteW(owner, nullptr, exe.c_str(), url.c_str(), nullptr, SW_SHOWNORMAL) <= 32) ShellExecuteW(owner, nullptr, url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
-    if (OpenClipboard(owner)) {
-        EmptyClipboard();
-        const size_t n = (dir.size() + 1) * sizeof(WCHAR);
-        if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, n)) {
-            memcpy(GlobalLock(g), dir.c_str(), n);
-            GlobalUnlock(g);
-            if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
-        }
-        CloseClipboard();
-    }
+    CopyText(owner, dir);
     MessageBoxW(owner, ((edge ? L"1.  In Edge, open  edge://extensions\n2." : L"1.  In Helium (or Chrome), open  chrome://extensions\n2.") + std::wstring(L"  Turn on \"Developer mode\".\n3.  Click \"Load unpacked\", paste this folder (it is already copied) and choose it:\n\n") + dir +
                         L"\n\nThe tabs then appear beside the browser's icon.\n\n" + (edge ? L"" : L"To hide Helium's own tabs: Helium's settings, Appearance, turn on \"Frameless mode\" and turn off \"Always show the sidebar\".\n\n") +
                         L"The extension passes tab titles and icons to FrameShell on this PC, and nowhere else.").c_str(), L"Browser tabs", MB_OK);

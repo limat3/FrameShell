@@ -592,6 +592,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
     In a browser listed below the wheel goes through its tabs first, then on to the next window.
 - wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
   $name: Wheel - browser executables (comma separated)
+- appClose: true
+  $name: Point at an app on the bar for its name and an X (the X closes its front window, a middle click all of them)
 - heliumTabs: false
   $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
@@ -831,7 +833,7 @@ struct Settings {
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
     int dockSize = 40, dockGap = 8, dockZoom = 55;
-    bool dockBounce = true, winFrame = true, heliumTabs = false;
+    bool dockBounce = true, winFrame = true, heliumTabs = false, appClose = true;
     bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1021,7 +1023,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW, K_APPX };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1350,6 +1352,7 @@ static void LoadSettings() {
     g_s.wheelTabs = Wh_GetIntSetting(L"wheelBrowserTabs") != 0;
     g_s.browsers = StrSetting(L"wheelBrowsers");
     g_s.heliumTabs = Wh_GetIntSetting(L"heliumTabs") != 0;
+    g_s.appClose = Wh_GetIntSetting(L"appClose") != 0;
     g_s.showDay = Wh_GetIntSetting(L"clockShowDay") != 0;
     g_s.showDate = Wh_GetIntSetting(L"clockShowDate") != 0;
     std::wstring ob = StrSetting(L"overviewBackground");
@@ -1423,7 +1426,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12, ID_APP = 14 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -4600,6 +4603,11 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
 struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
 static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
+struct AppOpen { Anim len; bool open; std::wstring name; float w; };
+static std::map<std::wstring, AppOpen> g_ap;  // the apps the pointer rested on: the room of the name and the x after the icon
+static POINT g_apFrom;                        // where the pointer was when the last one opened
+static std::wstring g_pillKey;                // the app the highlight is on, and how far the open ones before it push it
+static float g_pillOff;
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
 static Anim g_deskA, g_ringA[4];           // the current-desktop mark among the dots; the room a gauge's label takes
 static Anim g_tabLen, g_tabAt;              // the room of Helium's tabs; how far they are scrolled, when there are more than fit
@@ -4676,6 +4684,7 @@ static bool StepAnims(float dt) {
     bool moving = false;
     for (auto& [key, a] : g_ay) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_ayGap) moving |= SpringAnim(a, dt);
+    for (auto& [key, a] : g_ap) moving |= SpringAnim(a.len, dt);
     moving |= SpringAnim(g_pillY, dt);
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_deskA, dt);
@@ -4692,6 +4701,7 @@ static bool AnimsUnsettled() {
     auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
     for (auto& [key, a] : g_ay) if (un(a)) return true;
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
+    for (auto& [key, a] : g_ap) if (un(a.len)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
     if (un(g_visLen) || un(g_tabLen) || un(g_tabAt)) return true;
@@ -5384,6 +5394,17 @@ static void DrawStrip(Strip& st) {
         int gi = ai;
         if (gi < 0 && extra > 0.5f)
             for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == g_gapKey) { gi = (int)i; break; }
+        // An app the pointer rests on opens: the active one, whose name shows already, by an x; any other by its name and an x
+        const float xRoom = 22;
+        float open[256], pre[257] = {0};  // and what the ones before an app add up to
+        for (size_t i = 0; i < 256; i++) {
+            open[i] = 0;
+            if (i < g_apps.size() && !docked)
+                if (auto it = g_ap.find(g_apps[i].key); it != g_ap.end())
+                    open[i] = std::max(0.f, Track(it->second.len, !it->second.open || !g_s.appClose || g_apps[i].wins.empty() || (tabs && (int)i == ti && IsHelium(g_apps[i])) ? 0.f
+                                                                  : ((int)i == ai ? 0.f : it->second.w + 14) + xRoom));
+            pre[i + 1] = pre[i] + open[i];
+        }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
         const float ds = 18;  // one dot
@@ -5404,7 +5425,7 @@ static void DrawStrip(Strip& st) {
         }
         const float islLen = !mini && g_s.island ? IslandOpen() * ((hz ? kIslandLen : kIslandSide) + gap) : 0.f;  // the room beside the clock opens and shuts
         const int nA = docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256);
-        float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
+        float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f) + pre[nA];
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const bool finder = g_s.showShelf || g_s.showDownloads;  // the search button also opens the Shelf and Downloads
         const float sBoxW = 96.f, sLen = !finder && (g_s.searchBtn == 0 || mini) ? 0.f : g_s.searchBtn == 2 && hz && !mini ? sBoxW + gap : item + gap;  // the search button before the apps
@@ -5852,19 +5873,26 @@ static void DrawStrip(Strip& st) {
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         float activeY = -1, tys[256];
+        auto pushed = [&](int i) { return pre[i] + (i > ti ? tabLen : 0); };
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
-            tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0) + ((int)i > ti ? tabLen : 0);
-            if (g_apps[i].active) activeY = tys[i];
+            tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0) + pushed((int)i);
+            if (g_apps[i].active) {
+                activeY = tys[i] - pushed((int)i);  // the push is smooth already: added as it is, so the highlight stays on its icon
+                if (g_pillKey != g_apps[i].key && g_pillY.init) g_pillY.x += g_pillOff - pushed((int)i);
+                g_pillKey = g_apps[i].key;
+                g_pillOff = pushed((int)i);
+            }
         }
         for (auto it = g_ay.begin(); it != g_ay.end();) {  // forget items that are gone
             bool live = std::any_of(g_apps.begin(), g_apps.end(), [&](const App& a) { return a.key == it->first; }) ||
                         (it->first.starts_with(L"file:") &&
                          std::find(g_files.begin(), g_files.end(), it->first.substr(5)) != g_files.end());
-            if (!live) g_ayGap.erase(it->first);
+            if (!live) { g_ayGap.erase(it->first); g_ap.erase(it->first); }
             it = live ? std::next(it) : g_ay.erase(it);
         }
         if (activeY >= 0) Track(g_pillY, activeY - listTop);
-        at(listTop + g_pillY.x, listTop + g_pillY.x + item + extra);
+        const float pillAt = listTop + g_pillY.x + g_pillOff;
+        at(pillAt, pillAt + item + extra);
         float pillOp = std::clamp(Track(g_pillOp, activeY >= 0 ? 1.f : 0.f), 0.f, 1.f);
         // The pill is a bright version of the accent colour, easing to a new one when the accent changes
         static D2D1_COLOR_F pillCol = Bright(g_s.accent);
@@ -5873,8 +5901,8 @@ static void DrawStrip(Strip& st) {
         if (onAcc) pillCol = want;  // on an accent island the colour is the plain dark or white, no easing between the two looks
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
-            float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
-            D2D1_RECT_F pr = Rc(listTop + g_pillY.x, cx - item / 2, listTop + g_pillY.x + pl, cx + item / 2);
+            float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f) + (ai >= 0 && ai < 256 ? open[ai] : 0.f);
+            D2D1_RECT_F pr = Rc(pillAt, cx - item / 2, pillAt + pl, cx + item / 2);
             Tint(rt, pr, pillCol, (onAcc || hy ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
@@ -5883,11 +5911,33 @@ static void DrawStrip(Strip& st) {
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
             // applied as they are (both already smooth), so icons never trail the island's edges when it grows or shrinks.
             const float slot = (float)i * (item + gap), after = gi >= 0 && (int)i > gi ? 1.f : 0.f;
-            float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra + ((int)i > ti ? tabLen : 0);
+            float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra + pushed((int)i);
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-            int id = AddHit(rf, K_APP, (int)i);
-            at(y0, y0 + item);
-            if (!a.active && g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 12);
+            const float named = y0 + item + ((int)i == gi ? extra : 0.f), end = named + open[i], xs = std::min(item - 8, 16.f), xm = end - 4 - xs / 2;
+            const int xid = AddHit(open[i] > xs ? Rc(xm - xs / 2 - 1, cx - item / 2, xm + xs / 2 + 1, cx + item / 2) : D2D1::RectF(0, 0, 0, 0), K_APPX, (int)i);  // always there, so the numbers of the others stay
+            const D2D1_RECT_F all = Rc(y0, cx - item / 2, open[i] > 1 ? end : y0 + item, cx + item / 2);
+            int id = AddHit(all, K_APP, (int)i);
+            at(y0, y0 + item + open[i]);
+            if (!a.active && (g_hover == id || open[i] > 1)) Tint(rt, all, g_s.text, 0.12f, open[i] > 1 ? item / 2 : 12);
+            if (open[i] > 4) {
+                rt->PushAxisAlignedClip(Rc(named, cx - item / 2, end, cx + item / 2), D2D1_ANTIALIAS_MODE_ALIASED);
+                const AppOpen& o = g_ap[a.key];
+                if (const float in = std::clamp((open[i] - xRoom) / (o.w + 14), 0.f, 1.f); !a.active && in > 0 && g_nameFmt) {
+                    const D2D1_POINT_2F c = Pt(named + (o.w + 14) / 2, cx);
+                    if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, c) * D2D1::Matrix3x2F::Translation(ox, oy));  // as the active app's name
+                    tx->SetOpacity(in);
+                    Text(rt, g_nameFmt, o.name.c_str(), D2D1::RectF(c.x - (o.w + 14) / 2, c.y - 16, c.x + (o.w + 14) / 2, c.y + 16), tx);
+                    if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
+                }
+                const D2D1_POINT_2F c = Pt(xm, cx);
+                const float q = xs * .22f;
+                if (g_hover == xid) Tint(rt, D2D1::RectF(c.x - xs / 2, c.y - xs / 2, c.x + xs / 2, c.y + xs / 2), g_s.text, .22f, xs / 2);
+                tx->SetOpacity(std::min(1.f, open[i] / xRoom));
+                rt->DrawLine(D2D1::Point2F(c.x - q, c.y - q), D2D1::Point2F(c.x + q, c.y + q), tx, 1.3f);
+                rt->DrawLine(D2D1::Point2F(c.x - q, c.y + q), D2D1::Point2F(c.x + q, c.y - q), tx, 1.3f);
+                tx->SetOpacity(1);
+                rt->PopAxisAlignedClip();
+            }
             if (ID2D1Bitmap* bmp = IconBitmap(rt, a)) {
                 float op = a.wins.empty() ? 0.75f : a.minimized ? 0.4f : 1.f;
                 rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), op);
@@ -5913,10 +5963,10 @@ static void DrawStrip(Strip& st) {
             }
             if (!a.wins.empty()) rt->FillEllipse(D2D1::Ellipse(Pt(y0 + item / 2, dotC), 2, 2), a.active ? ac : tx);
             if ((int)i == gi) nameY = y0;
-            ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
+            ay = tys[i] + item + gap + open[i] + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
         if (tabs && tabLen > 1) {
-            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0), t1 = t0 + std::max(0.f, tabLen - gap - item);
+            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0) + pre[ti + 1], t1 = t0 + std::max(0.f, tabLen - gap - item);
             const float full = g_tabs.size() * tabW, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
             static int seen, many;  // the active tab stays in view, unless the wheel has moved them since
             g_tabMax = std::max(0.f, full - (g_tabLen.t - gap - item));
@@ -6055,6 +6105,9 @@ struct BarState {
     std::vector<Kind> btnOrder;                        // empty too: no quick-settings buttons
     std::map<std::wstring, ID2D1Bitmap*> bmp;
     std::map<std::wstring, Anim> ay, ayGap;
+    std::map<std::wstring, AppOpen> ap;
+    std::wstring pillKey;
+    float pillOff = 0;
     Anim pillY, pillOp, deskA, ringA[4], nameLen;
     std::wstring nameCur, namePrev, gapKey;
     float nameW = 0, namePrevW = 0;
@@ -6078,7 +6131,7 @@ struct OnScreen {
     void Swap() {
         std::swap(b.hits, g_hits); std::swap(b.hover, g_hover); std::swap(b.apps, g_apps); std::swap(b.order, g_order);
         std::swap(b.trayPins, g_trayPins); std::swap(b.files, g_files); std::swap(b.btnOrder, g_btnOrder); std::swap(b.bmp, g_bmp);
-        std::swap(b.ay, g_ay); std::swap(b.ayGap, g_ayGap); std::swap(b.pillY, g_pillY); std::swap(b.pillOp, g_pillOp);
+        std::swap(b.ay, g_ay); std::swap(b.ayGap, g_ayGap); std::swap(b.ap, g_ap); std::swap(b.pillKey, g_pillKey); std::swap(b.pillOff, g_pillOff); std::swap(b.pillY, g_pillY); std::swap(b.pillOp, g_pillOp);
         std::swap(b.deskA, g_deskA); std::swap(b.ringA, g_ringA); std::swap(b.nameLen, g_nameLen);
         std::swap(b.nameCur, g_nameCur); std::swap(b.namePrev, g_namePrev); std::swap(b.gapKey, g_gapKey);
         std::swap(b.nameW, g_nameW); std::swap(b.namePrevW, g_namePrevW); std::swap(b.nameT0, g_nameT0);
@@ -15149,6 +15202,39 @@ static void TabsApply() {
     g_tabWnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
 }
 
+// The pointer rested on something else on this bar. Apps after it shut; the ones before it stay open until the pointer leaves the apps,
+// for shutting them would pull the app away from under the pointer.
+static void AppRest() {
+    const Hit* h = g_hover >= 0 && g_hover < (int)g_hits.size() ? &g_hits[g_hover] : nullptr;
+    const int i = h && (h->kind == K_APP || h->kind == K_APPX) && h->idx < (int)g_apps.size() ? h->idx : -1;
+    for (auto& [key, o] : g_ap)
+        if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& a) { return a.key == key; })) o.open = false;
+    if (i < 0 || g_apps[i].wins.empty()) return;
+    const App& a = g_apps[i];
+    AppOpen& o = g_ap[a.key];
+    o.len.init = true;  // from nothing
+    if (o.open) return;
+    o.open = true;
+    o.name = !a.label.empty() ? a.label : AppDisplayName(a.exe, a.wins[0]);
+    if (!a.profile.empty()) o.name += L" \x00B7 " + a.profile;
+    o.w = g_nameFmt ? std::min(TextWidth(g_nameFmt, o.name), 160.f) : 0;
+    GetCursorPos(&g_apFrom);
+}
+static void CALLBACK AppRestTimer(HWND h, UINT, UINT_PTR id, DWORD) {
+    if (g_away) return;  // another screen's bar is being drawn: at the next tick
+    KillTimer(h, id);
+    if (h == g_strips[0].hwnd) { AppRest(); Redraw(false); return; }
+    for (auto& m : g_more) if (m->s[0].hwnd == h) { { OnScreen on(m->b); AppRest(); } RedrawMore(); return; }
+}
+static void AppHover(HWND h) { if (g_s.appClose) SetTimer(h, ID_APP, 160, AppRestTimer); }  // passing over the apps opens nothing
+static bool AppShut(const App& a) {  // the x: the app's front window
+    POINT p{};
+    GetCursorPos(&p);
+    if (abs(p.x - g_apFrom.x) + abs(p.y - g_apFrom.y) < 5) return false;  // it slid under a resting pointer: that click was meant for the app
+    if (!a.wins.empty()) PostMessageW(a.wins[0], WM_CLOSE, 0, 0);
+    return true;
+}
+
 static int HitTest(POINT p) {
     for (size_t i = 0; i < g_hits.size(); i++) if (PtInRect(&g_hits[i].r, p)) return (int)i;
     return -1;
@@ -18948,7 +19034,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE:
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
-                if (id != g_hover) { g_hover = id; Redraw(); }
+                if (id != g_hover) { g_hover = id; AppHover(h); Redraw(); }
                 if (id >= 0 && (w & MK_LBUTTON)) VolAt(g_hits[id], (short)LOWORD(l));
                 TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
                 TrackMouseEvent(&te);
@@ -18957,7 +19043,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_MOUSELEAVE:
-            if (g_hover != -1) { g_hover = -1; Redraw(); }
+            if (g_hover != -1) { g_hover = -1; AppHover(h); Redraw(); }
             return 0;
         case WM_LBUTTONUP:
         case WM_MBUTTONUP:
@@ -18966,10 +19052,12 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id < 0) return 0;
                 Hit hit = g_hits[id];
+                const bool shut = hit.kind == K_APPX && m == WM_LBUTTONUP;
+                if (hit.kind == K_APPX) hit.kind = K_APP;
                 if (hit.kind == K_APP) {
                     if (hit.idx < (int)g_apps.size()) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
-                        else ClickApp(g_apps[hit.idx], false);
+                        else if (!shut || !AppShut(g_apps[hit.idx])) ClickApp(g_apps[hit.idx], false);
                     }
                 } else if (hit.kind == K_TAB || hit.kind == K_TABX) {
                     if (hit.idx < (int)g_tabs.size()) TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP, g_tabs[hit.idx].id);
@@ -19057,7 +19145,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 PCWSTR page = nullptr;
                 if (id >= 0 && (g_hits[id].kind == K_TAB || g_hits[id].kind == K_TABX || g_hits[id].kind == K_TABNEW)) return 0;
-                if (id >= 0 && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size()) {
+                if (id >= 0 && (g_hits[id].kind == K_APP || g_hits[id].kind == K_APPX) && g_hits[id].idx < (int)g_apps.size()) {
                     g_menuKey = g_apps[g_hits[id].idx].key;
                     HidePanel();  // a second app's menu replaces the first instead of toggling it
                     GetCursorPos(&g_menuOrigin);
@@ -19323,7 +19411,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
     Screen2* sc = nullptr;
     for (auto& x : g_more) if (st == &x->s[0]) sc = x.get();
     if (!sc || g_away) return DefWindowProcW(h, m, w, l);
-    auto hover = [&](int id) { if (id != sc->b.hover) { sc->b.hover = id; RedrawMore(); } };
+    auto hover = [&](int id) { if (id != sc->b.hover) { sc->b.hover = id; AppHover(h); RedrawMore(); } };
     auto hitAt = [&](POINT p) {
         for (size_t i = 0; i < sc->b.hits.size(); i++) if (PtInRect(&sc->b.hits[i].r, p)) return (int)i;
         return -1;
@@ -19340,7 +19428,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
         case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
             const int id = hitAt(p);
             const Hit hit = id >= 0 ? sc->b.hits[id] : Hit{{}, K_CLOCK, 0};
-            const bool app = id >= 0 && hit.kind == K_APP && hit.idx < (int)sc->b.apps.size();
+            const bool app = id >= 0 && (hit.kind == K_APP || hit.kind == K_APPX) && hit.idx < (int)sc->b.apps.size();
             const App a = app ? sc->b.apps[hit.idx] : App{};  // a copy: a menu lets the list change meanwhile
             int act = m == WM_MBUTTONUP ? 2 : 0;
             if (m == WM_RBUTTONUP) {
@@ -19362,7 +19450,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
             if (app) {
                 if (act == 2) { for (HWND x : a.wins) PostMessageW(x, WM_CLOSE, 0, 0); }
                 else if (act == 1) { for (HWND x : a.wins) ShowWindowAsync(x, SW_MINIMIZE); }
-                else ClickApp(a, false);
+                else if (hit.kind != K_APPX || !AppShut(a)) ClickApp(a, false);
             } else if (id >= 0 && hit.kind == K_WORK && m == WM_LBUTTONUP) {
                 if (hit.idx >= 0) DeskGo(hit.idx); else SendChord({VK_LWIN, VK_CONTROL, 'D'});
             }

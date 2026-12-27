@@ -239,7 +239,8 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 | Do this | To get this |
 |---|---|
 | Left-click an app icon | launch / focus / minimize it |
-| Middle-click an app icon | close its window |
+| Rest the pointer on a running app | its name and an X slide open; the X closes its front window (Settings → Mouse and corners turns this off) |
+| Middle-click an app icon | close all its windows |
 | Right-click an app icon **or the window title** | app menu (see below) |
 | Scroll over the app icons | cycle through windows |
 | Drag a `.exe` or shortcut onto the bar | pin that app |

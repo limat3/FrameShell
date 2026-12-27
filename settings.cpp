@@ -243,6 +243,8 @@ static Field g_fields[] = {
     {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 13, 1, 180},
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
+    {L"breakRemind", L"Remind me to drink water and stand up", T_CHK, nullptr, 0, 13},
+    {L"breakMinutes", L"Minutes of use between reminders", T_NUM, nullptr, 0, 13, 1, 240},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 14},
     {L"showMeeting", L"Show the Meetings button", T_CHK, nullptr, 0, 17},
     {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 17},
@@ -432,7 +434,7 @@ static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBa
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
-static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#MODES", L"meetingCalendar", L"researchUrl",
+static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#BREAK REMINDER", L"breakRemind", L"breakMinutes", L"#MODES", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};

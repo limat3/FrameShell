@@ -174,7 +174,7 @@ A full-screen overlay of your open windows with live previews. A three-finger sw
 
 ### Browser tabs on the bar
 
-See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, in one capsule with that icon: the current tab shows its title and an X, the others are their site icons. Click opens a tab and brings the browser forward; rest on a small icon for half a second and it turns into an X; middle-click closes; + makes a new one. With many tabs they scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
+See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, in one capsule with that icon: the current tab shows its title and an X, the others are their site icons. Click opens a tab and brings the browser forward; point at a small icon and an X opens beside it; middle-click closes; + makes a new one. With many tabs they scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
 
 1. In Settings, open **Mouse and Touch**, **Mouse and corners**, turn on **Your browser's tabs on the bar** and save.
 2. Click **Add to Helium** or **Add to Edge** and follow the steps shown. They add a small extension to the browser, once.
@@ -214,6 +214,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 
 - **LocalSend drop:** drop files on the LocalSend button and the shelf opens with them, ready to send; a click without files opens LocalSend to receive.
 - **Screen effects:** click the buddy for snowflakes, rain, autumn leaves, spring petals, matrix, comets, lightning, soap bubbles (the pointer pops them) or fireflies over the main screen for 15 seconds; right-click stops it.
+- **Break reminder:** after 20 minutes of steady use (your number, in Settings) the screen dims and a card asks you to drink water and stand up, with **Done** and **Snooze 5 minutes**. Five minutes away or a sleeping laptop restarts the count; it waits while something is full screen.
 - **The buddy talks:** a click also types a short hello or kind word into a speech bubble. With the offline AI model (Rewrite tab) the lines are written on your PC, a few ahead; without it, built-in lines are used. Nothing is sent anywhere. A switch under Buddy in Settings turns it off.
 
 ### Look
@@ -241,8 +242,8 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 | Do this | To get this |
 |---|---|
 | Left-click an app icon | launch / focus / minimize it |
-| Point at a running app | its name opens beside it; a click on the name switches to it |
-| Rest on its icon for half a second | the icon turns into an X; only the X closes, and only the front window (Settings → Mouse and corners turns this off) |
+| Point at an app that is not in front | an X opens beside its icon; only the X closes, and only the front window (Settings → Mouse and corners turns this off) |
+| Rest on the front app's icon for half a second | the icon turns into the X |
 | Middle-click an app icon | close all its windows |
 | Right-click an app icon **or the window title** | app menu (see below) |
 | Scroll over the app icons | cycle through windows |

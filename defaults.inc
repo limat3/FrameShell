@@ -6,6 +6,8 @@
 {L"pomodoroWork", L"25"},
 {L"pomodoroBreak", L"5"},
 {L"pomodoroDnd", L"false"},
+{L"breakRemind", L"true"},
+{L"breakMinutes", L"20"},
 {L"showDoNotDisturb", L"true"},
 {L"calendarFeeds", L""},
 {L"meetingNotify", L"true"},

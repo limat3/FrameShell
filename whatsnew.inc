@@ -1,3 +1,6 @@
+{1, L"v2.1.18"},
+{2, L"New"},
+{3, L"Aurelia Browser in the welcome guide. The extras page suggests Aurelia, our open-source browser: zero bloat, zero tracking, and made to sit fluidly with FrameShell. Get opens its page."},
 {1, L"v2.1.17"},
 {2, L"New"},
 {3, L"Your browser's tabs on the bar. See the tabs of Helium, Edge or Chrome beside the browser's icon on your bar, in one capsule with that icon: the current tab shows its title and an X, the others are their site icons. Click a tab to open it and bring the browser forward; point at a small icon and an X opens beside it; middle click closes; + opens a new one. With many tabs they shrink, then scroll with the wheel. With two browsers open, the bar shows the tabs of the one you used last. Turn it on in Settings, Mouse and Touch, Mouse and corners; the buttons there help you add the small extension it needs. Titles and icons stay on your PC."},

@@ -1,3 +1,9 @@
+# FrameShell v2.1.18
+
+## New
+
+- **Aurelia Browser in the welcome guide.** The extras page suggests Aurelia, our open-source browser: zero bloat, zero tracking, and made to sit fluidly with FrameShell. **Get** opens its page.
+
 # FrameShell v2.1.17
 
 ## New

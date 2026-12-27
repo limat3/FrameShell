@@ -159,7 +159,7 @@ static void Say(PCWSTR t, D2D1_RECT_F r, IDWriteTextFormat* f, D2D1_COLOR_F c, f
 }
 
 // ---- the cards of each page
-static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < 5 ? 6 : 4; }
+static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < 5 ? 6 : s == 5 ? 5 : 4; }
 static int WzSwAt(int s, int k) { return s == 1 ? (k == 7 ? SW_TASKBAR : k == 8 ? SW_AUTO : -1) : s == 3 ? SW_CLOCK + k : s == 4 ? SW_SPOT + k : -1; }  // the switch on card k of page s
 static D2D1_RECT_F WzCardAt(int s, int k) {
     switch (s) {
@@ -202,6 +202,7 @@ static void WzExtra(int k) {
             ShellExecuteW(g_wz, nullptr, L"https://localsend.org/download", nullptr, nullptr, SW_SHOWNORMAL);
     } else if (k == 1 && !g_wzFind) IndexHelper(L"/install");
     else if (k == 2) SpeedCraftSteps(g_wz);
+    else if (k == 4) ShellExecuteW(g_wz, nullptr, L"https://github.com/limat3/aurelia-browser", nullptr, nullptr, SW_SHOWNORMAL);
     else if (k == 3) {
         WzSet(L"heliumTabs", L"true");  // the running bar writes the extension's folder
         for (int i = 0; i < 30 && GetFileAttributesW(ShimData(L"Helium tabs").c_str()) == INVALID_FILE_ATTRIBUTES; i++) Sleep(100);
@@ -238,13 +239,13 @@ static void WzInside(int s, int k, D2D1_RECT_F r) {
         Box(t, 11, MixC(off, acc, on));
         Disc(Mix(t.left + 11, t.right - 11, on), y + h / 2, 8, D2D1::ColorF(1, 1, 1));
     } else if (s == 5) {
-        static const PCWSTR a[] = {L"LocalSend", L"Fast file search", L"SpeedCraft for video", L"Browser tabs on the bar"},
-            b[] = {L"Send files to and from your phone.", L"Find any file at once. Windows asks first.", L"Speed and zoom, for Edge, Chrome, Helium.", L"Helium, Edge or Chrome tabs on the bar."};
+        static const PCWSTR a[] = {L"LocalSend", L"Fast file search", L"SpeedCraft for video", L"Browser tabs on the bar", L"Aurelia Browser"},
+            b[] = {L"Send files to and from your phone.", L"Find any file at once. Windows asks first.", L"Speed and zoom, for Edge, Chrome, Helium.", L"Helium, Edge or Chrome tabs on the bar.", L"Zero bloat, zero tracking, fluid with FrameShell."};
         two(a[k], b[k], 4, 86);
         const bool have = k == 0 ? g_wzSend : k == 1 && g_wzFind;
         const D2D1_RECT_F t = RF(r.right - 80, y + h / 2 - 13, 64, 26);
         Box(t, 13, have ? off : CF(kAction));
-        Say(have ? L"Added" : L"Add", t, g_wzFS, have ? tx : D2D1::ColorF(1, 1, 1), 1, 1);
+        Say(have ? L"Added" : k == 4 ? L"Get" : L"Add", t, g_wzFS, have ? tx : D2D1::ColorF(1, 1, 1), 1, 1);
     } else if (s == 1 && k < 4) {
         const D2D1_RECT_F scr = RF(x + 14, y + 16, w - 28, 40);
         const float q = 6;

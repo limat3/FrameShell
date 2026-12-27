@@ -593,7 +593,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
   $name: Wheel - browser executables (comma separated)
 - appClose: true
-  $name: Point at an app on the bar and its icon becomes an X (a click closes its front window, a middle click all of them)
+  $name: Point at an app on the bar for its name; rest on its icon for an X (only the X closes its front window, the name just switches to it)
 - heliumTabs: false
   $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
@@ -4610,11 +4610,12 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
 struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
 static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
-struct AppOpen { Anim len, x; bool open; std::wstring name; float w; };  // the room of the name after the icon; how far the icon is an x, in percent
+struct AppOpen { Anim len, x; bool open, armed; std::wstring name; float w; };  // armed: the pointer rested on the icon  // the room of the name after the icon; how far the icon is an x, in percent
 static std::map<std::wstring, AppOpen> g_ap;  // the apps the pointer was on
-static std::wstring g_shutKey;                // the app a click closed, until the pointer moves: whatever slides under it then is no x yet
-static POINT g_shutAt;
+static std::wstring g_shutKey;                // the app the x closed last, and when: the second half of a double click is not another one
 static ULONGLONG g_shutT;
+static bool g_onIcon;                         // the pointer is on an app's icon, not on its name
+static POINT g_apPt;                          // where it last was on the bar
 static std::wstring g_pillKey;                // the app the highlight is on, and how far the open ones before it push it
 static float g_pillOff;
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
@@ -5938,7 +5939,7 @@ static void DrawStrip(Strip& st) {
             }
             // Under the pointer the icon shrinks away while an x turns out of its middle. A browser whose tabs show has an x on each of those.
             float x = 0;
-            if (const bool on = g_hover == id && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)) && (g_shutKey.empty() || g_shutKey == a.key); on || g_ap.count(a.key)) {
+            if (const bool on = g_ap.count(a.key) && g_ap[a.key].armed && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)); on || g_ap.count(a.key)) {
                 Anim& t = g_ap[a.key].x;
                 t.init = true;  // from the icon
                 x = std::clamp(Track(t, on ? 100.f : 0.f) / 100, 0.f, 1.f);
@@ -15229,30 +15230,43 @@ static void TabsApply() {
     g_tabWnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
 }
 
-// The pointer rested on something else on this bar. Apps after it shut; the ones before it stay open until the pointer leaves the apps,
-// for shutting them would pull the app away from under the pointer.
-static void AppRest() {
-    const Hit* h = g_hover >= 0 && g_hover < (int)g_hits.size() ? &g_hits[g_hover] : nullptr;
-    const int i = h && h->kind == K_APP && h->idx < (int)g_apps.size() ? h->idx : -1;
-    for (auto& [key, o] : g_ap)
-        if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& a) { return a.key == key; })) o.open = false;
-    if (i < 0 || g_apps[i].wins.empty()) return;
-    const App& a = g_apps[i];
-    AppOpen& o = g_ap[a.key];
+static int HitTest(POINT p);
+static bool OnIcon(const Hit& h, POINT p) {  // the icon is the square an app's target starts with; the name follows it
+    return g_s.barHz ? p.x < h.r.left + (h.r.bottom - h.r.top) : p.y < h.r.top + (h.r.right - h.r.left);
+}
+static const App* HitApp(int id) { return id >= 0 && id < (int)g_hits.size() && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size() ? &g_apps[g_hits[id].idx] : nullptr; }
+static void CALLBACK AppArm(HWND h, UINT, UINT_PTR id, DWORD);
+// The pointer moved on to something else on this bar. The app under it opens its name. Apps after it shut; the ones before it stay open
+// until the pointer leaves the apps, for shutting them would pull the app away from under the pointer.
+static void AppPoint(HWND h) {
+    const App* a = HitApp(g_hover);
+    const int i = a ? (int)(a - g_apps.data()) : -1;
+    for (auto& [key, o] : g_ap) {
+        o.armed = false;
+        if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& x) { return x.key == key; })) o.open = false;
+    }
+    KillTimer(h, ID_APP);
+    if (!g_s.appClose || !a || a->wins.empty()) return;
+    AppOpen& o = g_ap[a->key];
     o.len.init = true;  // from nothing
+    if (g_onIcon) SetTimer(h, ID_APP, 500, AppArm);  // a quicker click on the icon still opens the app
     if (o.open) return;
     o.open = true;
-    o.name = !a.label.empty() ? a.label : AppDisplayName(a.exe, a.wins[0]);
-    if (!a.profile.empty()) o.name += L" \x00B7 " + a.profile;
+    o.name = !a->label.empty() ? a->label : AppDisplayName(a->exe, a->wins[0]);
+    if (!a->profile.empty()) o.name += L" \x00B7 " + a->profile;
     o.w = g_nameFmt ? std::min(TextWidth(g_nameFmt, o.name), 160.f) : 0;
 }
-static void CALLBACK AppRestTimer(HWND h, UINT, UINT_PTR id, DWORD) {
+static void ArmNow() {  // still on an icon after that half second: that one is an x now
+    const int i = HitTest(g_apPt);
+    if (const App* a = HitApp(i); a && OnIcon(g_hits[i], g_apPt))
+        if (auto o = g_ap.find(a->key); o != g_ap.end()) o->second.armed = true;
+}
+static void CALLBACK AppArm(HWND h, UINT, UINT_PTR id, DWORD) {
     if (g_away) return;  // another screen's bar is being drawn: at the next tick
     KillTimer(h, id);
-    if (h == g_strips[0].hwnd) { AppRest(); Redraw(false); return; }
-    for (auto& m : g_more) if (m->s[0].hwnd == h) { { OnScreen on(m->b); AppRest(); } RedrawMore(); return; }
+    if (h == g_strips[0].hwnd) { ArmNow(); Redraw(false); return; }
+    for (auto& m : g_more) if (m->s[0].hwnd == h) { { OnScreen on(m->b); ArmNow(); } RedrawMore(); return; }
 }
-static void AppHover(HWND h) { if (g_s.appClose) SetTimer(h, ID_APP, 160, AppRestTimer); }  // passing over the apps opens nothing
 static bool AppShut(const App& a, std::map<std::wstring, AppOpen>& ap) {  // a click on the x: the app's front window. False: no x there (yet), as for a finger's tap
     if (g_shutKey == a.key && GetTickCount64() - g_shutT < 400) return true;  // the second half of a double click
     auto o = ap.find(a.key);
@@ -15260,14 +15274,11 @@ static bool AppShut(const App& a, std::map<std::wstring, AppOpen>& ap) {  // a c
     PostMessageW(a.wins[0], WM_CLOSE, 0, 0);
     g_shutKey = a.key;
     g_shutT = GetTickCount64();
-    GetCursorPos(&g_shutAt);
     return true;
 }
-static bool ShutMoved() {  // the pointer went on after closing one: the next app may become an x
-    POINT p{};
-    if (g_shutKey.empty() || (GetCursorPos(&p) && abs(p.x - g_shutAt.x) + abs(p.y - g_shutAt.y) < 5)) return false;
-    g_shutKey.clear();
-    return true;
+// A left click on an app: the x closes, the name only brings it to the front, the icon before it is an x does what it always did
+static void AppClick(const App& a, std::map<std::wstring, AppOpen>& ap, bool icon) {
+    if (icon || !g_s.appClose ? !AppShut(a, ap) : !a.active || a.wins.empty()) ClickApp(a, false);
 }
 
 static int HitTest(POINT p) {
@@ -19069,7 +19080,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE:
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
-                if (const bool on = ShutMoved(); id != g_hover || on) { g_hover = id; AppHover(h); Redraw(); }
+                g_apPt = {(short)LOWORD(l), (short)HIWORD(l)};
+                if (const bool on = id >= 0 && OnIcon(g_hits[id], g_apPt); id != g_hover || on != g_onIcon) { g_hover = id; g_onIcon = on; AppPoint(h); Redraw(); }
                 if (id >= 0 && (w & MK_LBUTTON)) VolAt(g_hits[id], (short)LOWORD(l));
                 TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
                 TrackMouseEvent(&te);
@@ -19078,7 +19090,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_MOUSELEAVE:
-            if (g_hover != -1) { g_hover = -1; AppHover(h); Redraw(); }
+            if (g_hover != -1) { g_hover = -1; AppPoint(h); Redraw(); }
             return 0;
         case WM_LBUTTONUP:
         case WM_MBUTTONUP:
@@ -19090,7 +19102,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (hit.kind == K_APP) {
                     if (hit.idx < (int)g_apps.size()) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
-                        else if (m != WM_LBUTTONUP || !AppShut(g_apps[hit.idx], g_ap)) ClickApp(g_apps[hit.idx], false);
+                        else if (m == WM_LBUTTONUP) AppClick(g_apps[hit.idx], g_ap, OnIcon(hit, {(short)LOWORD(l), (short)HIWORD(l)}));
                     }
                 } else if (hit.kind == K_TAB || hit.kind == K_TABX) {
                     if (hit.idx < (int)g_tabs.size()) TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP, g_tabs[hit.idx].id);
@@ -19444,7 +19456,15 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
     Screen2* sc = nullptr;
     for (auto& x : g_more) if (st == &x->s[0]) sc = x.get();
     if (!sc || g_away) return DefWindowProcW(h, m, w, l);
-    auto hover = [&](int id) { if (const bool on = ShutMoved(); id != sc->b.hover || on) { sc->b.hover = id; AppHover(h); RedrawMore(); } };
+    auto hover = [&](int id, POINT at) {
+        g_apPt = at;
+        const bool on = id >= 0 && OnIcon(sc->b.hits[id], at);
+        if (id == sc->b.hover && on == g_onIcon) return;
+        sc->b.hover = id;
+        g_onIcon = on;
+        { OnScreen use(sc->b); AppPoint(h); }
+        RedrawMore();
+    };
     auto hitAt = [&](POINT p) {
         for (size_t i = 0; i < sc->b.hits.size(); i++) if (PtInRect(&sc->b.hits[i].r, p)) return (int)i;
         return -1;
@@ -19452,12 +19472,12 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
     POINT p{(short)LOWORD(l), (short)HIWORD(l)};
     switch (m) {
         case WM_MOUSEMOVE: {
-            hover(hitAt(p));
+            hover(hitAt(p), p);
             TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
             TrackMouseEvent(&te);
             return 0;
         }
-        case WM_MOUSELEAVE: hover(-1); return 0;
+        case WM_MOUSELEAVE: hover(-1, {}); return 0;
         case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
             const int id = hitAt(p);
             const Hit hit = id >= 0 ? sc->b.hits[id] : Hit{{}, K_CLOCK, 0};
@@ -19483,7 +19503,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
             if (app) {
                 if (act == 2) { for (HWND x : a.wins) PostMessageW(x, WM_CLOSE, 0, 0); }
                 else if (act == 1) { for (HWND x : a.wins) ShowWindowAsync(x, SW_MINIMIZE); }
-                else if (m != WM_LBUTTONUP || !AppShut(a, sc->b.ap)) ClickApp(a, false);
+                else AppClick(a, sc->b.ap, OnIcon(hit, p));
             } else if (id >= 0 && hit.kind == K_WORK && m == WM_LBUTTONUP) {
                 if (hit.idx >= 0) DeskGo(hit.idx); else SendChord({VK_LWIN, VK_CONTROL, 'D'});
             }

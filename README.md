@@ -238,8 +238,9 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 ### The bar
 | Do this | To get this |
 |---|---|
-| Left-click an app icon | launch it, or close its front window (with *Point at an app: its icon becomes an X* off in Settings → Mouse and corners: focus / minimize it) |
-| Point at a running app | its icon turns into an X, its name opens beside it; a click closes its front window |
+| Left-click an app icon | launch / focus / minimize it |
+| Point at a running app | its name opens beside it; a click on the name switches to it |
+| Rest on its icon for half a second | the icon turns into an X; only the X closes, and only the front window (Settings → Mouse and corners turns this off) |
 | Middle-click an app icon | close all its windows |
 | Right-click an app icon **or the window title** | app menu (see below) |
 | Scroll over the app icons | cycle through windows |

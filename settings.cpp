@@ -225,7 +225,7 @@ static Field g_fields[] = {
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
     {L"wheelBrowsers", L"Browser exes", T_TXT, nullptr, 0, 4},
-    {L"appClose", L"Point at an app: its icon becomes an X that closes it (middle click: all its windows)", T_CHK, nullptr, 0, 4},
+    {L"appClose", L"Point at an app for its name; rest on its icon for an X (middle click closes all)", T_CHK, nullptr, 0, 4},
     {L"heliumTabs", L"Your browser's tabs on the bar, each with an X", T_CHK, nullptr, 0, 4},
     {L"heliumSetup", L"Add the small extension to Helium or Chrome (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Helium"},
     {L"edgeSetup", L"Add the small extension to Edge (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Edge"},

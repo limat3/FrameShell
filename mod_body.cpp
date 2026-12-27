@@ -2847,6 +2847,7 @@ static HBITMAP AumidImage(const std::wstring& id) {
 struct Prof { std::wstring dir, name; };
 struct BrowserDef { PCWSTR exe, suffix, dataDir; std::vector<Prof> profs; ULONGLONG read; };
 static BrowserDef g_browsers[] = {
+    {L"chrome.exe", L"Helium", L"imput\\Helium\\User Data"},  // Helium ships as chrome.exe: told apart by its folder, so before Chrome
     {L"msedge.exe", L"Microsoft Edge", L"Microsoft\\Edge\\User Data"},
     {L"chrome.exe", L"Google Chrome", L"Google\\Chrome\\User Data"},
     {L"brave.exe", L"Brave", L"BraveSoftware\\Brave-Browser\\User Data"},
@@ -2911,7 +2912,8 @@ static std::vector<Prof> ParseProfiles(const std::string& js) {
 
 static BrowserDef* BrowserOf(const std::wstring& exe) {
     PCWSTR fn = PathFindFileNameW(exe.c_str());
-    for (auto& b : g_browsers) if (_wcsicmp(fn, b.exe) == 0) return &b;
+    for (auto& b : g_browsers)
+        if (_wcsicmp(fn, b.exe) == 0 && (wcscmp(b.suffix, L"Helium") || StrStrIW(exe.c_str(), L"\\Helium\\"))) return &b;
     return nullptr;
 }
 

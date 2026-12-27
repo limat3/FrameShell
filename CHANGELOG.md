@@ -15,6 +15,10 @@
 
 - **Tidier settings.** Wording matches what the software does now and uses plain words; Positions names its columns once; empty Pinned apps and Hidden lists say how to fill them, with a button to add a program; theme pictures draw the bar larger so the looks are easier to tell apart.
 
+## Fixed
+
+- **Helium can be pinned to the bar.** Helium was taken for an installed web app, so its menu had no Pin item.
+
 # FrameShell v2.1.16
 
 ## New

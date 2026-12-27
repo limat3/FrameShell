@@ -16,7 +16,7 @@ RESO="$(mktemp -d)/icon.o"  # the app icon (frameshell.ico) as a linkable resour
 "$C/bin/llvm-windres.exe" --target=${ARCH:-aarch64}-w64-mingw32 -O coff icon.rc "$RESO"
 "$C/bin/llvm-windres.exe" --target=${ARCH:-aarch64}-w64-mingw32 -O coff fonts.rc "$RESO.fonts.o"
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \
-  -I"$WINRT" -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
+  -I"$WINRT" -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -DSTANDALONE $EXTRA -ffile-prefix-map="$(cygpath -m "$HOME")=." -DUNICODE -D_UNICODE -DWH_MOD_ID=L\"standalone\" \
   -Wno-unknown-pragmas main.cpp "$RESO" "$RESO.fonts.o" -o "${OUT:-.}/frameshell.exe" $libs -lshell32 -ladvapi32
 ls -la "${OUT:-.}"/*.exe
 "$C/bin/clang++.exe" --target=${ARCH:-aarch64}-w64-mingw32 -std=c++23 -O2 -s -mwindows -municode -static \

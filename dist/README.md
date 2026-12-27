@@ -174,7 +174,7 @@ A full-screen overlay of your open windows with live previews. A three-finger sw
 
 ### Browser tabs on the bar
 
-See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, each with its site's icon, its title and an X. Click opens a tab, middle-click or the X closes it, + makes a new one. Tabs shrink as you open more, then scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
+See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, in one capsule with that icon: the current tab shows its title and an X, the others are their site icons. Click opens a tab and brings the browser forward; rest on a small icon for half a second and it turns into an X; middle-click closes; + makes a new one. With many tabs they scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
 
 1. In Settings, open **Mouse and Touch**, **Mouse and corners**, turn on **Your browser's tabs on the bar** and save.
 2. Click **Add to Helium** or **Add to Edge** and follow the steps shown. They add a small extension to the browser, once.

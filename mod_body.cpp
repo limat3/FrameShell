@@ -4622,6 +4622,9 @@ static std::wstring g_pillKey;                // the app the highlight is on, an
 static float g_pillOff;
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
 static Anim g_deskA, g_ringA[4];           // the current-desktop mark among the dots; the room a gauge's label takes
+static Anim g_armT;                          // how far the small tab under a resting pointer is an x, in percent
+static int g_armId;
+static bool g_armOn;
 static Anim g_tabLen, g_tabAt;              // the room of Helium's tabs; how far they are scrolled, when there are more than fit
 static std::map<int, Anim> g_tabX, g_tabW;  // the place and width of each, by its id
 static float g_tabTo, g_tabMax;            // where the scrolling goes; its end
@@ -4703,7 +4706,7 @@ static bool StepAnims(float dt) {
     for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_liveA) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_visLen, dt);
-    moving |= SpringAnim(g_tabLen, dt) | SpringAnim(g_tabAt, dt);
+    moving |= SpringAnim(g_tabLen, dt) | SpringAnim(g_tabAt, dt) | SpringAnim(g_armT, dt, M_MOVE);
     for (auto* m : {&g_tabX, &g_tabW}) for (auto& [key, a] : *m) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_nameLen, dt * 300.f / std::max(g_s.nameMorphMs, 1)) | g_nameSliding;  // the gap keeps pace with the name
     return moving;
@@ -4716,7 +4719,7 @@ static bool AnimsUnsettled() {
     for (auto& [key, a] : g_ap) if (un(a.len) || un(a.x)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
-    if (un(g_visLen) || un(g_tabLen) || un(g_tabAt)) return true;
+    if (un(g_visLen) || un(g_tabLen) || un(g_tabAt) || un(g_armT)) return true;
     for (auto* m : {&g_tabX, &g_tabW}) for (auto& [key, a] : *m) if (un(a)) return true;
     return un(g_deskA) || un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
@@ -5548,8 +5551,9 @@ static void DrawStrip(Strip& st) {
                 room -= gap + item;  // the + after them
                 const float n = (float)g_tabs.size();
                 if (room >= tabLeast) {
-                    tabW = hz ? std::clamp(room / n, tabLeast, tabMost) : tabLeast;
-                    tabLen = std::min(n * tabW, room) + gap + item;
+                    const bool cur = std::any_of(g_tabs.begin(), g_tabs.end(), [](const Tab& t) { return t.on; });
+                    tabW = hz ? std::clamp(room - (n - cur) * tabLeast, tabLeast, tabMost) : tabLeast;  // the current one; the others are their icons
+                    tabLen = std::min((n - cur) * tabLeast + (cur ? tabW : 0.f), room) + gap + item;
                 }
             }
             tabLen = std::max(0.f, Track(g_tabLen, tabLen));
@@ -5916,6 +5920,13 @@ static void DrawStrip(Strip& st) {
             Tint(rt, pr, pillCol, (onAcc || hy ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
+        if (tabs && tabLen > 1) {
+            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0) + pre[ti + 1], t1 = t0 + std::max(0.f, tabLen - gap - item);
+            const bool own = !docked && ti >= 0 && IsTabApp(g_apps[ti]);
+            const float c0 = own ? listTop + ti * (item + gap) + (gi >= 0 && gi < ti ? extra : 0) + pre[ti] : t0;
+            at(c0, t1 + item);
+            Tint(rt, Rc(c0 - 2, cx - item / 2 - 1, t1 + item + 2, cx + item / 2 + 1), g_s.text, .09f, item / 2 + 1);
+        }
         for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) {
             App& a = g_apps[i];
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
@@ -5984,14 +5995,18 @@ static void DrawStrip(Strip& st) {
         }
         if (tabs && tabLen > 1) {
             const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0) + pre[ti + 1], t1 = t0 + std::max(0.f, tabLen - gap - item);
-            const float full = g_tabs.size() * tabW, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
+            int act = -1;
+            for (size_t i = 0; i < g_tabs.size(); i++) if (g_tabs[i].on) act = (int)i;
+            const float small = tabLeast, more = act >= 0 ? tabW - small : 0.f;
+            auto posOf = [&](size_t i) { return i * small + (act >= 0 && (int)i > act ? more : 0.f); };
+            const float full = g_tabs.size() * small + more, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
             static int seen, many;  // the active tab stays in view, unless the wheel has moved them since
             g_tabMax = std::max(0.f, full - (g_tabLen.t - gap - item));
             for (size_t i = 0; i < g_tabs.size(); i++)
                 if (g_tabs[i].on && (seen != g_tabs[i].id || many != (int)g_tabs.size())) {
                     seen = g_tabs[i].id;
                     many = (int)g_tabs.size();
-                    g_tabTo = std::clamp(g_tabTo, (i + 1) * tabW - (full - g_tabMax), i * tabW);
+                    g_tabTo = std::clamp(g_tabTo, posOf(i) + tabW - (full - g_tabMax), posOf(i));
                 }
             g_tabTo = std::clamp(g_tabTo, 0.f, g_tabMax);
             const float from = t0 - Track(g_tabAt, g_tabTo);
@@ -5999,30 +6014,42 @@ static void DrawStrip(Strip& st) {
             rt->PushAxisAlignedClip(Rc(t0, 0, t1, B), D2D1_ANTIALIAS_MODE_ALIASED);
             for (size_t i = 0; i < g_tabs.size(); i++) {
                 const Tab& tb = g_tabs[i];
-                if (!g_tabW.count(tb.id) && g_tabLen.x > 1) { g_tabW[tb.id].init = true; g_tabX[tb.id].init = true; g_tabX[tb.id].x = i * tabW; }  // a new tab opens where it belongs
-                const float a = from + Track(g_tabX[tb.id], i * tabW), w = std::max(0.f, Track(g_tabW[tb.id], tabW)), b = a + w - 2;
+                if (!g_tabW.count(tb.id) && g_tabLen.x > 1) { g_tabW[tb.id].init = true; g_tabX[tb.id].init = true; g_tabX[tb.id].x = posOf(i); }  // a new tab opens where it belongs
+                const float a = from + Track(g_tabX[tb.id], posOf(i)), w = std::max(0.f, Track(g_tabW[tb.id], (int)i == act ? tabW : small)), b = a + w - 2;
                 if (b <= t0 || a >= t1 || b - a < 4) continue;
                 const float lo = std::max(a, t0), hi = std::min(b, t1);
                 const D2D1_RECT_F rf = Rc(a, cx - r, b, cx + r);
                 const bool wide = w >= ic + xs + 18;  // room for the icon and the x; narrower, the x takes the icon's place on the active tab under the pointer
                 const float xm = wide ? b - 5 - xs / 2 : (a + b) / 2;
                 int xid = -1;
-                if ((wide || tb.on) && xm - xs / 2 >= lo && xm + xs / 2 <= hi) xid = AddHit(Rc(xm - xs / 2, cx - r, xm + xs / 2, cx + r), K_TABX, (int)i);
+                if (wide && xm - xs / 2 >= lo && xm + xs / 2 <= hi) xid = AddHit(Rc(xm - xs / 2, cx - r, xm + xs / 2, cx + r), K_TABX, (int)i);
                 const int id = AddHit(Rc(lo, cx - r, hi, cx + r), K_TAB, (int)i);
-                const bool hot = over == id || (over >= 0 && over == xid), cross = xid >= 0 && (wide || hot);
+                const bool hot = over == id || (over >= 0 && over == xid), cross = wide && xid >= 0;
+                // A small one the pointer rests on: its icon shrinks away while an x turns out of its middle
+                float x = 0;
+                if (g_armId == tb.id && !wide) x = std::clamp(Track(g_armT, g_armOn ? 100.f : 0.f) / 100, 0.f, 1.f);
                 at(a, b);
-                Tint(rt, rf, tb.on ? pillCol : g_s.text, tb.on ? (onAcc || hy ? .22f : .5f) : hot ? .16f : .07f, r);
+                if (tb.on || hot) Tint(rt, rf, tb.on ? pillCol : g_s.text, tb.on ? (onAcc || hy ? .22f : .5f) : .16f, r);
                 rt->PushAxisAlignedClip(rf, D2D1_ANTIALIAS_MODE_ALIASED);
-                if (wide || !cross) {
+                if (x < 1) {
                     const D2D1_POINT_2F c = Pt(wide ? a + 7 + ic / 2 : (a + b) / 2, cx);
-                    const D2D1_RECT_F box = D2D1::RectF(c.x - ic / 2, c.y - ic / 2, c.x + ic / 2, c.y + ic / 2);
-                    if (ID2D1Bitmap* bmp = TabBitmap(rt, tb.icon)) rt->DrawBitmap(bmp, box);
+                    const float in = ic * .3f * x;
+                    const D2D1_RECT_F box = D2D1::RectF(c.x - ic / 2 + in, c.y - ic / 2 + in, c.x + ic / 2 - in, c.y + ic / 2 - in);
+                    if (ID2D1Bitmap* bmp = TabBitmap(rt, tb.icon)) rt->DrawBitmap(bmp, box, 1 - x);
                     else {  // no picture (yet): the title's first letter
                         const WCHAR first[2] = {tb.title.empty() ? L'\x2022' : (WCHAR)towupper(tb.title[0]), 0};
                         Text(rt, g_smallFmt, first, box, tx);
                     }
                 }
                 if (wide && g_tabFmt && xm - xs / 2 - (a + 12 + ic) > 14) Text(rt, g_tabFmt, tb.title.c_str(), Rc(a + 12 + ic, cx - r, xm - xs / 2 - 2, cx + r), tx);
+                if (x > .01f) {
+                    const D2D1_POINT_2F c = Pt((a + b) / 2, cx);
+                    const float q = ic * .34f * (.4f + .6f * x), th = (1 - x) * -1.57f + .785f, u = q * 1.414f * cosf(th), v = q * 1.414f * sinf(th);
+                    tx->SetOpacity(x);
+                    rt->DrawLine(D2D1::Point2F(c.x - u, c.y - v), D2D1::Point2F(c.x + u, c.y + v), tx, 1.8f);
+                    rt->DrawLine(D2D1::Point2F(c.x + v, c.y - u), D2D1::Point2F(c.x - v, c.y + u), tx, 1.8f);
+                    tx->SetOpacity(1);
+                }
                 if (cross) {
                     const D2D1_POINT_2F c = Pt(xm, cx);
                     const float q = xs * .22f;
@@ -15167,10 +15194,29 @@ static HWND TabAppWin() {
     for (auto& m : g_more) for (auto& a : m->b.apps) if (IsTabApp(a) && !a.wins.empty()) return a.wins[0];
     return nullptr;
 }
+// The browser window those tabs are in: its program, and the title of the tab it shows. Found from the windows themselves, not the bar's icons.
+static HWND TabWin() {
+    auto f = g_feeds.find(g_tabFrom);
+    if (f == g_feeds.end() || f->second.exe.empty()) return TabAppWin();
+    struct Find { std::wstring exe, title; HWND named, first; } q{f->second.exe, L"", nullptr, nullptr};
+    for (const Tab& t : g_tabs) if (t.on) q.title = t.title.substr(0, 40);
+    EnumWindows([](HWND h, LPARAM p) CALLBACK -> BOOL {
+        Find& q = *(Find*)p;
+        WCHAR cls[32] = L"", title[200] = L"";
+        if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) || !GetClassNameW(h, cls, 32) || wcscmp(cls, L"Chrome_WidgetWin_1")) return TRUE;
+        if (!GetWindowTextW(h, title, 200) || Lower(ExeOf(h)) != q.exe) return TRUE;
+        if (!q.first) q.first = h;
+        if (!q.title.empty() && !wcsncmp(title, q.title.c_str(), q.title.size())) { q.named = h; return FALSE; }
+        return TRUE;
+    }, (LPARAM)&q);
+    return q.named ? q.named : q.first ? q.first : TabAppWin();
+}
 static void TabDo(int what, int id) {  // 0 show it, 1 close it, 2 a new one
     if (!g_tabFrom) return;
+    const HWND h = what != 1 ? TabWin() : nullptr;  // before the message: the title still names the tab shown now
+    if (what != 1) AllowSetForegroundWindow(ASFW_ANY);  // the click was on us, so the browser may now bring its window up itself
     PostMessageW(g_tabFrom, WM_APP, what, id);
-    if (what != 1) if (HWND h = TabAppWin()) FocusSoon(h);
+    if (h) FocusSoon(h);
 }
 static void TabShow(HWND from) {  // this browser's tabs from now on; nullptr: any other that has some
     std::erase_if(g_feeds, [](auto& f) { return !IsWindow(f.first); });
@@ -15181,6 +15227,7 @@ static void TabShow(HWND from) {  // this browser's tabs from now on; nullptr: a
     g_tabBmp.clear();
     g_tabX.clear();
     g_tabW.clear();
+    g_armOn = false;
 }
 static void TabsRead(HWND from, const std::string& js) {  // one JSON string: "T" ("T1": its window is in front) and a row a tab (id, active, icon, title), or "I", a number and that icon as hex
     if (js.empty() || js[0] != '"') return;
@@ -15280,6 +15327,9 @@ static void AppPoint(HWND h) {
         if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& x) { return x.key == key; })) o.open = false;
     }
     KillTimer(h, ID_APP);
+    g_armOn = false;
+    if (g_hover >= 0 && g_hover < (int)g_hits.size() && g_hits[g_hover].kind == K_TAB && g_hits[g_hover].idx < (int)g_tabs.size())
+        if (auto w = g_tabW.find(g_tabs[g_hits[g_hover].idx].id); w != g_tabW.end() && w->second.t < 50) SetTimer(h, ID_APP, 500, AppArm);  // only the small ones: the wide one has its x
     if (!g_s.appClose || !a || a->wins.empty()) return;
     AppOpen& o = g_ap[a->key];
     o.len.init = true;  // from nothing
@@ -15292,6 +15342,11 @@ static void AppPoint(HWND h) {
 }
 static void ArmNow() {  // still on an icon after that half second: that one is an x now
     const int i = HitTest(g_apPt);
+    if (i >= 0 && g_hits[i].kind == K_TAB && g_hits[i].idx < (int)g_tabs.size()) {
+        g_armId = g_tabs[g_hits[i].idx].id;
+        g_armT = {};
+        g_armT.init = g_armOn = true;
+    }
     if (const App* a = HitApp(i); a && OnIcon(g_hits[i], g_apPt))
         if (auto o = g_ap.find(a->key); o != g_ap.end()) o->second.armed = true;
 }
@@ -19139,7 +19194,11 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         else if (m == WM_LBUTTONUP) AppClick(g_apps[hit.idx], g_ap, OnIcon(hit, {(short)LOWORD(l), (short)HIWORD(l)}));
                     }
                 } else if (hit.kind == K_TAB || hit.kind == K_TABX) {
-                    if (hit.idx < (int)g_tabs.size()) TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP, g_tabs[hit.idx].id);
+                    if (hit.idx < (int)g_tabs.size()) {
+                        const int tab = g_tabs[hit.idx].id;
+                        TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP || (g_armOn && g_armId == tab), tab);
+                        g_armOn = false;
+                    }
                 } else if (hit.kind == K_TABNEW) {
                     TabDo(2, 0);
                 } else if (hit.kind == K_FILE) {

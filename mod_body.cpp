@@ -329,10 +329,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the workspace dots (one per Windows desktop; right-click for the saved sets of windows)
 - workspaceHotkey: true
   $name: Win+Ctrl+W opens the workspaces panel
-- showTile: true
-  $name: Show the tile button (lines the open windows up side by side; press again to put them back)
-- tileHotkey: true
-  $name: Win+Ctrl+T tiles the open windows
 - showGaming: false
   $name: Show the gaming mode button (freezes the apps in the list below so the game gets the PC)
 - gameApps: "chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,Spotify.exe,WhatsApp.exe,Telegram.exe,Slack.exe,Teams.exe,ms-teams.exe,OneDrive.exe,Dropbox.exe,EXCEL.EXE,WINWORD.EXE,POWERPNT.EXE,Notion.exe"
@@ -632,7 +628,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
-  - tile: Tile the open windows, or put them back
 - hotCornerTopRight: spotlight
   $name: Top-right hot corner
   $options:
@@ -654,7 +649,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
-  - tile: Tile the open windows, or put them back
 - hotCornerBottomLeft: pinnedapps
   $name: Bottom-left hot corner
   $options:
@@ -676,7 +670,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
-  - tile: Tile the open windows, or put them back
 - hotCornerBottomRight: taskview
   $name: Bottom-right hot corner
   $options:
@@ -698,7 +691,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
-  - tile: Tile the open windows, or put them back
 - overviewBackground: wallpaper
   $name: Activities overview backdrop
   $options:
@@ -820,7 +812,7 @@ struct Settings {
     bool buddyStill;
     bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
     int iconSet = 0;  // a row of kIcons, or kWinGlyphs
-    bool showWork = true, workKey = true, showTile = true, tileKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
+    bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
     bool showCpu = false, showRam = false, showDisk = false, showTemp = false, showWatt = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
@@ -1027,14 +1019,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TILE };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"}, {K_VIS, L"visualizer"}, {K_PRIV, L"privacy"}, {K_TILE, L"tile"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"}, {K_VIS, L"visualizer"}, {K_PRIV, L"privacy"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1047,8 +1039,6 @@ static std::wstring OrderToString() {
     return s;
 }
 
-static bool TileOn();
-static void TileToggle();
 static void LoadMeets();
 static bool MeetSoon();
 static void LoadLayout();
@@ -1217,8 +1207,6 @@ static void LoadSettings() {
     g_s.showGame = flag(L"showGaming");
     g_s.showWork = flag(L"showWorkspaces");
     g_s.workKey = flag(L"workspaceHotkey");
-    g_s.showTile = flag(L"showTile");
-    g_s.tileKey = flag(L"tileHotkey");
     g_s.gameAuto = flag(L"gameAuto");
     g_s.gamePower = flag(L"gamePower");
     g_s.gameDnd = flag(L"gameDnd");
@@ -4570,16 +4558,6 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         case K_VOL: DrawIco(rt, muted ? IC_MUTE : g_vol[0] < 0.5f ? IC_VOLLOW : IC_VOL, P(0, 0), br); break;
         case K_MIC: DrawIco(rt, muted ? IC_MICOFF : IC_MIC, P(0, 0), br); break;
         case K_MEDIA: DrawIco(rt, g_mPlaying || mp::Playing() ? IC_PAUSE : IC_PLAY, P(0, 0), br); break;
-        case K_TILE: {  // a big tile and two small ones, filled or in lines as the icon style is
-            const int set = g_s.iconSet == kWinGlyphs ? 5 : g_s.iconSet;
-            const float lw = kIcons[set][IC_WALL].w, o = lw / 2, rad = set == 7 ? 0.f : 2.f;
-            const D2D1_POINT_2F c = set == 7 ? D2D1::Point2F(roundf(cx), roundf(cy)) : D2D1::Point2F(cx, cy);
-            for (auto [l, t, r, b] : {D2D1::RectF(-9, -8, -1, 8), D2D1::RectF(1, -8, 9, -1), D2D1::RectF(1, 1, 9, 8)}) {
-                const auto q = D2D1::RoundedRect(D2D1::RectF(c.x + l + o, c.y + t + o, c.x + r - o, c.y + b - o), rad, rad);
-                if (lw) rt->DrawRoundedRectangle(q, br, lw); else rt->FillRoundedRectangle(q, br);
-            }
-            break;
-        }
         case K_WEATHER: DrawIco(rt, IC_WX + std::clamp(WxKind(WxGet().code), 0, 6), P(0, 0), br); break;
         default:
             static const struct { Kind k; Ico i; } kMap[] = {{K_WIFI, IC_WIFI}, {K_BT, IC_BT}, {K_BRI, IC_BRI}, {K_CAF, IC_CAF}, {K_DND, IC_DND}, {K_TRAY, IC_TRAY}, {K_MEDPREV, IC_PREV},
@@ -4989,7 +4967,7 @@ static std::wstring g_gapKey;  // the app whose name gap is open
 
 static bool InOrder(Kind k) { return std::find(g_btnOrder.begin(), g_btnOrder.end(), k) != g_btnOrder.end(); }  // a name left out of the order hides the button
 static bool QsFolds(Kind k) {  // the buttons a squeezed side bar keeps in its flyout
-    return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_TILE || k == K_WEATHER || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
+    return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_WEATHER || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
            k == K_VOL || k == K_BRI || k == K_BT || k == K_WIFI || k == K_BAT || (k == K_POMO && g_phase == PH_IDLE);
 }
 // The island: one pill beside the clock for the job that matters most now, filling from one end as the job gets on.
@@ -5302,7 +5280,6 @@ static void DrawStrip(Strip& st) {
             {K_LAUNCH, 0, L"", g_glyphFmt, false, false, g_s.showLaunch, nullptr, ac},
             {K_WALL, 0, L"", g_glyphFmt, g_wpk != nullptr, false, g_s.showWall, nullptr, ac},
             {K_GAME, 0, L"", g_glyphFmt, g_game, false, g_s.showGame, nullptr, ac},
-            {K_TILE, 0, L"", g_glyphFmt, TileOn(), false, g_s.showTile && !mini, nullptr, ac},
             {K_LSEND, 0, L"\xE724", g_glyphFmt, false, false, g_s.showSend && !mini, nullptr, ac},
             {K_BUDDY, 0, L"", g_glyphFmt, false, false, g_s.showBuddy && !mini, nullptr, ac},
             {K_VIS, 0, L"", g_glyphFmt, false, false, visLen > .5f, nullptr, ac},
@@ -5718,7 +5695,7 @@ static void DrawStrip(Strip& st) {
             }
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
             // off has none. Buttons that are not toggles keep a faint disc. Round shape = half the shorter side.
-            bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME || b.k == K_TILE ||
+            bool toggle = b.k == K_MIC || b.k == K_VOL || b.k == K_CAF || b.k == K_WIFI || b.k == K_BT || b.k == K_DND || b.k == K_GAME ||
                           b.k == K_POMO || b.k == K_MEDIA || b.k == K_BRI;  // brightness is always on
             bool filled = discs && toggle && b.on && !sl->comb;
             if (discs) {
@@ -5736,7 +5713,7 @@ static void DrawStrip(Strip& st) {
             } else if (b.k == K_CAF && b.on) Tint(rt, rf, onAcc ? g_s.text : g_s.accent, 0.3f, 10);  // the cup glyph may not take a colour
             else if (g_hover == id) Tint(rt, rf, g_s.text, 0.12f, 10);
             ID2D1Brush* col = filled && !onAcc ? (ID2D1Brush*)bg : b.k == K_BAT ? (ID2D1Brush*)tx : b.on ? b.onBrush : tx;  // dark icon on the filled disc; the battery is green only while charging (the macOS one colours its own bar)
-            bool mac = (g_s.macIcons && b.k != K_LSEND) || b.k == K_BAT || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME || b.k == K_TILE;  // these have no Windows glyph
+            bool mac = (g_s.macIcons && b.k != K_LSEND) || b.k == K_BAT || IsLiveKind(b.k) || b.k == K_LAUNCH || b.k == K_MEET || b.k == K_WALL || b.k == K_GAME;  // these have no Windows glyph
             auto icon = [&](D2D1_RECT_F r) {
                 bool muted = b.k == K_VOL ? g_mute[0] : b.slash;
                 D2D1_MATRIX_3X2_F old;
@@ -8212,7 +8189,6 @@ static std::vector<Row> BuildRows() {
             tile(InQs(g_s.showMic, K_MIC), K_MIC, L"Microphone", g_vol[1] >= 0 && !g_mute[1]);
             tile(InQs(g_s.showPomo, K_POMO), K_POMO, L"Timer", g_phase != PH_IDLE && g_pRun);
             tile(InQs(g_s.showGame, K_GAME), K_GAME, L"Gaming mode", g_game, false);
-            tile(InQs(g_s.showTile, K_TILE), K_TILE, L"Tile windows", TileOn(), false);
             tile(InQs(g_s.showWall, K_WALL), K_WALL, L"Wallpapers", false, false);
             if (InQs(g_s.showWeather, K_WEATHER)) {
                 const Wx w = WxGet();
@@ -10692,7 +10668,6 @@ static void QsClick(int hot) {
         case K_MIC: AudioAct(1, 0); ReadAudio(); break;
         case K_POMO: PomoToggle(); break;
         case K_GAME: GameToggle(); break;
-        case K_TILE: HidePanel(); TileToggle(); break;
         case K_WALL: HidePanel(); WpkToggle(); break;
         case K_LAUNCH: HidePanel(); LaunchRun(false); break;
         default: break;
@@ -11414,7 +11389,6 @@ static void WfTick() {
     g_wf.last = now;
     WfTick(dt);
 }
-static RECT VisibleRect(HWND w);
 static void WfSync();
 static bool WfHeld() { return (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000; }
 static void CALLBACK WfEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG, DWORD, DWORD) {
@@ -11529,41 +11503,11 @@ static void SnPlan(std::vector<SnapWin>& v) {  // who borders on what, and how f
     }
     std::erase_if(v, [](const SnapWin& a) { return !a.h; });
 }
-// One press lines up the windows used last: the active one on the left half, up to three more stacked on the right. The next press puts
-// them back. Nothing is tiled by itself, and a window you move, or another program does, is yours again.
-struct TileWin { HWND h; WsWin back; RECT was, set; ULONGLONG at; int fix; bool rest, own; };  // back: where it came from; set: where it was sent
-static std::vector<TileWin> g_tile;
-static TileWin* Tiled(HWND h) {
-    for (auto& t : g_tile) if (t.h == h && t.own) return &t;
-    return nullptr;
-}
-static bool TileOn() {
-    for (auto& t : g_tile) if (t.own && !IsIconic(t.h)) return true;
-    return false;
-}
-static void SnSend(HWND h, const RECT& from, const RECT& to);
-static void TileStep() {  // are they still where they were put?
-    const bool was = TileOn();
-    for (auto& t : g_tile) {
-        RECT r;
-        if (!t.own) continue;
-        if (!IsWindow(t.h)) { t.own = false; continue; }
-        if (IsIconic(t.h) || IsZoomed(t.h) || FAILED(DwmGetWindowAttribute(t.h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) continue;
-        const ULONGLONG age = GetTickCount64() - t.at;
-        if (age < 700) {  // on its way; the invisible border is only known for sure once it is there
-            if (!EqualRect(&r, &t.set) && t.fix && (!EqualRect(&r, &t.was) || age > 300)) { t.fix--; t.was = r; SnSend(t.h, r, t.set); }
-        } else if (!t.rest) { t.set = r; t.rest = true; }  // some have a smallest size
-        else if (!EqualRect(&r, &t.set)) t.own = false;
-    }
-    std::erase_if(g_tile, [](const TileWin& t) { return !t.own; });
-    if (was != TileOn()) Redraw();
-}
 struct SnapLook { std::vector<SnapWin> v; std::vector<HMONITOR> covered; };
 static BOOL CALLBACK SnProc(HWND h, LPARAM l) {
     SnapLook& c = *(SnapLook*)l;
     if (!IsWindowVisible(h) || IsIconic(h)) return TRUE;
-    const TileWin* tile = Tiled(h);
-    const bool snapped = tile || Arranged(h);
+    const bool snapped = Arranged(h);
     const HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(m, &mi);
@@ -11581,7 +11525,6 @@ static BOOL CALLBACK SnProc(HWND h, LPARAM l) {
     SnapWin w{h};
     if (!WfTarget(h, w.r, w.mon)) return TRUE;
     for (auto& k : g_snAsk) if (k.h == h && EqualRect(&k.was, &w.r) && GetTickCount64() - k.at < 400) w.r = k.set;  // on its way
-    if (tile && GetTickCount64() - tile->at < 400) w.r = tile->set;
     for (auto& o : c.v) {
         RECT x;
         if (IntersectRect(&x, &o.r, &w.r) && x.right - x.left > 40 && x.bottom - x.top > 40) return TRUE;  // under another snapped app
@@ -11611,7 +11554,6 @@ static void SnGap(const SnapWin& w) {
     k->was = w.r;
     k->set = w.want;
     k->at = GetTickCount64();
-    if (TileWin* t = Tiled(w.h)) { t->was = w.r; t->set = w.want; t->at = k->at; t->fix = 0; t->rest = false; }
     SnSend(w.h, w.r, w.want);
 }
 static void SnRestore() {  // the gaps close when FrameShell stops or the frame is switched off
@@ -11637,7 +11579,6 @@ static void SnShow(const std::vector<SnapWin>& v) {  // a frame for each; the ot
         q->win = w.r;
         q->mon = w.mon;
         q->thick = kSnGap;
-        q->round.x = Arranged(w.h) ? 0 : 8 * GetDpiForWindow(w.h) / 96.f;
         for (int i = 0; i < 4; i++) {
             const float x = (float)(&w.r.left)[i];
             turn |= q->solid[i] != w.solid[i] || q->flare[i] != w.flare[i] || q->j[i].t != (float)w.j[i];
@@ -11657,7 +11598,6 @@ static void SnShow(const std::vector<SnapWin>& v) {  // a frame for each; the ot
 }
 static void WfSync() {  // on every change of the window in front, and twice a second for what Windows does not announce
     WinFrame& q = g_wf;
-    TileStep();
     if (!g_s.winFrame || !g_strips[0].hwnd) { if (q.sys) WfEnd(); if (!g_s.winFrame) SnRestore(); return; }
     if (!q.sys) q.sys = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, WfEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     if (!WfHeld()) q.drag = g_snDrag = false;  // moved by the program itself: no end is announced
@@ -11666,7 +11606,7 @@ static void WfSync() {  // on every change of the window in front, and twice a s
     const bool ok = WfTarget(h, r, mon);
     std::vector<SnapWin> snaps;
     if (!g_snDrag) snaps = SnFind();
-    std::erase_if(g_snAsk, [](const SnapAsk& k) { return !Arranged(k.h) && !Tiled(k.h); });
+    std::erase_if(g_snAsk, [](const SnapAsk& k) { return !Arranged(k.h); });
     if (!WfHeld() && g_shown) for (auto& w : snaps) SnGap(w);
     WfAim(h, ok, r, mon, std::any_of(snaps.begin(), snaps.end(), [&](const SnapWin& w) { return w.h == h; }));
     if (q.target != was || !q.obj) WfListen(q);
@@ -11676,77 +11616,6 @@ static void WfSync() {  // on every change of the window in front, and twice a s
             WinFrame& f = n == std::end(g_sn) ? q : *n;
             if (f.on && (f.seq != g_glassSeq || memcmp(&f.bg, &g_s.bg, sizeof(f.bg)) || memcmp(&f.accent, &g_s.accent, sizeof(f.accent)))) WfPaint(f);
         }
-}
-
-static void TileToggle() {
-    TileStep();
-    if (TileOn()) {
-        const auto old = std::move(g_tile);
-        g_tile.clear();
-        for (auto& t : old) if (!IsIconic(t.h)) WsPlace(t.h, t.back);
-        WfSync();
-        Redraw();
-        return;
-    }
-    std::vector<HWND> all, use;
-    EnumWindows(EnumAllProc, (LPARAM)&all);  // the one used last comes first
-    if (auto f = std::find(all.begin(), all.end(), GetForegroundWindow()); f != all.end()) std::rotate(all.begin(), f, f + 1);  // even before one that is always on top
-    HMONITOR on = nullptr;
-    MONITORINFO mi{sizeof(mi)};
-    for (HWND h : all) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(h, &pid);
-        RECT r;
-        const HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-        if (pid == GetCurrentProcessId() || IsIconic(h) || IsHungAppWindow(h) || !(GetWindowLongW(h, GWL_STYLE) & WS_THICKFRAME) || (on && m != on) || !GetWindowRect(h, &r) || !GetMonitorInfoW(m, &mi)) continue;
-        if (!IsZoomed(h) && EqualRect(&r, &mi.rcMonitor)) continue;  // full-screen
-        if (!SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS)) continue;  // runs as administrator: Windows will not let us move it
-        on = m;
-        use.push_back(h);
-        if (use.size() == 4) break;
-    }
-    if (use.size() < 2) { ToastText(L"Open two or more windows on one screen to tile them."); return; }
-    GetMonitorInfoW(on, &mi);
-    std::vector<SnapWin> v;
-    const int n = (int)use.size() - 1;
-    const RECT& k = mi.rcWork;
-    const LONG mid = (k.left + k.right) / 2, H = k.bottom - k.top;
-    for (int i = 0; i <= n; i++) {
-        SnapWin w{use[i]};
-        w.r = i ? RECT{mid, k.top + H * (i - 1) / n, k.right, k.top + H * i / n} : RECT{k.left, k.top, mid, k.bottom};
-        w.want = w.r;
-        w.mon = mi.rcMonitor;
-        w.work = k;
-        v.push_back(w);
-    }
-    if (g_s.winFrame) SnPlan(v);  // room for the frames at once
-    g_tile.clear();
-    for (auto& w : v) {
-        TileWin t{w.h};
-        RECT at;
-        WINDOWPLACEMENT wp{sizeof(wp)};
-        GetWindowPlacement(w.h, &wp);
-        GetWindowRect(w.h, &at);
-        t.was = VisibleRect(w.h);
-        t.back.show = IsZoomed(w.h) ? 1 : 0;
-        t.back.r = t.back.show ? wp.rcNormalPosition : at;  // a snapped window's real place is only in its rectangle
-        RECT edge{t.was.left - at.left, t.was.top - at.top, t.was.right - at.right, t.was.bottom - at.bottom};  // the invisible border
-        if (t.back.show) {
-            const UINT dpi = GetDpiForWindow(w.h);
-            const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-            edge = {b, 0, -b, -b};
-        }
-        t.set = w.want;
-        t.at = GetTickCount64();
-        t.fix = 2;
-        t.own = true;
-        g_tile.push_back(t);
-        WsWin to;
-        to.r = {w.want.left - edge.left, w.want.top - edge.top, w.want.right - edge.right, w.want.bottom - edge.bottom};
-        WsPlace(w.h, to);
-    }
-    WfSync();
-    Redraw();
 }
 
 static bool g_ovNoMinAnim;  // the system's restore zoom is off while the overview hands a minimized window back
@@ -16748,7 +16617,6 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"nextwall") WallNext();
     else if (a == L"gaming") GameToggle();
     else if (a == L"workspaces") WsPanel(c);
-    else if (a == L"tile") TileToggle();
     else if (a == L"switcher") SwStep(1);
     else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
@@ -18910,8 +18778,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     WpkToggle();
                 } else if (m == WM_LBUTTONUP && hit.kind == K_GAME) {
                     GameToggle();
-                } else if (m == WM_LBUTTONUP && hit.kind == K_TILE) {
-                    TileToggle();
                 } else if (hit.kind == K_VIS) {
                 } else if (hit.kind == K_PRIV) {
                     if (m == WM_LBUTTONUP) ShellExecuteW(nullptr, L"open", g_priv & 2 ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
@@ -18997,7 +18863,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     case K_WIFI: page = L"ms-settings:network-wifi"; break;
                     case K_WALL: page = L"ms-settings:personalization-background"; break;
                     case K_GAME: page = L"ms-settings:gaming-gamemode"; break;
-                    case K_TILE: page = L"ms-settings:multitasking"; break;
                     case K_BT: page = L"ms-settings:bluetooth"; break;
                     case K_BAT: page = L"ms-settings:batterysaver"; break;
                     case K_BRI: page = L"ms-settings:display"; break;
@@ -19392,8 +19257,6 @@ static void BuildStrips() {
         Wh_Log(L"Alt+Space is taken by another program");
     if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
         Wh_Log(L"Win+Ctrl+W is taken by another program");
-    if (g_s.tileKey && !RegisterHotKey(nullptr, 3, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'T'))
-        Wh_Log(L"Win+Ctrl+T is taken by another program");
     GestHandOff(false);
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
@@ -19420,7 +19283,6 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
     UnregisterHotKey(nullptr, 2);
-    UnregisterHotKey(nullptr, 3);
     GestRegister(nullptr);
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
@@ -19509,7 +19371,7 @@ static DWORD WINAPI UiThread(void*) {
     while (GetMessage(&msg, nullptr, 0, 0) > 0) {
         if (!msg.hwnd && msg.message == g_msgReload) { Reload(); continue; }
         if (!msg.hwnd && msg.message == g_msgWall) { WallNext(); continue; }
-        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); else if (msg.wParam == 3) TileToggle(); continue; }
+        if (!msg.hwnd && msg.message == WM_HOTKEY) { if (msg.wParam == 1) OpenSpot(); else if (msg.wParam == 2) WsPanel(-1); continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }

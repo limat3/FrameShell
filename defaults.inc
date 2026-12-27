@@ -175,6 +175,7 @@
 {L"wheelWrapAround", L"true"},
 {L"wheelBrowserTabs", L"true"},
 {L"wheelBrowsers", L"msedge.exe,firefox.exe,helium.exe"},
+{L"heliumTabs", L"false"},
 {L"wheelReverse", L"false"},
 {L"clockShowDay", L"true"},
 {L"clockShowDate", L"true"},

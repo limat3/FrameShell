@@ -34,6 +34,7 @@ static void MaybeWelcome() {
 
 enum { WM_TRAY = WM_APP + 20, CMD_RELOAD = 1, CMD_EDIT, CMD_AUTOSTART, CMD_QUIT, CMD_SETTINGS, CMD_NEXTWALL, CMD_RESTART, CMD_UPDATE, CMD_WIZARD };
 #include "upd.inc"
+#include "helium.inc"
 static const WCHAR kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 static bool Autostart(int set /* -1 query, 0 off, 1 on */) {
@@ -56,8 +57,8 @@ static bool Autostart(int set /* -1 query, 0 off, 1 on */) {
 }
 
 static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == WM_APP + 21) { WhTool_ModSettingsChanged(); return 0; }  // settings.exe saved
-    if (m == WM_APP + 22) { Autostart(0); PostQuitMessage(0); return 0; }  // settings.exe: uninstall
+    if (m == WM_APP + 21) { TabLink(Wh_GetIntSetting(L"heliumTabs") != 0); WhTool_ModSettingsChanged(); return 0; }  // settings.exe saved
+    if (m == WM_APP + 22) { Autostart(0); TabLink(false); PostQuitMessage(0); return 0; }  // settings.exe: uninstall
     if (m == WM_RESTART) { RestartSelf(); return 0; }
     if (m == WM_CHECKUPD) { CheckForUpdate(true); return 0; }
     if (m == WM_UPDRES) { OnUpdateResult((int)w); return 0; }
@@ -108,6 +109,7 @@ static LRESULT CALLBACK TrayProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    if (TabRelay()) return 0;  // started by the browser, for its tabs
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"YasbSidebarStandalone");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     if (!WhTool_ModInit()) return 1;
@@ -118,6 +120,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     RegisterClassW(&wc);
     HWND h = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, inst, nullptr);
     g_trayWnd = h;
+    TabLink(Wh_GetIntSetting(L"heliumTabs") != 0);  // the same for the browser's link to this exe
     if (Autostart(-1)) Autostart(1);  // keeps the startup entry pointing at this exe (renamed from sidebar.exe, or moved)
     { std::wstring cu = ShimGet(L"checkUpdates"); if (cu != L"false" && cu != L"0") SetTimer(h, 7, 30000, nullptr); }  // quiet check 30 s after start
     SetTimer(h, 8, 1500, nullptr);  // first run: the wizard, once the bar is up

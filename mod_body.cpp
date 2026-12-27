@@ -592,6 +592,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
     In a browser listed below the wheel goes through its tabs first, then on to the next window.
 - wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
   $name: Wheel - browser executables (comma separated)
+- heliumTabs: false
+  $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
   $name: Wheel - reverse the scrolling direction
 - clockShowDay: true
@@ -829,7 +831,7 @@ struct Settings {
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
     int dockSize = 40, dockGap = 8, dockZoom = 55;
-    bool dockBounce = true, winFrame = true;
+    bool dockBounce = true, winFrame = true, heliumTabs = false;
     bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1019,7 +1021,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1039,6 +1041,7 @@ static std::wstring OrderToString() {
     return s;
 }
 
+static void TabsApply();
 static void LoadMeets();
 static bool MeetSoon();
 static void LoadLayout();
@@ -1346,6 +1349,7 @@ static void LoadSettings() {
     g_s.wheelReverse = Wh_GetIntSetting(L"wheelReverse") != 0;
     g_s.wheelTabs = Wh_GetIntSetting(L"wheelBrowserTabs") != 0;
     g_s.browsers = StrSetting(L"wheelBrowsers");
+    g_s.heliumTabs = Wh_GetIntSetting(L"heliumTabs") != 0;
     g_s.showDay = Wh_GetIntSetting(L"clockShowDay") != 0;
     g_s.showDate = Wh_GetIntSetting(L"clockShowDate") != 0;
     std::wstring ob = StrSetting(L"overviewBackground");
@@ -1492,12 +1496,16 @@ static std::vector<Hit> g_hits;
 static std::vector<App> g_apps;
 static std::vector<std::wstring> g_order;           // stable order of running, unpinned apps
 static std::map<std::wstring, ID2D1Bitmap*> g_bmp;  // icon cache of the left strip's render target
+struct Tab { int id; bool on; int icon; std::wstring title; };
+static std::vector<Tab> g_tabs;                 // the tabs of Helium's front window
+static std::map<int, std::vector<BYTE>> g_tabPng;  // their site icons, by the extension's number
+static std::map<int, ID2D1Bitmap*> g_tabBmp;       // and drawn, for the bar's render target
 static std::map<std::wstring, D2D1_COLOR_F> g_iconCol;  // the main colour of each cached icon, by the same key
 static std::map<std::wstring, ID2D1Bitmap*> g_panelBmp;  // icons shown in flyout rows (tray apps)
 static ID2D1Factory* g_d2d;
 static IDWriteFactory* g_dw;
 static IWICImagingFactory* g_wic;
-static IDWriteTextFormat *g_glyphFmt, *g_clockFmt, *g_symFmt, *g_smallFmt, *g_panelFmt, *g_panelTitleFmt,
+static IDWriteTextFormat *g_glyphFmt, *g_clockFmt, *g_symFmt, *g_smallFmt, *g_tabFmt, *g_panelFmt, *g_panelTitleFmt,
     *g_panelRightFmt, *g_panelSmallFmt, *g_spotFmt, *g_nameFmt, *g_spotSubFmt;
 static Strip g_panel;          // the flyout beside the sidebar (edge 4)
 static Strip g_spot;           // the Spotlight search box (edge 5)
@@ -1530,6 +1538,8 @@ template <class T> static void Rel(T*& p) { if (p) { p->Release(); p = nullptr; 
 static void ClearIcons() {
     for (auto& [k, b] : g_bmp) b->Release();
     g_bmp.clear();
+    for (auto& [k, b] : g_tabBmp) Rel(b);
+    g_tabBmp.clear();
     g_iconCol.clear();
 }
 
@@ -3274,6 +3284,26 @@ static void StopWheelWorker() {
     g_worker = nullptr;
 }
 
+static bool IsHelium(const App& a) { return !a.pwa && Lower(a.exe).find(L"\\helium\\") != std::wstring::npos; }
+static ID2D1Bitmap* TabBitmap(ID2D1RenderTarget* rt, int icon) {
+    if (auto it = g_tabBmp.find(icon); it != g_tabBmp.end()) return it->second;
+    auto png = g_tabPng.find(icon);
+    if (png == g_tabPng.end()) return nullptr;
+    IWICStream* st = nullptr;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* fr = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    ID2D1Bitmap* bmp = nullptr;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(g_wic->CreateStream(&st)) && SUCCEEDED(st->InitializeFromMemory(png->second.data(), (DWORD)png->second.size())) &&
+        SUCCEEDED(g_wic->CreateDecoderFromStream(st, nullptr, WICDecodeMetadataCacheOnLoad, &dec)) && SUCCEEDED(dec->GetFrame(0, &fr)) &&
+        SUCCEEDED(fr->GetSize(&w, &h)) && w <= 256 && h <= 256 && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+        SUCCEEDED(cv->Initialize(fr, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+        rt->CreateBitmapFromWicBitmap(cv, &bmp);
+    Rel(cv); Rel(fr); Rel(dec); Rel(st);
+    return g_tabBmp[icon] = bmp;  // null too: a broken picture is not tried again on every frame
+}
+
 static bool IsBrowserExe(const std::wstring& exe) {
     if (exe.empty() || g_s.browsers.empty()) return false;
     std::wstring n = PathFindFileNameW(exe.c_str());
@@ -4572,6 +4602,9 @@ static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, f
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
 static Anim g_deskA, g_ringA[4];           // the current-desktop mark among the dots; the room a gauge's label takes
+static Anim g_tabLen, g_tabAt;              // the room of Helium's tabs; how far they are scrolled, when there are more than fit
+static std::map<int, Anim> g_tabX, g_tabW;  // the place and width of each, by its id
+static float g_tabTo, g_tabMax;            // where the scrolling goes; its end
 static Anim g_nameLen;                     // the room the name takes beside the active icon
 static std::wstring g_nameCur, g_namePrev;
 static float g_nameW, g_namePrevW;
@@ -4649,6 +4682,8 @@ static bool StepAnims(float dt) {
     for (auto& a : g_ringA) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_liveA) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_visLen, dt);
+    moving |= SpringAnim(g_tabLen, dt) | SpringAnim(g_tabAt, dt);
+    for (auto* m : {&g_tabX, &g_tabW}) for (auto& [key, a] : *m) moving |= SpringAnim(a, dt);
     moving |= SpringAnim(g_nameLen, dt * 300.f / std::max(g_s.nameMorphMs, 1)) | g_nameSliding;  // the gap keeps pace with the name
     return moving;
 }
@@ -4659,7 +4694,8 @@ static bool AnimsUnsettled() {
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
-    if (un(g_visLen)) return true;
+    if (un(g_visLen) || un(g_tabLen) || un(g_tabAt)) return true;
+    for (auto* m : {&g_tabX, &g_tabW}) for (auto& [key, a] : *m) if (un(a)) return true;
     return un(g_deskA) || un(g_pillY) || un(g_pillOp) || un(g_nameLen) || g_nameSliding;
 }
 
@@ -5326,14 +5362,22 @@ static void DrawStrip(Strip& st) {
         int ai = -1;  // the active app: its name opens a gap after its icon
         const bool docked = g_s.dock && !mini;  // the apps are in the dock, not here
         for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
-        if (ai >= 0 && g_fgName != g_nameCur && g_nameFmt) {
+        // Helium's tabs open right after its icon (after the last app when it is not on this bar) and take the place of its name
+        const bool tabs = !mini && !noApps && g_s.heliumTabs && !g_tabs.empty();
+        int ti = -1;
+        if (!docked && !mini) {
+            ti = (int)std::min<size_t>(g_apps.size(), 256) - 1;
+            for (int i = 0; i <= ti; i++) if (IsHelium(g_apps[i])) ti = i;
+        }
+        const bool tabName = tabs && ai >= 0 && ai == ti && IsHelium(g_apps[ai]);
+        if (ai >= 0 && !tabName && g_fgName != g_nameCur && g_nameFmt) {
             g_namePrev = g_nameCur;
             g_namePrevW = g_nameW;
             g_nameCur = g_fgName;
             g_nameW = std::min(TextWidth(g_nameFmt, g_nameCur), 160.f);
             g_nameT0 = NowMs();
         }
-        float extra = Track(g_nameLen, ai >= 0 && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
+        float extra = Track(g_nameLen, ai >= 0 && !tabName && !g_nameCur.empty() ? g_nameW + 14 : 0.f), nameY = 0;
         // gi = the app whose name gap is open. When no app is active any more (the overview, the desktop), the gap stays
         // with the last active app while it closes: dropping it at once snapped the island narrower under icons still sliding.
         if (ai >= 0) g_gapKey = g_apps[ai].key;
@@ -5368,6 +5412,7 @@ static void DrawStrip(Strip& st) {
         aLen -= sLen;
         if (aLen > 0) aLen -= gap;
         float sSlot = aLen > 0 ? sLen : std::max(0.f, sLen - gap);  // the search button is an item of its own
+        if (tabs && aLen <= 0) aLen = .01f;  // the apps are in the dock: a place for the tabs alone
         if (noApps) aLen = sSlot = 0;
         const bool custom = !g_layout.empty();
         const bool meetAlone = !custom && g_s.showMeet && g_s.meetPos != 3 && !mini;  // the Meetings button as a block of its own
@@ -5458,6 +5503,28 @@ static void DrawStrip(Strip& st) {
             for (size_t i = 0; i < seq[r].size(); i++) regTot[r] += seq[r][i]->len + (i ? gapBetween(*seq[r][i - 1], *seq[r][i]) : 0.f);
         // floating: a round island needs more room inside, and a gap to the frame's corner and to the next island
         const float inPad = flt ? 10.f : 7.f, edgeP = flt ? inPad + kFloatGap + std::max(0.f, R - B / 2 - kFloatGap) * .7f : 8.f, midP = flt ? 2 * inPad + 6 : 6.f;
+        // The tabs take what is free beside the apps, without moving the block in the middle
+        const float tabMost = 170, tabLeast = item;  // full, and just the site's icon
+        float tabW = 0, tabLen = 0;
+        if (!mini && bA.len > 0) {
+            if (tabs) {
+                int r = 0;
+                for (int q = 0; q < 3; q++) if (std::find(seq[q].begin(), seq[q].end(), &bA) != seq[q].end()) r = q;
+                const float s = startM + edgeP, e = M - endM - edgeP, *t = regTot;
+                float room = r == 0 ? (t[1] > 0 ? (M - t[1]) / 2 - midP : t[2] > 0 ? e - t[2] - midP : e) - s - t[0]
+                           : r == 2 ? e - t[2] - (t[1] > 0 ? (M + t[1]) / 2 + midP : t[0] > 0 ? s + t[0] + midP : s)
+                                    : e - s - t[0] - t[1] - t[2] - 2 * midP;
+                room -= gap + item;  // the + after them
+                const float n = (float)g_tabs.size();
+                if (room >= tabLeast) {
+                    tabW = hz ? std::clamp(room / n, tabLeast, tabMost) : tabLeast;
+                    tabLen = std::min(n * tabW, room) + gap + item;
+                }
+            }
+            tabLen = std::max(0.f, Track(g_tabLen, tabLen));
+            bA.len += tabLen;
+            for (int q = 0; q < 3; q++) if (std::find(seq[q].begin(), seq[q].end(), &bA) != seq[q].end()) regTot[q] += tabLen;
+        }
         regAt[0] = startM + edgeP;
         regAt[2] = M - endM - edgeP - regTot[2];
         const float lo = regTot[0] > 0 ? regAt[0] + regTot[0] + midP : startM + edgeP, hi = (regTot[2] > 0 ? regAt[2] - midP : M - endM - edgeP) - regTot[1];
@@ -5786,7 +5853,7 @@ static void DrawStrip(Strip& st) {
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         float activeY = -1, tys[256];
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
-            tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0);
+            tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0) + ((int)i > ti ? tabLen : 0);
             if (g_apps[i].active) activeY = tys[i];
         }
         for (auto it = g_ay.begin(); it != g_ay.end();) {  // forget items that are gone
@@ -5816,7 +5883,7 @@ static void DrawStrip(Strip& st) {
             // The slot (order) and the side of the name gap ease on their own springs; the island's start and the gap's width are
             // applied as they are (both already smooth), so icons never trail the island's edges when it grows or shrinks.
             const float slot = (float)i * (item + gap), after = gi >= 0 && (int)i > gi ? 1.f : 0.f;
-            float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra;
+            float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra + ((int)i > ti ? tabLen : 0);
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
             int id = AddHit(rf, K_APP, (int)i);
             at(y0, y0 + item);
@@ -5848,6 +5915,68 @@ static void DrawStrip(Strip& st) {
             if ((int)i == gi) nameY = y0;
             ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
+        if (tabs && tabLen > 1) {
+            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0), t1 = t0 + std::max(0.f, tabLen - gap - item);
+            const float full = g_tabs.size() * tabW, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
+            static int seen, many;  // the active tab stays in view, unless the wheel has moved them since
+            g_tabMax = std::max(0.f, full - (g_tabLen.t - gap - item));
+            for (size_t i = 0; i < g_tabs.size(); i++)
+                if (g_tabs[i].on && (seen != g_tabs[i].id || many != (int)g_tabs.size())) {
+                    seen = g_tabs[i].id;
+                    many = (int)g_tabs.size();
+                    g_tabTo = std::clamp(g_tabTo, (i + 1) * tabW - (full - g_tabMax), i * tabW);
+                }
+            g_tabTo = std::clamp(g_tabTo, 0.f, g_tabMax);
+            const float from = t0 - Track(g_tabAt, g_tabTo);
+            const int over = g_hover;
+            rt->PushAxisAlignedClip(Rc(t0, 0, t1, B), D2D1_ANTIALIAS_MODE_ALIASED);
+            for (size_t i = 0; i < g_tabs.size(); i++) {
+                const Tab& tb = g_tabs[i];
+                if (!g_tabW.count(tb.id) && g_tabLen.x > 1) { g_tabW[tb.id].init = true; g_tabX[tb.id].init = true; g_tabX[tb.id].x = i * tabW; }  // a new tab opens where it belongs
+                const float a = from + Track(g_tabX[tb.id], i * tabW), w = std::max(0.f, Track(g_tabW[tb.id], tabW)), b = a + w - 2;
+                if (b <= t0 || a >= t1 || b - a < 4) continue;
+                const float lo = std::max(a, t0), hi = std::min(b, t1);
+                const D2D1_RECT_F rf = Rc(a, cx - r, b, cx + r);
+                const bool wide = w >= ic + xs + 18;  // room for the icon and the x; narrower, the x takes the icon's place on the active tab under the pointer
+                const float xm = wide ? b - 5 - xs / 2 : (a + b) / 2;
+                int xid = -1;
+                if ((wide || tb.on) && xm - xs / 2 >= lo && xm + xs / 2 <= hi) xid = AddHit(Rc(xm - xs / 2, cx - r, xm + xs / 2, cx + r), K_TABX, (int)i);
+                const int id = AddHit(Rc(lo, cx - r, hi, cx + r), K_TAB, (int)i);
+                const bool hot = over == id || (over >= 0 && over == xid), cross = xid >= 0 && (wide || hot);
+                at(a, b);
+                Tint(rt, rf, tb.on ? pillCol : g_s.text, tb.on ? (onAcc || hy ? .22f : .5f) : hot ? .16f : .07f, r);
+                rt->PushAxisAlignedClip(rf, D2D1_ANTIALIAS_MODE_ALIASED);
+                if (wide || !cross) {
+                    const D2D1_POINT_2F c = Pt(wide ? a + 7 + ic / 2 : (a + b) / 2, cx);
+                    const D2D1_RECT_F box = D2D1::RectF(c.x - ic / 2, c.y - ic / 2, c.x + ic / 2, c.y + ic / 2);
+                    if (ID2D1Bitmap* bmp = TabBitmap(rt, tb.icon)) rt->DrawBitmap(bmp, box);
+                    else {  // no picture (yet): the title's first letter
+                        const WCHAR first[2] = {tb.title.empty() ? L'\x2022' : (WCHAR)towupper(tb.title[0]), 0};
+                        Text(rt, g_smallFmt, first, box, tx);
+                    }
+                }
+                if (wide && g_tabFmt && xm - xs / 2 - (a + 12 + ic) > 14) Text(rt, g_tabFmt, tb.title.c_str(), Rc(a + 12 + ic, cx - r, xm - xs / 2 - 2, cx + r), tx);
+                if (cross) {
+                    const D2D1_POINT_2F c = Pt(xm, cx);
+                    const float q = xs * .22f;
+                    if (over == xid) Tint(rt, D2D1::RectF(c.x - xs / 2, c.y - xs / 2, c.x + xs / 2, c.y + xs / 2), g_s.text, .22f, xs / 2);
+                    rt->DrawLine(D2D1::Point2F(c.x - q, c.y - q), D2D1::Point2F(c.x + q, c.y + q), tx, 1.3f);
+                    rt->DrawLine(D2D1::Point2F(c.x - q, c.y + q), D2D1::Point2F(c.x + q, c.y - q), tx, 1.3f);
+                }
+                rt->PopAxisAlignedClip();
+            }
+            rt->PopAxisAlignedClip();
+            if (t1 > t0) {  // a new tab
+                const D2D1_RECT_F rf = Rc(t1, cx - r, t1 + item, cx + r);
+                const D2D1_POINT_2F c = Pt(t1 + r, cx);
+                const int id = AddHit(rf, K_TABNEW, 0);
+                at(t1, t1 + item);
+                if (over == id) Tint(rt, rf, g_s.text, .12f, r);
+                rt->DrawLine(D2D1::Point2F(c.x - 4.5f, c.y), D2D1::Point2F(c.x + 4.5f, c.y), tx, 1.3f);
+                rt->DrawLine(D2D1::Point2F(c.x, c.y - 4.5f), D2D1::Point2F(c.x, c.y + 4.5f), tx, 1.3f);
+            }
+        }
+        if (ti == (docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256)) - 1) ay += tabLen;
         // pinned files and folders, after a divider
         if (!g_files.empty()) {
             if (!g_apps.empty() && !docked) {
@@ -14913,6 +15042,7 @@ static void Reload() {
     const bool soft = MorphStart();
     DestroyStrips(g_strips[0].hwnd && SamePlace(), g_s.hideTaskbar && Wh_GetIntSetting(L"hideTaskbar") != 0);
     LoadSettings();
+    TabsApply();
     BuildStrips();
     WallApply();
     AutoColorsApply();
@@ -14926,6 +15056,97 @@ static void Reload() {
     QtHub();
     AltTabApply(g_s.swAltTab);
     if (soft) MorphGo();
+}
+
+// ---- Helium's tabs: what the extension sends (through a second frameshell.exe that the browser starts, see helium.inc), and the clicks back
+static HWND g_tabWnd, g_tabFrom;
+static HWND HeliumWin() {
+    for (auto& a : g_apps) if (IsHelium(a) && !a.wins.empty()) return a.wins[0];
+    for (auto& m : g_more) for (auto& a : m->b.apps) if (IsHelium(a) && !a.wins.empty()) return a.wins[0];
+    return nullptr;
+}
+static void TabDo(int what, int id) {  // 0 show it, 1 close it, 2 a new one
+    if (!g_tabFrom) return;
+    PostMessageW(g_tabFrom, WM_APP, what, id);
+    if (what != 1) if (HWND h = HeliumWin()) FocusSoon(h);
+}
+static void TabsClear() {
+    g_tabFrom = nullptr;
+    g_tabs.clear();
+    g_tabPng.clear();
+    for (auto& [k, b] : g_tabBmp) Rel(b);
+    g_tabBmp.clear();
+    g_tabX.clear();
+    g_tabW.clear();
+}
+static void TabsRead(const std::string& js) {  // one JSON string: "T" and a row a tab (id, active, icon, title), or "I", a number and that icon as hex
+    if (js.empty() || js[0] != '"') return;
+    size_t at = 0;
+    const std::wstring s = JsonStr(js, at);
+    auto split = [](const std::wstring& t, WCHAR by) {
+        std::vector<std::wstring> v(1);
+        for (WCHAR c : t) if (c == by) v.emplace_back(); else v.back() += c;
+        return v;
+    };
+    if (s.starts_with(L"I")) {
+        const auto f = split(s, 0x1f);
+        const int n = f.size() == 3 ? _wtoi(f[1].c_str()) : 0;
+        if (std::none_of(g_tabs.begin(), g_tabs.end(), [&](const Tab& t) { return n && t.icon == n; })) return;
+        std::vector<BYTE> png(f[2].size() / 2);
+        for (size_t i = 0; i < png.size(); i++) png[i] = (BYTE)wcstoul(f[2].substr(i * 2, 2).c_str(), nullptr, 16);
+        g_tabPng[n] = std::move(png);
+        if (auto it = g_tabBmp.find(n); it != g_tabBmp.end()) { Rel(it->second); g_tabBmp.erase(it); }
+        return;
+    }
+    if (!s.starts_with(L"T")) return;
+    g_tabs.clear();
+    const auto rows = split(s, 0x1e);
+    for (size_t i = 1; i < rows.size() && i <= 500; i++) {
+        auto f = split(rows[i], 0x1f);
+        if (f.size() == 4) g_tabs.push_back({_wtoi(f[0].c_str()), f[1] == L"1", _wtoi(f[2].c_str()), std::move(f[3])});
+    }
+    auto has = [](auto what, int k) { return std::any_of(g_tabs.begin(), g_tabs.end(), [&](const Tab& t) { return t.*what == k; }); };
+    std::erase_if(g_tabPng, [&](auto& p) { return !has(&Tab::icon, p.first); });
+    std::erase_if(g_tabBmp, [&](auto& p) { if (has(&Tab::icon, p.first)) return false; Rel(p.second); return true; });
+    std::erase_if(g_tabX, [&](auto& p) { return !has(&Tab::id, p.first); });
+    std::erase_if(g_tabW, [&](auto& p) { return !has(&Tab::id, p.first); });
+}
+static LRESULT CALLBACK TabWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_COPYDATA) {
+        const auto* c = (const COPYDATASTRUCT*)l;
+        if (c && c->dwData == 1 && c->cbData && c->cbData <= 1 << 20) {
+            auto* s = new std::string((const char*)c->lpData, c->cbData);
+            if (!PostMessageW(h, WM_APP, w, (LPARAM)s)) delete s;
+        }
+        return TRUE;
+    }
+    if ((m == WM_APP || m == WM_APP + 1) && g_away) { PostMessageW(h, m, w, l); return 0; }  // another screen's bar is being drawn: after that
+    if (m == WM_APP) {
+        auto* s = (std::string*)l;
+        if (g_tabFrom != (HWND)w) { TabsClear(); g_tabFrom = (HWND)w; }  // shortcut: one browser profile at a time, the last to speak; keep a list for each when someone uses two at once
+        TabsRead(*s);
+        delete s;
+        Redraw(false);
+        return 0;
+    }
+    if (m == WM_APP + 1) { if (g_tabFrom == (HWND)w) { TabsClear(); Redraw(false); } return 0; }  // the browser closed
+    return DefWindowProcW(h, m, w, l);
+}
+static void TabsApply() {
+    if (g_s.heliumTabs == (g_tabWnd != nullptr)) return;
+    if (g_tabWnd) {
+        if (g_tabFrom) PostMessageW(g_tabFrom, WM_CLOSE, 0, 0);
+        DestroyWindow(g_tabWnd);
+        g_tabWnd = nullptr;
+        TabsClear();
+        return;
+    }
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = TabWndProc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.lpszClassName = L"FrameShellTabs";
+    RegisterClassW(&wc);
+    g_tabWnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
 }
 
 static int HitTest(POINT p) {
@@ -18750,6 +18971,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
                         else ClickApp(g_apps[hit.idx], false);
                     }
+                } else if (hit.kind == K_TAB || hit.kind == K_TABX) {
+                    if (hit.idx < (int)g_tabs.size()) TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP, g_tabs[hit.idx].id);
+                } else if (hit.kind == K_TABNEW) {
+                    TabDo(2, 0);
                 } else if (hit.kind == K_FILE) {
                     if (hit.idx < (int)g_files.size()) {
                         const std::wstring& f = g_files[hit.idx];
@@ -18831,6 +19056,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 PCWSTR page = nullptr;
+                if (id >= 0 && (g_hits[id].kind == K_TAB || g_hits[id].kind == K_TABX || g_hits[id].kind == K_TABNEW)) return 0;
                 if (id >= 0 && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size()) {
                     g_menuKey = g_apps[g_hits[id].idx].key;
                     HidePanel();  // a second app's menu replaces the first instead of toggling it
@@ -18920,6 +19146,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 } else if (id >= 0 && g_hits[id].kind == K_BRI) {
                     int lv = Brightness(dir);
                     if (lv >= 0) ShowTip(g_hits[id].r, lv);
+                } else if (id >= 0 && g_tabMax > 0 && (g_hits[id].kind == K_TAB || g_hits[id].kind == K_TABX)) {  // more tabs than fit
+                    g_tabTo = std::clamp(g_tabTo - GET_WHEEL_DELTA_WPARAM(w) * .75f, 0.f, g_tabMax);
+                    Redraw(false);
                 } else if (g_s.wheelCycle) {
                     // Anywhere else on the bar (apps, clock, island, empty space): cycle windows, one step per notch (fine-grained wheels accumulate)
                     static int acc;
@@ -19181,7 +19410,7 @@ static void BuildStrip(Strip& st, int i, PCWSTR cls) {
 static void DropFonts() {
     g_lblW.clear();
     g_roomW.clear();
-    for (auto** f : {&g_glyphFmt, &g_clockFmt, &g_symFmt, &g_smallFmt, &g_panelFmt, &g_panelTitleFmt, &g_panelRightFmt, &g_panelSmallFmt, &g_nameFmt, &g_spotFmt, &g_spotSubFmt, &g_numFmt, &g_ckFmt[0], &g_ckFmt[1],
+    for (auto** f : {&g_glyphFmt, &g_clockFmt, &g_symFmt, &g_smallFmt, &g_tabFmt, &g_panelFmt, &g_panelTitleFmt, &g_panelRightFmt, &g_panelSmallFmt, &g_nameFmt, &g_spotFmt, &g_spotSubFmt, &g_numFmt, &g_ckFmt[0], &g_ckFmt[1],
                      &g_ckFmt[2], &g_dayFmt}) { Rel(*f); *f = nullptr; }
 }
 static void BuildStrips() {
@@ -19213,6 +19442,8 @@ static void BuildStrips() {
         make(L"Segoe UI Symbol", DWRITE_FONT_WEIGHT_NORMAL, 18, true, &g_symFmt);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 11, true, &g_smallFmt);
         g_smallFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);  // always one line: "24\xB0" once broke in two
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 12, false, &g_tabFmt);
+        g_tabFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 14, false, &g_panelFmt);
         make(g_font, DWRITE_FONT_WEIGHT_SEMI_BOLD, 16, false, &g_panelTitleFmt);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 13, false, &g_panelRightFmt);
@@ -19224,6 +19455,7 @@ static void BuildStrips() {
         IDWriteInlineObject* ellipsis = nullptr;
         if (SUCCEEDED(g_dw->CreateEllipsisTrimmingSign(g_nameFmt, &ellipsis))) {
             g_nameFmt->SetTrimming(&trim, ellipsis);
+            g_tabFmt->SetTrimming(&trim, ellipsis);
             ellipsis->Release();
         }
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 22, false, &g_spotFmt);
@@ -19307,6 +19539,7 @@ static DWORD WINAPI UiThread(void*) {
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_d2d);
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&g_dw);
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic));
+    TabsApply();
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = Proc;
@@ -19377,6 +19610,8 @@ static DWORD WINAPI UiThread(void*) {
     }
     CopilotApply(false);
     AltTabApply(false);
+    g_s.heliumTabs = false;
+    TabsApply();
     if (g_phase != PH_IDLE) PomoEnter(PH_IDLE);  // gives Do Not Disturb back
     StopMedia();
     StopWheelWorker();

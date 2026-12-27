@@ -315,6 +315,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: LocalSend button on the bar (opens LocalSend; shown when it is installed)
 - localSendStart: true
   $name: Start LocalSend with FrameShell, hidden in the tray
+- localSendInstall: true
+  $name: Install LocalSend if this PC does not have it (once, with winget; Windows may ask for permission)
 - musicPlayer: true
   $name: Music player (middle-click the play button for search, songs and music folders)
 - quickLook: true
@@ -9746,9 +9748,36 @@ static void LocalSendOpen() {
     if (exe.empty()) { ToastText(L"LocalSend is not installed. Click to get it.", L"https://localsend.org/download"); return; }
     ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
+// Not on this PC: winget gets it, once ever (after that it is the user's to remove). Switching the setting off and on tries again.
+static DWORD WINAPI LocalSendInstall(LPVOID p) {
+    std::wstring* cmd = (std::wstring*)p;
+    HANDLE proc = nullptr;
+    DWORD code = 1;
+    if (ShelfRun(*cmd, &proc, CREATE_NO_WINDOW)) {
+        WaitForSingleObject(proc, INFINITE);
+        GetExitCodeProcess(proc, &code);
+        CloseHandle(proc);
+    }
+    delete cmd;
+    if (code) { ToastText(L"LocalSend could not be installed. Click to get it.", L"https://localsend.org/download"); return code; }
+    ToastText(L"LocalSend is installed.");
+    if (HWND t = FindWindowExW(HWND_MESSAGE, nullptr, L"YasbSidebarTray", nullptr)) PostMessageW(t, WM_APP + 21, 0, 0);  // reload: its button appears
+    return 0;
+}
+static HANDLE LocalSendGet(const std::wstring& winget) {  // the installing thread, or nullptr: not wanted
+    if (!Wh_GetIntSetting(L"localSendInstall")) { Wh_SetStringValue(L"localSendTried", L""); return nullptr; }
+    WCHAR tried[4] = L"";
+    if (Wh_GetStringValue(L"localSendTried", tried, ARRAYSIZE(tried)) || (!Wh_GetIntSetting(L"localSendButton") && !Wh_GetIntSetting(L"localSendStart"))) return nullptr;
+    Wh_SetStringValue(L"localSendTried", L"1");
+    if (GetFileAttributesW(winget.c_str()) == INVALID_FILE_ATTRIBUTES) { ToastText(L"LocalSend is not installed. Click to get it.", L"https://localsend.org/download"); return nullptr; }
+    ToastText(L"Installing LocalSend, for sending files to your phone. Windows may ask for permission.");
+    return CreateThread(nullptr, 0, LocalSendInstall, new std::wstring(L"\"" + winget + L"\" install --id LocalSend.LocalSend --exact --source winget --silent --accept-source-agreements --accept-package-agreements"), 0, nullptr);
+}
 static void LocalSendLoad() {  // with the settings: is it installed, and once a run, start it
     const std::wstring exe = LocalSendExe();
     g_s.showSend = !exe.empty() && Wh_GetIntSetting(L"localSendButton") != 0;
+    if (WCHAR wg[MAX_PATH]; exe.empty() && ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget.exe", wg, MAX_PATH))
+        if (HANDLE t = LocalSendGet(wg)) CloseHandle(t);
     static bool started;
     if (started || exe.empty() || !Wh_GetIntSetting(L"localSendStart")) return;
     started = true;

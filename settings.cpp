@@ -128,6 +128,7 @@ static Field g_fields[] = {
     {L"dockBounce", L"Icons jump when clicked", T_CHK, nullptr, 0, 0},
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
+    {L"localSendInstall", L"Install LocalSend if this PC does not have it (once)", T_CHK, nullptr, 0, 11},
     {L"musicPlayer", L"Music player: middle-click play for search and songs", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
     {L"showDownloads", L"Search button: Downloads tab (your newest downloads)", T_CHK, nullptr, 0, 11},
@@ -1365,7 +1366,7 @@ struct Theme { PCWSTR name, about, set; };
 static const Theme kThemes[] = {
     {L"LiMaT favorite", L"Full setup",  // the maker's own: also the buttons, positions, gestures, switcher and widget; nothing private, no files or folders
      L"theme=custom;backgroundColor=#1E1E22;accentColor=#E8E8EA;textColor=#FFFFFF;barSide=top;barWidth=28;otherScreens=true;otherStyle=same;otherDots=true;"
-     L"otherApps=true;otherClock=true;frameWidth=0;cornerRadius=0;iconSize=18;iconStyle=macos;showCpu=false;showRam=false;showDisk=false;showTemp=true;"
+     L"otherApps=true;otherClock=true;frameWidth=7;cornerRadius=8;iconSize=18;iconStyle=macos;showCpu=false;showRam=false;showDisk=false;showTemp=true;"
      L"showWatt=true;hyprCpu=false;hyprRam=false;hyprBattery=false;hyprDisk=false;showNet=true;showWeather=false;dock=off;dockStyle=plank;dockSize=24;"
      L"dockSpacing=10;dockZoom=31;dockBounce=true;localSendButton=true;localSendStart=true;musicPlayer=true;quickLook=true;showDownloads=true;showShelf=true;"
      L"showLaunch=true;liveStyle=number;liveRate=1;netUnit=bytes;weatherUnit=c;gestOn=true;gestWin=true;gestSens=medium;g3Tap=middleclick;g3Left=switcher;"
@@ -1378,15 +1379,16 @@ static const Theme kThemes[] = {
      L"clockDateFormat=dd_mm;showMedia=true;showCaffeine=false;showMic=true;showVolume=true;showBrightness=true;showBluetooth=false;showWifi=true;"
      L"showBattery=true;hotCornerTopLeft=activities;hotCornerTopRight=meetings;hotCornerBottomLeft=start;hotCornerBottomRight=desktop;hotCornerDelayMs=150;"
      L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;windowFrame=true;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
-     L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=false;"
+     L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=true;"
      L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
      L"pomodoroDnd=false;showDoNotDisturb=false;showMeeting=false;meetingNotify=true;meetingLeadMin=10;soundTheme=soft;soundVolume=60;typeSound=true;"
      L"spotlightHotkey=true;activityIsland=true;activeCharge=true;activeDownload=true;activeCopy=true;activeMusic=true;activeTimer=true;wallpaperOn=true;"
      L"wallpaperMinutes=1440;wallpaperTransition=grow;wallpaperSpeed=medium;wallpaperShuffle=true;autoColors=true;vividText=true;glassEffect=clear;"
-     L"glassBlur=50;glassTint=30;glassEdge=20;cursorTrail=true;trailStyle=comet;trailLength=medium;settingsDark=false;lowResource=false;showBuddy=true;"
+     L"glassBlur=50;glassTint=30;glassEdge=20;cursorTrail=true;trailStyle=neon;trailLength=medium;settingsDark=false;lowResource=false;showBuddy=true;"
      L"buddyStyle=orb;buddyEffect=next;"
-     L"barLayout=workspaces:s,localsend:s,launch:s,search:s,apps:s,buddy:c,clock:c,meeting:c,privacy:c,media:c,visualizer:c,tray:e,temp:e,net:e,power:e,gaming:e,wallpaper:e,pomodoro:e,dnd:e,caffeine:e,cpu:e,ram:e,disk:e,bluetooth:e,wifi:e,volume:e,mic:e,brightness:e,battery:e,weather:e;"
-     L"combine=wifi,volume,battery,meeting,wallpaper,caffeine,dnd,cpu,ram,disk,mic,brightness,weather,pomodoro,gaming,bluetooth"},
+     L"barLayout=workspaces:s,localsend:s,launch:s,search:s,apps:s,buddy:c,clock:c,meeting:c,privacy:c,media:c,visualizer:c,tray:e,net:e,wallpaper:e,temp:e,power:e,battery:e,gaming:e,pomodoro:e,dnd:e,caffeine:e,cpu:e,ram:e,disk:e,bluetooth:e,wifi:e,volume:e,mic:e,brightness:e,weather:e;"
+     L"appClose=true;heliumTabs=true;"
+     L"combine=wifi,volume,battery,meeting,caffeine,dnd,cpu,ram,disk,mic,brightness,weather,pomodoro,gaming,bluetooth"},
     {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
     {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},

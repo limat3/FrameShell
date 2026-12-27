@@ -23,7 +23,7 @@ static const Opt kCorner[] = {
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
     {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
-    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}, {L"workspaces", L"Workspaces"}};
+    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"rewrite", L"Rewrite (AI writing)"}, {L"gaming", L"Gaming mode"}, {L"workspaces", L"Workspaces"}, {L"tile", L"Tile the open windows"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
@@ -44,7 +44,7 @@ static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5"
     {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
     {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
     {L"ocr", L"Screenshot and read its text"}, \
-    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}, {L"workspaces", L"Workspaces (saved sets of windows)"}
+    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}, {L"workspaces", L"Workspaces (saved sets of windows)"}, {L"tile", L"Tile the open windows, or put them back"}
 
 static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
 static const Opt kGest4[] = {GEST_COMMON, {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
@@ -229,6 +229,8 @@ static Field g_fields[] = {
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 14},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 14},
     {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 14},
+    {L"showTile", L"Tile button", T_CHK, nullptr, 0, 14},
+    {L"tileHotkey", L"Win+Ctrl+T tiles the open windows; again puts them back", T_CHK, nullptr, 0, 1},
     {L"showWorkspaces", L"Workspace dots (right-click them for saved workspaces)", T_CHK, nullptr, 0, 14},
     {L"workspaceHotkey", L"Win+Ctrl+W opens Workspaces", T_CHK, nullptr, 0, 2},
     {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
@@ -410,7 +412,7 @@ static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"au
 static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
-    L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
+    L"#APP WINDOWS", L"windowFrame", L"tileHotkey", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
@@ -501,9 +503,9 @@ static const LayName kLayNames[] = {  // the buttons first, in the bar's own ord
     {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
     {L"net", L"Network speed", L"showNet"}, {L"weather", L"Weather", L"showWeather"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
     {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
-    {L"visualizer", L"Music visualizer", L"showVisualizer"}, {L"privacy", L"Mic / camera dot", L"showPrivacy"},
+    {L"visualizer", L"Music visualizer", L"showVisualizer"}, {L"privacy", L"Mic / camera dot", L"showPrivacy"}, {L"tile", L"Tile windows", L"showTile"},
     {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
-static const int kLayButtons = 26;
+static const int kLayButtons = 27;
 static std::vector<std::pair<int, int>> g_lay;  // index into kLayNames and place, sorted by place: the bar read from start to end
 static int LayIdx(const std::wstring& n) {
     for (int i = 0; i < (int)ARRAYSIZE(kLayNames); i++) if (n == kLayNames[i].name) return i;
@@ -1342,7 +1344,7 @@ static const Theme kThemes[] = {
      L"showBattery=true;hotCornerTopLeft=activities;hotCornerTopRight=meetings;hotCornerBottomLeft=start;hotCornerBottomRight=desktop;hotCornerDelayMs=150;"
      L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;windowFrame=true;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
      L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=false;"
-     L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
+     L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;showTile=true;tileHotkey=true;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
      L"pomodoroDnd=false;showDoNotDisturb=false;showMeeting=false;meetingNotify=true;meetingLeadMin=10;soundTheme=soft;soundVolume=60;typeSound=true;"
      L"spotlightHotkey=true;activityIsland=true;activeCharge=true;activeDownload=true;activeCopy=true;activeMusic=true;activeTimer=true;wallpaperOn=true;"
      L"wallpaperMinutes=1440;wallpaperTransition=grow;wallpaperSpeed=medium;wallpaperShuffle=true;autoColors=true;vividText=true;glassEffect=clear;"

@@ -1,6 +1,7 @@
 {1, L"v2.1.16"},
 {2, L"New"},
 {3, L"A frame round each snapped app. Snap two, three or four apps side by side and each gets its own frame, with a slim gap in the bar's colour between them. A thin line in your accent colour shows the active one and glides to the next. The apps stay snapped, and the gaps close when you quit FrameShell or turn the frame off."},
+{3, L"Tile your windows with one press. Press Win+Ctrl+T or the new tile button: the active window takes the left half and up to three more stack on the right, each with its frame. Press again and they go back to where they were. You can also give it to a touchpad gesture or a screen corner. Hide or move the button on the Positions page."},
 {1, L"v2.1.15"},
 {2, L"New"},
 {3, L"A frame round the active window. A slim border in the bar's own colour or glass surrounds the window in front and glides to the next one. Where the window touches a solid bar or the frame it melts into it with curved joins. It steps aside while you drag a window. Settings, Bar, \"Frame round the active window\" turns it off."},

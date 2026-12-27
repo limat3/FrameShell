@@ -1441,6 +1441,8 @@ struct Strip {
     HBITMAP dib = nullptr, old = nullptr;
     ID2D1DCRenderTarget* rt = nullptr;
     const RECT* mon = nullptr;  // the screen it is on; null: the main one
+    float fade = 1;  // 0 while a full-screen program has the screen
+    bool in = true;  // where the fade is going
 };
 
 static ID2D1Brush* GlassBrush(Strip& st, ID2D1RenderTarget* rt, float op);  // null when the glass effect is off
@@ -4585,12 +4587,13 @@ static double NowMs() {
 }
 static volatile bool g_ovPump, g_swPump, g_wpkPump;  // the overview, the window switcher and the wallpaper picker want their next frame
 static volatile bool g_lqRun, g_spotRun, g_wfRun;  // the pop-up, the search box, the frame round the active window
+static volatile bool g_fadeRun;  // the bar and frame leave for a full-screen program, or come back
 static volatile bool g_animOn, g_slideRun, g_trailRun;  // what needs a frame each refresh: springs, the auto-hide slide, the cursor trail
-static double g_animLast, g_slideLast;
+static double g_animLast, g_slideLast, g_fadeLast;
 static HANDLE g_frameEv;
 static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
 static bool g_wBusy;  // the wallpaper is changing: the bar's colours and glass go with it
-static bool Moving() { return g_wBusy || g_lqRun || g_spotRun || g_wfRun || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
+static bool Moving() { return g_wBusy || g_lqRun || g_spotRun || g_wfRun || g_fadeRun || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
 static bool FramesOn() { return g_shown && g_animOn; }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
@@ -5024,6 +5027,16 @@ static void DrawIsland(ID2D1RenderTarget* rt, D2D1_RECT_F r, bool hz, Activity k
     }
 }
 
+static void PushStrip(Strip& st) {  // the drawn picture, to its place on the screen
+    const int W = st.rc.right - st.rc.left, H = st.rc.bottom - st.rc.top;
+    // Auto-hide slides the bar window off its edge
+    const int slide = st.edge == 0 ? (int)((1 - g_barT) * (g_s.barHz ? H : W) + 0.5f) : 0;
+    const int dx = st.side == 0 ? -slide : st.side == 2 ? slide : 0, dy = st.side == 1 ? -slide : st.side == 3 ? slide : 0;
+    POINT pos{st.rc.left + dx, st.rc.top + dy}, src{0, 0};
+    SIZE sz{W, H};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(g_stripA * st.fade * st.fade * (3 - 2 * st.fade) + .5f), AC_SRC_ALPHA};
+    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+}
 static void DrawStrip(Strip& st) {
     if (!StripOn(st)) return;
     const bool mini = st.mon != nullptr;  // another screen: only the dots, its apps and the clock
@@ -5899,13 +5912,7 @@ static void DrawStrip(Strip& st) {
     rt->SetTransform(D2D1::Matrix3x2F::Identity());
     if (FAILED(rt->EndDraw())) Wh_Log(L"EndDraw failed");
 
-    // Auto-hide slides the bar window off its edge
-    int slide = bar ? (int)((1 - g_barT) * (hz ? H : W) + 0.5f) : 0;
-    int dx = side == 0 ? -slide : side == 2 ? slide : 0, dy = side == 1 ? -slide : side == 3 ? slide : 0;
-    POINT pos{st.rc.left + dx, st.rc.top + dy}, src{0, 0};
-    SIZE sz{W, H};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, g_stripA, AC_SRC_ALPHA};
-    UpdateLayeredWindow(st.hwnd, nullptr, &pos, &sz, st.mdc, &src, 0, &bf, ULW_ALPHA);
+    PushStrip(st);
 }
 
 // ---------------------------------------------------------------- the other screens
@@ -12409,12 +12416,41 @@ static void Layout() {
     }
 }
 
+static void FadeStrips(Strip (&ss)[4], bool in) {
+    for (auto& s : ss) {
+        if (!s.hwnd) continue;
+        s.in = in;
+        if (!MotionOn()) s.fade = in;
+        const bool on = StripOn(s) && (in || s.fade > 0);
+        if (on) PushStrip(s);
+        ShowWindow(s.hwnd, on ? SW_SHOWNOACTIVATE : SW_HIDE);
+    }
+    if (!g_fadeRun) { g_fadeLast = NowMs(); g_fadeRun = true; }
+    FrameKick();
+}
+static void FadeStep() {  // one frame
+    const double now = NowMs();
+    const float dt = (float)std::clamp(now - g_fadeLast, 0., 50.);
+    g_fadeLast = now;
+    bool run = false;
+    auto step = [&](Strip& s) {
+        const float to = s.in;
+        if (!s.hwnd || s.fade == to) return;
+        s.fade = s.in ? std::min(1.f, s.fade + dt / 350) : std::max(0.f, s.fade - dt / 200);  // in milliseconds
+        if (StripOn(s)) PushStrip(s);
+        if (s.fade != to) run = true;
+        else if (!s.in) ShowWindow(s.hwnd, SW_HIDE);
+    };
+    for (auto& s : g_strips) step(s);
+    for (auto& m : g_more) for (auto& s : m->s) step(s);
+    g_fadeRun = run;
+}
 static void ShowAll(bool show) {
     if (show == g_shown) return;
     g_shown = show;
     WfSync();
     if (!show) HidePanel();
-    for (auto& s : g_strips) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
+    FadeStrips(g_strips, show);
     if (show) Redraw();
 }
 static void ShowMore(int full) {  // full: the other screen Windows reports a full-screen program on, or -1
@@ -12423,7 +12459,7 @@ static void ShowMore(int full) {  // full: the other screen Windows reports a fu
         const bool show = !m.cover && i != full;
         if (show == m.shown) continue;
         m.shown = show;
-        for (auto& s : m.s) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
+        FadeStrips(m.s, show);
         if (show) RedrawMore();
     }
 }
@@ -17230,6 +17266,45 @@ static void Tick() {
 }
 }  // namespace dk
 
+static bool FullSync() {  // full-screen apps and games hide the frame
+    // "Busy" alone is not enough: after Explorer restarts Windows can report it for a plain maximised window, which
+    // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.
+    QUERY_USER_NOTIFICATION_STATE qs;
+    const bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
+                      (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen())) ||
+                      FrontCoversScreen(true);
+    const int fs = full ? ScreenOf(GetForegroundWindow()) : -1;
+    ShowMore(fs);
+    ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
+    dk::full = full;
+    dk::Tick();
+    return full;
+}
+
+// The window in front is watched, so the bar leaves and returns together with a full-screen video, not at the next half-second refresh.
+static HWINEVENTHOOK g_fullFront, g_fullMove;
+static void CALLBACK FullEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG, DWORD, DWORD) {
+    const HWND f = GetForegroundWindow();
+    if (ev == EVENT_SYSTEM_FOREGROUND) {
+        static DWORD was;
+        DWORD pid = 0;
+        const DWORD tid = f ? GetWindowThreadProcessId(f, &pid) : 0;
+        if (tid != was || !g_fullMove) {
+            if (g_fullMove) UnhookWinEvent(g_fullMove);
+            was = tid;
+            g_fullMove = tid ? SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, FullEvent, pid, tid, WINEVENT_OUTOFCONTEXT) : nullptr;
+        }
+    } else if (h != f || obj != OBJID_WINDOW) return;
+    static bool full;
+    if (const bool now = FrontCoversScreen(true); now != full) { full = now; FullSync(); }
+}
+static void FullWatch(bool on) {
+    for (auto* k : {&g_fullFront, &g_fullMove}) if (*k) { UnhookWinEvent(*k); *k = nullptr; }
+    if (!on) return;
+    g_fullFront = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, FullEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
+    FullEvent(nullptr, EVENT_SYSTEM_FOREGROUND, nullptr, 0, 0, 0, 0);  // the one already there
+}
+
 // ---------------------------------------------------------------- the music player
 // Middle-clicking the play button on the bar opens a small panel: search your own music and click to play; when the list runs out,
 // similar songs follow by themselves. YouTube opens in the browser, which plays it in YouTube's own player.
@@ -18745,6 +18820,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_spotRun) SpotTick();
             if (g_wfRun) WfTick();
             if (g_slideRun) BarSlideStep();
+            if (g_fadeRun) FadeStep();
             const bool blend = g_wBusy && (g_acAnim || g_glassFade);
             if (blend) { TransitionStep(); if (g_wf.on) WfPaint(); }
             if (g_animOn) {
@@ -18784,19 +18860,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (w == ID_REFRESH) {
                 WfSync();
-                // Full-screen apps and games hide the frame
-                // "Busy" alone is not enough: after Explorer restarts Windows can report it for a plain maximised window, which
-                // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.
-                QUERY_USER_NOTIFICATION_STATE qs;
-                bool full = SUCCEEDED(SHQueryUserNotificationState(&qs)) &&
-                            (qs == QUNS_RUNNING_D3D_FULL_SCREEN || (qs == QUNS_BUSY && FrontCoversScreen())) ||
-                            FrontCoversScreen(true);
-                const int fs = full ? ScreenOf(GetForegroundWindow()) : -1;
-                ShowMore(fs);
-                ShowAll(!full || fs >= 0 || g_ov || (g_wHwnd && IsWindowVisible(g_wHwnd)));  // our own overview and wallpaper transition are full-screen too: they must not hide the bar
-                GameAuto(full);
-                dk::full = full;
-                dk::Tick();
+                GameAuto(FullSync());
                 RefreshApps();
                 ScanKick(g_tick);
                 ReadBattery(false);
@@ -18986,6 +19050,7 @@ static void BuildStrips() {
     }
     g_barT = g_barTarget = 1;
     g_shown = true;
+    for (auto& s : g_strips) { s.fade = 1; s.in = true; }
     g_apps.clear();
     RefreshApps();
     ReadAudio();
@@ -19005,6 +19070,7 @@ static void BuildStrips() {
     GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
     SetTimer(g_strips[0].hwnd, ID_HOT, 40, nullptr);
+    FullWatch(true);
 }
 
 static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and the space they reserve stay for the next BuildStrips; noTaskbar: Windows' own stays hidden
@@ -19019,6 +19085,7 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     HidePanel();
     LqEnd();
     WfEnd();
+    FullWatch(false);
     HideSpot();
     dk::Stop();
     g_ovFocus = nullptr;

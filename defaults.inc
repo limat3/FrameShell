@@ -152,6 +152,7 @@
 {L"otherClock", L"true"},
 {L"frameWidth", L"10"},
 {L"cornerRadius", L"18"},
+{L"windowFrame", L"true"},
 {L"iconSize", L"30"},
 {L"backgroundColor", L"#11111b"},
 {L"accentColor", L"#89b4fa"},

@@ -218,6 +218,7 @@ static Field g_fields[] = {
     {L"nameSpeed", L"App name morph speed", T_CMB, OPTS(kNameSpeed), 1},
     {L"accentButtons", L"Accent buttons behind the bar icons", T_CHK, nullptr, 0, 1},
     {L"overviewBackground", L"Overview backdrop", T_CMB, OPTS(kOverview), 1},
+    {L"windowFrame", L"Frame round the active window", T_CHK, nullptr, 0, 1},
     {L"wheelCycle", L"Wheel over the bar cycles windows", T_CHK, nullptr, 0, 4},
     {L"wheelSkipMinimized", L"Skip minimized windows", T_CHK, nullptr, 0, 4},
     {L"wheelWrapAround", L"Wrap around at the ends", T_CHK, nullptr, 0, 4},
@@ -287,7 +288,7 @@ static Field g_fields[] = {
     {L"settingsDark", L"Dark mode for this window (pure black)", T_CHK, nullptr, 0, 0},
     {L"checkUpdates", L"Check GitHub for updates at start", T_CHK, nullptr, 0, 9},
     {L"updateNow", L"Check for an update now", T_BTN, nullptr, 0, 9, 0, 0, L"Check now"},
-    {L"lowResource", L"Low resource mode: no cursor trail, sound bars or charging island", T_CHK, nullptr, 0, 9},
+    {L"lowResource", L"Low resource mode: no cursor trail, sound bars, window frame or charging island", T_CHK, nullptr, 0, 9},
     {L"restartNow", L"Restart FrameShell", T_BTN, nullptr, 0, 9, 0, 0, L"Restart"},
     {L"exportSettings", L"Save all my settings to a file (to back up or move to another PC)", T_BTN, nullptr, 0, 9, 0, 0, L"Export..."},
     {L"importSettings", L"Load settings from a file saved with Export", T_BTN, nullptr, 0, 9, 0, 0, L"Import..."},
@@ -409,7 +410,7 @@ static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"au
 static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
-    L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
+    L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
 static const PCWSTR kR4[] = {L"#OVER THE APPS", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
@@ -1339,7 +1340,7 @@ static const Theme kThemes[] = {
      L"squeezeBar=false;meetingPos=center;searchButton=icon;clock24h=false;clockAmPm=false;clockSeconds=false;clockShowDay=true;clockShowDate=true;"
      L"clockDateFormat=dd_mm;showMedia=true;showCaffeine=false;showMic=true;showVolume=true;showBrightness=true;showBluetooth=false;showWifi=true;"
      L"showBattery=true;hotCornerTopLeft=activities;hotCornerTopRight=meetings;hotCornerBottomLeft=start;hotCornerBottomRight=desktop;hotCornerDelayMs=150;"
-     L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
+     L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;windowFrame=true;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
      L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=false;"
      L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
      L"pomodoroDnd=false;showDoNotDisturb=false;showMeeting=false;meetingNotify=true;meetingLeadMin=10;soundTheme=soft;soundVolume=60;typeSound=true;"

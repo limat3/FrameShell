@@ -535,6 +535,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Top, right and bottom border thickness (px)
 - cornerRadius: 18
   $name: Inner corner radius (px)
+- windowFrame: true
+  $name: Frame round the active window (melts into the bar where they touch)
 - iconSize: 30
   $name: App icon size (px)
 - backgroundColor: "#11111b"
@@ -827,7 +829,7 @@ struct Settings {
     int soundTheme = 0, soundVolume = 60;  // 0 off, 1 soft, 2 glass, 3 retro
     bool typeSound = false, snippets = false;
     int dockSize = 40, dockGap = 8, dockZoom = 55;
-    bool dockBounce = true;
+    bool dockBounce = true, winFrame = true;
     bool dlOrg = false, dlSiteFirst = false, dlOther = true, spotQuiet = true, meetNotify = true, showMeet = true, showShelf = true, quickLook = true, showSend = false, dockPlank = false, showDownloads = true;
     int meetLead = 10;
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
@@ -1159,6 +1161,7 @@ static void LoadSettings() {
         g_s.dockGap = std::clamp((int)Wh_GetIntSetting(L"dockSpacing"), 0, 32);
         g_s.dockZoom = std::clamp((int)Wh_GetIntSetting(L"dockZoom"), 0, 100);
         g_s.dockBounce = Wh_GetIntSetting(L"dockBounce") != 0;
+        g_s.winFrame = Wh_GetIntSetting(L"windowFrame") != 0 && !Wh_GetIntSetting(L"lowResource");
         if (g_s.dock) g_s.barSide = 1;  // with a dock the bar is the top bar
         g_s.barRight = g_s.barSide == 2;
         g_s.barHz = g_s.barSide == 1 || g_s.barSide == 3;
@@ -4581,13 +4584,13 @@ static double NowMs() {
     return (double)c.QuadPart * f;
 }
 static volatile bool g_ovPump, g_swPump, g_wpkPump;  // the overview, the window switcher and the wallpaper picker want their next frame
-static volatile bool g_lqRun, g_spotRun;  // the pop-up, the search box
+static volatile bool g_lqRun, g_spotRun, g_wfRun;  // the pop-up, the search box, the frame round the active window
 static volatile bool g_animOn, g_slideRun, g_trailRun;  // what needs a frame each refresh: springs, the auto-hide slide, the cursor trail
 static double g_animLast, g_slideLast;
 static HANDLE g_frameEv;
 static void FrameKick() { if (g_frameEv) SetEvent(g_frameEv); }  // wakes the pump at once
 static bool g_wBusy;  // the wallpaper is changing: the bar's colours and glass go with it
-static bool Moving() { return g_wBusy || g_lqRun || g_spotRun || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
+static bool Moving() { return g_wBusy || g_lqRun || g_spotRun || g_wfRun || g_animOn || g_slideRun || g_trailRun || g_ovPump || g_swPump || g_wpkPump; }
 static bool FramesOn() { return g_shown && g_animOn; }  // the bar is being redrawn every refresh anyway
 
 static float TextWidth(IDWriteTextFormat* f, const std::wstring& s) {
@@ -11185,6 +11188,238 @@ static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {
     wb->Release();
 }
 
+// ---------------------------------------------------------------- the frame round the active window
+// A thin border of the bar's own material round the window in front. It glides to the next window, and where the window touches a solid bar
+// or the frame it melts into it with curved joins. Four narrow click-through windows right behind the app's window: its own corners and
+// edge cover the inner side, and only the strips are drawn. While the window is dragged or sized the border is away, so it never trails.
+// shortcut: FrameShell's own windows and maximised ones have none; there is no room round a maximised one.
+static struct WinFrame {
+    Strip s[4];           // left, top, right, bottom band
+    int cw[4]{}, ch[4]{}; // how big their buffers are
+    HWND target = nullptr;
+    bool on = false, drag = false;
+    RECT win{}, mon{};
+    float solid[4]{};     // where the bar or frame begins on each side
+    Anim e[4], j[4], grow;  // the window's edges; how far each side has joined; 0 away .. 1 there
+    float round = 8;      // the corner of Windows' own windows
+    double last = 0;
+    HWINEVENTHOOK sys = nullptr, obj = nullptr;
+    int seq = 0;          // the glass and colour it was painted with
+    D2D1_COLOR_F bg{};
+} g_wf;
+static const float kWfThick = 3, kWfJoin = 12;
+static const int kWfOut = 18, kWfIn = 14, kWfNear = 10;  // a band's reach outside and inside the window; how near counts as touching
+
+static void WfEnd() {
+    g_wfRun = false;
+    for (HWINEVENTHOOK* h : {&g_wf.sys, &g_wf.obj}) if (*h) { UnhookWinEvent(*h); *h = nullptr; }
+    for (auto& s : g_wf.s) { FreeBuffers(s); if (s.hwnd) DestroyWindow(s.hwnd); s.hwnd = nullptr; }
+    g_wf.target = nullptr;
+    g_wf.on = g_wf.drag = false;
+    g_wf.grow = Anim{};
+}
+static bool WfSolid(int side, const RECT& mon, float& at) {  // the inner edge of the bar or frame on that side of a screen
+    bool shown = EqualRect(&mon, &g_mon) && g_shown;
+    for (auto& m : g_more) if (EqualRect(&m->rc, &mon)) shown = m->shown && !m->cover;
+    const bool bar = side == g_s.barSide;
+    const int th = bar ? g_s.barWidth : g_s.frameWidth;
+    if (!shown || th <= 0 || (bar && (g_s.islands || g_s.hypr || g_s.autoHide || g_s.smartHide))) return false;
+    at = (float)(side == 0 ? mon.left + th : side == 1 ? mon.top + th : side == 2 ? mon.right - th : mon.bottom - th);
+    return true;
+}
+static bool WfTarget(HWND h, RECT& r, RECT& mon) {  // an app's normal window, and its visible bounds
+    if (!h || !IsWindowVisible(h) || IsIconic(h) || IsZoomed(h)) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    const LONG st = GetWindowLongW(h, GWL_STYLE);
+    if (pid == GetCurrentProcessId() || ((st & WS_CAPTION) != WS_CAPTION && !(st & WS_THICKFRAME))) return false;
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    MONITORINFO mi{sizeof(mi)};
+    if (cloaked || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+    if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r)))) return false;
+    mon = mi.rcMonitor;
+    const bool full = r.left <= mon.left && r.top <= mon.top && r.right >= mon.right && r.bottom >= mon.bottom;
+    return !full && r.right - r.left >= 100 && r.bottom - r.top >= 60;
+}
+static ID2D1Geometry* WfShape() {  // in screen pixels
+    const WinFrame& q = g_wf;
+    const float T = kWfThick * q.grow.x, R0 = q.round + T, K = .5523f;
+    float o[4], j[4];
+    for (int i = 0; i < 4; i++) {
+        j[i] = std::max(0.f, q.j[i].x) * std::clamp((30 - fabsf(q.e[i].x - q.solid[i])) / (30.f - kWfNear), 0.f, 1.f);  // it reaches over only when it is near
+        const float free = q.e[i].x + (i < 2 ? -T : T);
+        o[i] = free + (q.solid[i] - free) * std::min(j[i], 1.f);
+    }
+    ID2D1PathGeometry* g = nullptr;
+    ID2D1GeometrySink* k = nullptr;
+    if (FAILED(g_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&k))) { Rel(g); return nullptr; }
+    k->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+    static const int kC[4][2] = {{0, 1}, {2, 1}, {2, 3}, {0, 3}};  // clockwise from the top left: its vertical and its horizontal side
+    for (int c = 0; c < 4; c++) {
+        const int v = kC[c][0], h = kC[c][1];
+        // round when free, curved the other way where one side has joined, square between two joined sides
+        const float r = R0 * (1 - std::min(1.f, std::max(j[v], j[h]))) - kWfJoin * fabsf(j[h] - j[v]) * q.grow.x;
+        const float ix = v == 0 ? 1.f : -1.f, iy = h == 1 ? 1.f : -1.f, x = o[v], y = o[h];
+        const bool out = r < 0;
+        const D2D1_POINT_2F ph = D2D1::Point2F(x + ix * (out && j[h] < j[v] ? -r : r), y), pv = D2D1::Point2F(x, y + iy * (out && j[h] >= j[v] ? -r : r));
+        const D2D1_POINT_2F ch = D2D1::Point2F(ph.x + (x - ph.x) * K, y), cv = D2D1::Point2F(x, pv.y + (y - pv.y) * K);
+        const bool up = c == 0 || c == 2;  // this corner is entered from its vertical side
+        if (c == 0) k->BeginFigure(pv, D2D1_FIGURE_BEGIN_FILLED); else k->AddLine(up ? pv : ph);
+        k->AddBezier(up ? D2D1::BezierSegment(cv, ch, ph) : D2D1::BezierSegment(ch, cv, pv));
+    }
+    k->EndFigure(D2D1_FIGURE_END_CLOSED);
+    {   // the hole ends a pixel under the window
+        const float l = q.e[0].x + 1, t = q.e[1].x + 1, r = q.e[2].x - 1, b = q.e[3].x - 1, d = q.round - 1, m = d * (1 - K);
+        k->BeginFigure(D2D1::Point2F(l + d, t), D2D1_FIGURE_BEGIN_FILLED);
+        k->AddLine(D2D1::Point2F(r - d, t));
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r - m, t), D2D1::Point2F(r, t + m), D2D1::Point2F(r, t + d)));
+        k->AddLine(D2D1::Point2F(r, b - d));
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r, b - m), D2D1::Point2F(r - m, b), D2D1::Point2F(r - d, b)));
+        k->AddLine(D2D1::Point2F(l + d, b));
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(l + m, b), D2D1::Point2F(l, b - m), D2D1::Point2F(l, b - d)));
+        k->AddLine(D2D1::Point2F(l, t + d));
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(l, t + m), D2D1::Point2F(l + m, t), D2D1::Point2F(l + d, t)));
+        k->EndFigure(D2D1_FIGURE_END_CLOSED);
+    }
+    k->Close();
+    Rel(k);
+    return g;
+}
+static void WfPaint() {
+    WinFrame& q = g_wf;
+    if (!q.s[0].hwnd) return;
+    ID2D1Geometry* shape = q.grow.x > .01f ? WfShape() : nullptr;
+    const int l = (int)floorf(q.e[0].x), t = (int)floorf(q.e[1].x), r = (int)ceilf(q.e[2].x), b = (int)ceilf(q.e[3].x);
+    const RECT band[4] = {{l - kWfOut, t + kWfIn, l + kWfIn, b - kWfIn}, {l - kWfOut, t - kWfOut, r + kWfOut, t + kWfIn},
+                          {r - kWfIn, t + kWfIn, r + kWfOut, b - kWfIn}, {l - kWfOut, b - kWfIn, r + kWfOut, b + kWfOut}};
+    for (int i = 0; i < 4; i++) {
+        Strip& s = q.s[i];
+        RECT v;
+        if (!shape || !IntersectRect(&v, &band[i], &q.mon)) { ShowWindow(s.hwnd, SW_HIDE); continue; }  // nothing spills onto the next screen
+        const int W = v.right - v.left, H = v.bottom - v.top;
+        const bool grow = !s.rt || W > q.cw[i] || H > q.ch[i];
+        if (grow) { FreeBuffers(s); q.cw[i] = W + 64; q.ch[i] = H + 64; }
+        s.rc = {v.left, v.top, v.left + q.cw[i], v.top + q.ch[i]};
+        if (grow) CreateBuffers(s);
+        ID2D1TransformedGeometry* g = nullptr;
+        if (!s.rt || FAILED(g_d2d->CreateTransformedGeometry(shape, D2D1::Matrix3x2F::Translation((float)-v.left, (float)-v.top), &g))) continue;
+        const RECT all{0, 0, W, H};
+        s.rt->BindDC(s.mdc, &all);
+        s.rt->BeginDraw();
+        s.rt->Clear(D2D1::ColorF(0, 0));
+        if (ID2D1Brush* glass = GlassBrush(s, s.rt, g_s.barOpacity / 100.f)) {
+            if (ID2D1Brush* old = GlassPrev(s.rt)) s.rt->FillGeometry(g, old);
+            s.rt->FillGeometry(g, glass);
+        } else {
+            ID2D1SolidColorBrush* bg = nullptr;
+            s.rt->CreateSolidColorBrush(Alpha(g_s.bg, g_s.barOpacity / 100.f), &bg);
+            if (bg) s.rt->FillGeometry(g, bg);
+            Rel(bg);
+        }
+        s.rt->EndDraw();
+        Rel(g);
+        POINT pos{v.left, v.top}, src{0, 0};
+        SIZE sz{W, H};
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * std::clamp(q.grow.x, 0.f, 1.f)), AC_SRC_ALPHA};
+        UpdateLayeredWindow(s.hwnd, nullptr, &pos, &sz, s.mdc, &src, 0, &bf, ULW_ALPHA);
+        if (!IsWindowVisible(s.hwnd)) ShowWindow(s.hwnd, SW_SHOWNOACTIVATE);
+    }
+    Rel(shape);
+    q.seq = g_glassSeq;
+    q.bg = g_s.bg;
+}
+static void WfKick() {
+    if (!g_wfRun) g_wf.last = NowMs();
+    g_wfRun = true;
+    FrameKick();
+}
+static void WfTick(float dt) {  // one frame
+    WinFrame& q = g_wf;
+    bool on = SpringStep(q.grow.x, q.grow.v, q.grow.t, dt, q.on ? M_OPEN : M_SHUT, .01f);
+    for (auto& a : q.e) on |= SpringAnim(a, dt);
+    for (auto& a : q.j) on |= SpringStep(a.x, a.v, a.t, dt, M_OPEN, .01f);
+    g_wfRun = on;
+    WfPaint();
+}
+static void WfTick() {
+    const double now = NowMs();
+    const float dt = (float)std::clamp((now - g_wf.last) / 1000., 0., .05);
+    g_wf.last = now;
+    WfTick(dt);
+}
+static void WfSync();
+static void CALLBACK WfEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG, DWORD, DWORD) {
+    if (ev >= EVENT_OBJECT_CREATE) {  // from the target's own thread
+        if (h != g_wf.target || obj != OBJID_WINDOW) return;
+        if (ev == EVENT_OBJECT_LOCATIONCHANGE) {
+            RECT r;
+            if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || EqualRect(&r, &g_wf.win)) return;
+            if ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) g_wf.drag = true;
+        } else if (ev != EVENT_OBJECT_DESTROY && ev != EVENT_OBJECT_HIDE && ev != EVENT_OBJECT_SHOW) return;
+    } else if (ev == EVENT_SYSTEM_MOVESIZEEND) g_wf.drag = false;
+    else if (ev != EVENT_SYSTEM_FOREGROUND && ev != EVENT_SYSTEM_MINIMIZESTART && ev != EVENT_SYSTEM_MINIMIZEEND) return;
+    WfSync();
+}
+static void WfAim(HWND h, bool ok, const RECT& r, const RECT& mon) {  // round this window, or away
+    WinFrame& q = g_wf;
+    const LONG side[4] = {r.left, r.top, r.right, r.bottom};
+    if (!ok || q.drag) {
+        if (ok && h == q.target) { q.win = r; for (int i = 0; i < 4; i++) q.e[i] = {(float)side[i], 0, (float)side[i], true}; }  // stays with it while it fades
+        if (!q.on && !q.grow.x) return;
+        q.on = false;
+        q.grow.t = 0;
+        WfKick();
+        return;
+    }
+    if (!q.s[0].hwnd)
+        for (auto& s : q.s) {
+            s.edge = 7;
+            s.mon = &q.mon;
+            s.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        }
+    const bool snap = !q.on && q.grow.x < .05f || !EqualRect(&mon, &q.mon), moved = h != q.target || !EqualRect(&r, &q.win);
+    if (GetWindow(h, GW_HWNDNEXT) != q.s[0].hwnd) {  // right behind it
+        HWND after = h;
+        for (auto& s : q.s) { SetWindowPos(s.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING); after = s.hwnd; }
+    }
+    bool turn = snap || moved || !q.on;
+    q.win = r;
+    q.mon = mon;
+    q.target = h;
+    q.round = 8 * GetDpiForWindow(h) / 96.f;
+    if (snap) { q.grow = {0, 0, 1, true}; for (auto& a : q.e) a = Anim{}; for (auto& a : q.j) a = {0, 0, 0, true}; }
+    for (int i = 0; i < 4; i++) {
+        Track(q.e[i], (float)side[i]);
+        float at = q.solid[i];
+        const float gap = WfSolid(i, mon, at) ? (i < 2 ? side[i] - at : at - side[i]) : 1e9f;
+        const float j = gap > -3 && gap <= kWfNear ? 1.f : 0.f;
+        if (j) q.solid[i] = at;
+        turn |= j != q.j[i].t;
+        q.j[i].t = j;
+    }
+    q.on = true;
+    q.grow.t = 1;
+    if (turn) WfKick();
+}
+static void WfSync() {  // on every change of the window in front, and twice a second for what Windows does not announce
+    WinFrame& q = g_wf;
+    if (!g_s.winFrame || !g_strips[0].hwnd) { if (q.sys) WfEnd(); return; }
+    if (!q.sys) q.sys = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, WfEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    if (q.drag && !((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000)) q.drag = false;  // moved by the program itself: no end is announced
+    RECT r{}, mon{};
+    const HWND h = GetForegroundWindow(), was = q.target;
+    const bool ok = WfTarget(h, r, mon);
+    WfAim(h, ok, r, mon);
+    if (q.target != was || !q.obj) {
+        if (q.obj) UnhookWinEvent(q.obj);
+        DWORD pid = 0;
+        const DWORD tid = q.target ? GetWindowThreadProcessId(q.target, &pid) : 0;
+        q.obj = tid ? SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, nullptr, WfEvent, pid, tid, WINEVENT_OUTOFCONTEXT) : nullptr;
+    }
+    if (q.on && !g_wfRun && (q.seq != g_glassSeq || memcmp(&q.bg, &g_s.bg, sizeof(q.bg)))) WfPaint();  // other colours
+}
+
 static bool g_ovNoMinAnim;  // the system's restore zoom is off while the overview hands a minimized window back
 static void OvMinAnim(bool on) {
     ANIMATIONINFO ai{sizeof(ai), on ? 1 : 0};
@@ -12177,6 +12412,7 @@ static void Layout() {
 static void ShowAll(bool show) {
     if (show == g_shown) return;
     g_shown = show;
+    WfSync();
     if (!show) HidePanel();
     for (auto& s : g_strips) ShowWindow(s.hwnd, show && StripOn(s) ? SW_SHOWNOACTIVATE : SW_HIDE);
     if (show) Redraw();
@@ -18507,9 +18743,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_wpkPump) { g_wpkPump = false; if (g_wpk) WpkTick(); }
             if (g_lqRun) LqTick();
             if (g_spotRun) SpotTick();
+            if (g_wfRun) WfTick();
             if (g_slideRun) BarSlideStep();
             const bool blend = g_wBusy && (g_acAnim || g_glassFade);
-            if (blend) TransitionStep();
+            if (blend) { TransitionStep(); if (g_wf.on) WfPaint(); }
             if (g_animOn) {
                 const double now = NowMs();
                 const float dt = (float)std::clamp((now - g_animLast) / 1000.0, 0.0, 0.05);
@@ -18546,6 +18783,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             if (w == ID_REFRESH) {
+                WfSync();
                 // Full-screen apps and games hide the frame
                 // "Busy" alone is not enough: after Explorer restarts Windows can report it for a plain maximised window, which
                 // hid the bar for good. Busy counts only when the front window really covers the screen without a title bar.
@@ -18780,6 +19018,7 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     if (!noTaskbar) HideTaskbars(false);
     HidePanel();
     LqEnd();
+    WfEnd();
     HideSpot();
     dk::Stop();
     g_ovFocus = nullptr;

@@ -225,9 +225,10 @@ static Field g_fields[] = {
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
     {L"wheelBrowsers", L"Browser exes", T_TXT, nullptr, 0, 4},
-    {L"appClose", L"Point at an app for its name and an X (middle click closes all its windows)", T_CHK, nullptr, 0, 4},
-    {L"heliumTabs", L"Helium's tabs on the bar, each with an X", T_CHK, nullptr, 0, 4},
-    {L"heliumSetup", L"Add the small extension to Helium (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Show me how"},
+    {L"appClose", L"Point at an app: its icon becomes an X that closes it (middle click: all its windows)", T_CHK, nullptr, 0, 4},
+    {L"heliumTabs", L"Your browser's tabs on the bar, each with an X", T_CHK, nullptr, 0, 4},
+    {L"heliumSetup", L"Add the small extension to Helium or Chrome (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Helium"},
+    {L"edgeSetup", L"Add the small extension to Edge (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Edge"},
     {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 14},
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 14},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 14},
@@ -414,7 +415,7 @@ static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS",
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
-static const PCWSTR kR4[] = {L"#OVER THE APPS", L"appClose", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers", L"#HELIUM BROWSER", L"heliumTabs", L"heliumSetup",
+static const PCWSTR kR4[] = {L"#OVER THE APPS", L"appClose", L"wheelCycle", L"wheelSkipMinimized", L"wheelWrapAround", L"wheelReverse", L"#BROWSERS", L"wheelBrowserTabs", L"wheelBrowsers", L"#BROWSER TABS ON THE BAR", L"heliumTabs", L"heliumSetup", L"edgeSetup",
     L"#HOT CORNERS", L"hotCornerTopLeft", L"hotCornerTopRight", L"hotCornerBottomLeft", L"hotCornerBottomRight", L"hotCornerDelayMs"};
 static const PCWSTR kR5[] = {L"#SPOTLIGHT", L"spotlightEngine", L"spotlightHotkey", L"spotlightEverything", L"spotlightHideSystem", L"setupIndex", L"removeIndex",
     L"#SHELF AND QUICK LOOK", L"showShelf", L"showDownloads", L"quickLook", L"#DOWNLOADS", L"organiseDownloads", L"downloadsLayout", L"downloadsOther", L"downloadsFolder"};
@@ -1191,10 +1192,21 @@ static void EditSnippets() {
 }
 
 // The running sidebar writes the extension when the setting is saved; here only the steps, with the folder's path ready to paste
-static void HeliumSteps(HWND owner) {
+static void TabSteps(HWND owner, bool edge) {
     const std::wstring dir = ShimData(L"Helium tabs");
     if (GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(owner, L"First turn on \"Helium's tabs on the bar\" and save, with FrameShell running. Then click here again.", L"Helium tabs", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(owner, L"First turn on \"Your browser's tabs on the bar\" and save, with FrameShell running. Then click here again.", L"Browser tabs", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (const std::wstring id = edge ? L"" FS_TAB_EDGE : L"" FS_TAB_CHROME; !id.empty()) {  // in the store: one click on Add there
+        const std::wstring url = (edge ? L"https://microsoftedge.microsoft.com/addons/detail/" : L"https://chromewebstore.google.com/detail/") + id;
+        std::wstring exe = L"msedge.exe";
+        if (!edge) {
+            exe = L"chrome.exe";
+            for (PCWSTR p : {L"%ProgramFiles%\\imput\\Helium\\Application\\chrome.exe", L"%LOCALAPPDATA%\\imput\\Helium\\Application\\chrome.exe"})
+                if (WCHAR b[MAX_PATH]; ExpandEnvironmentStringsW(p, b, MAX_PATH) && GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES) { exe = b; break; }
+        }
+        if ((INT_PTR)ShellExecuteW(owner, nullptr, exe.c_str(), url.c_str(), nullptr, SW_SHOWNORMAL) <= 32) ShellExecuteW(owner, nullptr, url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
     if (OpenClipboard(owner)) {
@@ -1207,9 +1219,9 @@ static void HeliumSteps(HWND owner) {
         }
         CloseClipboard();
     }
-    MessageBoxW(owner, (L"1.  In Helium, open  chrome://extensions\n2.  Turn on \"Developer mode\".\n3.  Click \"Load unpacked\", paste this folder (it is already copied) and choose it:\n\n" + dir +
-                        L"\n\nThe tabs then appear beside Helium's icon.\n\nTo hide Helium's own tabs: Helium's settings, Appearance, turn on \"Frameless mode\" and turn off \"Always show the sidebar\".\n\n"
-                        L"The extension passes tab titles and icons to FrameShell on this PC, and nowhere else.").c_str(), L"Helium tabs", MB_OK);
+    MessageBoxW(owner, ((edge ? L"1.  In Edge, open  edge://extensions\n2." : L"1.  In Helium (or Chrome), open  chrome://extensions\n2.") + std::wstring(L"  Turn on \"Developer mode\".\n3.  Click \"Load unpacked\", paste this folder (it is already copied) and choose it:\n\n") + dir +
+                        L"\n\nThe tabs then appear beside the browser's icon.\n\n" + (edge ? L"" : L"To hide Helium's own tabs: Helium's settings, Appearance, turn on \"Frameless mode\" and turn off \"Always show the sidebar\".\n\n") +
+                        L"The extension passes tab titles and icons to FrameShell on this PC, and nowhere else.").c_str(), L"Browser tabs", MB_OK);
 }
 
 static void TellSidebar(UINT msg) {
@@ -1988,7 +2000,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     else if (!wcscmp(f.key, L"importSettings")) ExportImport(h, true);
                     else if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
                     else if (!wcscmp(f.key, L"editSnippets")) EditSnippets();
-                    else if (!wcscmp(f.key, L"heliumSetup")) HeliumSteps(h);
+                    else if (!wcscmp(f.key, L"heliumSetup") || !wcscmp(f.key, L"edgeSetup")) TabSteps(h, f.key[0] == L'e');
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);

@@ -593,7 +593,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
   $name: Wheel - browser executables (comma separated)
 - appClose: true
-  $name: Point at an app on the bar for its name and an X (the X closes its front window, a middle click all of them)
+  $name: Point at an app on the bar and its icon becomes an X (a click closes its front window, a middle click all of them)
 - heliumTabs: false
   $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
@@ -1023,7 +1023,7 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW, K_APPX };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
@@ -1500,8 +1500,10 @@ static std::vector<App> g_apps;
 static std::vector<std::wstring> g_order;           // stable order of running, unpinned apps
 static std::map<std::wstring, ID2D1Bitmap*> g_bmp;  // icon cache of the left strip's render target
 struct Tab { int id; bool on; int icon; std::wstring title; };
-static std::vector<Tab> g_tabs;                 // the tabs of Helium's front window
-static std::map<int, std::vector<BYTE>> g_tabPng;  // their site icons, by the extension's number
+struct TabFeed { std::wstring exe, key; std::vector<Tab> tabs; std::map<int, std::vector<BYTE>> png; };  // key: its icon on the bar, png: site icons by the extension's number
+static std::map<HWND, TabFeed> g_feeds;         // what each browser (or profile) sent, by its messenger's window
+static HWND g_tabFrom;                          // the one the bar shows: the last in front
+static std::vector<Tab> g_tabs;                 // its front window's tabs
 static std::map<int, ID2D1Bitmap*> g_tabBmp;       // and drawn, for the bar's render target
 static std::map<std::wstring, D2D1_COLOR_F> g_iconCol;  // the main colour of each cached icon, by the same key
 static std::map<std::wstring, ID2D1Bitmap*> g_panelBmp;  // icons shown in flyout rows (tray apps)
@@ -3287,11 +3289,16 @@ static void StopWheelWorker() {
     g_worker = nullptr;
 }
 
-static bool IsHelium(const App& a) { return !a.pwa && Lower(a.exe).find(L"\\helium\\") != std::wstring::npos; }
+static bool IsTabApp(const App& a) {  // the browser whose tabs the bar shows
+    auto f = g_feeds.find(g_tabFrom);
+    if (a.pwa || f == g_feeds.end()) return false;
+    return f->second.key.empty() ? !f->second.exe.empty() && Lower(a.exe) == f->second.exe : a.key == f->second.key;
+}
 static ID2D1Bitmap* TabBitmap(ID2D1RenderTarget* rt, int icon) {
     if (auto it = g_tabBmp.find(icon); it != g_tabBmp.end()) return it->second;
-    auto png = g_tabPng.find(icon);
-    if (png == g_tabPng.end()) return nullptr;
+    auto& all = g_feeds[g_tabFrom].png;
+    auto png = all.find(icon);
+    if (png == all.end()) return nullptr;
     IWICStream* st = nullptr;
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
@@ -4603,9 +4610,11 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
 struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
 static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
-struct AppOpen { Anim len; bool open; std::wstring name; float w; };
-static std::map<std::wstring, AppOpen> g_ap;  // the apps the pointer rested on: the room of the name and the x after the icon
-static POINT g_apFrom;                        // where the pointer was when the last one opened
+struct AppOpen { Anim len, x; bool open; std::wstring name; float w; };  // the room of the name after the icon; how far the icon is an x, in percent
+static std::map<std::wstring, AppOpen> g_ap;  // the apps the pointer was on
+static std::wstring g_shutKey;                // the app a click closed, until the pointer moves: whatever slides under it then is no x yet
+static POINT g_shutAt;
+static ULONGLONG g_shutT;
 static std::wstring g_pillKey;                // the app the highlight is on, and how far the open ones before it push it
 static float g_pillOff;
 static Anim g_pillY, g_pillOp;             // the highlight pill under the active app
@@ -4684,7 +4693,7 @@ static bool StepAnims(float dt) {
     bool moving = false;
     for (auto& [key, a] : g_ay) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_ayGap) moving |= SpringAnim(a, dt);
-    for (auto& [key, a] : g_ap) moving |= SpringAnim(a.len, dt);
+    for (auto& [key, a] : g_ap) moving |= SpringAnim(a.len, dt) | SpringAnim(a.x, dt, M_MOVE);
     moving |= SpringAnim(g_pillY, dt);
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_deskA, dt);
@@ -4701,7 +4710,7 @@ static bool AnimsUnsettled() {
     auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
     for (auto& [key, a] : g_ay) if (un(a)) return true;
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
-    for (auto& [key, a] : g_ap) if (un(a.len)) return true;
+    for (auto& [key, a] : g_ap) if (un(a.len) || un(a.x)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
     if (un(g_visLen) || un(g_tabLen) || un(g_tabAt)) return true;
@@ -5372,14 +5381,14 @@ static void DrawStrip(Strip& st) {
         int ai = -1;  // the active app: its name opens a gap after its icon
         const bool docked = g_s.dock && !mini;  // the apps are in the dock, not here
         for (size_t i = 0; !docked && i < g_apps.size() && i < 256; i++) if (g_apps[i].active) { ai = (int)i; break; }
-        // Helium's tabs open right after its icon (after the last app when it is not on this bar) and take the place of its name
+        // The browser's tabs open right after its icon (after the last app when it is not on this bar) and take the place of its name
         const bool tabs = !mini && !noApps && g_s.heliumTabs && !g_tabs.empty();
         int ti = -1;
         if (!docked && !mini) {
             ti = (int)std::min<size_t>(g_apps.size(), 256) - 1;
-            for (int i = 0; i <= ti; i++) if (IsHelium(g_apps[i])) ti = i;
+            for (int i = 0; i <= ti; i++) if (IsTabApp(g_apps[i])) ti = i;
         }
-        const bool tabName = tabs && ai >= 0 && ai == ti && IsHelium(g_apps[ai]);
+        const bool tabName = tabs && ai >= 0 && ai == ti && IsTabApp(g_apps[ai]);
         if (ai >= 0 && !tabName && g_fgName != g_nameCur && g_nameFmt) {
             g_namePrev = g_nameCur;
             g_namePrevW = g_nameW;
@@ -5394,15 +5403,13 @@ static void DrawStrip(Strip& st) {
         int gi = ai;
         if (gi < 0 && extra > 0.5f)
             for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == g_gapKey) { gi = (int)i; break; }
-        // An app the pointer rests on opens: the active one, whose name shows already, by an x; any other by its name and an x
-        const float xRoom = 22;
+        // An app the pointer rests on opens by its name; the active one shows it already
         float open[256], pre[257] = {0};  // and what the ones before an app add up to
         for (size_t i = 0; i < 256; i++) {
             open[i] = 0;
             if (i < g_apps.size() && !docked)
                 if (auto it = g_ap.find(g_apps[i].key); it != g_ap.end())
-                    open[i] = std::max(0.f, Track(it->second.len, !it->second.open || !g_s.appClose || g_apps[i].wins.empty() || (tabs && (int)i == ti && IsHelium(g_apps[i])) ? 0.f
-                                                                  : ((int)i == ai ? 0.f : it->second.w + 14) + xRoom));
+                    open[i] = std::max(0.f, Track(it->second.len, !it->second.open || !g_s.appClose || (int)i == ai || g_apps[i].wins.empty() || (tabs && (int)i == ti && IsTabApp(g_apps[i])) ? 0.f : it->second.w + 16));
             pre[i + 1] = pre[i] + open[i];
         }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
@@ -5913,36 +5920,43 @@ static void DrawStrip(Strip& st) {
             const float slot = (float)i * (item + gap), after = gi >= 0 && (int)i > gi ? 1.f : 0.f;
             float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra + pushed((int)i);
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-            const float named = y0 + item + ((int)i == gi ? extra : 0.f), end = named + open[i], xs = std::min(item - 8, 16.f), xm = end - 4 - xs / 2;
-            const int xid = AddHit(open[i] > xs ? Rc(xm - xs / 2 - 1, cx - item / 2, xm + xs / 2 + 1, cx + item / 2) : D2D1::RectF(0, 0, 0, 0), K_APPX, (int)i);  // always there, so the numbers of the others stay
-            const D2D1_RECT_F all = Rc(y0, cx - item / 2, open[i] > 1 ? end : y0 + item, cx + item / 2);
+            const float named = y0 + item + ((int)i == gi ? extra : 0.f), end = named + open[i];
+            const D2D1_RECT_F all = Rc(y0, cx - item / 2, open[i] > 1 || (int)i == gi ? end : y0 + item, cx + item / 2);
             int id = AddHit(all, K_APP, (int)i);
             at(y0, y0 + item + open[i]);
             if (!a.active && (g_hover == id || open[i] > 1)) Tint(rt, all, g_s.text, 0.12f, open[i] > 1 ? item / 2 : 12);
-            if (open[i] > 4) {
-                rt->PushAxisAlignedClip(Rc(named, cx - item / 2, end, cx + item / 2), D2D1_ANTIALIAS_MODE_ALIASED);
+            if (open[i] > 4 && g_nameFmt) {
                 const AppOpen& o = g_ap[a.key];
-                if (const float in = std::clamp((open[i] - xRoom) / (o.w + 14), 0.f, 1.f); !a.active && in > 0 && g_nameFmt) {
-                    const D2D1_POINT_2F c = Pt(named + (o.w + 14) / 2, cx);
-                    if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, c) * D2D1::Matrix3x2F::Translation(ox, oy));  // as the active app's name
-                    tx->SetOpacity(in);
-                    Text(rt, g_nameFmt, o.name.c_str(), D2D1::RectF(c.x - (o.w + 14) / 2, c.y - 16, c.x + (o.w + 14) / 2, c.y + 16), tx);
-                    if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
-                }
-                const D2D1_POINT_2F c = Pt(xm, cx);
-                const float q = xs * .22f;
-                if (g_hover == xid) Tint(rt, D2D1::RectF(c.x - xs / 2, c.y - xs / 2, c.x + xs / 2, c.y + xs / 2), g_s.text, .22f, xs / 2);
-                tx->SetOpacity(std::min(1.f, open[i] / xRoom));
-                rt->DrawLine(D2D1::Point2F(c.x - q, c.y - q), D2D1::Point2F(c.x + q, c.y + q), tx, 1.3f);
-                rt->DrawLine(D2D1::Point2F(c.x - q, c.y + q), D2D1::Point2F(c.x + q, c.y - q), tx, 1.3f);
+                const D2D1_POINT_2F c = Pt(named + (o.w + 14) / 2, cx);
+                rt->PushAxisAlignedClip(Rc(named, cx - item / 2, end, cx + item / 2), D2D1_ANTIALIAS_MODE_ALIASED);
+                if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Rotation(-90, c) * D2D1::Matrix3x2F::Translation(ox, oy));  // as the active app's name
+                tx->SetOpacity(std::min(1.f, open[i] / (o.w + 16)));
+                Text(rt, g_nameFmt, o.name.c_str(), D2D1::RectF(c.x - (o.w + 14) / 2, c.y - 16, c.x + (o.w + 14) / 2, c.y + 16), tx);
                 tx->SetOpacity(1);
+                if (!hz) rt->SetTransform(D2D1::Matrix3x2F::Translation(ox, oy));
                 rt->PopAxisAlignedClip();
+            }
+            // Under the pointer the icon shrinks away while an x turns out of its middle. A browser whose tabs show has an x on each of those.
+            float x = 0;
+            if (const bool on = g_hover == id && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)) && (g_shutKey.empty() || g_shutKey == a.key); on || g_ap.count(a.key)) {
+                Anim& t = g_ap[a.key].x;
+                t.init = true;  // from the icon
+                x = std::clamp(Track(t, on ? 100.f : 0.f) / 100, 0.f, 1.f);
+            }
+            if (x > .01f) {
+                const D2D1_POINT_2F c = Pt(y0 + 5 + isz / 2, cx);
+                const float q = isz * .32f * (.4f + .6f * x), th = (1 - x) * -1.57f + .785f, u = q * 1.414f * cosf(th), v = q * 1.414f * sinf(th);
+                tx->SetOpacity(x);
+                rt->DrawLine(D2D1::Point2F(c.x - u, c.y - v), D2D1::Point2F(c.x + u, c.y + v), tx, 2.2f);
+                rt->DrawLine(D2D1::Point2F(c.x + v, c.y - u), D2D1::Point2F(c.x - v, c.y + u), tx, 2.2f);
+                tx->SetOpacity(1);
             }
             if (ID2D1Bitmap* bmp = IconBitmap(rt, a)) {
                 float op = a.wins.empty() ? 0.75f : a.minimized ? 0.4f : 1.f;
-                rt->DrawBitmap(bmp, Rc(y0 + 5, cx - isz / 2, y0 + 5 + isz, cx + isz / 2), op);
+                const float in = isz * .3f * x;
+                if (x < 1) rt->DrawBitmap(bmp, Rc(y0 + 5 + in, cx - isz / 2 + in, y0 + 5 + isz - in, cx + isz / 2 - in), op * (1 - x));
             }
-            if (!a.profile.empty()) {  // a profile badge: a coloured disc with the profile's initial, at the icon's corner
+            if (!a.profile.empty() && x < .5f) {  // a profile badge: a coloured disc with the profile's initial, at the icon's corner
                 static const UINT kCols[] = {0xf38ba8, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0xcba6f7};
                 UINT hsh = 0;
                 for (WCHAR c : a.profDir) hsh = hsh * 31 + c;
@@ -15111,29 +15125,31 @@ static void Reload() {
     if (soft) MorphGo();
 }
 
-// ---- Helium's tabs: what the extension sends (through a second frameshell.exe that the browser starts, see helium.inc), and the clicks back
-static HWND g_tabWnd, g_tabFrom;
-static HWND HeliumWin() {
-    for (auto& a : g_apps) if (IsHelium(a) && !a.wins.empty()) return a.wins[0];
-    for (auto& m : g_more) for (auto& a : m->b.apps) if (IsHelium(a) && !a.wins.empty()) return a.wins[0];
+// ---- A browser's tabs: what the extension sends (through a second frameshell.exe that the browser starts, see helium.inc), and the clicks back
+static HWND g_tabWnd;
+static HWND TabAppWin() {
+    for (auto& a : g_apps) if (IsTabApp(a) && !a.wins.empty()) return a.wins[0];
+    for (auto& m : g_more) for (auto& a : m->b.apps) if (IsTabApp(a) && !a.wins.empty()) return a.wins[0];
     return nullptr;
 }
 static void TabDo(int what, int id) {  // 0 show it, 1 close it, 2 a new one
     if (!g_tabFrom) return;
     PostMessageW(g_tabFrom, WM_APP, what, id);
-    if (what != 1) if (HWND h = HeliumWin()) FocusSoon(h);
+    if (what != 1) if (HWND h = TabAppWin()) FocusSoon(h);
 }
-static void TabsClear() {
-    g_tabFrom = nullptr;
-    g_tabs.clear();
-    g_tabPng.clear();
+static void TabShow(HWND from) {  // this browser's tabs from now on; nullptr: any other that has some
+    std::erase_if(g_feeds, [](auto& f) { return !IsWindow(f.first); });
+    if (!from) for (auto& [h, f] : g_feeds) if (!f.tabs.empty()) from = h;
+    g_tabFrom = from;
+    g_tabs = from ? g_feeds[from].tabs : std::vector<Tab>{};
     for (auto& [k, b] : g_tabBmp) Rel(b);
     g_tabBmp.clear();
     g_tabX.clear();
     g_tabW.clear();
 }
-static void TabsRead(const std::string& js) {  // one JSON string: "T" and a row a tab (id, active, icon, title), or "I", a number and that icon as hex
+static void TabsRead(HWND from, const std::string& js) {  // one JSON string: "T" ("T1": its window is in front) and a row a tab (id, active, icon, title), or "I", a number and that icon as hex
     if (js.empty() || js[0] != '"') return;
+    TabFeed& feed = g_feeds[from];
     size_t at = 0;
     const std::wstring s = JsonStr(js, at);
     auto split = [](const std::wstring& t, WCHAR by) {
@@ -15144,22 +15160,32 @@ static void TabsRead(const std::string& js) {  // one JSON string: "T" and a row
     if (s.starts_with(L"I")) {
         const auto f = split(s, 0x1f);
         const int n = f.size() == 3 ? _wtoi(f[1].c_str()) : 0;
-        if (std::none_of(g_tabs.begin(), g_tabs.end(), [&](const Tab& t) { return n && t.icon == n; })) return;
+        if (std::none_of(feed.tabs.begin(), feed.tabs.end(), [&](const Tab& t) { return n && t.icon == n; })) return;
         std::vector<BYTE> png(f[2].size() / 2);
         for (size_t i = 0; i < png.size(); i++) png[i] = (BYTE)wcstoul(f[2].substr(i * 2, 2).c_str(), nullptr, 16);
-        g_tabPng[n] = std::move(png);
-        if (auto it = g_tabBmp.find(n); it != g_tabBmp.end()) { Rel(it->second); g_tabBmp.erase(it); }
+        feed.png[n] = std::move(png);
+        if (auto it = g_tabBmp.find(n); from == g_tabFrom && it != g_tabBmp.end()) { Rel(it->second); g_tabBmp.erase(it); }
         return;
     }
     if (!s.starts_with(L"T")) return;
-    g_tabs.clear();
+    feed.tabs.clear();
     const auto rows = split(s, 0x1e);
     for (size_t i = 1; i < rows.size() && i <= 500; i++) {
         auto f = split(rows[i], 0x1f);
-        if (f.size() == 4) g_tabs.push_back({_wtoi(f[0].c_str()), f[1] == L"1", _wtoi(f[2].c_str()), std::move(f[3])});
+        if (f.size() == 4) feed.tabs.push_back({_wtoi(f[0].c_str()), f[1] == L"1", _wtoi(f[2].c_str()), std::move(f[3])});
     }
-    auto has = [](auto what, int k) { return std::any_of(g_tabs.begin(), g_tabs.end(), [&](const Tab& t) { return t.*what == k; }); };
-    std::erase_if(g_tabPng, [&](auto& p) { return !has(&Tab::icon, p.first); });
+    auto has = [&](auto what, int k) { return std::any_of(feed.tabs.begin(), feed.tabs.end(), [&](const Tab& t) { return t.*what == k; }); };
+    std::erase_if(feed.png, [&](auto& p) { return !has(&Tab::icon, p.first); });
+    const bool front = rows[0] == L"T1";
+    if (front)
+        for (const HWND fg = GetForegroundWindow(); auto& a : g_apps)  // two profiles have an icon each: the one in front is this one
+            if (!a.pwa && Lower(a.exe) == feed.exe && std::find(a.wins.begin(), a.wins.end(), fg) != a.wins.end()) feed.key = a.key;
+    if (from != g_tabFrom) {
+        if (front || g_tabs.empty() || !IsWindow(g_tabFrom)) TabShow(feed.tabs.empty() ? nullptr : from);
+        return;
+    }
+    if (feed.tabs.empty()) { TabShow(nullptr); return; }
+    g_tabs = feed.tabs;
     std::erase_if(g_tabBmp, [&](auto& p) { if (has(&Tab::icon, p.first)) return false; Rel(p.second); return true; });
     std::erase_if(g_tabX, [&](auto& p) { return !has(&Tab::id, p.first); });
     std::erase_if(g_tabW, [&](auto& p) { return !has(&Tab::id, p.first); });
@@ -15167,6 +15193,7 @@ static void TabsRead(const std::string& js) {  // one JSON string: "T" and a row
 static LRESULT CALLBACK TabWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_COPYDATA) {
         const auto* c = (const COPYDATASTRUCT*)l;
+        if (c && c->dwData == 2 && c->cbData < 2048) g_feeds[(HWND)w].exe = Lower(std::wstring((PCWSTR)c->lpData, c->cbData / sizeof(WCHAR)));  // which browser this is
         if (c && c->dwData == 1 && c->cbData && c->cbData <= 1 << 20) {
             auto* s = new std::string((const char*)c->lpData, c->cbData);
             if (!PostMessageW(h, WM_APP, w, (LPARAM)s)) delete s;
@@ -15176,22 +15203,22 @@ static LRESULT CALLBACK TabWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if ((m == WM_APP || m == WM_APP + 1) && g_away) { PostMessageW(h, m, w, l); return 0; }  // another screen's bar is being drawn: after that
     if (m == WM_APP) {
         auto* s = (std::string*)l;
-        if (g_tabFrom != (HWND)w) { TabsClear(); g_tabFrom = (HWND)w; }  // shortcut: one browser profile at a time, the last to speak; keep a list for each when someone uses two at once
-        TabsRead(*s);
+        if (IsWindow((HWND)w)) TabsRead((HWND)w, *s);
         delete s;
         Redraw(false);
         return 0;
     }
-    if (m == WM_APP + 1) { if (g_tabFrom == (HWND)w) { TabsClear(); Redraw(false); } return 0; }  // the browser closed
+    if (m == WM_APP + 1) { g_feeds.erase((HWND)w); if (g_tabFrom == (HWND)w) { TabShow(nullptr); Redraw(false); } return 0; }  // the browser closed
     return DefWindowProcW(h, m, w, l);
 }
 static void TabsApply() {
     if (g_s.heliumTabs == (g_tabWnd != nullptr)) return;
     if (g_tabWnd) {
-        if (g_tabFrom) PostMessageW(g_tabFrom, WM_CLOSE, 0, 0);
+        for (auto& [f, x] : g_feeds) PostMessageW(f, WM_CLOSE, 0, 0);
         DestroyWindow(g_tabWnd);
         g_tabWnd = nullptr;
-        TabsClear();
+        g_feeds.clear();
+        TabShow(nullptr);
         return;
     }
     WNDCLASSW wc{};
@@ -15206,7 +15233,7 @@ static void TabsApply() {
 // for shutting them would pull the app away from under the pointer.
 static void AppRest() {
     const Hit* h = g_hover >= 0 && g_hover < (int)g_hits.size() ? &g_hits[g_hover] : nullptr;
-    const int i = h && (h->kind == K_APP || h->kind == K_APPX) && h->idx < (int)g_apps.size() ? h->idx : -1;
+    const int i = h && h->kind == K_APP && h->idx < (int)g_apps.size() ? h->idx : -1;
     for (auto& [key, o] : g_ap)
         if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& a) { return a.key == key; })) o.open = false;
     if (i < 0 || g_apps[i].wins.empty()) return;
@@ -15218,7 +15245,6 @@ static void AppRest() {
     o.name = !a.label.empty() ? a.label : AppDisplayName(a.exe, a.wins[0]);
     if (!a.profile.empty()) o.name += L" \x00B7 " + a.profile;
     o.w = g_nameFmt ? std::min(TextWidth(g_nameFmt, o.name), 160.f) : 0;
-    GetCursorPos(&g_apFrom);
 }
 static void CALLBACK AppRestTimer(HWND h, UINT, UINT_PTR id, DWORD) {
     if (g_away) return;  // another screen's bar is being drawn: at the next tick
@@ -15227,11 +15253,20 @@ static void CALLBACK AppRestTimer(HWND h, UINT, UINT_PTR id, DWORD) {
     for (auto& m : g_more) if (m->s[0].hwnd == h) { { OnScreen on(m->b); AppRest(); } RedrawMore(); return; }
 }
 static void AppHover(HWND h) { if (g_s.appClose) SetTimer(h, ID_APP, 160, AppRestTimer); }  // passing over the apps opens nothing
-static bool AppShut(const App& a) {  // the x: the app's front window
+static bool AppShut(const App& a, std::map<std::wstring, AppOpen>& ap) {  // a click on the x: the app's front window. False: no x there (yet), as for a finger's tap
+    if (g_shutKey == a.key && GetTickCount64() - g_shutT < 400) return true;  // the second half of a double click
+    auto o = ap.find(a.key);
+    if (!g_s.appClose || a.wins.empty() || o == ap.end() || o->second.x.t < 1 || o->second.x.x < 40) return false;
+    PostMessageW(a.wins[0], WM_CLOSE, 0, 0);
+    g_shutKey = a.key;
+    g_shutT = GetTickCount64();
+    GetCursorPos(&g_shutAt);
+    return true;
+}
+static bool ShutMoved() {  // the pointer went on after closing one: the next app may become an x
     POINT p{};
-    GetCursorPos(&p);
-    if (abs(p.x - g_apFrom.x) + abs(p.y - g_apFrom.y) < 5) return false;  // it slid under a resting pointer: that click was meant for the app
-    if (!a.wins.empty()) PostMessageW(a.wins[0], WM_CLOSE, 0, 0);
+    if (g_shutKey.empty() || (GetCursorPos(&p) && abs(p.x - g_shutAt.x) + abs(p.y - g_shutAt.y) < 5)) return false;
+    g_shutKey.clear();
     return true;
 }
 
@@ -19034,7 +19069,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE:
             if (side) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
-                if (id != g_hover) { g_hover = id; AppHover(h); Redraw(); }
+                if (const bool on = ShutMoved(); id != g_hover || on) { g_hover = id; AppHover(h); Redraw(); }
                 if (id >= 0 && (w & MK_LBUTTON)) VolAt(g_hits[id], (short)LOWORD(l));
                 TRACKMOUSEEVENT te{sizeof(te), TME_LEAVE, h, 0};
                 TrackMouseEvent(&te);
@@ -19052,12 +19087,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id < 0) return 0;
                 Hit hit = g_hits[id];
-                const bool shut = hit.kind == K_APPX && m == WM_LBUTTONUP;
-                if (hit.kind == K_APPX) hit.kind = K_APP;
                 if (hit.kind == K_APP) {
                     if (hit.idx < (int)g_apps.size()) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes
-                        else if (!shut || !AppShut(g_apps[hit.idx])) ClickApp(g_apps[hit.idx], false);
+                        else if (m != WM_LBUTTONUP || !AppShut(g_apps[hit.idx], g_ap)) ClickApp(g_apps[hit.idx], false);
                     }
                 } else if (hit.kind == K_TAB || hit.kind == K_TABX) {
                     if (hit.idx < (int)g_tabs.size()) TabDo(hit.kind == K_TABX || m == WM_MBUTTONUP, g_tabs[hit.idx].id);
@@ -19145,7 +19178,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 PCWSTR page = nullptr;
                 if (id >= 0 && (g_hits[id].kind == K_TAB || g_hits[id].kind == K_TABX || g_hits[id].kind == K_TABNEW)) return 0;
-                if (id >= 0 && (g_hits[id].kind == K_APP || g_hits[id].kind == K_APPX) && g_hits[id].idx < (int)g_apps.size()) {
+                if (id >= 0 && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size()) {
                     g_menuKey = g_apps[g_hits[id].idx].key;
                     HidePanel();  // a second app's menu replaces the first instead of toggling it
                     GetCursorPos(&g_menuOrigin);
@@ -19411,7 +19444,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
     Screen2* sc = nullptr;
     for (auto& x : g_more) if (st == &x->s[0]) sc = x.get();
     if (!sc || g_away) return DefWindowProcW(h, m, w, l);
-    auto hover = [&](int id) { if (id != sc->b.hover) { sc->b.hover = id; AppHover(h); RedrawMore(); } };
+    auto hover = [&](int id) { if (const bool on = ShutMoved(); id != sc->b.hover || on) { sc->b.hover = id; AppHover(h); RedrawMore(); } };
     auto hitAt = [&](POINT p) {
         for (size_t i = 0; i < sc->b.hits.size(); i++) if (PtInRect(&sc->b.hits[i].r, p)) return (int)i;
         return -1;
@@ -19428,7 +19461,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
         case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
             const int id = hitAt(p);
             const Hit hit = id >= 0 ? sc->b.hits[id] : Hit{{}, K_CLOCK, 0};
-            const bool app = id >= 0 && (hit.kind == K_APP || hit.kind == K_APPX) && hit.idx < (int)sc->b.apps.size();
+            const bool app = id >= 0 && hit.kind == K_APP && hit.idx < (int)sc->b.apps.size();
             const App a = app ? sc->b.apps[hit.idx] : App{};  // a copy: a menu lets the list change meanwhile
             int act = m == WM_MBUTTONUP ? 2 : 0;
             if (m == WM_RBUTTONUP) {
@@ -19450,7 +19483,7 @@ static LRESULT CALLBACK MoreProc(HWND h, UINT m, WPARAM w, LPARAM l) {  // the b
             if (app) {
                 if (act == 2) { for (HWND x : a.wins) PostMessageW(x, WM_CLOSE, 0, 0); }
                 else if (act == 1) { for (HWND x : a.wins) ShowWindowAsync(x, SW_MINIMIZE); }
-                else if (hit.kind != K_APPX || !AppShut(a)) ClickApp(a, false);
+                else if (m != WM_LBUTTONUP || !AppShut(a, sc->b.ap)) ClickApp(a, false);
             } else if (id >= 0 && hit.kind == K_WORK && m == WM_LBUTTONUP) {
                 if (hit.idx >= 0) DeskGo(hit.idx); else SendChord({VK_LWIN, VK_CONTROL, 'D'});
             }

@@ -1,18 +1,20 @@
-// Helium's tabs on the bar, the part outside it: a small extension reads the tabs and hands them to this program, which the browser starts for it
+// A browser's tabs on the bar (Helium, Edge, Chrome), the part outside it: a small extension reads the tabs and hands them to this program, which the browser starts for it
 // (Chromium's "native messaging": a pipe between the two, no network port). Turning the setting on writes the extension to
-// %APPDATA%\FrameShell\Helium tabs, for "Load unpacked", and tells Chromium browsers where this program is; off takes both back.
+// %APPDATA%\FrameShell\Helium tabs, for "Load unpacked" (tools/store-pack.mjs packs the same one for the stores), and tells Chromium browsers where this program is; off takes both back.
 #pragma once
+#include <tlhelp32.h>
 
 #define FS_TAB_EXT "lilikhajhgdmdknolbppgmfkkfdbdlme"  // follows from the key below
 static const char kTabManifest[] =
     R"js({
   "manifest_version": 3,
   "name": "FrameShell tabs",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Shows this browser's tabs on the FrameShell bar. Titles and icons go to FrameShell on this PC and nowhere else.",
   "minimum_chrome_version": "116",
   "permissions": ["tabs", "favicon", "nativeMessaging", "alarms"],
   "incognito": "not_allowed",
+  "action": { "default_title": "FrameShell tabs" },
   "background": { "service_worker": "tabs.js" },
   "key": ")js"
     "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArfqg+2PkEPnnIfMyNbvElbnj5sqQ09TfBvvurWw8OoUz022FbP6xoxdP3GDsmRTdqAUDI6/yNLQc"
@@ -47,7 +49,7 @@ async function push() {
     return [t.id, t.active ? 1 : 0, url ? icons.get(url) : 0, (t.title || '').replace(/[\x00-\x20]+/g, ' ').slice(0, 120)].join('\x1f');
   });
   for (const u of [...icons.keys()]) if (!used.has(u)) icons.delete(u);
-  const text = ['T', ...rows].join('\x1e');
+  const text = [w?.focused ? 'T1' : 'T', ...rows].join('\x1e');
   if (text !== last) port.postMessage(last = text);
   for (const f of fresh) sendIcon(...f);
 }
@@ -66,14 +68,16 @@ function connect() {
   if (port) return;
   last = ''; next = 1; icons.clear();
   port = chrome.runtime.connectNative('com.frameshell.tabs');
+  chrome.action.setTitle({ title: 'FrameShell tabs: on' });
   port.onMessage.addListener(command);
-  port.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port) { port = null; setTimeout(connect, 5000); } });  // FrameShell restarts: once more soon, then every minute
+  port.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port) { port = null; setTimeout(connect, 5000); chrome.action.setTitle({ title: 'FrameShell tabs: FrameShell is not running, or its browser tabs are switched off' }); } });  // FrameShell restarts: once more soon, then every minute
   soon();
 }
 
 for (const e of ['onCreated', 'onUpdated', 'onActivated', 'onMoved', 'onRemoved', 'onAttached', 'onDetached', 'onReplaced']) chrome.tabs[e].addListener(soon);
 chrome.windows.onFocusChanged.addListener(soon);
 chrome.windows.onRemoved.addListener(soon);
+chrome.action.onClicked.addListener(() => chrome.tabs.create({ url: 'https://limat3.github.io/FrameShell/' }));
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 chrome.alarms.onAlarm.addListener(connect);
@@ -81,12 +85,14 @@ chrome.alarms.get('link').then(a => a || chrome.alarms.create('link', { periodIn
 )js";
 
 static std::wstring TabDir() { return ShimData(L"Helium tabs"); }
-static const WCHAR kTabHost[] = L"Software\\Chromium\\NativeMessagingHosts\\com.frameshell.tabs";
+static const PCWSTR kTabHosts[] = {L"Software\\Chromium\\NativeMessagingHosts\\com.frameshell.tabs", L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.frameshell.tabs",
+                                   L"Software\\Google\\Chrome\\NativeMessagingHosts\\com.frameshell.tabs"};
+static const PCSTR kTabIds[] = {FS_TAB_EXT, FS_TAB_EDGE, FS_TAB_CHROME};  // loaded by hand, and from each store
 
 static void TabLink(bool on) {
     const std::wstring dir = TabDir(), host = ShimData(L"helium-tabs.json");
     if (!on) {
-        RegDeleteKeyW(HKEY_CURRENT_USER, kTabHost);
+        for (PCWSTR k : kTabHosts) RegDeleteKeyW(HKEY_CURRENT_USER, k);
         for (PCWSTR n : {L"\\manifest.json", L"\\tabs.js"}) DeleteFileW((dir + n).c_str());
         RemoveDirectoryW(dir.c_str());
         DeleteFileW(host.c_str());
@@ -108,10 +114,11 @@ static void TabLink(bool on) {
     char u[MAX_PATH * 3];
     WideCharToMultiByte(CP_UTF8, 0, me, -1, u, sizeof u, nullptr, nullptr);
     for (const char* c = u; *c; c++) { if (*c == '\\') path += '\\'; path += *c; }
+    std::string ids;
+    for (PCSTR id : kTabIds) if (*id) ids += std::string(ids.empty() ? "" : ", ") + "\"chrome-extension://" + id + "/\"";
     write(host, "{\"name\": \"com.frameshell.tabs\", \"description\": \"FrameShell tabs\", \"type\": \"stdio\", \"path\": \"" + path +
-                    "\", \"allowed_origins\": [\"chrome-extension://" FS_TAB_EXT "/\"]}");
-    HKEY k;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, kTabHost, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) == ERROR_SUCCESS) {
+                    "\", \"allowed_origins\": [" + ids + "]}");
+    for (PCWSTR name : kTabHosts) if (HKEY k; RegCreateKeyExW(HKEY_CURRENT_USER, name, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) == ERROR_SUCCESS) {
         RegSetValueExW(k, nullptr, 0, REG_SZ, (const BYTE*)host.c_str(), (DWORD)((host.size() + 1) * sizeof(WCHAR)));
         RegCloseKey(k);
     }
@@ -149,8 +156,29 @@ static LRESULT CALLBACK TabPipeProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLOSE) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, w, l);
 }
+static std::wstring TabBrowser() {  // the program that started this one; Chromium may put a cmd.exe in between
+    std::wstring path;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return path;
+    DWORD pid = GetCurrentProcessId();
+    for (int up = 0; up < 4; up++) {
+        PROCESSENTRY32W e{sizeof(e)};
+        DWORD parent = 0;
+        for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) if (e.th32ProcessID == pid) { parent = e.th32ParentProcessID; break; }
+        HANDLE p = parent ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent) : nullptr;
+        if (!p) break;
+        WCHAR b[1024];
+        DWORD n = 1024;
+        path = QueryFullProcessImageNameW(p, 0, b, &n) ? b : L"";
+        CloseHandle(p);
+        if (path.size() < 8 || _wcsicmp(path.c_str() + path.size() - 8, L"\\cmd.exe")) break;
+        pid = parent;
+    }
+    CloseHandle(snap);
+    return path;
+}
 static bool TabRelay() {  // false: a normal start
-    if (!wcsstr(GetCommandLineW(), L"chrome-extension://" FS_TAB_EXT)) return false;
+    if (!wcsstr(GetCommandLineW(), L"chrome-extension://")) return false;  // the browser lets only the extensions in the file above start it
     TabPipe t{nullptr, FindWindowExW(HWND_MESSAGE, nullptr, L"FrameShellTabs", nullptr)};
     if (!t.bar) return true;  // the bar is not running, or the setting is off: the extension asks again later
     WNDCLASSW wc{};
@@ -159,6 +187,10 @@ static bool TabRelay() {  // false: a normal start
     wc.lpszClassName = L"FrameShellTabPipe";
     RegisterClassW(&wc);
     t.me = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+    const std::wstring who = TabBrowser();
+    COPYDATASTRUCT c{2, (DWORD)(who.size() * sizeof(WCHAR)), (void*)who.data()};
+    DWORD_PTR r = 0;
+    SendMessageTimeoutW(t.bar, WM_COPYDATA, (WPARAM)t.me, (LPARAM)&c, SMTO_NORMAL, 5000, &r);
     DWORD pid = 0;
     GetWindowThreadProcessId(t.bar, &pid);
     HANDLE bar = OpenProcess(SYNCHRONIZE, FALSE, pid), th = CreateThread(nullptr, 0, TabRead, &t, 0, nullptr);

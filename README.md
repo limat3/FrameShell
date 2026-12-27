@@ -171,15 +171,15 @@ A full-screen overlay of your open windows with live previews. A three-finger sw
 - **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the **same style as the gestures** or **its own**: turn off *Alt+Tab uses the same style as the gestures* to choose a separate style (that row is greyed out while the two are the same). It works only while FrameShell runs, and not over elevated (admin) windows.
 - Choose the animation speed, live previews or icons only, and which windows count (every window, one per app, or this virtual desktop only).
 
-### Helium's tabs on the bar
+### Browser tabs on the bar
 
-Use the [Helium browser](https://helium.computer) in frameless mode and keep its tabs in sight: they sit beside Helium's icon on the bar while it runs, each with its site's icon, its title and an X. Click opens a tab, middle-click or the X closes it, + makes a new one. Tabs shrink as you open more, then scroll with the wheel; a bar at the side shows only the icons.
+See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, each with its site's icon, its title and an X. Click opens a tab, middle-click or the X closes it, + makes a new one. Tabs shrink as you open more, then scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
 
-1. In Settings, open **Mouse and Touch**, **Mouse and corners**, turn on **Helium's tabs on the bar** and save.
-2. Click **Show me how**. The folder's path is copied for you. In Helium, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose that folder.
+1. In Settings, open **Mouse and Touch**, **Mouse and corners**, turn on **Your browser's tabs on the bar** and save.
+2. Click **Add to Helium** or **Add to Edge** and follow the steps shown. They add a small extension to the browser, once.
 3. To hide Helium's own tabs, open Helium's Appearance settings, turn on **Frameless mode** and turn off **Always show the sidebar**.
 
-The extension reads tab titles and icons and passes them to FrameShell on the same PC, without a network port. Web addresses are not passed on, and private windows are left out. It shows the tabs of Helium's front window, for one browser profile at a time. Turning the setting off removes the extension's files and its link; remove the extension itself in Helium.
+**Privacy.** The extension, *FrameShell tabs*, reads the titles and icons of the front window's tabs and passes them to FrameShell on the same PC, without a network port. Nothing is sent to the developer or anyone else, and nothing is stored. Web addresses are not passed on, and private windows are left out. Turning the setting off removes the extension's files and its link; remove the extension itself in the browser.
 
 ### Activities overview
 A live grid of your windows (hot corner or gesture). Pick one and its tile glides back onto the real window.
@@ -238,8 +238,8 @@ Bar on the left, right, top or bottom; width, corner radius, font, accent colour
 ### The bar
 | Do this | To get this |
 |---|---|
-| Left-click an app icon | launch / focus / minimize it |
-| Rest the pointer on a running app | its name and an X slide open; the X closes its front window (Settings → Mouse and corners turns this off) |
+| Left-click an app icon | launch it, or close its front window (with *Point at an app: its icon becomes an X* off in Settings → Mouse and corners: focus / minimize it) |
+| Point at a running app | its icon turns into an X, its name opens beside it; a click closes its front window |
 | Middle-click an app icon | close all its windows |
 | Right-click an app icon **or the window title** | app menu (see below) |
 | Scroll over the app icons | cycle through windows |

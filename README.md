@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.14** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.15** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -280,7 +280,7 @@ OUT=x86  ARCH=i686   bash build.sh        # x86
 ```
 
 ## Known limits
-- Flyouts, Spotlight, the overview and the switcher open on the main screen only; other screens have the frame and a smaller bar. A bar hides while a full-screen app runs on its screen.
+- Flyouts, Spotlight, the overview and the switcher open on the main screen only; other screens have the frame and a smaller bar. A bar fades out while a full-screen app runs on its screen, and back in afterwards.
 - Windows 11 keeps tray icons inside Explorer, so the tray menu is the bar's own, not the app's real one.
 - Browser downloads show a sweeping bar, not a real percentage.
 - Developed and tested on Windows on ARM64; x64 and x86 builds are less tested.

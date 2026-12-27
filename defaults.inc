@@ -38,6 +38,7 @@
 {L"showPrivacy", L"true"},
 {L"showNotices", L"true"},
 {L"buddyEffect", L"next"},
+{L"buddyTalk", L"true"},
 {L"showBuddy", L"false"},
 {L"buddyStyle", L"orb"},
 {L"barLayout", L""},

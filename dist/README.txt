@@ -213,7 +213,8 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Visualizer:** reacts to system audio. Rounded bars in the widget and in a spot of their own on the bar, in white, rainbow or the wallpaper colour, with a sensitivity setting.
 
 - **LocalSend drop:** drop files on the LocalSend button and the shelf opens with them, ready to send; a click without files opens LocalSend to receive.
-- **Screen effects:** click the buddy for snow, rain, autumn leaves, spring petals, matrix, comets or lightning over the main screen for 15 seconds; right-click stops it.
+- **Screen effects:** click the buddy for snowflakes, rain, autumn leaves, spring petals, matrix, comets, lightning, soap bubbles (the pointer pops them) or fireflies over the main screen for 15 seconds; right-click stops it.
+- **The buddy talks:** a click also types a short hello or kind word into a speech bubble. With the offline AI model (Rewrite tab) the lines are written on your PC, a few ahead; without it, built-in lines are used. Nothing is sent anywhere. A switch under Buddy in Settings turns it off.
 
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.

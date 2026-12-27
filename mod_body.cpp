@@ -169,7 +169,11 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - matrix: Matrix
   - comet: Comets
   - lightning: Lightning
+  - bubbles: Soap bubbles
+  - fireflies: Fireflies
   - off: None
+- buddyTalk: true
+  $name: The buddy says something when you click it
 - showBuddy: false
   $name: Buddy on the bar (a little face whose eyes follow the mouse)
 - buddyStyle: orb
@@ -813,6 +817,7 @@ struct Settings {
     bool barHz = false;
     bool showBuddy, showVis, showPriv, showNotices;
     int buddyFx = 0;
+    bool buddyTalk;
     int visColor = 2;  // 0 white, 1 rainbow, 2 wallpaper
     int buddyStyle;
     bool buddyStill;
@@ -1200,9 +1205,10 @@ static void LoadSettings() {
     g_s.showBuddy = flag(L"showBuddy");
     {
         const std::wstring v = StrSetting(L"buddyEffect");
-        static const PCWSTR names[] = {L"snow", L"rain", L"leaves", L"petals", L"matrix", L"comet", L"lightning"};
+        static const PCWSTR names[] = {L"snow", L"rain", L"leaves", L"petals", L"matrix", L"comet", L"lightning", L"bubbles", L"fireflies"};
         g_s.buddyFx = v == L"off" ? -1 : 0;
-        for (int i = 0; i < 7; i++) if (v == names[i]) g_s.buddyFx = i + 1;
+        for (int i = 0; i < 9; i++) if (v == names[i]) g_s.buddyFx = i + 1;
+        g_s.buddyTalk = flag(L"buddyTalk");
     }
     g_s.showVis = flag(L"showVisualizer");
     g_s.showPriv = flag(L"showPrivacy");
@@ -1428,7 +1434,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12, ID_APP = 14 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12, ID_APP = 14, ID_SAY = 16 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -1512,11 +1518,13 @@ static std::map<std::wstring, ID2D1Bitmap*> g_panelBmp;  // icons shown in flyou
 static ID2D1Factory* g_d2d;
 static IDWriteFactory* g_dw;
 static IWICImagingFactory* g_wic;
+static IDWriteTextFormat* g_sayFmt;
 static IDWriteTextFormat *g_glyphFmt, *g_clockFmt, *g_symFmt, *g_smallFmt, *g_tabFmt, *g_panelFmt, *g_panelTitleFmt,
     *g_panelRightFmt, *g_panelSmallFmt, *g_spotFmt, *g_nameFmt, *g_spotSubFmt;
 static Strip g_panel;          // the flyout beside the sidebar (edge 4)
 static Strip g_spot;           // the Spotlight search box (edge 5)
 static Strip g_tip;            // the small "42%" label shown while the wheel changes a level (edge 6)
+static Strip g_say;            // the buddy's speech bubble
 static HWND g_ov;              // the Activities overview window
 static bool g_pinBoth;  // the pinned apps flyout also lists the pinned files and folders (when opened from the desktop widget)
 static int g_panelKind = -1;   // K_BAT, K_CLOCK or -1
@@ -2710,7 +2718,7 @@ static bool IsTaskbarWindow(HWND h) {
     DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (cloaked) return false;
     for (auto& s : g_strips) if (s.hwnd == h) return false;
-    if (h == g_panel.hwnd || h == g_spot.hwnd || h == g_tip.hwnd || h == g_ov) return false;
+    if (h == g_panel.hwnd || h == g_spot.hwnd || h == g_tip.hwnd || h == g_say.hwnd || h == g_ov) return false;
     return true;
 }
 
@@ -7342,12 +7350,10 @@ static void WriteAll(const std::wstring& p, const std::string& s) {
     WriteFile(f, s.data(), (DWORD)s.size(), &w, nullptr);
     CloseHandle(f);
 }
-static DWORD WINAPI RwRunThread(LPVOID p) {
-    std::unique_ptr<RwJob> j((RwJob*)p);
-    std::wstring dir = RwDir(), inf = dir + L"\\prompt.txt";
-    std::wstring clean = j->text;  // the model's own chat markers must not come from the text
-    for (size_t p; (p = clean.find(L"<|")) != std::wstring::npos;) clean.erase(p, 2);
-    WriteAll(inf, std::string("<|im_start|>system\n") + kRwSys[j->tone] + "<|im_end|>\n<|im_start|>user\n" + RwU8(clean) + "<|im_end|>\n<|im_start|>assistant\n");
+// One run of the model: the prompt goes in a file, what it prints comes back. "rewrite": the Rewrite tab's Stop button ends it.
+static std::string RwComplete(const std::string& prompt, PCWSTR file, PCWSTR opts, bool rewrite) {
+    std::wstring dir = RwDir(), inf = dir + L"\\" + file;
+    WriteAll(inf, prompt);
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     HANDLE rd = nullptr, wr = nullptr;
     std::string out;
@@ -7355,7 +7361,7 @@ static DWORD WINAPI RwRunThread(LPVOID p) {
     if (CreatePipe(&rd, &wr, &sa, 0)) {
         SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
         std::wstring cmd = L"\"" + RwRtDir() + L"\\llama-completion.exe\" -m \"" + dir + L"\\" + kRwModelFile + L"\" -f \"" + inf +
-                           L"\" -no-cnv --simple-io --no-display-prompt --temp 0.3 -c 4096 -n 1024";
+                           L"\" -no-cnv --simple-io --no-display-prompt " + opts;
         HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
         HANDLE nulw = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);  // the program logs to stderr: not wanted
         HANDLE proc = nullptr;
@@ -7369,7 +7375,7 @@ static DWORD WINAPI RwRunThread(LPVOID p) {
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) {
             proc = pi.hProcess;
-            g_rwProc = proc;
+            if (rewrite) g_rwProc = proc;
             ran = true;
             CloseHandle(wr);
             wr = nullptr;
@@ -7380,10 +7386,10 @@ static DWORD WINAPI RwRunThread(LPVOID p) {
                 bool alive = WaitForSingleObject(proc, 0) == WAIT_TIMEOUT;
                 if (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail && ReadFile(rd, b, sizeof(b), &n, nullptr) && n) { out.append(b, n); continue; }
                 if (!alive) break;
-                if (g_rwStop || GetTickCount64() - t0 > 240000) { TerminateProcess(proc, 1); break; }
+                if ((rewrite && g_rwStop) || GetTickCount64() - t0 > 240000) { TerminateProcess(proc, 1); break; }
                 Sleep(25);
             }
-            g_rwProc = nullptr;
+            if (rewrite) g_rwProc = nullptr;
             CloseHandle(pi.hThread);
             CloseHandle(proc);
         }
@@ -7399,7 +7405,15 @@ static DWORD WINAPI RwRunThread(LPVOID p) {
         while (q < out.size() && (isdigit((unsigned char)out[q]) || out[q] == ';')) q++;
         out.erase(p, q < out.size() ? q - p + 1 : q - p);
     }
-    std::wstring res = ran && !g_rwStop ? RwW(out) : L"";
+    return ran ? out : std::string();
+}
+static DWORD WINAPI RwRunThread(LPVOID p) {
+    std::unique_ptr<RwJob> j((RwJob*)p);
+    std::wstring clean = j->text;  // the model's own chat markers must not come from the text
+    for (size_t p; (p = clean.find(L"<|")) != std::wstring::npos;) clean.erase(p, 2);
+    const std::string out = RwComplete(std::string("<|im_start|>system\n") + kRwSys[j->tone] + "<|im_end|>\n<|im_start|>user\n" + RwU8(clean) + "<|im_end|>\n<|im_start|>assistant\n",
+                                       L"prompt.txt", L"--temp 0.3 -c 4096 -n 1024", true);
+    std::wstring res = !g_rwStop ? RwW(out) : L"";
     g_rwBusy = 0;
     auto* r = new std::wstring(std::move(res));
     if (!PostMessageW(j->h, WM_APP + 61, g_rwStop ? 1 : 0, (LPARAM)r)) delete r;
@@ -18787,8 +18801,153 @@ static void NoticeTick(UINT tick) {
             if (h.kind == k) { ShowTip(h.r, 0, word); return; }
 }
 
+// ---- the buddy talks: a click types a line into a bubble beside it. The lines come from the Rewrite tab's offline model, a few
+// written ahead so a click answers at once; built-in ones fill in when there is no model or none is ready. Nothing leaves the PC.
+static std::mutex g_sayMx;
+static std::vector<std::wstring> g_sayQ;
+static std::atomic<bool> g_sayBusy;
+static ULONGLONG g_sayAsked;
+// What the model printed, as lines fit to show: list numbers, quotes and emoji off, introductions and long ones left out
+static std::vector<std::wstring> SayParse(const std::wstring& out) {
+    std::vector<std::wstring> v;
+    std::wstring line;
+    for (size_t i = 0; i <= out.size(); i++) {
+        const WCHAR c = i < out.size() ? out[i] : L'\n';
+        if (c != L'\n') { if (c >= 32 && !(c >= 0xD800 && c <= 0xDFFF) && !(c >= 0x2600 && c <= 0x27BF) && c != 0xFE0F) line += c; continue; }
+        size_t a = 0;
+        while (a < line.size() && (iswdigit(line[a]) || wcschr(L" .)-*\"\x201C\x2022", line[a]))) a++;
+        size_t b = line.size();
+        while (b > a && wcschr(L" \"\x201D", line[b - 1])) b--;
+        const std::wstring all = line.substr(a, b - a);
+        line.clear();
+        for (size_t from = 0, to = 0; from < all.size(); from = to) {  // now and then it writes them all on one line: then a sentence each
+            for (to = from; to < all.size() && !(all.size() > 70 && wcschr(L".!?", all[to]) && (to + 1 == all.size() || all[to + 1] == L' ')); to++) {}
+            const std::wstring t = all.substr(from, to - from + 1);
+            while (++to < all.size() && all[to] == L' ') {}
+            if (t.size() >= 6 && t.size() <= 70 && t.back() != L':' && std::find(v.begin(), v.end(), t) == v.end()) v.push_back(t);
+        }
+    }
+    return v;
+}
+static DWORD WINAPI SayThread(LPVOID) {
+    SYSTEMTIME n;
+    GetLocalTime(&n);
+    static const char* kDay[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    const std::string when = std::string(kDay[n.wDayOfWeek]) + (n.wHour < 5 ? " night" : n.wHour < 12 ? " morning" : n.wHour < 17 ? " afternoon" : n.wHour < 22 ? " evening" : " night");
+    const std::string out = RwComplete("<|im_start|>system\nYou are a tiny cheerful buddy that lives on the user's computer screen. You speak to the user in short, warm, playful lines."
+                                       "<|im_end|>\n<|im_start|>user\nIt is " + when + ". Write 8 different things you might say when the user taps you: a hello, a kind word, a tiny joke, a gentle reminder to "
+                                       "stretch or drink water. Each under 9 words, one per line, no numbering, no emoji.<|im_end|>\n<|im_start|>assistant\n",
+                                       L"buddy-prompt.txt", L"--temp 0.9 -c 1024 -n 160 -t 4", false);
+    const std::vector<std::wstring> lines = SayParse(RwW(out));
+    { std::lock_guard<std::mutex> l(g_sayMx); g_sayQ.insert(g_sayQ.end(), lines.begin(), lines.end()); }
+    g_sayBusy = false;
+    return 0;
+}
+// Running low: another handful, at most one run a minute, never beside a rewrite
+static void SayRefill() {
+    const ULONGLONG now = GetTickCount64();
+    { std::lock_guard<std::mutex> l(g_sayMx); if (g_sayQ.size() >= 3) return; }
+    if (!g_s.buddyTalk || g_sayBusy || g_rwBusy || (g_sayAsked && now - g_sayAsked < 60000) || !RwReady()) return;
+    g_sayAsked = now;
+    g_sayBusy = true;
+    if (HANDLE t = CreateThread(nullptr, 0, SayThread, nullptr, 0, nullptr)) CloseHandle(t);
+    else g_sayBusy = false;
+}
+static std::wstring SayNext() {
+    { std::lock_guard<std::mutex> l(g_sayMx);
+      if (!g_sayQ.empty()) { std::wstring s = g_sayQ.front(); g_sayQ.erase(g_sayQ.begin()); return s; } }
+    static const PCWSTR kLines[] = {L"Hi! Good to see you.", L"You are doing great.", L"Had some water lately?", L"Stretch a little, I will wait.", L"What shall we make today?",
+        L"I was not sleeping. Just resting my eyes.", L"Tiny break? You earned it.", L"Hello, hello!", L"One thing at a time. You have got this.", L"Look far away for a moment.",
+        L"I like it here on your bar.", L"Snacks count as a plan.", L"Shoulders down. There you go.", L"Psst. Save your work."};
+    SYSTEMTIME n;
+    GetLocalTime(&n);
+    static unsigned at = n.wMilliseconds, turn;
+    if (!turn++) return n.wHour < 5 ? L"Still up? Be kind to yourself." : n.wHour < 12 ? L"Good morning!" : n.wHour < 17 ? L"Good afternoon!" : n.wHour < 22 ? L"Good evening!" : L"Late one tonight. Hi!";
+    return kLines[at++ % ARRAYSIZE(kLines)];
+}
+static const int kSayW = 280, kSayH = 56;
+static std::wstring g_sayText;
+static IDWriteTextLayout* g_sayLay;
+static ULONGLONG g_sayT0, g_sayFor;
+static float g_sayBox[4];  // the bubble inside its window
+static UINT32 g_sayShown;   // letters in the last frame drawn
+static void SayHide() {
+    if (g_say.hwnd) ShowWindow(g_say.hwnd, SW_HIDE);
+    if (g_strips[0].hwnd) KillTimer(g_strips[0].hwnd, ID_SAY);
+    Rel(g_sayLay);
+}
+// One frame: the whole line is laid out from the start, the letters not typed yet are clear, so nothing shifts
+static void SayDraw(ULONGLONG age) {
+    ID2D1DCRenderTarget* rt = g_say.rt;
+    RECT rc{0, 0, kSayW, kSayH};
+    ID2D1SolidColorBrush *bg = nullptr, *tx = nullptr, *edge = nullptr, *none = nullptr;
+    rt->BindDC(g_say.mdc, &rc);
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0, 0));
+    rt->CreateSolidColorBrush(Alpha(g_s.bg, 0.96f), &bg);
+    rt->CreateSolidColorBrush(g_s.text, &tx);
+    rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 0.14f), &edge);
+    rt->CreateSolidColorBrush(D2D1::ColorF(0, 0.f), &none);
+    const D2D1_ROUNDED_RECT r = D2D1::RoundedRect(D2D1::RectF(g_sayBox[0] + .5f, g_sayBox[1] + .5f, g_sayBox[2] - .5f, g_sayBox[3] - .5f), 14, 14);
+    rt->FillRoundedRectangle(r, bg);
+    rt->DrawRoundedRectangle(r, edge, 1);
+    const UINT32 len = (UINT32)g_sayText.size(), shown = (UINT32)std::min<ULONGLONG>(len, age / 28);
+    g_sayShown = shown;
+    g_sayLay->SetDrawingEffect(nullptr, {0, len});
+    if (shown < len) g_sayLay->SetDrawingEffect(none, {shown, len - shown});
+    rt->DrawTextLayout({g_sayBox[0] + 12, g_sayBox[1] + 6}, g_sayLay, tx);
+    Rel(bg); Rel(tx); Rel(edge); Rel(none);
+    rt->EndDraw();
+}
+static void SayPaint(BYTE alpha) {
+    POINT pos{g_say.rc.left, g_say.rc.top}, src{0, 0};
+    SIZE sz{kSayW, kSayH};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA};
+    UpdateLayeredWindow(g_say.hwnd, nullptr, &pos, &sz, g_say.mdc, &src, 0, &bf, ULW_ALPHA);
+}
+static void ShowSay(const RECT& hit, const std::wstring& text) {
+    Strip& bar = g_strips[0];
+    Rel(g_sayLay);
+    if (!bar.hwnd || !g_sayFmt || FAILED(g_dw->CreateTextLayout(text.c_str(), (UINT32)text.size(), g_sayFmt, kSayW - 24.f, kSayH - 12.f, &g_sayLay))) return;
+    DWRITE_TEXT_METRICS m{};
+    g_sayLay->GetMetrics(&m);
+    g_sayLay->SetMaxWidth(ceilf(m.width) + 1);
+    g_sayLay->SetMaxHeight(ceilf(m.height) + 1);
+    const float pw = std::min(ceilf(m.width) + 26, (float)kSayW), ph = std::min(ceilf(m.height) + 13, (float)kSayH);
+    const RECT b{hit.left + bar.rc.left, hit.top + bar.rc.top, hit.right + bar.rc.left, hit.bottom + bar.rc.top};
+    int x, y;
+    if (g_s.barHz) { x = (b.left + b.right - kSayW) / 2; y = g_s.barSide == 1 ? b.bottom + 8 : b.top - 8 - kSayH; }
+    else { x = g_s.barRight ? b.left - 8 - kSayW : b.right + 8; y = (b.top + b.bottom - kSayH) / 2; }
+    x = std::clamp(x, (int)g_mon.left, (int)g_mon.right - kSayW);
+    y = std::clamp(y, (int)g_mon.top, (int)g_mon.bottom - kSayH);
+    const float bx = g_s.barHz ? (kSayW - pw) / 2 : g_s.barRight ? kSayW - pw : 0.f, by = !g_s.barHz ? (kSayH - ph) / 2 : g_s.barSide == 1 ? 0.f : kSayH - ph;  // hugging the bar
+    g_sayBox[0] = bx; g_sayBox[1] = by; g_sayBox[2] = bx + pw; g_sayBox[3] = by + ph;
+    g_say.rc = {x, y, x + kSayW, y + kSayH};
+    if (!g_say.hwnd) {
+        g_say.edge = 6;
+        g_say.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                                     L"WhSidebarFrame", L"", WS_POPUP, x, y, kSayW, kSayH, nullptr, nullptr, GetModuleHandle(nullptr), &g_say);
+        CreateBuffers(g_say);
+    }
+    g_sayText = text;
+    g_sayT0 = GetTickCount64();
+    g_sayFor = text.size() * 28 + 2200 + text.size() * 45;  // typing, then time to read it
+    SayDraw(0);
+    SayPaint(255);
+    SetWindowPos(g_say.hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetTimer(bar.hwnd, ID_SAY, 28, nullptr);
+}
+static void SayTick() {
+    const ULONGLONG age = GetTickCount64() - g_sayT0;
+    if (age >= g_sayFor || !g_say.hwnd || !g_sayLay) return SayHide();
+    if (g_sayShown < g_sayText.size()) SayDraw(age);  // until the last letter is in, however late the tick
+    SayPaint(age < g_sayFor - 300 ? 255 : (BYTE)(255 * (g_sayFor - age) / 300));
+}
+
 static void BuddyStep() {
     static bool dl, charging, low;
+    if (static bool first = true; first && GetTickCount64() > 90000) { first = false; SayRefill(); }  // some ready for the first click
+
     static ActState dlSt[ACT_N];
     static ULONGLONG busySince;
     const ULONGLONG now = GetTickCount64();
@@ -18832,11 +18991,11 @@ static void BuddyStep() {
 }
 
 // ---------------------------------------------------------------- screen effects: a click on the buddy
-// Snow, rain, leaves, petals, matrix, comets or lightning over the main screen for 15 seconds, in a click-through layer the graphics
+// Snow, rain, leaves, petals, matrix, comets, lightning, bubbles or fireflies over the main screen for 15 seconds, in a click-through layer the graphics
 // card draws on a thread of its own, one frame a screen refresh, so the bar is never held up by it. Snow, leaves and petals settle
 // at the bottom and the pointer sweeps them up again.
 namespace fx {
-enum { SNOW, RAIN, LEAVES, PETALS, MATRIX, COMET, LIGHTNING, COUNT };
+enum { SNOW, RAIN, LEAVES, PETALS, MATRIX, COMET, LIGHTNING, BUBBLES, FIREFLY, COUNT };
 static const float kLife = 15, kFade = 2;
 struct P { float x, y, vx, vy, s, a, va; bool rest; };
 struct Scene {
@@ -18860,13 +19019,15 @@ struct Scene {
             case PETALS: q.s = R(4, 8) * px; q.vy = R(100, 170) * px; q.vx = R(-20, 50) * px; break;
             case MATRIX: q.s = R(6, 18); q.x = (float)(int)(R(0, W) / (16 * px)) * 16 * px; q.vy = R(220, 520) * px; q.vx = 0; break;
             case COMET: q.s = R(2, 4) * px; q.vx = R(500, 900) * px; q.vy = q.vx * R(.35f, .7f); q.x = R(-.6f, .8f) * W; q.y = R(-.5f, .3f) * H - 40 * px; break;
+            case BUBBLES: q.s = R(8, 26) * px; q.x = R(0, 1) * W; q.y = anywhere ? R(.35f, 1.4f) * H : H + R(10, 90) * px; q.vy = -R(50, 120) * px; q.vx = R(-15, 15) * px; break;
+            case FIREFLY: q.s = R(1.6f, 2.8f) * px; q.x = R(0, 1) * W; q.y = R(.2f, 1) * H; q.vx = R(-30, 30) * px; q.vy = R(-30, 30) * px; q.va = R(.6f, 1.8f); break;
             default: break;
         }
     }
     void Init(int k, float w, float h, float ground, float scale) {
         kind = k; W = w; H = h; floorY = ground; px = scale; t = next = flash = 0;
         const float area = w * h / (1920.f * 1200.f);
-        const int n[COUNT] = {600, 520, 90, 140, (int)(w / (16 * px)), 9, 0};
+        const int n[COUNT] = {600, 520, 90, 140, (int)(w / (16 * px)), 9, 0, 70, 70};
         p.assign((size_t)(kind == MATRIX || kind == COMET || kind == LIGHTNING ? n[kind] : n[kind] * std::max(area, .4f)), P{});
         for (auto& q : p) Spawn(q, true);
         pile.assign((size_t)(W / 4) + 1, 0.f);
@@ -18880,6 +19041,17 @@ struct Scene {
     }
     // the pointer, sweeping: what lies near it goes back into the air, thrown the way the pointer moves
     void Sweep(float cx, float cy, float dx) {
+        if (kind == BUBBLES) {  // the pointer pops them; vx is then the age of the pop
+            for (auto& q : p) if (!q.rest && hypotf(q.x - cx, q.y - cy) < q.s + 4 * px) { q.rest = true; q.vx = 0; }
+            return;
+        }
+        if (kind == FIREFLY) {  // they shy away
+            for (auto& q : p) {
+                const float ax = q.x - cx, ay = q.y - cy, d = std::max(hypotf(ax, ay), 1.f);
+                if (d < 110 * px) { q.vx += ax / d * 14 * px; q.vy += ay / d * 14 * px; }
+            }
+            return;
+        }
         if (cy < floorY - 90 * px || cy > floorY + 20 * px || fabsf(dx) < 1) return;
         const float reach = 34 * px;
         const int a = std::max(0, (int)((cx - reach) / 4)), b = std::min((int)pile.size() - 1, (int)((cx + reach) / 4));
@@ -18921,8 +19093,27 @@ struct Scene {
         }
         const bool more = t < kLife - kFade;  // nothing new starts while it fades
         for (auto& q : p) {
+            if (kind == BUBBLES && q.rest) {
+                if ((q.vx += dt) > .25f) { if (more) Spawn(q, false); else q.y = -1000; }
+                continue;
+            }
             if (q.rest) continue;
             q.a += q.va * dt;
+            if (kind == BUBBLES) {
+                q.x += (q.vx + sinf(t * 1.1f + q.a) * 25 * px) * dt;
+                q.y += q.vy * dt;
+                if (q.y < -q.s && more) Spawn(q, false);
+                continue;
+            }
+            if (kind == FIREFLY) {  // a slow wander; a fright wears off
+                q.vx = (q.vx + R(-90, 90) * px * dt) * (1 - dt * .5f);
+                q.vy = (q.vy + R(-90, 90) * px * dt) * (1 - dt * .5f);
+                q.x += q.vx * dt;
+                q.y += q.vy * dt;
+                if (q.x < 0 || q.x > W) { q.vx = -q.vx; q.x = std::clamp(q.x, 0.f, W); }
+                if (q.y < 0 || q.y > H) { q.vy = -q.vy; q.y = std::clamp(q.y, 0.f, H); }
+                continue;
+            }
             float sway = 0;
             if (kind == SNOW) sway = sinf(t * 1.3f + q.a) * 22 * px;
             else if (kind == LEAVES) sway = sinf(t * 2 + q.a) * 70 * px;
@@ -18949,7 +19140,7 @@ struct Scene {
         // resting leaves and petals are replaced by new ones from above, up to a limit
         if ((kind == LEAVES || kind == PETALS) && more && (next -= dt) <= 0 && p.size() < 420) { next = kind == LEAVES ? .12f : .08f; p.push_back({}); Spawn(p.back(), false); }
     }
-    void Draw(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* br, IDWriteTextFormat* tf, ID2D1PathGeometry* leaf) {
+    void Draw(ID2D1RenderTarget* rt, ID2D1SolidColorBrush* br, IDWriteTextFormat* tf, ID2D1PathGeometry* leaf, ID2D1Bitmap* const* flake) {
         const float fade = Fade();
         auto col = [&](UINT32 c, float a) { br->SetColor(D2D1::ColorF(c, a * fade)); };
         if (kind == LIGHTNING) {
@@ -18965,7 +19156,31 @@ struct Scene {
             return;
         }
         for (auto& q : p) {
-            if (kind == SNOW) { col(0xFFFFFF, .9f); rt->FillEllipse(D2D1::Ellipse({q.x, q.y}, q.s, q.s), br); }
+            if (kind == SNOW) {  // three crystals, turning slowly; the small ones are far and faint
+                const unsigned k = (unsigned)(&q - p.data()) % 3;
+                const float r = q.s * 2.6f, near_ = std::clamp((q.s / px - 1.4f) / 2.4f, 0.f, 1.f);
+                if (!flake[k]) continue;
+                rt->SetTransform(D2D1::Matrix3x2F::Rotation(q.a * 20) * D2D1::Matrix3x2F::Translation(q.x, q.y));
+                rt->DrawBitmap(flake[k], D2D1::RectF(-r, -r, r, r), (.5f + .48f * near_) * fade);
+                rt->SetTransform(D2D1::Matrix3x2F::Identity());
+            } else if (kind == BUBBLES) {
+                const float pop = q.rest ? q.vx * 4 : 0.f;  // 0 whole .. 1 gone
+                if (pop >= 1) continue;
+                const float r = q.s * (1 + pop * .6f);
+                if (!q.rest) {
+                    col(0xCFEFFF, .08f); rt->FillEllipse(D2D1::Ellipse({q.x, q.y}, r, r), br);
+                    col(0xFFFFFF, .85f); rt->FillEllipse(D2D1::Ellipse({q.x - r * .38f, q.y - r * .4f}, r * .17f, r * .12f), br);
+                }
+                col(0xBFE6FF, .75f * (1 - pop));
+                rt->DrawEllipse(D2D1::Ellipse({q.x, q.y}, r, r), br, 1.3f * px);
+            } else if (kind == FIREFLY) {
+                const float lit = .25f + .75f * std::max(0.f, sinf(q.a * 2.2f));
+                for (int g = 0; g < 3; g++) {
+                    col(g == 2 ? 0xFFF6C0 : 0xFFD866, (g == 0 ? .10f : g == 1 ? .28f : 1.f) * lit);
+                    const float r = q.s * (g == 0 ? 5.f : g == 1 ? 2.4f : 1.f);
+                    rt->FillEllipse(D2D1::Ellipse({q.x, q.y}, r, r), br);
+                }
+            }
             else if (kind == RAIN) { col(0x9FC4FF, .55f); rt->DrawLine({q.x, q.y}, {q.x + q.s * .18f, q.y - q.s}, br, 1.4f * px); }
             else if (kind == LEAVES || kind == PETALS) {
                 static const UINT32 autumn[4] = {0xE8772E, 0xC94F1E, 0xD9A32B, 0x9A5A24}, pink[4] = {0xFFB7C9, 0xFF9DB5, 0xFFD3DE, 0xF584A6};
@@ -19030,6 +19245,34 @@ static ID2D1PathGeometry* Leaf(ID2D1Factory* f) {
     sk->Release();
     return pg;
 }
+// Three snow crystals drawn once, then only turned and scaled
+static void Flakes(ID2D1RenderTarget* rt, ID2D1Bitmap** out) {
+    for (int k = 0; k < 3; k++) {
+        ID2D1BitmapRenderTarget* m = nullptr;
+        ID2D1SolidColorBrush* br = nullptr;
+        if (SUCCEEDED(rt->CreateCompatibleRenderTarget(D2D1::SizeF(64, 64), &m)) && SUCCEEDED(m->CreateSolidColorBrush(D2D1::ColorF(0xF4FAFF), &br))) {
+            m->BeginDraw();
+            m->Clear(D2D1::ColorF(0, 0.f));
+            for (int arm = 0; arm < 6; arm++) {
+                const float a = arm * 1.047198f;
+                auto at = [&](float along) { return D2D1::Point2F(32 + cosf(a) * along, 32 + sinf(a) * along); };
+                auto twig = [&](float along, float len) {  // a V opening outward
+                    for (const float side : {-1.047198f, 1.047198f}) {
+                        const D2D1_POINT_2F from = at(along);
+                        m->DrawLine(from, {from.x + cosf(a + side) * len, from.y + sinf(a + side) * len}, br, 3.2f);
+                    }
+                };
+                m->DrawLine(at(0), at(29), br, 3.6f);
+                if (k == 0) { twig(13, 9); twig(21, 6); }
+                else if (k == 1) { twig(17, 11); m->FillEllipse(D2D1::Ellipse(at(28), 3.6f, 3.6f), br); }
+                else { m->DrawLine(at(11), {32 + cosf(a + 1.047198f) * 11, 32 + sinf(a + 1.047198f) * 11}, br, 3); twig(21, 8); }
+            }
+            m->EndDraw();
+            m->GetBitmap(&out[k]);
+        }
+        Rel(br); Rel(m);
+    }
+}
 static volatile LONG want = -1, quit;  // the effect asked for; -1: none waiting
 static HANDLE thread;
 static int last = -1;                  // for "a different one each click"
@@ -19073,6 +19316,8 @@ static DWORD WINAPI Run(void*) {
     if (ok) {
         rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         ID2D1PathGeometry* leaf = Leaf(d2);
+        ID2D1Bitmap* flake[3]{};
+        Flakes(rt, flake);
         Scene s;
         s.seed = (unsigned)GetTickCount64() | 1;
         LARGE_INTEGER f, then, now;
@@ -19093,13 +19338,14 @@ static DWORD WINAPI Run(void*) {
             s.Step(dt);
             rt->BeginDraw();
             rt->Clear(D2D1::ColorF(0, 0.f));
-            s.Draw(rt, br, tf, leaf);
+            s.Draw(rt, br, tf, leaf, flake);
             if (FAILED(rt->EndDraw()) || FAILED(sc->Present(1, 0))) break;  // Present waits for the screen's refresh
             if (!shown) { ShowWindow(h, SW_SHOWNOACTIVATE); shown = true; }
             MSG msg;
             while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         }
         Rel(leaf);
+        for (auto& b : flake) Rel(b);
     }
     Rel(tf); Rel(dw); Rel(br); Rel(rt); Rel(d2); Rel(surf); Rel(sc); Rel(fac); Rel(ad); Rel(vis); Rel(tgt); Rel(dc); Rel(dx); Rel(ctx); Rel(d3d);
     if (h) DestroyWindow(h);
@@ -19234,8 +19480,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (m == WM_LBUTTONUP) ShellExecuteW(nullptr, L"open", g_priv & 2 ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone", nullptr, nullptr, SW_SHOWNORMAL);
                 } else if (hit.kind == K_BUDDY) {
                     g_budHop = GetTickCount64();
-                    if (m == WM_LBUTTONUP) fx::Start(g_s.buddyFx);
-                    else if (m == WM_RBUTTONUP) fx::Stop();
+                    if (m == WM_LBUTTONUP) {
+                        fx::Start(g_s.buddyFx);
+                        if (g_s.buddyTalk) { ShowSay(hit.r, SayNext()); SayRefill(); }
+                    } else if (m == WM_RBUTTONUP) { fx::Stop(); SayHide(); }
                 } else if (m == WM_LBUTTONUP && hit.kind == K_ISLAND) {  // the timer's controls, the song, the battery, or the Downloads folder
                     if (hit.idx == ACT_TIMER) { HidePanel(); g_subBack = true; TogglePanelD(K_POMO, HitAnchor(hit.r), false); }  // with the way back to quick settings
                     else if (hit.idx == ACT_CHARGE) TogglePanelD(K_BAT, HitAnchor(hit.r), false);
@@ -19530,6 +19778,8 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ActStep();
             } else if (w == ID_TIP) {
                 TipTick();
+            } else if (w == ID_SAY) {
+                SayTick();
             } else if (w == ID_BUD) {
                 BuddyStep();
             } else if (w == ID_HOT) {
@@ -19644,7 +19894,7 @@ static void BuildStrip(Strip& st, int i, PCWSTR cls) {
 static void DropFonts() {
     g_lblW.clear();
     g_roomW.clear();
-    for (auto** f : {&g_glyphFmt, &g_clockFmt, &g_symFmt, &g_smallFmt, &g_tabFmt, &g_panelFmt, &g_panelTitleFmt, &g_panelRightFmt, &g_panelSmallFmt, &g_nameFmt, &g_spotFmt, &g_spotSubFmt, &g_numFmt, &g_ckFmt[0], &g_ckFmt[1],
+    for (auto** f : {&g_glyphFmt, &g_clockFmt, &g_symFmt, &g_smallFmt, &g_tabFmt, &g_sayFmt, &g_panelFmt, &g_panelTitleFmt, &g_panelRightFmt, &g_panelSmallFmt, &g_nameFmt, &g_spotFmt, &g_spotSubFmt, &g_numFmt, &g_ckFmt[0], &g_ckFmt[1],
                      &g_ckFmt[2], &g_dayFmt}) { Rel(*f); *f = nullptr; }
 }
 static void BuildStrips() {
@@ -19676,6 +19926,8 @@ static void BuildStrips() {
         make(L"Segoe UI Symbol", DWRITE_FONT_WEIGHT_NORMAL, 18, true, &g_symFmt);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 11, true, &g_smallFmt);
         g_smallFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);  // always one line: "24\xB0" once broke in two
+        make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 13, false, &g_sayFmt);
+        g_sayFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 12, false, &g_tabFmt);
         g_tabFmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         make(g_font, DWRITE_FONT_WEIGHT_NORMAL, 14, false, &g_panelFmt);
@@ -19738,6 +19990,8 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
         else DestroyWindow(s.hwnd);
     };
     if (g_tip.hwnd) { DestroyWindow(g_tip.hwnd); FreeBuffers(g_tip); g_tip.hwnd = nullptr; }
+    SayHide();
+    if (g_say.hwnd) { DestroyWindow(g_say.hwnd); FreeBuffers(g_say); g_say.hwnd = nullptr; }
     if (!noTaskbar) HideTaskbars(false);
     HidePanel();
     LqEnd();

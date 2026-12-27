@@ -73,7 +73,7 @@ static const Opt kVisColor[] = {{L"white", L"White"}, {L"rainbow", L"Rainbow"}, 
 static const Opt kBuddy[] = {{L"orb", L"Glowing orb"}, {L"cat", L"Little cat"}, {L"robot", L"Tiny robot"}, {L"eyes", L"Just two eyes"}};
 static const Opt kDock[] = {{L"off", L"Off (apps stay on the bar)"}, {L"left", L"At the left"}, {L"bottom", L"At the bottom"}};
 static const Opt kSpeed3[] = {{L"fast", L"Fast"}, {L"medium", L"Medium"}, {L"slow", L"Slow"}};
-static const Opt kBuddyFx[] = {{L"next", L"A different one each click"}, {L"snow", L"Snow"}, {L"rain", L"Rain"}, {L"leaves", L"Autumn leaves"}, {L"petals", L"Spring petals"}, {L"matrix", L"Matrix"}, {L"comet", L"Comets"}, {L"lightning", L"Lightning"}, {L"off", L"None"}};
+static const Opt kBuddyFx[] = {{L"next", L"A different one each click"}, {L"snow", L"Snow"}, {L"rain", L"Rain"}, {L"leaves", L"Autumn leaves"}, {L"petals", L"Spring petals"}, {L"matrix", L"Matrix"}, {L"comet", L"Comets"}, {L"lightning", L"Lightning"}, {L"bubbles", L"Soap bubbles"}, {L"fireflies", L"Fireflies"}, {L"off", L"None"}};
 static const Opt kDockShape[] = {{L"full", L"Full length"}, {L"plank", L"Floating plank (hides until you touch the edge)"}};
 static const Opt kSide[] = {{L"left", L"Left"}, {L"right", L"Right"}, {L"top", L"Top"}, {L"bottom", L"Bottom"}};
 static const Opt kTheme[] = {{L"custom", L"Custom (use the colours)"}, {L"catppuccin", L"Catppuccin Mocha"}, {L"nord", L"Nord"},
@@ -300,6 +300,7 @@ static Field g_fields[] = {
     {L"showBuddy", L"Buddy on the bar (eyes follow the mouse)", T_CHK, nullptr, 0, 2},
     {L"buddyStyle", L"Buddy look", T_CMB, OPTS(kBuddy), 2},
     {L"buddyEffect", L"Screen effect when you click it", T_CMB, OPTS(kBuddyFx), 2},
+    {L"buddyTalk", L"It says something when you click it", T_CHK, nullptr, 0, 2},
     {L"barLayout", L"Positions on the bar", T_LAY, nullptr, 0, 14},  // the list on the Positions page
     {L"combine", L"Combined button (like Ubuntu): one capsule on every bar", T_LAY, nullptr, 0, 14},  // its switch, and the rows' Combine
     {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
@@ -412,7 +413,7 @@ static std::wstring Unquote(std::wstring v) {
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
-static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
+static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};

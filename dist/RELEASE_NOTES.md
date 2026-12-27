@@ -3,6 +3,7 @@
 ## New
 
 - **Aurelia Browser in the welcome guide.** The extras page suggests Aurelia, our open-source browser: zero bloat, zero tracking, and made to sit fluidly with FrameShell. **Get** opens its page.
+- **Other programs can follow your colours.** FrameShell saves the colours on show to `%APPDATA%\FrameShell\colors.json`, and updates the file when they change with the wallpaper or the theme.
 
 # FrameShell v2.1.17
 

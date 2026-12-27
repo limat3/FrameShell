@@ -891,6 +891,16 @@ static const int kFloatGap = 4;
 static int FloatB() { return g_s.barWidth - g_s.frameWidth - 2 * kFloatGap; }  // how thick the islands are
 static bool Floats() { return g_s.islandFloat && g_s.islands && g_s.frameWidth > 0 && FloatB() >= 20; }
 static D2D1_COLOR_F g_acFrom[3], g_acTo[3];  // wallpaper colours: bg, accent, text; blending from -> to
+static void SaveColors(const D2D1_COLOR_F& bg, const D2D1_COLOR_F& accent, const D2D1_COLOR_F& text) {  // colors.json: the colours on show, for other programs to follow
+#ifdef STANDALONE
+    auto rgb = [](const D2D1_COLOR_F& c) { return (int)(c.r * 255 + .5f) << 16 | (int)(c.g * 255 + .5f) << 8 | (int)(c.b * 255 + .5f); };
+    char s[96];
+    static std::string last;
+    sprintf_s(s, "{\"bg\":\"#%06X\",\"accent\":\"#%06X\",\"text\":\"#%06X\"}", rgb(bg), rgb(accent), rgb(text));
+    if (last == s) return;
+    if (FILE* f = _wfopen(ShimData(L"colors.json").c_str(), L"wb")) { fputs(s, f); fclose(f); last = s; }
+#endif
+}
 static bool g_acHave, g_acAnim;
 static int g_glassGen;  // bumped when the glass settings or the wallpaper change, so cached glass is rebuilt
 
@@ -1420,6 +1430,7 @@ static void LoadSettings() {
     g_s.vividText = Wh_GetIntSetting(L"vividText") != 0;
     if (g_s.autoCol && g_acHave) { g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2]; }  // a reload keeps the wallpaper colours
     g_s.text = Vivid(g_s.text, g_s.bg);
+    if (!g_s.autoCol || g_acHave) SaveColors(g_s.bg, g_s.accent, g_s.text);
     g_s.corner[0] = StrSetting(L"hotCornerTopLeft");
     g_s.corner[1] = StrSetting(L"hotCornerTopRight");
     g_s.corner[2] = StrSetting(L"hotCornerBottomLeft");
@@ -13840,6 +13851,7 @@ static void AutoColorsApply() {  // after a settings load: the first palette, or
     if (g_acHave || !PaletteOf(ThumbOf(g_wic, WallpaperPath()), g_acTo)) return;
     g_acHave = true;
     g_s.bg = g_acTo[0]; g_s.accent = g_acTo[1]; g_s.text = g_acTo[2];
+    SaveColors(g_acTo[0], g_acTo[1], g_acTo[2]);
     g_glassGen++;
     RedrawAll();
 }
@@ -14128,6 +14140,7 @@ static void WallBegin() {  // everything is ready: nothing below waits for a fil
     g_wStyle = t == L"fade" ? 1 : t == L"wipe" ? 2 : t == L"grow" ? 3 : t == L"slide" ? 4 : 1 + (int)(rng() % 4);
     if (g_s.autoCol && g_wReady.palOk) {  // the colours blend over the same time as the picture
         std::copy(g_wReady.pal, g_wReady.pal + 3, g_acTo);
+        SaveColors(g_acTo[0], g_acTo[1], g_acTo[2]);
         g_acFrom[0] = g_s.bg; g_acFrom[1] = g_s.accent; g_acFrom[2] = g_s.text;
         g_acHave = g_acAnim = true;
     }

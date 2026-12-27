@@ -11199,31 +11199,43 @@ static void GlassRim(ID2D1RenderTarget* rt, D2D1_ROUNDED_RECT rr) {
 // A thin border of the bar's own material round the window in front. It glides to the next window, and where the window touches a solid bar
 // or the frame it melts into it with curved joins. Four narrow click-through windows right behind the app's window: its own corners and
 // edge cover the inner side, and only the strips are drawn. While the window is dragged or sized the border is away, so it never trails.
+// Apps snapped side by side each have one of their own (g_sn), in a gap made for it; there g_wf is only the accent line round the active one.
 // shortcut: FrameShell's own windows and maximised ones have none; there is no room round a maximised one.
-static struct WinFrame {
+struct WinFrame {
     Strip s[4];           // left, top, right, bottom band
     int cw[4]{}, ch[4]{}; // how big their buffers are
     HWND target = nullptr;
     bool on = false, drag = false;
     RECT win{}, mon{};
     float solid[4]{};     // where the bar or frame begins on each side
+    bool flare[4]{true, true, true, true};  // curved joins on that side; between snapped apps they are straight
+    float thick = 3;
+    Anim line{0, 0, 0, true};  // 1: the accent line round the active one of the snapped apps
     Anim e[4], j[4], grow;  // the window's edges; how far each side has joined; 0 away .. 1 there
-    float round = 8;      // the corner of Windows' own windows
+    Anim round;           // the corner of Windows' own windows
     double last = 0;
     HWINEVENTHOOK sys = nullptr, obj = nullptr;
     int seq = 0;          // the glass and colour it was painted with
-    D2D1_COLOR_F bg{};
-} g_wf;
-static const float kWfThick = 3, kWfJoin = 12;
+    D2D1_COLOR_F bg{}, accent{};
+};
+static WinFrame g_wf, g_sn[8];
+static bool g_snDrag;  // one of the snapped apps is being moved or sized
+static const float kWfJoin = 12;
+static const int kSnGap = 4, kSnLine = 2;  // between snapped apps; the active one's line
 static const int kWfOut = 18, kWfIn = 14, kWfNear = 10;  // a band's reach outside and inside the window; how near counts as touching
 
+static void WfDrop(WinFrame& q) {
+    for (HWINEVENTHOOK* h : {&q.sys, &q.obj}) if (*h) { UnhookWinEvent(*h); *h = nullptr; }
+    for (auto& s : q.s) { FreeBuffers(s); if (s.hwnd) DestroyWindow(s.hwnd); s.hwnd = nullptr; }
+    q.target = nullptr;
+    q.on = q.drag = false;
+    q.grow = Anim{};
+}
 static void WfEnd() {
     g_wfRun = false;
-    for (HWINEVENTHOOK* h : {&g_wf.sys, &g_wf.obj}) if (*h) { UnhookWinEvent(*h); *h = nullptr; }
-    for (auto& s : g_wf.s) { FreeBuffers(s); if (s.hwnd) DestroyWindow(s.hwnd); s.hwnd = nullptr; }
-    g_wf.target = nullptr;
-    g_wf.on = g_wf.drag = false;
-    g_wf.grow = Anim{};
+    WfDrop(g_wf);
+    for (auto& q : g_sn) WfDrop(q);
+    g_snDrag = false;
 }
 static bool WfSolid(int side, const RECT& mon, float& at) {  // the inner edge of the bar or frame on that side of a screen
     bool shown = EqualRect(&mon, &g_mon) && g_shown;
@@ -11249,9 +11261,8 @@ static bool WfTarget(HWND h, RECT& r, RECT& mon) {  // an app's normal window, a
     const bool full = r.left <= mon.left && r.top <= mon.top && r.right >= mon.right && r.bottom >= mon.bottom;
     return !full && r.right - r.left >= 100 && r.bottom - r.top >= 60;
 }
-static ID2D1Geometry* WfShape() {  // in screen pixels
-    const WinFrame& q = g_wf;
-    const float T = kWfThick * q.grow.x, R0 = q.round + T, K = .5523f;
+static ID2D1Geometry* WfShape(const WinFrame& q) {  // in screen pixels
+    const float grow = &q == &g_wf ? q.grow.x : 1, T = (q.thick + (kSnLine - q.thick) * q.line.x) * grow, R0 = q.round.x + T, K = .5523f;
     float o[4], j[4];
     for (int i = 0; i < 4; i++) {
         j[i] = std::max(0.f, q.j[i].x) * std::clamp((30 - fabsf(q.e[i].x - q.solid[i])) / (30.f - kWfNear), 0.f, 1.f);  // it reaches over only when it is near
@@ -11266,7 +11277,7 @@ static ID2D1Geometry* WfShape() {  // in screen pixels
     for (int c = 0; c < 4; c++) {
         const int v = kC[c][0], h = kC[c][1];
         // round when free, curved the other way where one side has joined, square between two joined sides
-        const float r = R0 * (1 - std::min(1.f, std::max(j[v], j[h]))) - kWfJoin * fabsf(j[h] - j[v]) * q.grow.x;
+        const float r = R0 * (1 - std::min(1.f, std::max(j[v], j[h]))) - (q.flare[j[h] > j[v] ? h : v] ? kWfJoin * fabsf(j[h] - j[v]) * grow : 0);
         const float ix = v == 0 ? 1.f : -1.f, iy = h == 1 ? 1.f : -1.f, x = o[v], y = o[h];
         const bool out = r < 0;
         const D2D1_POINT_2F ph = D2D1::Point2F(x + ix * (out && j[h] < j[v] ? -r : r), y), pv = D2D1::Point2F(x, y + iy * (out && j[h] >= j[v] ? -r : r));
@@ -11277,7 +11288,7 @@ static ID2D1Geometry* WfShape() {  // in screen pixels
     }
     k->EndFigure(D2D1_FIGURE_END_CLOSED);
     {   // the hole ends a pixel under the window
-        const float l = q.e[0].x + 1, t = q.e[1].x + 1, r = q.e[2].x - 1, b = q.e[3].x - 1, d = q.round - 1, m = d * (1 - K);
+        const float l = q.e[0].x + 1, t = q.e[1].x + 1, r = q.e[2].x - 1, b = q.e[3].x - 1, d = std::max(0.f, q.round.x - 1), m = d * (1 - K);
         k->BeginFigure(D2D1::Point2F(l + d, t), D2D1_FIGURE_BEGIN_FILLED);
         k->AddLine(D2D1::Point2F(r - d, t));
         k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r - m, t), D2D1::Point2F(r, t + m), D2D1::Point2F(r, t + d)));
@@ -11293,10 +11304,9 @@ static ID2D1Geometry* WfShape() {  // in screen pixels
     Rel(k);
     return g;
 }
-static void WfPaint() {
-    WinFrame& q = g_wf;
+static void WfPaint(WinFrame& q) {
     if (!q.s[0].hwnd) return;
-    ID2D1Geometry* shape = q.grow.x > .01f ? WfShape() : nullptr;
+    ID2D1Geometry* shape = &q != &g_wf || q.grow.x > .01f ? WfShape(q) : nullptr;
     const int l = (int)floorf(q.e[0].x), t = (int)floorf(q.e[1].x), r = (int)ceilf(q.e[2].x), b = (int)ceilf(q.e[3].x);
     const RECT band[4] = {{l - kWfOut, t + kWfIn, l + kWfIn, b - kWfIn}, {l - kWfOut, t - kWfOut, r + kWfOut, t + kWfIn},
                           {r - kWfIn, t + kWfIn, r + kWfOut, b - kWfIn}, {l - kWfOut, b - kWfIn, r + kWfOut, b + kWfOut}};
@@ -11324,6 +11334,12 @@ static void WfPaint() {
             if (bg) s.rt->FillGeometry(g, bg);
             Rel(bg);
         }
+        if (q.line.x > .01f) {
+            ID2D1SolidColorBrush* ac = nullptr;
+            s.rt->CreateSolidColorBrush(Alpha(g_s.accent, std::clamp(q.line.x, 0.f, 1.f)), &ac);
+            if (ac) s.rt->FillGeometry(g, ac);
+            Rel(ac);
+        }
         s.rt->EndDraw();
         Rel(g);
         POINT pos{v.left, v.top}, src{0, 0};
@@ -11335,6 +11351,15 @@ static void WfPaint() {
     Rel(shape);
     q.seq = g_glassSeq;
     q.bg = g_s.bg;
+    q.accent = g_s.accent;
+}
+static void WfFade(WinFrame& q) {  // the frames of snapped apps are drawn once and only come and go
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(255 * std::clamp(q.grow.x, 0.f, 1.f)), AC_SRC_ALPHA};
+    for (auto& s : q.s) if (s.hwnd) UpdateLayeredWindow(s.hwnd, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &bf, ULW_ALPHA);
+}
+static void WfPaint() {
+    for (auto& q : g_sn) if (q.on) WfPaint(q);
+    if (g_wf.on) WfPaint(g_wf);
 }
 static void WfKick() {
     if (!g_wfRun) g_wf.last = NowMs();
@@ -11346,8 +11371,17 @@ static void WfTick(float dt) {  // one frame
     bool on = SpringStep(q.grow.x, q.grow.v, q.grow.t, dt, q.on ? M_OPEN : M_SHUT, .01f);
     for (auto& a : q.e) on |= SpringAnim(a, dt);
     for (auto& a : q.j) on |= SpringStep(a.x, a.v, a.t, dt, M_OPEN, .01f);
+    on |= SpringAnim(q.round, dt);
+    on |= SpringStep(q.line.x, q.line.v, q.line.t, dt, M_OPEN, .01f);
+    WfPaint(q);
+    for (auto& n : g_sn) {
+        if (!n.target || (n.on && n.grow.x == 1)) continue;
+        const bool more = SpringStep(n.grow.x, n.grow.v, n.grow.t, dt, n.on ? M_OPEN : M_SHUT, .01f);
+        on |= more;
+        WfFade(n);
+        if (!more && !n.on) WfDrop(n);
+    }
     g_wfRun = on;
-    WfPaint();
 }
 static void WfTick() {
     const double now = NowMs();
@@ -11356,19 +11390,44 @@ static void WfTick() {
     WfTick(dt);
 }
 static void WfSync();
+static bool WfHeld() { return (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000; }
 static void CALLBACK WfEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG, DWORD, DWORD) {
     if (ev >= EVENT_OBJECT_CREATE) {  // from the target's own thread
-        if (h != g_wf.target || obj != OBJID_WINDOW) return;
+        WinFrame* sn = nullptr;
+        for (auto& n : g_sn) if (n.target == h) sn = &n;
+        if ((h != g_wf.target && !sn) || !h || obj != OBJID_WINDOW) return;
         if (ev == EVENT_OBJECT_LOCATIONCHANGE) {
             RECT r;
-            if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || EqualRect(&r, &g_wf.win)) return;
-            if ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) g_wf.drag = true;
+            if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || EqualRect(&r, sn ? &sn->win : &g_wf.win)) return;
+            if (WfHeld()) { g_snDrag |= sn != nullptr; g_wf.drag |= h == g_wf.target; }
         } else if (ev != EVENT_OBJECT_DESTROY && ev != EVENT_OBJECT_HIDE && ev != EVENT_OBJECT_SHOW) return;
-    } else if (ev == EVENT_SYSTEM_MOVESIZEEND) g_wf.drag = false;
+    } else if (ev == EVENT_SYSTEM_MOVESIZEEND) g_wf.drag = g_snDrag = false;
     else if (ev != EVENT_SYSTEM_FOREGROUND && ev != EVENT_SYSTEM_MINIMIZESTART && ev != EVENT_SYSTEM_MINIMIZEEND) return;
     WfSync();
 }
-static void WfAim(HWND h, bool ok, const RECT& r, const RECT& mon) {  // round this window, or away
+static void WfMake(WinFrame& q) {
+    if (q.s[0].hwnd) return;
+    for (auto& s : q.s) {
+        s.edge = 7;
+        s.mon = &q.mon;
+        s.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    }
+}
+static void WfBehind(WinFrame& q, HWND after) {  // right behind that window
+    if (GetWindow(after, GW_HWNDNEXT) == q.s[0].hwnd) return;
+    for (auto& s : q.s) { SetWindowPos(s.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING); after = s.hwnd; }
+}
+static void WfListen(WinFrame& q) {
+    if (q.obj) UnhookWinEvent(q.obj);
+    DWORD pid = 0;
+    const DWORD tid = q.target ? GetWindowThreadProcessId(q.target, &pid) : 0;
+    q.obj = tid ? SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, nullptr, WfEvent, pid, tid, WINEVENT_OUTOFCONTEXT) : nullptr;
+}
+static bool Arranged(HWND h) {  // snapped by Windows
+    static const auto fn = (BOOL(WINAPI*)(HWND))GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged");
+    return fn && fn(h);
+}
+static void WfAim(HWND h, bool ok, const RECT& r, const RECT& mon, bool line = false) {  // round this window, or away
     WinFrame& q = g_wf;
     const LONG side[4] = {r.left, r.top, r.right, r.bottom};
     if (!ok || q.drag) {
@@ -11379,27 +11438,21 @@ static void WfAim(HWND h, bool ok, const RECT& r, const RECT& mon) {  // round t
         WfKick();
         return;
     }
-    if (!q.s[0].hwnd)
-        for (auto& s : q.s) {
-            s.edge = 7;
-            s.mon = &q.mon;
-            s.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-        }
+    WfMake(q);
     const bool snap = !q.on && q.grow.x < .05f || !EqualRect(&mon, &q.mon), moved = h != q.target || !EqualRect(&r, &q.win);
-    if (GetWindow(h, GW_HWNDNEXT) != q.s[0].hwnd) {  // right behind it
-        HWND after = h;
-        for (auto& s : q.s) { SetWindowPos(s.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING); after = s.hwnd; }
-    }
-    bool turn = snap || moved || !q.on;
+    WfBehind(q, h);
+    bool turn = snap || moved || !q.on || q.line.t != (float)line;
     q.win = r;
     q.mon = mon;
     q.target = h;
-    q.round = 8 * GetDpiForWindow(h) / 96.f;
+    if (snap) { q.round = Anim{}; q.line.x = line; q.line.v = 0; }
+    Track(q.round, Arranged(h) ? 0 : 8 * GetDpiForWindow(h) / 96.f);  // snapped windows have square corners
+    q.line.t = line;
     if (snap) { q.grow = {0, 0, 1, true}; for (auto& a : q.e) a = Anim{}; for (auto& a : q.j) a = {0, 0, 0, true}; }
     for (int i = 0; i < 4; i++) {
         Track(q.e[i], (float)side[i]);
         float at = q.solid[i];
-        const float gap = WfSolid(i, mon, at) ? (i < 2 ? side[i] - at : at - side[i]) : 1e9f;
+        const float gap = !line && WfSolid(i, mon, at) ? (i < 2 ? side[i] - at : at - side[i]) : 1e9f;
         const float j = gap > -3 && gap <= kWfNear ? 1.f : 0.f;
         if (j) q.solid[i] = at;
         turn |= j != q.j[i].t;
@@ -11409,22 +11462,160 @@ static void WfAim(HWND h, bool ok, const RECT& r, const RECT& mon) {  // round t
     q.grow.t = 1;
     if (turn) WfKick();
 }
+
+// Apps snapped side by side touch, so each gives up a little for a gap in the bar's colour. They stay snapped for Windows.
+struct SnapWin { HWND h; RECT r, mon, work, want; float solid[4]; bool j[4], flare[4]; };
+struct SnapAsk { HWND h; RECT orig, was, set; ULONGLONG at; };  // where an app stood, and where it was sent
+static std::vector<SnapAsk> g_snAsk;
+static LONG& SideOf(RECT& r, int i) { return (&r.left)[i]; }
+
+static void SnPlan(std::vector<SnapWin>& v) {  // who borders on what, and how far each has to move in; apps that touch no other are left out
+    for (auto& a : v) {
+        bool any = false;
+        a.want = a.r;
+        for (int i = 0; i < 4; i++) {
+            const int sg = i < 2 ? 1 : -1, x = SideOf(a.r, i);
+            int gap = INT_MAX, need = 0;
+            for (auto& b : v) {
+                if (&b == &a || !EqualRect(&a.mon, &b.mon)) continue;
+                const int p = i % 2 ? 0 : 1, over = std::min(SideOf(a.r, p + 2), SideOf(b.r, p + 2)) - std::max(SideOf(a.r, p), SideOf(b.r, p));
+                const int g = (x - SideOf(b.r, (i + 2) % 4)) * sg;
+                if (over >= 40 && abs(g) <= kWfNear) gap = std::min(gap, g);
+            }
+            a.j[i] = true;
+            a.flare[i] = false;
+            if (gap != INT_MAX) {
+                any = true;
+                need = (std::max(0, kSnGap - gap) + (i > 1)) / 2;  // each does half
+                a.solid[i] = (float)((x + x - sg * gap) >> 1);
+            } else {
+                float at;
+                a.flare[i] = WfSolid(i, a.mon, at);
+                if (!a.flare[i]) at = (float)SideOf(a.work, i);
+                gap = (int)(x - at) * sg;
+                a.solid[i] = at;
+                a.j[i] = gap > -4 && gap <= kWfNear;
+                if (a.j[i]) need = std::max(0, (a.flare[i] ? kSnLine : kSnGap) - gap);  // the bar is the band there: only the line has to fit
+            }
+            SideOf(a.want, i) += sg * need;
+        }
+        if (!any) a.h = nullptr;
+    }
+    std::erase_if(v, [](const SnapWin& a) { return !a.h; });
+}
+struct SnapLook { std::vector<SnapWin> v; std::vector<HMONITOR> covered; };
+static BOOL CALLBACK SnProc(HWND h, LPARAM l) {
+    SnapLook& c = *(SnapLook*)l;
+    if (!IsWindowVisible(h) || IsIconic(h)) return TRUE;
+    const bool snapped = Arranged(h);
+    const HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(m, &mi);
+    if (!snapped && !IsZoomed(h)) {  // only a full-screen one matters; overlays that let clicks through do not
+        RECT r;
+        if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) || !GetWindowRect(h, &r) || !EqualRect(&r, &mi.rcMonitor)) return TRUE;
+    }
+    if (std::find(c.covered.begin(), c.covered.end(), m) != c.covered.end()) return TRUE;
+    if (!snapped) {  // it hides what is below it
+        DWORD cloaked = 0;
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+        if (!cloaked) c.covered.push_back(m);
+        return TRUE;
+    }
+    SnapWin w{h};
+    if (!WfTarget(h, w.r, w.mon)) return TRUE;
+    for (auto& k : g_snAsk) if (k.h == h && EqualRect(&k.was, &w.r) && GetTickCount64() - k.at < 400) w.r = k.set;  // on its way
+    for (auto& o : c.v) {
+        RECT x;
+        if (IntersectRect(&x, &o.r, &w.r) && x.right - x.left > 40 && x.bottom - x.top > 40) return TRUE;  // under another snapped app
+    }
+    w.work = mi.rcWork;
+    if (c.v.size() < std::size(g_sn)) c.v.push_back(w);
+    return TRUE;
+}
+static std::vector<SnapWin> SnFind() {  // the snapped apps in sight, from the top down
+    SnapLook c;
+    EnumWindows(SnProc, (LPARAM)&c);
+    SnPlan(c.v);
+    return std::move(c.v);
+}
+static void SnSend(HWND h, const RECT& from, const RECT& to) {  // moves its visible edges
+    RECT w;
+    if (!GetWindowRect(h, &w)) return;
+    for (int i = 0; i < 4; i++) SideOf(w, i) += (&to.left)[i] - (&from.left)[i];
+    SetWindowPos(h, nullptr, w.left, w.top, w.right - w.left, w.bottom - w.top, SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+static void SnGap(const SnapWin& w) {
+    if (EqualRect(&w.r, &w.want)) return;
+    auto k = std::find_if(g_snAsk.begin(), g_snAsk.end(), [&](const SnapAsk& a) { return a.h == w.h; });
+    if (k == g_snAsk.end()) k = g_snAsk.insert(k, SnapAsk{w.h, w.r});
+    else if (EqualRect(&k->was, &w.r) && EqualRect(&k->set, &w.want)) return;  // it would not: it keeps its size, and the frame lies where there is room
+    else if (!EqualRect(&k->set, &w.r)) k->orig = w.r;  // snapped anew
+    k->was = w.r;
+    k->set = w.want;
+    k->at = GetTickCount64();
+    SnSend(w.h, w.r, w.want);
+}
+static void SnRestore() {  // the gaps close when FrameShell stops or the frame is switched off
+    for (auto& k : g_snAsk) {
+        RECT r;
+        if (Arranged(k.h) && SUCCEEDED(DwmGetWindowAttribute(k.h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && EqualRect(&r, &k.set)) SnSend(k.h, r, k.orig);
+    }
+    g_snAsk.clear();
+}
+static void SnShow(const std::vector<SnapWin>& v) {  // a frame for each; the others go
+    for (auto& q : g_sn) {
+        const bool stays = std::any_of(v.begin(), v.end(), [&](const SnapWin& w) { return w.h == q.target; });
+        if (q.target && q.on && !stays) { q.on = false; q.grow.t = 0; WfKick(); }
+    }
+    for (auto& w : v) {
+        WinFrame* q = nullptr;
+        for (auto& n : g_sn) if (n.target == w.h) q = &n;
+        for (auto& n : g_sn) if (!q && !n.target) q = &n;
+        if (!q) continue;  // its place is still fading: the next look, in half a second
+        WfMake(*q);
+        const bool fresh = q->target != w.h || !EqualRect(&q->mon, &w.mon);
+        bool turn = fresh || !q->on || !EqualRect(&q->win, &w.r);
+        q->win = w.r;
+        q->mon = w.mon;
+        q->thick = kSnGap;
+        for (int i = 0; i < 4; i++) {
+            const float x = (float)(&w.r.left)[i];
+            turn |= q->solid[i] != w.solid[i] || q->flare[i] != w.flare[i] || q->j[i].t != (float)w.j[i];
+            q->e[i] = {x, 0, x, true};
+            q->solid[i] = w.solid[i];
+            q->flare[i] = w.flare[i];
+            q->j[i] = {(float)w.j[i], 0, (float)w.j[i], true};
+        }
+        if (fresh) { q->target = w.h; q->grow = {0, 0, 1, true}; WfListen(*q); }
+        q->on = true;
+        q->grow.t = 1;
+        WfBehind(*q, w.h == g_wf.target && g_wf.on ? g_wf.s[3].hwnd : w.h);
+        if (!turn) continue;
+        WfPaint(*q);
+        if (q->grow.x != 1) WfKick();
+    }
+}
 static void WfSync() {  // on every change of the window in front, and twice a second for what Windows does not announce
     WinFrame& q = g_wf;
-    if (!g_s.winFrame || !g_strips[0].hwnd) { if (q.sys) WfEnd(); return; }
+    if (!g_s.winFrame || !g_strips[0].hwnd) { if (q.sys) WfEnd(); if (!g_s.winFrame) SnRestore(); return; }
     if (!q.sys) q.sys = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, WfEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-    if (q.drag && !((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000)) q.drag = false;  // moved by the program itself: no end is announced
+    if (!WfHeld()) q.drag = g_snDrag = false;  // moved by the program itself: no end is announced
     RECT r{}, mon{};
     const HWND h = GetForegroundWindow(), was = q.target;
     const bool ok = WfTarget(h, r, mon);
-    WfAim(h, ok, r, mon);
-    if (q.target != was || !q.obj) {
-        if (q.obj) UnhookWinEvent(q.obj);
-        DWORD pid = 0;
-        const DWORD tid = q.target ? GetWindowThreadProcessId(q.target, &pid) : 0;
-        q.obj = tid ? SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, nullptr, WfEvent, pid, tid, WINEVENT_OUTOFCONTEXT) : nullptr;
-    }
-    if (q.on && !g_wfRun && (q.seq != g_glassSeq || memcmp(&q.bg, &g_s.bg, sizeof(q.bg)))) WfPaint();  // other colours
+    std::vector<SnapWin> snaps;
+    if (!g_snDrag) snaps = SnFind();
+    std::erase_if(g_snAsk, [](const SnapAsk& k) { return !Arranged(k.h); });
+    if (!WfHeld() && g_shown) for (auto& w : snaps) SnGap(w);
+    WfAim(h, ok, r, mon, std::any_of(snaps.begin(), snaps.end(), [&](const SnapWin& w) { return w.h == h; }));
+    if (q.target != was || !q.obj) WfListen(q);
+    SnShow(snaps);
+    if (!g_wfRun)
+        for (auto* n = g_sn; n <= std::end(g_sn); n++) {  // other colours
+            WinFrame& f = n == std::end(g_sn) ? q : *n;
+            if (f.on && (f.seq != g_glassSeq || memcmp(&f.bg, &g_s.bg, sizeof(f.bg)) || memcmp(&f.accent, &g_s.accent, sizeof(f.accent)))) WfPaint(f);
+        }
 }
 
 static bool g_ovNoMinAnim;  // the system's restore zoom is off while the overview hands a minimized window back
@@ -18822,7 +19013,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (g_slideRun) BarSlideStep();
             if (g_fadeRun) FadeStep();
             const bool blend = g_wBusy && (g_acAnim || g_glassFade);
-            if (blend) { TransitionStep(); if (g_wf.on) WfPaint(); }
+            if (blend) { TransitionStep(); WfPaint(); }
             if (g_animOn) {
                 const double now = NowMs();
                 const float dt = (float)std::clamp((now - g_animLast) / 1000.0, 0.0, 0.05);
@@ -19196,6 +19387,7 @@ static DWORD WINAPI UiThread(void*) {
     if (g_wpk) WpkFinish(true); else WpkDrop();
     SwFinish();
     MorphDrop();
+    SnRestore();
     DestroyStrips();
     GestHandOff(true);
     DropFonts();

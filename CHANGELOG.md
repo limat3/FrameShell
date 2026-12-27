@@ -1,3 +1,9 @@
+# FrameShell v2.1.16
+
+## New
+
+- **A frame round each snapped app.** Snap two, three or four apps side by side and each gets its own frame, with a slim gap in the bar's colour between them. A thin line in your accent colour shows the active one and glides to the next. The apps stay snapped, and the gaps close when you quit FrameShell or turn the frame off.
+
 # FrameShell v2.1.15
 
 ## New

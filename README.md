@@ -129,7 +129,7 @@ To start with Windows, turn on **General → Start FrameShell with Windows**. Th
 ### Quick settings
 Microphone, volume, brightness, Wi-Fi, Bluetooth, battery, caffeine, Do Not Disturb, Pomodoro timer, media controls (previous / play / next), clock with calendar, and a tray-apps list. On a bar at the left or right, one pill (Wi-Fi, volume, battery) opens them all, so the apps get about twice the room; a setting brings the single buttons back.
 - Every button opens a **flyout panel** (sliders, switches, network and device lists). It runs out of a solid bar as one liquid shape and glides from button to button.
-- A slim **frame round the active window** in the bar's colour or glass; it glides from window to window and melts into a solid bar or the screen frame where they touch.
+- A slim **frame round the active window** in the bar's colour or glass; it glides from window to window and melts into a solid bar or the screen frame where they touch. **Snapped apps** each get a frame, with a 4-pixel gap between them and a thin accent line round the active one.
 - **Sound device picker**: output and input lists with a tick on the current device, like macOS.
 - **Mouse wheel and drag** both work on every slider.
 - **Place it where you like**: settings → Bar → *Quick-settings buttons position* puts the stack at the start, centre or end of the bar. The blocks (apps, quick settings, clock) keep clear of each other.

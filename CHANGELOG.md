@@ -11,6 +11,10 @@
 - **LocalSend installs itself.** If this PC does not have LocalSend, FrameShell installs it once with Windows' package installer (winget) and tells you. Windows may ask for permission. Turn it off in the LocalSend settings.
 - **LiMaT favorite theme updated** with a thin frame, rounded corners, the neon mouse trail, the wallpaper button, browser tabs and the close X.
 
+## Changed
+
+- **Tidier settings.** Wording matches what the software does now and uses plain words; Positions names its columns once; empty Pinned apps and Hidden lists say how to fill them, with a button to add a program; theme pictures draw the bar larger so the looks are easier to tell apart.
+
 # FrameShell v2.1.16
 
 ## New

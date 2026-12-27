@@ -8,6 +8,8 @@
 {3, L"The welcome guide offers the extras. A new page adds LocalSend, fast file search, SpeedCraft (video speed and zoom for your browser) and your browser tabs on the bar, each only when you click it."},
 {3, L"LocalSend installs itself. If this PC does not have LocalSend, FrameShell installs it once with Windows' package installer (winget) and tells you. Windows may ask for permission. Turn it off in the LocalSend settings."},
 {3, L"LiMaT favorite theme updated with a thin frame, rounded corners, the neon mouse trail, the wallpaper button, browser tabs and the close X."},
+{2, L"Changed"},
+{3, L"Tidier settings. Wording matches what the software does now and uses plain words; Positions names its columns once; empty Pinned apps and Hidden lists say how to fill them, with a button to add a program; theme pictures draw the bar larger so the looks are easier to tell apart."},
 {1, L"v2.1.16"},
 {2, L"New"},
 {3, L"A frame round each snapped app. Snap two, three or four apps side by side and each gets its own frame, with a slim gap in the bar's colour between them. A thin line in your accent colour shows the active one and glides to the next. The apps stay snapped, and the gaps close when you quit FrameShell or turn the frame off."},

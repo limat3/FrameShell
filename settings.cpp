@@ -225,8 +225,8 @@ static Field g_fields[] = {
     {L"wheelWrapAround", L"Wrap around at the ends", T_CHK, nullptr, 0, 4},
     {L"wheelReverse", L"Reverse the direction", T_CHK, nullptr, 0, 4},
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
-    {L"wheelBrowsers", L"Browser exes", T_TXT, nullptr, 0, 4},
-    {L"appClose", L"Point at an app for its name; rest on its icon for an X (middle click closes all)", T_CHK, nullptr, 0, 4},
+    {L"wheelBrowsers", L"Browsers (program names)", T_TXT, nullptr, 0, 4},
+    {L"appClose", L"Show an X to close apps (beside apps behind; on the front app, rest on its icon)", T_CHK, nullptr, 0, 4},
     {L"heliumTabs", L"Your browser's tabs on the bar, each with an X", T_CHK, nullptr, 0, 4},
     {L"heliumSetup", L"Add the small extension to Helium or Chrome (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Helium"},
     {L"edgeSetup", L"Add the small extension to Edge (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Edge"},
@@ -247,7 +247,7 @@ static Field g_fields[] = {
     {L"breakMinutes", L"Minutes of use between reminders", T_NUM, nullptr, 0, 13, 1, 240},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 14},
     {L"showMeeting", L"Show the Meetings button", T_CHK, nullptr, 0, 17},
-    {L"calendarFeeds", L"Calendar links (ICS, spaces)", T_TXT, nullptr, 0, 17},
+    {L"calendarFeeds", L"Calendar links (.ics), separated by spaces", T_TXT, nullptr, 0, 17},
     {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
     {L"meetingLeadMin", L"Minutes before, for calendar meetings", T_NUM, nullptr, 0, 17, 1, 120},
     {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
@@ -434,7 +434,7 @@ static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBa
     L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
 static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
     L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
-static const PCWSTR kR13[] = {L"#FOCUS AND DND", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#BREAK REMINDER", L"breakRemind", L"breakMinutes", L"#MODES", L"meetingCalendar", L"researchUrl",
+static const PCWSTR kR13[] = {L"#FOCUS TIMER", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#BREAK REMINDER", L"breakRemind", L"breakMinutes", L"#MODES", L"meetingCalendar", L"researchUrl",
     L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
 static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};
@@ -453,7 +453,7 @@ static PCWSTR kPageDesc[] = {
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
     L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
-    L"Swipes and taps on a Precision Touchpad", L"Tray apps, the focus timer, Do Not Disturb, and the meeting and research modes",
+    L"Swipes and taps on a Precision Touchpad", L"The focus timer, breaks, Do Not Disturb, modes and quick tools",
     L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
     L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
@@ -470,6 +470,7 @@ static std::wstring Sentence(PCWSTR s) {
     for (auto& c : o) { c = start ? towupper(c) : towlower(c); start = c == L'+'; }
     for (PCWSTR w : {L"Ai", L"Dnd", L"dnd", L"Cpu"}) for (size_t p = 0; (p = o.find(w, p)) != std::wstring::npos; p += wcslen(w))
         if ((p == 0 || o[p - 1] == L' ') && (p + wcslen(w) == o.size() || o[p + wcslen(w)] == L' ')) for (size_t k = 0; k < wcslen(w); k++) o[p + k] = towupper(o[p + k]);
+    if (o == L"Localsend") o = L"LocalSend";  // a name of its own
     return o;
 }
 
@@ -675,7 +676,7 @@ static void BuildItems() {
             LoadLay();
             const int lf = FieldIdx(L"barLayout");
             g_items.push_back({FieldIdx(L"combine"), nullptr, y, 5});
-            y += kRowStep + 10;
+            y += kRowStep + 34;  // room for the column names
             for (int i = 0; i < (int)g_lay.size(); i++) { g_items.push_back({lf, nullptr, y, 4, i}); y += kRowStep; }
         }
         std::vector<int> fine;
@@ -786,6 +787,7 @@ static void Dirty(int ms) {
     if (g_setWin) SetTimer(g_setWin, 7, ms, nullptr);
 }
 
+static bool ListEmpty(HWND e) { return !GetWindowTextLengthW(e) && g_focusEdit != e; }
 static void LayoutEdits() {
     for (auto& f : g_fields) if (f.edit) ShowWindow(f.edit, SW_HIDE);
     for (auto& it : g_items) {
@@ -801,18 +803,17 @@ static void LayoutEdits() {
         SetWindowPos(g_findEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER);
         ShowWindow(g_findEdit, g_find.empty() && g_focusEdit != g_findEdit ? SW_HIDE : SW_SHOW);  // an empty, unused box shows its hint instead
     }
-    if (OnPage(kPinsPage)) {
-        RECT c = Dr(kL + 14, 128, kR - 14, 518);
-        SetWindowPos(g_pinsEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
-    } else ShowWindow(g_pinsEdit, SW_HIDE);
-    if (OnPage(kHidePage)) {
-        RECT c = Dr(kL + 14, 128, kR - 14, 418);
-        SetWindowPos(g_hideEdit, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER | SWP_SHOWWINDOW);
-    } else ShowWindow(g_hideEdit, SW_HIDE);
+    auto list = [](HWND e, bool on, RECT c) {  // an empty list nobody is typing in gives way to a note saying how to fill it
+        if (on) SetWindowPos(e, nullptr, c.left, c.top, c.right - c.left, c.bottom - c.top, SWP_NOZORDER);
+        ShowWindow(e, on && !ListEmpty(e) ? SW_SHOW : SW_HIDE);
+    };
+    list(g_pinsEdit, OnPage(kPinsPage), Dr(kL + 14, 128, kR - 14, 518));
+    list(g_hideEdit, OnPage(kHidePage), Dr(kL + 14, 128, kR - 14, 418));
 }
 
 static RECT HideFolderBtn() { return Dr(kL, 440, kL + 140, 474); }
 static RECT HideFileBtn() { return Dr(kL + 152, 440, kL + 292, 474); }
+static RECT PinBtn() { return Dr(kL, 576, kL + 170, 610); }
 
 // The Windows folder or file picker; "" when cancelled
 static std::wstring PickPath(HWND owner, bool folder) {
@@ -836,6 +837,7 @@ static std::wstring PickPath(HWND owner, bool folder) {
     return r;
 }
 
+static void PinAdd(const std::wstring& p);
 // Adds a line to the hidden-from-search box unless it is already there
 static void HideAdd(const std::wstring& p) {
     if (p.empty()) return;
@@ -845,6 +847,7 @@ static void HideAdd(const std::wstring& p) {
     if (StrStrIW((L"\r\n" + all + L"\r\n").c_str(), (L"\r\n" + p + L"\r\n").c_str())) return;
     if (!all.empty() && all.back() != L'\n') all += L"\r\n";
     SetWindowTextW(g_hideEdit, (all + p + L"\r\n").c_str());
+    LayoutEdits();
     Dirty();
 }
 
@@ -919,6 +922,13 @@ static void Paint(HDC dc, int W, int H) {
     auto box = [&](RECT r, HWND e) { RRX(dc, r, 12, kField); if (g_focusEdit == e) Ring(dc, r); };
     if (OnPage(kPinsPage)) box(Dr(kL, 116, kR, 530), g_pinsEdit);
     if (OnPage(kHidePage)) box(Dr(kL, 116, kR, 428), g_hideEdit);
+    auto none = [&](HWND e, PCWSTR head, PCWSTR how, int mid) {
+        if (!ListEmpty(e)) return;
+        Txt(dc, head, Dr(kL, mid - 26, kR, mid), kText, g_fontB, DT_CENTER);
+        Txt(dc, how, Dr(kL, mid + 2, kR, mid + 26), kDim, g_fontS, DT_CENTER);
+    };
+    if (OnPage(kPinsPage)) none(g_pinsEdit, L"Nothing pinned yet", L"Drag a program or shortcut here, or use the button below.", 323);
+    if (OnPage(kHidePage)) none(g_hideEdit, L"Nothing hidden yet", L"Drag a file or folder here, or use the buttons below.", 272);
     HRGN view = CreateRectRgn(Sc(kSideW) + 1, Sc(kViewTop), W, H);  // scrolled items disappear under the header, not over it
     SelectClipRgn(dc, view);
     if (OnPage(kThemePage)) PaintCards(dc);
@@ -966,14 +976,14 @@ static void Paint(HDC dc, int W, int H) {
             glyph(0xE70E, LayUp(it.y), it.h || r ? kText : kOff);
             glyph(0xE70D, LayDown(it.y), it.h + 1 < (int)g_lay.size() || r < 2 ? kText : kOff);
             Txt(dc, kLayNames[n].label, Dr(kL + 82, it.y, kR - 270, it.y + kRowH), on ? kText : kDim, g_font);
-            if (kLayNames[n].show) {
-                Txt(dc, L"Visible", Dr(kR - 262, it.y, kR - 204, it.y + kRowH), kDim, g_fontS, DT_RIGHT);
-                Switch(dc, LaySwitch(it.y), on);
+            if (!it.h) {  // what each column is, once, above the list
+                auto col = [&](PCWSTR t, int l, int r) { Txt(dc, t, Dr(l, it.y - 26, r, it.y - 2), kDim, g_fontS, DT_CENTER); };
+                if (!CombNow().empty()) col(L"Combine", kR - 362, kR - 282);
+                col(L"Visible", kR - 216, kR - 136);
+                col(L"Side", kR - 130, kR - 14);
             }
-            if (CanCombine(n) && !CombNow().empty()) {
-                Txt(dc, L"Combine", Dr(kR - 426, it.y, kR - 350, it.y + kRowH), kDim, g_fontS, DT_RIGHT);
-                Switch(dc, CombSwitch(it.y), CombHas(kLayNames[n].name));
-            }
+            if (kLayNames[n].show) Switch(dc, LaySwitch(it.y), on);
+            if (CanCombine(n) && !CombNow().empty()) Switch(dc, CombSwitch(it.y), CombHas(kLayNames[n].name));
             const RECT p = LayPlace(it.y);
             RRX(dc, p, 9, kButton);
             Txt(dc, r == 0 ? L"Left" : r == 1 ? L"Middle" : L"Right", RECT{p.left + Sc(14), p.top, p.right - Sc(26), p.bottom}, kText, g_font);
@@ -1037,7 +1047,11 @@ static void Paint(HDC dc, int W, int H) {
         int ty = kViewTop + 4 + (trackH - thumbH) * g_scroll / g_maxScroll;
         RRX(dc, Dr(kR + 12, ty, kR + 17, ty + thumbH), 3, kOffHi);
     }
-    if (OnPage(kPinsPage)) Txt(dc, L"Drag programs or shortcuts here, or type one .exe path per line", Dr(kL, 540, kR, 564), kDim, g_fontS);
+    if (OnPage(kPinsPage)) {
+        Txt(dc, L"One program per line. You can also drag programs or shortcuts here, or type a path.", Dr(kL, 540, kR, 564), kDim, g_fontS);
+        RRX(dc, PinBtn(), 9, g_hoverBtn == 7 ? kSel : kButton);
+        Txt(dc, L"Add a program...", PinBtn(), kText, g_fontB, DT_CENTER);
+    }
     if (OnPage(kHidePage)) {
         RRX(dc, HideFolderBtn(), 9, g_hoverBtn == 5 ? kSel : kButton);
         Txt(dc, L"Add a folder...", HideFolderBtn(), kText, g_fontB, DT_CENTER);
@@ -1548,7 +1562,7 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
     const COLORREF bgc = ParseHex(get(L"backgroundColor")), acc = ParseHex(get(L"accentColor"));
     const std::wstring side = get(L"barSide"), style = get(L"barStyle");
     const float u = Sc(100) / 100.f, X = (float)box.left, Y = (float)box.top, W = (float)(box.right - box.left), H = (float)(box.bottom - box.top);
-    float B = std::clamp(num(L"barWidth") * .3f, 8.f, 17.f) * u, shift = 0;
+    float B = std::clamp(num(L"barWidth") * .55f, 15.f, 30.f) * u, shift = 0;  // larger than life: it is what tells the looks apart
     const float F = num(L"frameWidth") * .35f * u, R = num(L"cornerRadius") * .4f * u;
     const bool hz = side == L"top" || side == L"bottom", far_ = side == L"right" || side == L"bottom", isl = style == L"islands", hy = style == L"hyprland", flt = isl && F > 0 && get(L"islandFloat") == L"true", glass = get(L"glassEffect") != L"off";
     Graphics g(dc);
@@ -1593,7 +1607,7 @@ static void DrawPreview(HDC dc, RECT box, const Look& l) {
         const COLORREF on = fill ? acc : bgc;
         const bool light = !glass && GetRValue(on) * 299 + GetGValue(on) * 587 + GetBValue(on) * 114 > 140000;
         const Color ink = light ? Color(230, 25, 25, 32) : Color(235, 255, 255, 255), hot = fill ? ink : col(acc);
-        const float s = B * .5f, c0 = (B - s) / 2, gap = s * .5f, pad = std::max(F, 3 * u) + (flt ? 6 : 3) * u;
+        const float s = std::min(B * .5f, along * (hz ? .042f : .058f)), c0 = (B - s) / 2, gap = s * .5f, pad = std::max(F, 3 * u) + (flt ? 6 : 3) * u;
         const int n = hz ? 4 : 3;  // a bar on the side is shorter
         const float lA = s * n + gap * (n - 1), lQ = s * .8f * n + gap * (n - 1), lC = hz ? 24 * u : 15 * u, lD = hy ? s * 3 : 0;
         auto place = [&](const std::wstring& p, float len, float before, float after) { return p == L"center" ? (along - len) / 2 : p == L"end" ? along - pad - after - len : pad + before; };
@@ -1783,6 +1797,19 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 // Files dropped on the window become lines of the pinned-apps box (.exe, or the target of a shortcut).
+// Adds a program to the pinned box unless it is already there; a shortcut gives its program
+static void PinAdd(const std::wstring& p) {
+    const std::wstring exe = !_wcsicmp(PathFindExtensionW(p.c_str()), L".lnk") ? LnkTarget(p.c_str()) : p;
+    if (exe.size() < 5 || _wcsicmp(exe.c_str() + exe.size() - 4, L".exe")) return;
+    std::vector<WCHAR> buf(GetWindowTextLengthW(g_pinsEdit) + 2);
+    GetWindowTextW(g_pinsEdit, buf.data(), (int)buf.size());
+    std::wstring all = buf.data();
+    if (StrStrIW((L"\r\n" + all + L"\r\n").c_str(), (L"\r\n" + exe + L"\r\n").c_str())) return;
+    if (!all.empty() && all.back() != L'\n') all += L"\r\n";
+    SetWindowTextW(g_pinsEdit, (all + exe + L"\r\n").c_str());
+    LayoutEdits();
+    Dirty();
+}
 static void DropPins(HDROP d) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (OnPage(kHidePage)) {  // on the hidden-from-search page everything dropped is added as it is
@@ -1793,27 +1820,13 @@ static void DropPins(HDROP d) {
         DragFinish(d);
         return;
     }
-    std::vector<WCHAR> buf(GetWindowTextLengthW(g_pinsEdit) + 2);
-    GetWindowTextW(g_pinsEdit, buf.data(), (int)buf.size());
-    std::wstring all = buf.data();
-    if (!all.empty() && all.back() != L'\n') all += L"\r\n";
     UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
-    bool any = false;
     for (UINT i = 0; i < n; i++) {
         WCHAR p[MAX_PATH];
         if (!DragQueryFileW(d, i, p, ARRAYSIZE(p))) continue;
-        std::wstring exe = !_wcsicmp(PathFindExtensionW(p), L".lnk") ? LnkTarget(p) : p;
-        if (exe.size() < 5 || _wcsicmp(exe.c_str() + exe.size() - 4, L".exe")) continue;
-        std::wstring line = exe + L"\r\n";
-        if (StrStrIW(all.c_str(), exe.c_str())) continue;  // already listed
-        all += line;
-        any = true;
+        PinAdd(p);
     }
     DragFinish(d);
-    if (any) {
-        SetWindowTextW(g_pinsEdit, all.c_str());
-        Dirty();
-    }
     SetPage(kPinsPage);
 }
 
@@ -1882,6 +1895,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (HIWORD(w) == EN_SETFOCUS || HIWORD(w) == EN_KILLFOCUS) {  // the card around an edit shows the focus ring
                 g_focusEdit = HIWORD(w) == EN_SETFOCUS ? (HWND)l : nullptr;
                 ShowWindow(g_findEdit, g_find.empty() && g_focusEdit != g_findEdit ? SW_HIDE : SW_SHOW);
+                if ((HWND)l == g_pinsEdit || (HWND)l == g_hideEdit) LayoutEdits();
                 InvalidateRect(h, nullptr, FALSE);
             } else if (HIWORD(w) == EN_CHANGE && (HWND)l == g_findEdit) {  // typing in the search box changes the view, not a setting
                 WCHAR q[128];
@@ -1917,6 +1931,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 TrackMouseEvent(&tm);
                 InvalidateRect(h, nullptr, FALSE);
             }
+            if (OnPage(kPinsPage) && In(PinBtn(), x, y)) btn = 7;
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) btn = 5;
             else if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) btn = 6;
             if (g_dragField >= 0) {
@@ -1964,6 +1979,9 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (In(SiteLink(), x, y)) { ShellExecuteW(nullptr, L"open", kSiteUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
             if (In(BtnClose(), x, y)) { CloseWin(h); return 0; }
+            if (OnPage(kPinsPage) && In(PinBtn(), x, y)) { PinAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
+            for (auto [e, on, box] : {std::tuple(g_pinsEdit, OnPage(kPinsPage), Dr(kL, 116, kR, 530)), std::tuple(g_hideEdit, OnPage(kHidePage), Dr(kL, 116, kR, 428))})
+                if (on && ListEmpty(e) && In(box, x, y)) { ShowWindow(e, SW_SHOW); SetFocus(e); return 0; }  // a click on the note: type
             if (OnPage(kHidePage) && In(HideFolderBtn(), x, y)) { HideAdd(PickPath(h, true)); InvalidateRect(h, nullptr, FALSE); return 0; }
             if (OnPage(kHidePage) && In(HideFileBtn(), x, y)) { HideAdd(PickPath(h, false)); InvalidateRect(h, nullptr, FALSE); return 0; }
             if (const int card = CardAt(x, y); card >= 0) { CardClick(card, x, y); return 0; }
@@ -2053,7 +2071,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             GetCursorPos(&cp);
             ScreenToClient(h, &cp);
             bool hand = In(SiteLink(), cp.x, cp.y) || In(BtnMenu(), cp.x, cp.y) || TabAt(cp.x, cp.y) >= 0;
-            hand = hand || CardAt(cp.x, cp.y) >= 0 || NavAt(cp.x, cp.y) >= 0 || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
+            hand = hand || CardAt(cp.x, cp.y) >= 0 || NavAt(cp.x, cp.y) >= 0 || (OnPage(kPinsPage) && In(PinBtn(), cp.x, cp.y)) || (OnPage(kHidePage) && (In(HideFolderBtn(), cp.x, cp.y) || In(HideFileBtn(), cp.x, cp.y)));
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = it.kind == 6 ? (int)T_CHK : g_fields[it.f].type;

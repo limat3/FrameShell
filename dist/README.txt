@@ -4,11 +4,13 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.19** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.20** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
-**[▶ Watch the demo video](https://github.com/limat3/FrameShell/releases/download/v1.2.3/frameshell-demo.mp4)** — a real screen recording: flyouts, the full settings tour, glass effects, wallpaper colours, and live CPU / RAM use.
+**[▶ Watch the 2-minute video](https://limat3.github.io/FrameShell/#video)**: a day at the desk with FrameShell.
+
+[![A desktop with FrameShell, from the video](https://limat3.github.io/FrameShell/img/frameshell-day.webp)](https://limat3.github.io/FrameShell/#video)
 
 ---
 

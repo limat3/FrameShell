@@ -1,3 +1,6 @@
+{1, L"v2.1.20"},
+{2, L"Changed"},
+{3, L"A two-minute video. The website and the GitHub page now show FrameShell through a day at the desk. The app itself works the same as in v2.1.19."},
 {1, L"v2.1.19"},
 {2, L"Changed"},
 {3, L"The X is on the front app only. Pointing at an app behind no longer opens an X beside its icon, so a click there only switches to it. Rest on the front app's icon to close it; a middle click still closes an app."},

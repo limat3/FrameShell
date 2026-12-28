@@ -1,3 +1,8 @@
+# FrameShell v2.1.20
+
+## Changed
+- **A two-minute video.** The website and the GitHub page now show FrameShell through a day at the desk. The app itself works the same as in v2.1.19.
+
 # FrameShell v2.1.19
 
 ## Changed

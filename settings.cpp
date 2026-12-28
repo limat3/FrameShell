@@ -228,7 +228,7 @@ static Field g_fields[] = {
     {L"wheelBrowserTabs", L"Step through browser tabs", T_CHK, nullptr, 0, 4},
     {L"wheelBrowsers", L"Browsers (program names)", T_TXT, nullptr, 0, 4},
     {L"appClose", L"Show an X to close the front app (rest on its icon)", T_CHK, nullptr, 0, 4},
-    {L"heliumTabs", L"Your browser's tabs on the bar, each with an X", T_CHK, nullptr, 0, 4},
+    {L"heliumTabs", L"Your browser's tabs on the bar, with an X on the current one", T_CHK, nullptr, 0, 4},
     {L"heliumSetup", L"Add the small extension to Helium or Chrome (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Helium"},
     {L"edgeSetup", L"Add the small extension to Edge (once)", T_BTN, nullptr, 0, 4, 0, 0, L"Add to Edge"},
     {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 14},

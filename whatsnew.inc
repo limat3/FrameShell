@@ -1,6 +1,7 @@
 {1, L"v2.1.19"},
 {2, L"Changed"},
 {3, L"The X is on the front app only. Pointing at an app behind no longer opens an X beside its icon, so a click there only switches to it. Rest on the front app's icon to close it; a middle click still closes an app."},
+{3, L"Browser tabs too: only the current tab has an X. The small icons of the other tabs only switch; a middle click still closes one."},
 {1, L"v2.1.18"},
 {2, L"New"},
 {3, L"LocalSend closes itself: once files have been shared, it is closed after 5 minutes without use, so it stops running in the background. It starts again from its bar button or when you drop files on it; until then your phone cannot send to this PC. Turn it off in Settings."},

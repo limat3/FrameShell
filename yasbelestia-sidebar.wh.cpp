@@ -607,7 +607,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - appClose: true
   $name: Rest on the front app's icon for an X that closes its front window (apps behind have no X, so a click only switches)
 - heliumTabs: false
-  $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
+  $name: Helium's tabs on the bar, with a close button on the current one (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
   $name: Wheel - reverse the scrolling direction
 - clockShowDay: true
@@ -5573,8 +5573,8 @@ static void DrawStrip(Strip& st) {
                 const float n = (float)g_tabs.size();
                 if (room >= tabLeast) {
                     const bool cur = std::any_of(g_tabs.begin(), g_tabs.end(), [](const Tab& t) { return t.on; });
-                    float xs = 0;  // and an x for each small one that shows it
-                    for (const Tab& t : g_tabs) if ((!t.on || !hz) && std::find(g_tabOpen.begin(), g_tabOpen.end(), t.id) != g_tabOpen.end()) xs += kAppX;
+                    float xs = 0;  // and the x of the current one, where it is small and shows it
+                    for (const Tab& t : g_tabs) if (t.on && !hz && std::find(g_tabOpen.begin(), g_tabOpen.end(), t.id) != g_tabOpen.end()) xs += kAppX;
                     tabW = hz ? std::clamp(room - (n - cur) * tabLeast - xs, tabLeast, tabMost) : tabLeast;  // the current one; the others are their icons
                     tabLen = std::min((n - cur) * tabLeast + (cur ? tabW : 0.f) + xs, room) + gap + item;
                 }
@@ -5961,7 +5961,7 @@ static void DrawStrip(Strip& st) {
             int id = AddHit(all, K_APP, (int)i);
             at(y0, y0 + item);
             if (!a.active && g_hover == id) Tint(rt, all, g_s.text, 0.12f, 12);
-            // The active app: with the pointer resting on its icon, the icon shrinks away while an x turns out of its middle. A browser whose tabs show has an x on each of those.
+            // The active app: with the pointer resting on its icon, the icon shrinks away while an x turns out of its middle. A browser whose tabs show has an x on the current one of those.
             float x = 0;
             if (const bool on = g_ap.count(a.key) && g_ap[a.key].armed && a.active && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)); on || g_ap.count(a.key)) {
                 Anim& t = g_ap[a.key].x;
@@ -6010,7 +6010,7 @@ static void DrawStrip(Strip& st) {
             for (size_t i = 0; i < g_tabs.size(); i++) if (g_tabs[i].on) act = (int)i;
             const float small = tabLeast, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
             const float wideFrom = std::max(ic + xs + 18, small + kAppX + 4);  // room for the icon, a title and the x
-            auto opened = [&](size_t i) { return ((int)i != act || tabW < wideFrom) && std::find(g_tabOpen.begin(), g_tabOpen.end(), g_tabs[i].id) != g_tabOpen.end(); };
+            auto opened = [&](size_t i) { return (int)i == act && tabW < wideFrom && std::find(g_tabOpen.begin(), g_tabOpen.end(), g_tabs[i].id) != g_tabOpen.end(); };
             auto widthOf = [&](size_t i) { return ((int)i == act ? tabW : small) + (opened(i) ? kAppX : 0.f); };
             auto posOf = [&](size_t i) { float at = 0; for (size_t k = 0; k < i; k++) at += widthOf(k); return at; };
             const float full = posOf(g_tabs.size());
@@ -6033,11 +6033,11 @@ static void DrawStrip(Strip& st) {
                 if (b <= t0 || a >= t1 || b - a < 4) continue;
                 const float lo = std::max(a, t0), hi = std::min(b, t1);
                 const D2D1_RECT_F rf = Rc(a, cx - r, b, cx + r);
-                // The wide one has its x at the end; a small one under the pointer grows one beside its icon
+                // Only the current one has an x: at its end when wide, beside its icon (under the pointer) when small
                 const bool wide = !opened(i) && w >= wideFrom;
                 const float grow = wide ? 1.f : std::clamp((w - small) / kAppX, 0.f, 1.f);
                 const float xm = wide ? b - 5 - xs / 2 : b - 3 - xs / 2, iconMid = wide ? a + 7 + ic / 2 : a + std::min(w, small) / 2 - 1;
-                const bool cross = grow > .6f && xm - xs / 2 >= lo && xm + xs / 2 <= hi;
+                const bool cross = tb.on && grow > .6f && xm - xs / 2 >= lo && xm + xs / 2 <= hi;
                 // always a target, empty without an x: the places in g_hits then stay put while one grows
                 const int xid = AddHit(cross ? Rc(wide ? xm - xs / 2 : a + small - 4, cx - r, wide ? xm + xs / 2 : b, cx + r) : D2D1_RECT_F{}, K_TABX, (int)i);
                 const int id = AddHit(Rc(lo, cx - r, std::min(a + w, t1), cx + r), K_TAB, (int)i);  // no gap between tabs to fall into
@@ -15377,7 +15377,7 @@ static void AppPoint(HWND h) {
     const App* a = HitApp(g_hover);
     for (auto& [key, o] : g_ap) o.armed = false;
     KillTimer(h, ID_APP);
-    // Tabs the same way: the one under the pointer grows its x; those before it keep theirs until the pointer leaves the tabs
+    // A small current tab grows its x under the pointer, and keeps it until the pointer leaves the tabs or moves before it
     int t = -1;
     if (g_hover >= 0 && g_hover < (int)g_hits.size()) {
         const Hit& on = g_hits[g_hover];

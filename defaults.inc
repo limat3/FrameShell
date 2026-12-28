@@ -92,6 +92,7 @@
 {L"dockBounce", L"true"},
 {L"dockStyle", L"full"},
 {L"localSendStart", L"true"},
+{L"localSendAutoClose", L"true"},
 {L"localSendInstall", L"true"},
 {L"musicPlayer", L"true"},
 {L"quickLook", L"true"},

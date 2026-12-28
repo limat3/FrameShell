@@ -128,6 +128,7 @@ static Field g_fields[] = {
     {L"dockBounce", L"Icons jump when clicked", T_CHK, nullptr, 0, 0},
     {L"localSendButton", L"LocalSend button on the bar", T_CHK, nullptr, 0, 11},
     {L"localSendStart", L"Start LocalSend with FrameShell, hidden in the tray", T_CHK, nullptr, 0, 11},
+    {L"localSendAutoClose", L"Close LocalSend after 5 idle minutes once files have been shared", T_CHK, nullptr, 0, 11},
     {L"localSendInstall", L"Install LocalSend if this PC does not have it (once)", T_CHK, nullptr, 0, 11},
     {L"musicPlayer", L"Music player: middle-click play for search and songs", T_CHK, nullptr, 0, 11},
     {L"quickLook", L"Quick Look: Space previews the selected file", T_CHK, nullptr, 0, 11},
@@ -415,7 +416,7 @@ static std::wstring Unquote(std::wstring v) {
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
-static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
+static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"localSendAutoClose", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};

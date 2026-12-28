@@ -323,6 +323,8 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: LocalSend button on the bar (opens LocalSend; shown when it is installed)
 - localSendStart: true
   $name: Start LocalSend with FrameShell, hidden in the tray
+- localSendAutoClose: true
+  $name: Close LocalSend after 5 idle minutes once files have been shared
 - localSendInstall: true
   $name: Install LocalSend if this PC does not have it (once, with winget; Windows may ask for permission)
 - musicPlayer: true
@@ -9845,6 +9847,46 @@ static void LocalSendLoad() {  // with the settings: is it installed, and once a
     started = true;
     if (!LocalSendRunning()) ShellExecuteW(nullptr, L"open", exe.c_str(), L"--hidden", nullptr, SW_SHOWNORMAL);
 }
+// Once files have gone through it, LocalSend is closed after 5 minutes without use. In use: its window in front, or 32 KB
+// or more read or written since the last look (idle, it moves nothing). Closed means ended: closing its window only hides it.
+static ULONGLONG g_lsUsed;  // 0: nothing shared yet; else when it was last in use
+static void LocalSendIdle(ULONGLONG now, PCWSTR name = L"localsend_app.exe") {
+    static ULONGLONG next;
+    static std::map<DWORD, ULONGLONG> was;  // each process's bytes at the last look
+    if (now < next) return;
+    next = now + 10000;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    std::vector<HANDLE> found;
+    std::map<DWORD, ULONGLONG> seen;
+    DWORD front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &front);
+    PROCESSENTRY32W e{sizeof(e)};
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) {
+        if (_wcsicmp(e.szExeFile, name)) continue;
+        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, e.th32ProcessID);
+        if (!p) continue;
+        found.push_back(p);
+        if (g_lsUsed && e.th32ProcessID == front) g_lsUsed = now;
+        FILETIME made, ft, t;
+        IO_COUNTERS io;
+        GetSystemTimeAsFileTime(&t);
+        auto u = [](FILETIME x) { return ((ULONGLONG)x.dwHighDateTime << 32) | x.dwLowDateTime; };
+        if (!GetProcessTimes(p, &made, &ft, &ft, &ft) || u(t) - u(made) < 200000000 || !GetProcessIoCounters(p, &io)) continue;  // its first 20 s are loading
+        const ULONGLONG bytes = io.ReadTransferCount + io.WriteTransferCount;
+        const auto it = was.find(e.th32ProcessID);
+        if (it != was.end() && bytes - it->second >= 32768) g_lsUsed = now;
+        seen[e.th32ProcessID] = bytes;
+    }
+    CloseHandle(snap);
+    was.swap(seen);
+    const bool close = g_lsUsed && now - g_lsUsed >= 300000 && Wh_GetIntSetting(L"localSendAutoClose");
+    if (found.empty() || close) g_lsUsed = 0;
+    for (HANDLE p : found) {
+        if (close) TerminateProcess(p, 0);
+        CloseHandle(p);
+    }
+}
 static void ShelfSend(const std::vector<int>& v) {
     if (v.empty()) return;
     const std::wstring exe = LocalSendExe();
@@ -9852,6 +9894,7 @@ static void ShelfSend(const std::vector<int>& v) {
     std::wstring cmd = L"\"" + exe + L"\"";
     for (int i : v) cmd += L" \"" + ShelfList()[i] + (ShelfList()[i].back() == L'\\' ? L"\\\"" : L"\"");  // a drive's trailing \ must not eat the quote
     if (!ShelfRun(cmd)) ToastText(L"LocalSend could not be started. Too many files? Try zipping them.");
+    else g_lsUsed = GetTickCount64();
 }
 static std::wstring PsQuote(const std::wstring& s) {  // a PowerShell 'literal'; curly single quotes end it too
     std::wstring o = L"'";
@@ -10754,6 +10797,7 @@ static void LiveTick() {
     WxTick();
     MeetingTick();
     ShelfTick();
+    LocalSendIdle(GetTickCount64());
 }
 
 static int PanelRowAt(float y) {

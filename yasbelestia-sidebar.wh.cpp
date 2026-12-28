@@ -605,7 +605,7 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 - wheelBrowsers: "msedge.exe,firefox.exe,helium.exe"
   $name: Wheel - browser executables (comma separated)
 - appClose: true
-  $name: Point at an app on the bar for its name; rest on its icon for an X (only the X closes its front window, the name just switches to it)
+  $name: Rest on the front app's icon for an X that closes its front window (apps behind have no X, so a click only switches)
 - heliumTabs: false
   $name: Helium's tabs on the bar, each with a close button (needs the small extension that FrameShell puts in its settings folder)
 - wheelReverse: false
@@ -4643,8 +4643,8 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
 struct Anim { float x = 0, v = 0, t = 0; bool init = false; };
 static std::map<std::wstring, Anim> g_ay;  // the y of each list item, by key, from the start of the list (so the island can move under it)
 static std::map<std::wstring, Anim> g_ayGap;  // 1 when the item sits after the open name gap, 0 before it: eases when the active app changes
-struct AppOpen { Anim len, x; bool open, armed; };  // the room of the x beside an app that is not in front; how far the active one's icon is an x (armed: the pointer rested on it)
-static const float kAppX = 20;  // that room, on apps and on tabs
+struct AppOpen { Anim x; bool armed; };  // how far the active app's icon is an x (armed: the pointer rested on it)
+static const float kAppX = 20;  // the room of a tab's x
 static std::map<std::wstring, AppOpen> g_ap;  // the apps the pointer was on
 static std::wstring g_shutKey;                // the app the x closed last, and when: the second half of a double click is not another one
 static ULONGLONG g_shutT;
@@ -4729,7 +4729,7 @@ static bool StepAnims(float dt) {
     bool moving = false;
     for (auto& [key, a] : g_ay) moving |= SpringAnim(a, dt);
     for (auto& [key, a] : g_ayGap) moving |= SpringAnim(a, dt);
-    for (auto& [key, a] : g_ap) moving |= SpringAnim(a.len, dt) | SpringAnim(a.x, dt, M_MOVE);
+    for (auto& [key, a] : g_ap) moving |= SpringAnim(a.x, dt, M_MOVE);
     moving |= SpringAnim(g_pillY, dt);
     moving |= SpringAnim(g_pillOp, dt);
     moving |= SpringAnim(g_deskA, dt);
@@ -4746,7 +4746,7 @@ static bool AnimsUnsettled() {
     auto un = [](const Anim& a) { return a.x != a.t || a.v != 0; };
     for (auto& [key, a] : g_ay) if (un(a)) return true;
     for (auto& [key, a] : g_ayGap) if (un(a)) return true;
-    for (auto& [key, a] : g_ap) if (un(a.len) || un(a.x)) return true;
+    for (auto& [key, a] : g_ap) if (un(a.x)) return true;
     for (auto& a : g_ringA) if (un(a)) return true;
     for (auto& [key, a] : g_liveA) if (un(a)) return true;
     if (un(g_visLen) || un(g_tabLen) || un(g_tabAt)) return true;
@@ -5439,15 +5439,6 @@ static void DrawStrip(Strip& st) {
         int gi = ai;
         if (gi < 0 && extra > 0.5f)
             for (size_t i = 0; i < g_apps.size() && i < 256; i++) if (g_apps[i].key == g_gapKey) { gi = (int)i; break; }
-        // An app the pointer rests on opens by its name; the active one shows it already
-        float open[256], pre[257] = {0};  // and what the ones before an app add up to
-        for (size_t i = 0; i < 256; i++) {
-            open[i] = 0;
-            if (i < g_apps.size() && !docked)
-                if (auto it = g_ap.find(g_apps[i].key); it != g_ap.end())
-                    open[i] = std::max(0.f, Track(it->second.len, !it->second.open || !g_s.appClose || (int)i == ai || g_apps[i].wins.empty() || (tabs && (int)i == ti && IsTabApp(g_apps[i])) ? 0.f : kAppX));
-            pre[i + 1] = pre[i] + open[i];
-        }
         // Where the three blocks sit along the bar: the apps, the quick-settings stack and the clock, each at the start, the centre or the
         // end. A region (start / centre / end) holds its blocks in a fixed order; the centre one is kept clear of the other two.
         const float ds = 18;  // one dot
@@ -5468,7 +5459,7 @@ static void DrawStrip(Strip& st) {
         }
         const float islLen = !mini && g_s.island ? IslandOpen() * ((hz ? kIslandLen : kIslandSide) + gap) : 0.f;  // the room beside the clock opens and shuts
         const int nA = docked ? 0 : (int)std::min<size_t>(g_apps.size(), 256);
-        float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f) + pre[nA];
+        float aLen = nA * (item + gap) + (gi >= 0 ? extra : 0.f);
         if (!g_files.empty()) aLen += (nA ? 14.f : 0.f) + g_files.size() * (item + gap);
         const bool finder = g_s.showShelf || g_s.showDownloads;  // the search button also opens the Shelf and Downloads
         const float sBoxW = 96.f, sLen = !finder && (g_s.searchBtn == 0 || mini) ? 0.f : g_s.searchBtn == 2 && hz && !mini ? sBoxW + gap : item + gap;  // the search button before the apps
@@ -5919,7 +5910,7 @@ static void DrawStrip(Strip& st) {
         else g_listRect = {(LONG)ox, (LONG)appsTop, (LONG)(B + ox), (LONG)(appsEnd - 4)};
         rt->PushAxisAlignedClip(Rc(appsTop, 0, appsEnd - 4, B), D2D1_ANTIALIAS_MODE_ALIASED);
         float activeY = -1, tys[256];
-        auto pushed = [&](int i) { return pre[i] + (i > ti ? tabLen : 0); };
+        auto pushed = [&](int i) { return i > ti ? tabLen : 0.f; };
         for (size_t i = 0; i < g_apps.size() && i < 256; i++) {
             tys[i] = listTop + i * (item + gap) + (gi >= 0 && (int)i > gi ? extra : 0) + pushed((int)i);
             if (g_apps[i].active) {
@@ -5947,15 +5938,15 @@ static void DrawStrip(Strip& st) {
         if (onAcc) pillCol = want;  // on an accent island the colour is the plain dark or white, no easing between the two looks
         if (pillOp > 0.01f) {
             // One capsule holds the icon and, when shown, the app name: it grows and shrinks with the name's own spring
-            float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f) + (ai >= 0 && ai < 256 ? open[ai] : 0.f);
+            float pl = item + (extra > 6 && g_fgName.size() ? extra + 2 : 0.f);
             D2D1_RECT_F pr = Rc(pillAt, cx - item / 2, pillAt + pl, cx + item / 2);
             Tint(rt, pr, pillCol, (onAcc || hy ? 0.22f : 0.5f) * pillOp, item / 2);
         }
         const float dotC = hz ? (side == 1 ? 3.f : B - 3) : (side == 2 ? B - 3 : 3.f);  // beside the screen edge
         if (tabs && tabLen > 1) {
-            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0) + pre[ti + 1], t1 = t0 + std::max(0.f, tabLen - gap - item);
+            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0), t1 = t0 + std::max(0.f, tabLen - gap - item);
             const bool own = !docked && ti >= 0 && IsTabApp(g_apps[ti]);
-            const float c0 = own ? listTop + ti * (item + gap) + (gi >= 0 && gi < ti ? extra : 0) + pre[ti] : t0;
+            const float c0 = own ? listTop + ti * (item + gap) + (gi >= 0 && gi < ti ? extra : 0) : t0;
             at(c0, t1 + item);
             Tint(rt, Rc(c0 - 2, cx - item / 2 - 1, t1 + item + 2, cx + item / 2 + 1), g_s.text, .09f, item / 2 + 1);
         }
@@ -5966,25 +5957,13 @@ static void DrawStrip(Strip& st) {
             const float slot = (float)i * (item + gap), after = gi >= 0 && (int)i > gi ? 1.f : 0.f;
             float y0 = listTop + Track(g_ay[a.key], slot) + Track(g_ayGap[a.key], after) * extra + pushed((int)i);
             D2D1_RECT_F rf = Rc(y0, cx - item / 2, y0 + item, cx + item / 2);
-            const float named = y0 + item + ((int)i == gi ? extra : 0.f), end = named + open[i];
-            const D2D1_RECT_F all = Rc(y0, cx - item / 2, open[i] > 1 || (int)i == gi ? end : y0 + item, cx + item / 2);
+            const D2D1_RECT_F all = Rc(y0, cx - item / 2, (int)i == gi ? y0 + item + extra : y0 + item, cx + item / 2);
             int id = AddHit(all, K_APP, (int)i);
-            at(y0, y0 + item + open[i]);
-            if (!a.active && (g_hover == id || open[i] > 1)) Tint(rt, all, g_s.text, 0.12f, open[i] > 1 ? item / 2 : 12);
-            if (open[i] > 4) {  // the x of an app that is not in front, coming out beside its icon
-                const D2D1_POINT_2F c = Pt(named + open[i] / 2 - 3, cx);
-                const float q = 3.5f, hw = 8, op = std::min(1.f, open[i] / kAppX);
-                rt->PushAxisAlignedClip(Rc(named, cx - item / 2, end, cx + item / 2), D2D1_ANTIALIAS_MODE_ALIASED);
-                if (g_hover == id && !g_onIcon) Tint(rt, D2D1::RectF(c.x - hw, c.y - hw, c.x + hw, c.y + hw), g_s.text, .22f * op, hw);
-                tx->SetOpacity(op);
-                rt->DrawLine(D2D1::Point2F(c.x - q, c.y - q), D2D1::Point2F(c.x + q, c.y + q), tx, 1.5f);
-                rt->DrawLine(D2D1::Point2F(c.x + q, c.y - q), D2D1::Point2F(c.x - q, c.y + q), tx, 1.5f);
-                tx->SetOpacity(1);
-                rt->PopAxisAlignedClip();
-            }
+            at(y0, y0 + item);
+            if (!a.active && g_hover == id) Tint(rt, all, g_s.text, 0.12f, 12);
             // The active app: with the pointer resting on its icon, the icon shrinks away while an x turns out of its middle. A browser whose tabs show has an x on each of those.
             float x = 0;
-            if (const bool on = g_ap.count(a.key) && g_ap[a.key].armed && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)); on || g_ap.count(a.key)) {
+            if (const bool on = g_ap.count(a.key) && g_ap[a.key].armed && a.active && g_s.appClose && !docked && !a.wins.empty() && !(tabs && (int)i == ti && IsTabApp(a)); on || g_ap.count(a.key)) {
                 Anim& t = g_ap[a.key].x;
                 t.init = true;  // from the icon
                 x = std::clamp(Track(t, on ? 100.f : 0.f) / 100, 0.f, 1.f);
@@ -6023,10 +6002,10 @@ static void DrawStrip(Strip& st) {
             }
             if (!a.wins.empty()) rt->FillEllipse(D2D1::Ellipse(Pt(y0 + item / 2, dotC), 2, 2), a.active ? ac : tx);
             if ((int)i == gi) nameY = y0;
-            ay = tys[i] + item + gap + open[i] + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
+            ay = tys[i] + item + gap + ((int)i == gi && gi == (int)std::min<size_t>(g_apps.size(), 256) - 1 ? extra : 0);
         }
         if (tabs && tabLen > 1) {
-            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0) + pre[ti + 1], t1 = t0 + std::max(0.f, tabLen - gap - item);
+            const float t0 = listTop + (ti + 1) * (item + gap) + (gi >= 0 && gi <= ti ? extra : 0), t1 = t0 + std::max(0.f, tabLen - gap - item);
             int act = -1;
             for (size_t i = 0; i < g_tabs.size(); i++) if (g_tabs[i].on) act = (int)i;
             const float small = tabLeast, r = item / 2, ic = std::min(isz * .85f, 16.f), xs = std::min(item - 8, 16.f);
@@ -15393,15 +15372,10 @@ static bool OnIcon(const Hit& h, POINT p) {  // the icon is the square an app's 
 }
 static const App* HitApp(int id) { return id >= 0 && id < (int)g_hits.size() && g_hits[id].kind == K_APP && g_hits[id].idx < (int)g_apps.size() ? &g_apps[g_hits[id].idx] : nullptr; }
 static void CALLBACK AppArm(HWND h, UINT, UINT_PTR id, DWORD);
-// The pointer moved on to something else on this bar. The app under it opens its name. Apps after it shut; the ones before it stay open
-// until the pointer leaves the apps, for shutting them would pull the app away from under the pointer.
+// The pointer moved on to something else on this bar. Resting on the front app's icon arms its x.
 static void AppPoint(HWND h) {
     const App* a = HitApp(g_hover);
-    const int i = a ? (int)(a - g_apps.data()) : -1;
-    for (auto& [key, o] : g_ap) {
-        o.armed = false;
-        if (i < 0 || std::none_of(g_apps.begin(), g_apps.begin() + i + 1, [&](const App& x) { return x.key == key; })) o.open = false;
-    }
+    for (auto& [key, o] : g_ap) o.armed = false;
     KillTimer(h, ID_APP);
     // Tabs the same way: the one under the pointer grows its x; those before it keep theirs until the pointer leaves the tabs
     int t = -1;
@@ -15413,10 +15387,8 @@ static void AppPoint(HWND h) {
     std::erase_if(g_tabOpen, [&](int id) { return t < 0 || std::none_of(g_tabs.begin(), g_tabs.begin() + std::min(t + 1, (int)g_tabs.size()), [&](const Tab& x) { return x.id == id; }); });
     if (t >= 0 && t < (int)g_tabs.size() && std::find(g_tabOpen.begin(), g_tabOpen.end(), g_tabs[t].id) == g_tabOpen.end()) g_tabOpen.push_back(g_tabs[t].id);
     if (!g_s.appClose || !a || a->wins.empty()) return;
-    AppOpen& o = g_ap[a->key];
-    o.len.init = true;  // from nothing
+    g_ap[a->key];
     if (g_onIcon && a->active) SetTimer(h, ID_APP, 500, AppArm);  // the active one: its icon becomes the x. A quicker click still cycles its windows
-    o.open = true;
 }
 static void ArmNow() {  // still on an icon after that half second: that one is an x now
     const int i = HitTest(g_apPt);
@@ -15437,17 +15409,15 @@ static void AppShutNow(const App& a) {
 static bool AppShut(const App& a, std::map<std::wstring, AppOpen>& ap) {  // a click on the x: the app's front window. False: no x there (yet), as for a finger's tap
     if (g_shutKey == a.key && GetTickCount64() - g_shutT < 400) return true;  // the second half of a double click
     auto o = ap.find(a.key);
-    if (!g_s.appClose || a.wins.empty() || o == ap.end() || o->second.x.t < 1 || o->second.x.x < 40) return false;
+    if (!g_s.appClose || !a.active || a.wins.empty() || o == ap.end() || o->second.x.t < 1 || o->second.x.x < 40) return false;
     AppShutNow(a);
     return true;
 }
-// A left click on an app. On the icon: what it always did, unless the active one's has turned into an x. Beside it: the x of an app
-// that is not in front closes it; beside the active one is its name, which does nothing.
+// A left click on an app. On the icon: what it always did, unless the active one's has turned into an x. Beside the active one is its
+// name, which does nothing.
 static void AppClick(const App& a, std::map<std::wstring, AppOpen>& ap, bool icon) {
     if (icon || !g_s.appClose || a.wins.empty()) {
         if (!AppShut(a, ap)) ClickApp(a, false);
-    } else if (auto o = ap.find(a.key); !a.active && o != ap.end() && o->second.len.x >= kAppX * .6f && !(g_shutKey == a.key && GetTickCount64() - g_shutT < 400)) {
-        AppShutNow(a);
     }
 }
 

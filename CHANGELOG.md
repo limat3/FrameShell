@@ -1,3 +1,8 @@
+# FrameShell v2.1.19
+
+## Changed
+- **The X is on the front app only.** Pointing at an app behind no longer opens an X beside its icon, so a click there only switches to it. Rest on the front app's icon to close it; a middle click still closes an app.
+
 # FrameShell v2.1.18
 
 ## New

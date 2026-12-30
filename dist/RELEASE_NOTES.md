@@ -1,3 +1,11 @@
+# FrameShell v2.1.23
+
+## Fixed
+- **A browser or other app that would not come to the front or stayed blank.** Gaming mode could start by itself, with its button hidden, when something filled the screen, and froze browsers, chat and office apps. The built-in LiMaT theme switched this on.
+
+## Removed
+- **Gaming mode**: its button, quick settings tile, hot corner action and settings. If it had left programs frozen, FrameShell wakes them when it starts.
+
 # FrameShell v2.1.22
 
 ## New

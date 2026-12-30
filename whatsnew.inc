@@ -1,3 +1,8 @@
+{1, L"v2.1.23"},
+{2, L"Fixed"},
+{3, L"A browser or other app that would not come to the front or stayed blank. Gaming mode could start by itself, with its button hidden, when something filled the screen, and froze browsers, chat and office apps. The built-in LiMaT theme switched this on."},
+{2, L"Removed"},
+{3, L"Gaming mode: its button, quick settings tile, hot corner action and settings. If it had left programs frozen, FrameShell wakes them when it starts."},
 {1, L"v2.1.22"},
 {2, L"New"},
 {3, L"Screen ripple. Click a bar button, app icon, the clock, a music button or a quick settings tile and a soft ring in your accent colour spreads from that point across the screen. The wallpaper button stays quiet. Switch it off under Screen ripple when you click a button in Settings."},

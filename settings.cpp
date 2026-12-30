@@ -23,7 +23,7 @@ static const Opt kCorner[] = {
     {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"},
     {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"},
     {L"pinnedapps", L"Pinned apps list"}, {L"pinnedfiles", L"Pinned files list"}, {L"nextwall", L"Next wallpaper"},
-    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"gaming", L"Gaming mode"}, {L"workspaces", L"Workspaces"}};
+    {L"notes", L"Notes window"}, {L"meetings", L"Meetings window"}, {L"workspaces", L"Workspaces"}};
 static const Opt kTrans[] = {{L"random", L"Random"}, {L"fade", L"Fade"}, {L"wipe", L"Wipe"}, {L"grow", L"Grow from the pointer"}, {L"slide", L"Slide"}};
 static const Opt kOverview[] = {{L"wallpaper", L"Blurred wallpaper"}, {L"solid", L"Flat colour"}};
 static const Opt kEngine[] = {{L"builtin", L"Built-in window"}, {L"startmenu", L"Start-menu search mod (Win+S)"}};
@@ -199,13 +199,8 @@ static Field g_fields[] = {
     {L"showTray", L"Tray apps button", T_CHK, nullptr, 0, 14},
     {L"showPomodoro", L"Focus timer button", T_CHK, nullptr, 0, 14},
     {L"showWallpaper", L"Wallpaper button", T_CHK, nullptr, 0, 14},
-    {L"showGaming", L"Gaming mode button", T_CHK, nullptr, 0, 14},
     {L"showWorkspaces", L"Workspace dots (right-click them for saved workspaces)", T_CHK, nullptr, 0, 14},
     {L"workspaceHotkey", L"Win+Ctrl+W opens Workspaces", T_CHK, nullptr, 0, 2},
-    {L"gameApps", L"Freeze these programs (exe names, commas)", T_TXT, nullptr, 0, 2},
-    {L"gameAuto", L"Start by itself in a full-screen game", T_CHK, nullptr, 0, 2},
-    {L"gamePower", L"Best-performance power mode", T_CHK, nullptr, 0, 2},
-    {L"gameDnd", L"Turn Do Not Disturb on", T_CHK, nullptr, 0, 2},
     {L"pomodoroWork", L"Focus minutes", T_NUM, nullptr, 0, 13, 1, 180},
     {L"pomodoroBreak", L"Break minutes", T_NUM, nullptr, 0, 13, 1, 60},
     {L"pomodoroDnd", L"Do Not Disturb while focusing", T_CHK, nullptr, 0, 13},
@@ -371,7 +366,7 @@ static std::wstring Unquote(std::wstring v) {
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
 static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"clickRipple", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
-static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"localSendAutoClose", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
+static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"localSendAutoClose"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
 static const PCWSTR kR3[] = {L"#POSITION AND SIZE", L"barSide", L"barStyle", L"islandAccent", L"islandFloat", L"hyprApps", L"barWidth", L"frameWidth", L"cornerRadius", L"iconSize", L"buttonSize",
     L"#APP WINDOWS", L"windowFrame", L"#OTHER SCREENS", L"otherScreens", L"otherStyle", L"otherDots", L"otherApps", L"otherClock"};
@@ -400,7 +395,7 @@ static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10)
                                 PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
-    L"Settings for the buddy, music, LocalSend, gaming mode and the indicators", L"Which edge the bar is on, how thick it is, and the look of the bar",
+    L"Settings for the buddy, music, LocalSend and the indicators", L"Which edge the bar is on, how thick it is, and the look of the bar",
     L"What the mouse wheel does over the bar, and the screen corners", L"Spotlight, finding files anywhere, and download folders",
     L"Programs pinned to the bar", L"Icon look, the active app, and the island beside the clock",
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
@@ -462,7 +457,7 @@ static const LayName kLayNames[] = {  // the buttons first, in the bar's own ord
     {L"pomodoro", L"Focus timer", L"showPomodoro"}, {L"media", L"Music buttons", L"showMedia"}, {L"tray", L"Tray apps", L"showTray"}, {L"cpu", L"CPU", L"showCpu"},
     {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
     {L"net", L"Network speed", L"showNet"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
-    {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
+    {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
     {L"visualizer", L"Music visualizer", L"showVisualizer"}, {L"privacy", L"Mic / camera dot", L"showPrivacy"},
     {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
 static const int kLayButtons = 26;
@@ -1368,15 +1363,15 @@ static const Theme kThemes[] = {
      L"showBattery=true;hotCornerTopLeft=activities;hotCornerTopRight=meetings;hotCornerBottomLeft=start;hotCornerBottomRight=desktop;hotCornerDelayMs=150;"
      L"barBlur=false;nameSpeed=medium;accentButtons=false;overviewBackground=wallpaper;windowFrame=true;wheelCycle=true;wheelSkipMinimized=false;wheelWrapAround=true;"
      L"wheelReverse=false;wheelBrowserTabs=true;wheelBrowsers=msedge.exe,firefox.exe,helium.exe;showTray=true;showPomodoro=false;showWallpaper=true;"
-     L"showGaming=false;showWorkspaces=false;workspaceHotkey=false;gameAuto=true;gamePower=true;gameDnd=true;pomodoroWork=25;pomodoroBreak=5;"
+     L"showWorkspaces=false;workspaceHotkey=false;pomodoroWork=25;pomodoroBreak=5;"
      L"pomodoroDnd=false;showDoNotDisturb=false;showMeeting=false;meetingNotify=true;meetingLeadMin=10;soundTheme=soft;soundVolume=60;typeSound=true;"
      L"spotlightHotkey=true;activityIsland=true;activeCharge=true;activeDownload=true;activeCopy=true;activeMusic=true;activeTimer=true;wallpaperOn=true;"
      L"wallpaperMinutes=1440;wallpaperTransition=grow;wallpaperSpeed=medium;wallpaperShuffle=true;autoColors=true;vividText=true;glassEffect=clear;"
      L"glassBlur=50;glassTint=30;glassEdge=20;cursorTrail=true;trailStyle=neon;trailLength=medium;settingsDark=false;lowResource=false;showBuddy=true;"
      L"buddyStyle=orb;buddyEffect=next;"
-     L"barLayout=workspaces:s,localsend:s,launch:s,search:s,apps:s,buddy:c,clock:c,meeting:c,privacy:c,media:c,visualizer:c,tray:e,net:e,wallpaper:e,temp:e,power:e,battery:e,gaming:e,pomodoro:e,dnd:e,caffeine:e,cpu:e,ram:e,disk:e,bluetooth:e,wifi:e,volume:e,mic:e,brightness:e,weather:e;"
+     L"barLayout=workspaces:s,localsend:s,launch:s,search:s,apps:s,buddy:c,clock:c,meeting:c,privacy:c,media:c,visualizer:c,tray:e,net:e,wallpaper:e,temp:e,power:e,battery:e,pomodoro:e,dnd:e,caffeine:e,cpu:e,ram:e,disk:e,bluetooth:e,wifi:e,volume:e,mic:e,brightness:e,weather:e;"
      L"appClose=true;heliumTabs=true;"
-     L"combine=wifi,volume,battery,meeting,caffeine,dnd,cpu,ram,disk,mic,brightness,weather,pomodoro,gaming,bluetooth"},
+     L"combine=wifi,volume,battery,meeting,caffeine,dnd,cpu,ram,disk,mic,brightness,weather,pomodoro,bluetooth"},
     {L"macOS", L"Thin clear glass", L"barWidth=28;frameWidth=0;cornerRadius=0;iconSize=18;buttonSize=24;accentButtons=false;backgroundColor=#1E1E22;accentColor=#E8E8EA;glassEffect=clear;glassTint=30;glassEdge=20"},
     {L"Ubuntu", L"Bar on the left, orange", L"barSide=left;barWidth=56;frameWidth=6;cornerRadius=14;iconSize=32;buttonSize=36;iconStyle=gnome;accentButtons=false;backgroundColor=#2C001E;accentColor=#E95420;widgetColors=accent"},
     {L"Hyprland", L"Glass, dots, gauges", L"barStyle=hyprland;iconSize=18;buttonSize=24;iconStyle=hyprland;accentButtons=false;backgroundColor=#11111B;accentColor=#33CCFF;glassEffect=liquid;clockPos=center"},

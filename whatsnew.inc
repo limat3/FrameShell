@@ -1,3 +1,6 @@
+{1, L"v2.1.24"},
+{2, L"New"},
+{3, L"App icons on window cards in the Activities overview and Alt+Tab, at the top of each card, so you can tell windows apart at a glance. The list style already had them."},
 {1, L"v2.1.23"},
 {2, L"Fixed"},
 {3, L"A browser or other app that would not come to the front or stayed blank. Gaming mode could start by itself, with its button hidden, when something filled the screen, and froze browsers, chat and office apps. The built-in LiMaT theme switched this on."},

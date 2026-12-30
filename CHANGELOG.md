@@ -1,3 +1,8 @@
+# FrameShell v2.1.24
+
+## New
+- **App icons on window cards** in the Activities overview and Alt+Tab, at the top of each card, so you can tell windows apart at a glance. The list style already had them.
+
 # FrameShell v2.1.23
 
 ## Fixed

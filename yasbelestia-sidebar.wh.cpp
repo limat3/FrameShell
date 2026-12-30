@@ -10177,8 +10177,70 @@ static void PanelTick() {
 // Every window as a live DWM thumbnail gliding from where it is to a grid; type to filter, click or Enter to
 // zoom one back out. Positions ease toward their targets each frame, so a changed target (search, close)
 // redirects the motion smoothly instead of restarting it.
+// ---- the app's icon on a window card (overview and Alt+Tab). DWM lays the live previews over whatever the overlay paints, so each
+// badge is a small click-through window of its own, owned by the overlay: it stays above it and is destroyed with it.
+static const int kBadge = 80, kBadgeIcon = 64;
+static HWND BadgeMake(HWND owner, HWND app) {
+    HICON ic = nullptr, big = nullptr;
+    const std::wstring exe = ExeOf(app);
+    if (!exe.empty() && Lower(exe).find(L"applicationframehost") == std::wstring::npos) PrivateExtractIconsW(exe.c_str(), 0, 128, 128, &big, nullptr, 1, 0);
+    ic = big ? big : WindowIcon(app);  // a Store app's program has no icon of its own
+    if (!ic) ic = LoadIconW(nullptr, IDI_APPLICATION);
+    std::vector<BYTE> pic(kBadgeIcon * kBadgeIcon * 4);
+    IWICBitmap* wb = nullptr;
+    IWICFormatConverter* cv = nullptr;
+    IWICBitmapScaler* sc = nullptr;
+    if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHICON(ic, &wb)) && SUCCEEDED(g_wic->CreateFormatConverter(&cv)) &&
+        SUCCEEDED(cv->Initialize(wb, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
+        SUCCEEDED(g_wic->CreateBitmapScaler(&sc)) && SUCCEEDED(sc->Initialize(cv, kBadgeIcon, kBadgeIcon, WICBitmapInterpolationModeFant)))
+        sc->CopyPixels(nullptr, kBadgeIcon * 4, (UINT)pic.size(), pic.data());
+    Rel(sc); Rel(cv); Rel(wb);
+    if (big) DestroyIcon(big);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), kBadge, -kBadge, 1, 32, BI_RGB};
+    void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HWND h = bmp ? CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP,
+                                   0, 0, kBadge, kBadge, owner, nullptr, GetModuleHandle(nullptr), nullptr)
+                 : nullptr;
+    if (h) {
+        BYTE* px = (BYTE*)bits;
+        for (int y = 0; y < kBadge; y++)
+            for (int x = 0; x < kBadge; x++, px += 4) {  // a dark disc with a light rim, premultiplied
+                const float d = hypotf(x + .5f - kBadge / 2.f, y + .5f - kBadge / 2.f), a = std::clamp(kBadge / 2.f - d, 0.f, 1.f) * .92f;
+                const float v = d > kBadge / 2.f - 2 ? 90.f : 30.f;
+                px[0] = (BYTE)((v + 6) * a); px[1] = px[2] = (BYTE)(v * a); px[3] = (BYTE)(255 * a);
+                const int ix = x - (kBadge - kBadgeIcon) / 2, iy = y - (kBadge - kBadgeIcon) / 2;
+                if (ix < 0 || iy < 0 || ix >= kBadgeIcon || iy >= kBadgeIcon) continue;
+                const BYTE* s = &pic[(iy * kBadgeIcon + ix) * 4];
+                for (int c = 0; c < 4; c++) px[c] = (BYTE)std::min(255, s[c] + px[c] * (255 - s[3]) / 255);
+            }
+        HGDIOBJ old = SelectObject(dc, bmp);
+        POINT src{0, 0};
+        SIZE size{kBadge, kBadge};
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, 0, AC_SRC_ALPHA};  // not seen until BadgeAt places it
+        UpdateLayeredWindow(h, nullptr, nullptr, &size, dc, &src, 0, &bf, ULW_ALPHA);
+        SelectObject(dc, old);
+        ShowWindow(h, SW_SHOWNOACTIVATE);
+    }
+    if (bmp) DeleteObject(bmp);
+    DeleteDC(dc);
+    return h;
+}
+// centred on a point of the owner (the middle of a card's top edge)
+static void BadgeAt(HWND h, float x, float y, float op) {
+    if (!h) return;
+    RECT o;
+    GetWindowRect(GetWindow(h, GW_OWNER), &o);
+    POINT at{o.left + (LONG)lroundf(x) - kBadge / 2, o.top + (LONG)lroundf(y) - kBadge / 2};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::clamp(op * 255.f, 0.f, 255.f), AC_SRC_ALPHA};
+    UpdateLayeredWindow(h, nullptr, &at, nullptr, nullptr, nullptr, 0, &bf, ULW_ALPHA);
+}
+
 struct Tile {
     HWND win = nullptr;
+    HWND badge = nullptr;
     HTHUMBNAIL thumb = nullptr;
     std::wstring title, exe;
     float x = 0, y = 0, w = 100, h = 100, op = 1;        // now, in overlay pixels
@@ -10236,14 +10298,15 @@ static void LayoutTiles() {
         int inRow = row == rows - 1 ? n - row * bestC : bestC;
         float off = (bestC - inRow) * cw / 2;
         float asp = t.srcW / std::max(t.srcH, 1.f);
-        float w = std::min(cw - 40, (ch - 60) * asp), h = w / asp;
+        float w = std::min(cw - 40, (ch - 100) * asp), h = w / asp;
         t.tw = w; t.tH = h; t.tOp = 1;
         t.tx = ax + off + col * cw + (cw - w) / 2;
-        t.ty = ay + row * ch + (ch - 60 - h) / 2 + 6;
+        t.ty = ay + row * ch + (ch - 100 - h) / 2 + kBadge / 2 + 2;  // the badge needs room above the card
     }
 }
 
 static void PushThumb(const Tile& t) {
+    BadgeAt(t.badge, t.x + t.w / 2, t.y, g_ovClosing || !t.match && t.op < .3f ? 0.f : t.op);
     if (!t.thumb) return;
     DWM_THUMBNAIL_PROPERTIES p{};
     p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE;
@@ -11278,6 +11341,7 @@ static void OpenActivities() {
     // the real desktop (registering top-first put the lowest window in front for one frame, a flash before the glide)
     for (size_t i = g_tiles.size(); i-- > 0;) {
         Tile& t = g_tiles[i];
+        t.badge = BadgeMake(g_ov, t.win);
         if (SUCCEEDED(DwmRegisterThumbnail(g_ov, t.win, &t.thumb))) {
             SIZE sz{};
             if (SUCCEEDED(DwmQueryThumbnailSourceSize(t.thumb, &sz)) && sz.cx > 0 && sz.cy > 0) {
@@ -11330,7 +11394,7 @@ static bool OnClose(POINT p) {
 static int TileAt(POINT p) {
     for (size_t i = 0; i < g_tiles.size(); i++) {
         const Tile& t = g_tiles[i];
-        if (t.match && p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) return (int)i;
+        if (t.match && ((p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) || hypotf(p.x - t.x - t.w / 2, p.y - t.y) <= kBadge / 2)) return (int)i;
     }
     return -1;
 }
@@ -11490,7 +11554,7 @@ static LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             if (OnClose({(short)LOWORD(l), (short)HIWORD(l)})) {  // the X: close that window and let the others fill the space
                 const HWND dead = g_tiles[g_sel].win;
                 PostMessageW(dead, WM_CLOSE, 0, 0);
-                for (auto& t : g_tiles) if (t.win == dead && t.thumb) DwmUnregisterThumbnail(t.thumb);
+                for (auto& t : g_tiles) if (t.win == dead) { if (t.thumb) DwmUnregisterThumbnail(t.thumb); if (t.badge) DestroyWindow(t.badge); }
                 std::erase_if(g_tiles, [&](const Tile& t) { return t.win == dead; });
                 if (g_tiles.empty()) { CloseActivities(nullptr); return 0; }
                 const std::vector<int> v = VisibleTiles();
@@ -15056,6 +15120,7 @@ struct SwCard {
     HWND win = nullptr;
     HTHUMBNAIL th = nullptr;
     HICON icon = nullptr;
+    HWND badge = nullptr;
     std::wstring title;
     float srcW = 16, srcH = 10;
 };
@@ -15510,7 +15575,18 @@ static void SwTick() {
     float os = .88f + .12f * std::clamp(g_swOpen, 0.f, 1.f);
     SwRestack(g_swPos);
     if (!SwIcons() && g_s.swThumbs)
-        for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, SwFly(i, g_swPos, os));
+    {
+        std::vector<SwGeo> at(g_swc.size());
+        for (int i = 0; i < (int)g_swc.size(); i++) SwPushThumb(i, at[i] = SwFly(i, g_swPos, os));
+        for (int i = 0; i < (int)g_swc.size() && g_swStyleNow != SW_LIST; i++) {  // the list names each row with its icon already
+            const float x = at[i].x + at[i].w / 2, y = at[i].y;
+            bool hidden = g_swClosing || at[i].op < .3f || at[i].w < kBadge;
+            for (int j = 0; j < (int)g_swc.size() && !hidden; j++)  // a card in front lies over this one's top: no badge through it
+                hidden = j != i && SwDepth(j, g_swPos) < SwDepth(i, g_swPos) && at[j].op >= .3f && x >= at[j].x && x < at[j].x + at[j].w && y >= at[j].y && y < at[j].y + at[j].h;
+            if (!g_swc[i].badge && !hidden) g_swc[i].badge = BadgeMake(g_sw, g_swc[i].win);
+            BadgeAt(g_swc[i].badge, x, y, hidden ? 0.f : at[i].op * std::clamp(g_swOpen, 0.f, 1.f));
+        }
+    }
     int a = (int)std::clamp(g_swOpen * 254.f, 1.f, 254.f);
     if (morphing) a = std::min(a, std::max(1, (int)(254 * std::clamp((1 - g_swMorph) / .1f, 0.f, 1.f))));  // the desktop comes up as the card lands, not all at once after it
     if (a != g_swAlpha) { SetLayeredWindowAttributes(g_sw, 0, (BYTE)a, LWA_ALPHA); g_swAlpha = a; }

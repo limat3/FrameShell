@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.23** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.24** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -183,6 +183,8 @@ See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the bro
 **Privacy.** The extension, *FrameShell tabs*, reads the titles and icons of the front window's tabs and passes them to FrameShell on the same PC, without a network port. Nothing is sent to the developer or anyone else, and nothing is stored. Web addresses are not passed on, and private windows are left out. Turning the setting off removes the extension's files and its link; remove the extension itself in the browser.
 
 ### Activities overview
+
+Each window card carries its app's icon at the top, here and in Alt+Tab.
 A live grid of your windows (hot corner). Pick one and its tile glides back onto the real window.
 
 ### Screen ripple

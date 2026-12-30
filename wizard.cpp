@@ -28,7 +28,7 @@ static const WzSw kWzSwitch[] = {
     {L"Open at sign-in", nullptr, L"true", L"false", false, {L"autostart"}},
     {L"Hide taskbar", nullptr, L"true", L"false", true, {L"hideTaskbar"}},
     // looks
-    {L"Clock on the desktop", L"Time, date and weather on your wallpaper.", L"true", L"false", false, {L"widgetOn"}},
+    {L"Clock on the desktop", L"Time and date on your wallpaper.", L"true", L"false", false, {L"widgetOn"}},
     {L"Colours from the wallpaper", L"The bar takes its colours from your picture.", L"true", L"false", true, {L"autoColors"}},
     {L"Matching icons and font", L"The letters follow the icon style you use.", L"match", L"Segoe UI", true, {L"fontName"}},
     {L"Island beside the clock", L"It fills while the PC charges, copies or plays.", L"true", L"false", true, {L"activityIsland"}},
@@ -36,15 +36,14 @@ static const WzSw kWzSwitch[] = {
     {L"Cursor trail", L"A line follows the pointer and fades.", L"true", L"false", false, {L"cursorTrail"}},
     // work
     {L"Alt+Space opens Spotlight", L"Apps, files and quick answers in one box.", L"true", L"false", true, {L"spotlightHotkey"}},
-    {L"Touchpad gestures", L"Swipe with three or four fingers.", L"true", L"false", false, {L"gestOn"}},
     {L"A better Alt+Tab", L"Your windows as large live pictures.", L"true", L"false", false, {L"swAltTab"}},
     {L"Live buttons", L"Processor, memory and network speed on the bar.", L"true", L"false", false, {L"showCpu", L"showRam", L"showNet"}},
     {L"Meetings", L"A button and a reminder before each one.", L"true", L"false", true, {L"showMeeting"}},
     {L"Sort my downloads", L"New files go into folders by month and website.", L"true", L"false", false, {L"organiseDownloads"}}};
-enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_VIS, SW_TRAIL, SW_SPOT, SW_GEST, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_N };
+enum { SW_AUTO, SW_TASKBAR, SW_CLOCK, SW_COLOURS, SW_FONT, SW_BUBBLES, SW_VIS, SW_TRAIL, SW_SPOT, SW_ALTTAB, SW_LIVE, SW_MEET, SW_SORT, SW_N };
 
 static const PCWSTR kWzKeys[] = {L"barSide", L"barStyle", L"theme", L"autoColors", L"glassEffect", L"hideTaskbar", L"widgetOn", L"fontName", L"activityIsland", L"showVisualizer", L"cursorTrail",
-                                 L"spotlightHotkey", L"gestOn", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"heliumTabs"};
+                                 L"spotlightHotkey", L"swAltTab", L"showCpu", L"showRam", L"showNet", L"showMeeting", L"organiseDownloads", L"heliumTabs"};
 enum { WZ_BACK = 1, WZ_NEXT, WZ_SKIP, WZ_CARD };
 struct WzHit { D2D1_RECT_F r; int id, card; };
 static const int kWzSteps = 7, kWzLast = kWzSteps - 1;
@@ -159,7 +158,7 @@ static void Say(PCWSTR t, D2D1_RECT_F r, IDWriteTextFormat* f, D2D1_COLOR_F c, f
 }
 
 // ---- the cards of each page
-static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s < 5 ? 6 : s == 5 ? 5 : 4; }
+static int WzCount(int s) { return s == 0 ? 3 : s == 1 ? 9 : s == 2 ? (g_wzMine.id ? 13 : 12) : s == 3 ? 6 : s < 6 ? 5 : 4; }
 static int WzSwAt(int s, int k) { return s == 1 ? (k == 7 ? SW_TASKBAR : k == 8 ? SW_AUTO : -1) : s == 3 ? SW_CLOCK + k : s == 4 ? SW_SPOT + k : -1; }  // the switch on card k of page s
 static D2D1_RECT_F WzCardAt(int s, int k) {
     switch (s) {
@@ -229,7 +228,7 @@ static void WzInside(int s, int k, D2D1_RECT_F r) {
         Say(b, RF(x + 16, y + dy + 20, w - 16 - right, h - dy - 22), g_wzFS, dim, 1, 0, true);
     };
     if (s == 0) {
-        static const PCWSTR a[] = {L"Place", L"Looks", L"Productivity"}, b[] = {L"The edge and the shape of the bar", L"Theme, glass and the fun parts", L"Search, gestures and your windows"};
+        static const PCWSTR a[] = {L"Place", L"Looks", L"Productivity"}, b[] = {L"The edge and the shape of the bar", L"Theme, glass and the fun parts", L"Search and your windows"};
         two(a[k], b[k], 15, 10);
     } else if (const int w0 = WzSwAt(s, k); w0 >= 0) {
         const WzSw& sw = kWzSwitch[w0];
@@ -319,7 +318,7 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
     static const float kGlass[] = {1, .62f, .22f, .34f, .85f};
     const int gl = std::max(g_wzSt.glass, 0);
     const float ga = Sp(SP_BAR + 4, kGlass[gl]), shine = Sp(SP_BAR + 5, gl == 3 ? .75f : gl == 1 || gl == 2 ? .22f : 0.f), wg = Sp(SP_BAR + 6, g_wzSt.on[SW_CLOCK] ? 1.f : 0.f),
-                spot = Sp(SP_BAR + 7, g_wzSt.on[SW_SPOT] ? 1.f : 0.f) * pw, fing = Sp(SP_BAR + 8, g_wzSt.on[SW_GEST] ? 1.f : 0.f) * pw;
+                spot = Sp(SP_BAR + 7, g_wzSt.on[SW_SPOT] ? 1.f : 0.f) * pw;
     auto fx = [&](int sw, float w = 9) { return Sp(SP_FX + sw, g_wzSt.on[sw] ? 1.f : 0.f, w); };
     const float font = fx(SW_FONT), bub = fx(SW_BUBBLES) * pl, vis = fx(SW_VIS, 5) * pl, trail = fx(SW_TRAIL, 6) * pl, alt = fx(SW_ALTTAB) * pw, live = fx(SW_LIVE) * pw, meet = fx(SW_MEET) * pw, sort = fx(SW_SORT) * pw;
 
@@ -448,7 +447,7 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
     Box(RF(39, Mix(146, 164, sort), 12, 15), 2, white, .95f);
     g_wzA = keep;
 
-    // the Spotlight box and a three-finger swipe
+    // the Spotlight box
     g_wzA = keep * spot;
     const D2D1_RECT_F sb = RF(104, Mix(62, 52, spot), 180, 28);
     Box({sb.left, sb.top + 4, sb.right, sb.bottom + 5}, 14, black, .25f);
@@ -457,12 +456,6 @@ static void WzStage(float p0, float pl, float pw) {  // how much of the first, t
     g_wzRt->DrawEllipse(D2D1::Ellipse({sb.left + 16, sb.top + 13}, 4, 4), Ink(c[2], 1), 1.5f);
     g_wzRt->DrawLine({sb.left + 19, sb.top + 16}, {sb.left + 22.5f, sb.top + 19.5f}, Ink(c[2], 1), 1.5f);
     Box(RF(sb.left + 30, sb.top + 11.5f, 62, 5), 2.5f, c[2], .5f);
-    g_wzA = keep * fing;
-    for (int i = 0; i < 3; i++) {
-        const float x = 236 + i * 17.f + fing * 22, y = 172 - (i == 1 ? 7 : 0);
-        Box({x - 36 * fing, y - 5, x + 5, y + 5}, 5, white, .22f);
-        Disc(x, y, 6, white, .92f);
-    }
     g_wzA = keep;
     g_wzRt->SetTransform(old);
 

@@ -4,7 +4,7 @@ A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded 
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.21** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.22** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -169,14 +169,14 @@ Settings → **Search and files → Downloads**. Turn on *Organise downloads* an
 
 A full-screen overlay of your open windows with live previews. The picked card **morphs into its real window** while the rest fade away.
 - **Nineteen styles:** Card carousel, Coverflow, Icon strip, Stacked deck, Flip 3D, Fan, Filmstrip, Time tunnel, Orbit, Vertical wheel, Staircase, Spotlight stage, Side stage, Cinema, Then and now, Grid, Mosaic, Title list and Magnifying dock.
-- **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It works only while FrameShell runs, and not over elevated (admin) windows.
+- **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Window switcher) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It works only while FrameShell runs, and not over elevated (admin) windows.
 - Choose the animation speed, live previews or icons only, and which windows count (every window, one per app, or this virtual desktop only).
 
 ### Browser tabs on the bar
 
 See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the browser's icon on the bar, in one capsule with that icon: the current tab shows its title and an X, the others are their site icons, with no X, so a click only switches. Click opens a tab and brings the browser forward; middle-click closes any tab; + makes a new one. With many tabs they scroll with the wheel; a bar at the side shows only the icons. With two browsers open, the bar shows the tabs of the one you used last.
 
-1. In Settings, open **Mouse and Touch**, **Mouse and corners**, turn on **Your browser's tabs on the bar** and save.
+1. In Settings, open **Mouse and windows**, **Mouse and corners**, turn on **Your browser's tabs on the bar** and save.
 2. Click **Add to Helium** or **Add to Edge** and follow the steps shown. They add a small extension to the browser, once.
 3. To hide Helium's own tabs, open Helium's Appearance settings, turn on **Frameless mode** and turn off **Always show the sidebar**.
 
@@ -185,24 +185,23 @@ See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the bro
 ### Activities overview
 A live grid of your windows (hot corner). Pick one and its tile glides back onto the real window.
 
+### Screen ripple
+A click on a bar button, app icon, the clock, a music button or a quick settings tile sends a soft ring in your accent colour across the screen (not the wallpaper button). Clicks pass through it. Turn it off in Settings.
+
 ### Spotlight search
 One box for apps, open windows, pinned files and quick maths. Open it from a hot corner or **Alt+Space** (switch in settings → Search and files). File search uses `fsindex.exe`, which indexes your files once (it asks for administrator rights the first time; **Set up the index helper** in settings). Windows system folders are left out by default, and **Hidden from search** lists any files or folders you never want to see.
 
 ### Quick tools
 Each can be put on any hot corner:
-- **Focus mode** — starts the Pomodoro timer and silences notifications; running it again ends it.
 - **Quick notes and meetings** — one window with two tabs. *Notes* is a list of notes with search, check boxes, pinning, colours and reminders, one file each in `%APPDATA%\FrameShell\notes`; *Meetings* is where you add meeting links and times. A hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
-- **Workspaces** — saved sets of windows. Arrange your windows, open the list (right-click the workspace dots on the bar, Win+Ctrl+W, or a swipe or screen corner set to *Workspaces*) and choose *Save open windows*. Picking a workspace puts its windows back in place, starts the programs that are closed and minimises the rest; nothing is closed. Right-click one to update or delete it. It remembers programs and positions, not the folders or web pages inside them. The dots and the shortcut can be turned off in Settings -> Buttons.
+- **Workspaces** — saved sets of windows. Arrange your windows, open the list (right-click the workspace dots on the bar, Win+Ctrl+W, or a screen corner set to *Workspaces*) and choose *Save open windows*. Picking a workspace puts its windows back in place, starts the programs that are closed and minimises the rest; nothing is closed. Right-click one to update or delete it. It remembers programs and positions, not the folders or web pages inside them. The dots and the shortcut can be turned off in Settings -> Buttons.
 - **Gaming mode** — a game-controller button (Settings → Buttons) or the *Gaming mode* hot-corner action. It **freezes** (suspends, never kills) the programs on a list (browsers, chat, Office, sync apps by default; you can edit it), so they use no CPU and their memory is trimmed for the game. They wake while you have one in front, and resume when the mode ends. It also raises the full-screen game's priority, asks Windows for its best-performance power mode and turns Do Not Disturb on, then puts everything back. Windows' own processes, security software and FrameShell are never frozen. *Start by itself in a full-screen game* is optional. If the bar is killed while the mode is on, the next start resumes everything.
 
 
-- **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
-- **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
 - **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a date and time (type them, or use the calendar and clock pickers) and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position and the reminders. To put one of your meetings into Google Calendar, select it in the editor and press *Google Calendar*: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.
 
   ![The meetings flyout beside the clock](docs/img/meeting-flyout.png)
   ![The Meetings tab](docs/img/meeting-editor.png)
-- **Meeting mode** — opens the calendar page and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Desktop widget and music visualizer
 Settings → **Desktop widget**. All of it is off by default and each part has its own switch.
@@ -275,7 +274,7 @@ Click the chevron to list running tray apps, plus an **Eject** row for each pend
 In settings → **Icons and island**, switch the island and each job on or off.
 
 ### Settings window
-`settings.exe` sections and their tabs: **Appearance** (Themes · Colours · Icons · Effects), **Bar and Dock** (Bar and frame · Dock · Clock and layout · Pinned apps), **Buttons** (Quick buttons · Live buttons · Meetings), **Desktop** (Wallpaper · Widget), **Mouse and Touch** (Touchpad · Window switcher · Mouse and corners), **Search** (Search · Hidden), **Focus**, **General** (General · What's new). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line).
+`settings.exe` sections and their tabs: **Appearance** (Themes · Colours · Icons · Effects), **Bar and Dock** (Bar and frame · Dock · Clock and layout · Pinned apps), **Buttons** (Quick buttons · Live buttons · Meetings), **Desktop** (Wallpaper · Widget), **Mouse and windows** (Window switcher · Mouse and corners), **Search** (Search · Hidden), **Focus**, **General** (General · What's new). Type in the search box, or press Ctrl+F, to jump to any setting. Pinned apps (drag programs into the box, or one `.exe` path per line).
 
 ---
 

@@ -5,7 +5,7 @@
 // @version         0.9.0
 // @author          Aurelia Business Solutions (https://limat3.github.io/aurelia-business-systems/)
 // @include         windhawk.exe
-// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lwinhttp -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi -luxtheme -lmfplay
+// @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -luuid -lgdi32 -luser32 -lshell32 -lshlwapi -ldwmapi -lcomctl32 -lsetupapi -lwlanapi -lbthprops -ldxva2 -lwbemuuid -loleaut32 -lversion -lwinmm -lmsimg32 -lpsapi -lruntimeobject -lpdh -lwinspool -lhid -lcomdlg32 -ld3d11 -ldcomp -lpowrprof -liphlpapi -luxtheme -lmfplay
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -72,12 +72,12 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Remind me to drink water and stand up
 - breakMinutes: 20
   $name: Minutes of use between those reminders
+- clickRipple: true
+  $name: Screen ripple when you click a button
 - showDoNotDisturb: true
   $name: Show the Do Not Disturb button
-- calendarFeeds: ""
-  $name: Calendar links (private ICS / iCal URLs from Google or Outlook, separated by spaces)
 - meetingNotify: true
-  $name: Notify before a meeting from the calendar links
+  $name: Notify before a meeting
 - meetingLeadMin: 5
   $name: Minutes before a calendar meeting to notify
 - showMeeting: true
@@ -270,8 +270,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Widget has a pinned apps button (small folder icon)
 - widgetStatus: true
   $name: Widget shows the battery percentage and a volume button
-- widgetWeather: true
-  $name: Widget shows the weather
 - widgetColors: wallpaper
   $name: Widget colours
   $options:
@@ -298,8 +296,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Show the power button (what the PC draws right now, in watts)
 - showNet: false
   $name: Show the network speed button (live up and down; right-click for details)
-- showWeather: false
-  $name: Show the weather button (Open-Meteo; right-click for the forecast)
 - dock: off
   $name: Dock for your apps (the bar moves to the top and keeps everything else)
   $options:
@@ -375,62 +371,10 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $options:
   - c: Celsius
   - f: Fahrenheit
-- weatherCity: ""
-  $name: Weather city (empty = find it automatically from your IP address)
 - launchPath: calc.exe
   $name: Quick-launch app (a program name or a full path)
-- gestOn: false
-  $name: Touchpad gestures (three and four finger swipes and taps run the actions below)
-- gestWin: true
-  $name: Turn off Windows' own three and four finger gestures for the finger counts used here (put back when this is off)
-- gestSens: medium
-  $name: Swipe distance (low, medium or high sensitivity)
-- g3Tap: spotlight
-  $name: Three-finger tap action
-- g3Left: nextwin
-  $name: Three-finger swipe left action
-- g3Right: prevwin
-  $name: Three-finger swipe right action
-- g3Up: activities
-  $name: Three-finger swipe up action
-- g3Down: desktop
-  $name: Three-finger swipe down action
-- g4Tap: none
-  $name: Four-finger tap action
-- g4Left: none
-  $name: Four-finger swipe left action
-- g4Right: none
-  $name: Four-finger swipe right action
-- g4Up: none
-  $name: Four-finger swipe up action
-- g4Down: none
-  $name: Four-finger swipe down action
 - swStyle: carousel
   $name: Window switcher style
-  $options:
-  - carousel: Card carousel
-  - coverflow: Coverflow
-  - strip: Icon strip
-  - deck: Stacked deck
-  - flip3d: Flip 3D
-  - fan: Fan
-  - filmstrip: Filmstrip
-  - tunnel: Time tunnel
-  - orbit: Orbit
-  - wheel: Vertical wheel
-  - stairs: Staircase
-  - spotlight: Spotlight stage
-  - sidestage: Side stage
-  - cinema: Cinema
-  - duo: Then and now
-  - grid: Grid
-  - mosaic: Mosaic
-  - list: Title list
-  - dock: Magnifying dock
-- swAltSame: true
-  $name: Alt+Tab uses the same style as the touchpad gestures
-- swAltStyle: flip3d
-  $name: Alt+Tab switcher style (when it differs from the gestures)
   $options:
   - carousel: Card carousel
   - coverflow: Coverflow
@@ -577,15 +521,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   $name: Typing sounds (a typewriter click for every key)
 - snippets: false
   $name: Text snippets (type a key such as ;sig and it becomes your saved text; the list is snippets.txt in the FrameShell folder)
-- clipHistory: false
-  $name: Remember what you copy (clipboard history, kept in memory only)
-- clipKeep: 30
-  $name: Clipboard entries to keep
-- meetingCalendar: ""
-  $name: Calendar page for Meeting mode (empty opens the Windows Calendar app)
-- researchUrl: https://www.google.com
-  $name: Page Research mode opens in the browser
-  $name: The Copilot key acts as Right Ctrl (hold it for shortcuts)
 - hideTaskbar: true
   $name: Hide the Windows taskbar while this mod runs
   $description: >-
@@ -742,7 +677,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <exception>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
-#include <winrt/Windows.Media.Ocr.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Data.Json.h>
@@ -760,7 +694,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
 #include <set>
 #include <deque>
 #include <atomic>
-#include <winhttp.h>
 #include <wbemidl.h>
 #include <highlevelmonitorconfigurationapi.h>
 #include <physicalmonitorenumerationapi.h>
@@ -824,18 +757,15 @@ struct Settings {
     int visColor = 2;  // 0 white, 1 rainbow, 2 wallpaper
     int buddyStyle;
     bool buddyStill;
-    bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, pomoDnd, showTray;
+    bool autoHide, smartHide, hideOnDesktop, barBlur, accentButtons, squeeze, macIcons, showMedia, showPomo, showDnd, clickRipple, pomoDnd, showTray;
     int iconSet = 0;  // a row of kIcons, or kWinGlyphs
     bool showWork = true, workKey = true, showGame = false, gameAuto = false, gamePower = true, gameDnd = true;
     std::wstring gameApps;
-    bool showCpu = false, showRam = false, showDisk = false, showTemp = false, showWatt = false, showNet = false, showWeather = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
+    bool showCpu = false, showRam = false, showDisk = false, showTemp = false, showWatt = false, showNet = false, showLaunch = false, showWall = false, netBits = false, wxF = false;
     int liveStyle = 0, liveRate = 1;  // look: 0 icon + number, 1 icon tinted by load, 2 ring; refresh seconds
-    std::wstring wxCity, launchPath;
-    bool gestOn = false, gestWin = true;
-    float gestSwipe = .2f;  // swipe length in pad widths
-    std::wstring gestAct[2][5];  // [three, four fingers][tap, left, right, up, down]
-    int swStyle = 0, swAltStyle = 4, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
-    bool swThumbs = true, swAltTab = false, swAltSame = true;
+    std::wstring launchPath;
+    int swStyle = 0, swSpeed = 1, swWins = 0;  // window switcher: look, spring speed, which windows
+    bool swThumbs = true, swAltTab = false;
     bool trail = false;  // cursor trail
     int trailMs = 400;
     static constexpr int trailW = 6;
@@ -849,7 +779,7 @@ struct Settings {
     std::vector<std::wstring> hide;  // lower case; a path hides that file or folder and what is in it, a plain name hides every item with that name
     std::wstring dlRoot;
     int clockPos = 0;  // 0 end of the bar, 1 start, 2 centre
-    bool wgOn = false, wgSec = true, wgWx = true, wgOut = true, visW = false;
+    bool wgOn = false, wgSec = true, wgOut = true, visW = false;
     std::wstring wgFont;
     bool wgSong = true, wgPins = true, wgStat = true;
     int wgStyle = 0, wgCol = 0, visGain = 100;
@@ -859,7 +789,7 @@ struct Settings {
     bool islands = false;  // floating islands instead of one bar
     int meetPos = 3;  // the Meetings button: 0 start, 1 centre, 2 end of the bar, 3 inside the quick-settings stack
     int appsPos = 0, qsPos = 2;  // the apps and the quick-settings stack: 0 start, 1 centre, 2 end
-    std::wstring calFeeds;
+    
     bool wallOn = false, wallShuffle = true;  // wallpaper engine
     std::wstring wallFolder, wallTrans;
     int wallMin = 10, wallMs = 900;
@@ -874,9 +804,9 @@ struct Settings {
     bool musicPlayer = true;
     int dock = 0;  // the apps dock: 0 off, 1 left, 2 bottom
     int searchBtn = 1;  // 0 off, 1 icon, 2 box
-    bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false, clipHistory = false;
-    int clipKeep = 30;
-    std::wstring meetingCal, researchUrl;
+    bool clockAmPm = true, clockSec = false, barRight, clock24h, spotHotkey, showDay, showDate, wheelCycle, wheelSkipMin, wheelWrap, wheelReverse, wheelTabs, hideTaskbar, spotEverything, spotFiles, copilotCtrl = false;
+    
+    
     std::wstring browsers;  // exe names whose tabs the wheel steps through
     int ovMode;  // overview backdrop: 0 blurred wallpaper, 2 flat
     std::wstring datePattern;
@@ -1043,14 +973,14 @@ static std::wstring LnkTarget(PCWSTR lnk) {
 }
 
 static const int kWinGlyphs = 8;  // the icon style after the drawn sets: Windows' own glyphs
-enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_WEATHER, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW };
+enum Kind { K_APP, K_MIC, K_VOL, K_CAF, K_CLOCK, K_BAT, K_WIFI, K_BT, K_BRI, K_FILE, K_PINAPPS, K_PINFILES, K_MEDIA, K_POMO, K_DND, K_TRAY, K_MEDPREV, K_MEDNEXT, K_TRAYPIN, K_CPU, K_NET, K_LAUNCH, K_MEET, K_SEARCH, K_WALL, K_GAME, K_WORK, K_RAM, K_DISK, K_POWER, K_VBAR, K_TEMP, K_WATT, K_QS, K_LSEND, K_BUDDY, K_VIS, K_PRIV, K_ISLAND, K_TAB, K_TABX, K_TABNEW };
 
 // Order of the bar buttons, from the start of the bar to the clock. The "buttonOrder" setting is the base; a
 // Shift+drag on the bar saves a personal order in the mod's storage, which wins until the setting itself changes.
 static const struct { Kind k; PCWSTR name; } kBtnNames[] = {
     {K_BAT, L"battery"}, {K_WIFI, L"wifi"}, {K_BT, L"bluetooth"}, {K_BRI, L"brightness"}, {K_VOL, L"volume"}, {K_MIC, L"mic"},
     {K_CAF, L"caffeine"}, {K_DND, L"dnd"}, {K_POMO, L"pomodoro"}, {K_MEDIA, L"media"}, {K_TRAY, L"tray"},
-    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_WEATHER, L"weather"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"}, {K_VIS, L"visualizer"}, {K_PRIV, L"privacy"},
+    {K_CPU, L"cpu"}, {K_RAM, L"ram"}, {K_DISK, L"disk"}, {K_TEMP, L"temp"}, {K_WATT, L"power"}, {K_NET, L"net"}, {K_LAUNCH, L"launch"}, {K_MEET, L"meeting"}, {K_WALL, L"wallpaper"}, {K_GAME, L"gaming"}, {K_LSEND, L"localsend"}, {K_BUDDY, L"buddy"}, {K_VIS, L"visualizer"}, {K_PRIV, L"privacy"},
 };
 static std::vector<Kind> g_btnOrder;
 static std::wstring g_btnOrderBase;
@@ -1210,7 +1140,6 @@ static void LoadSettings() {
     g_s.showCpu = flag(L"showCpu"); g_s.showRam = flag(L"showRam"); g_s.showDisk = flag(L"showDisk"); g_s.showTemp = flag(L"showTemp"); g_s.showWatt = flag(L"showWatt");
     g_s.hyprCpu = flag(L"hyprCpu"); g_s.hyprRam = flag(L"hyprRam"); g_s.hyprBat = flag(L"hyprBattery"); g_s.hyprDisk = flag(L"hyprDisk");
     g_s.showNet = flag(L"showNet");
-    g_s.showWeather = flag(L"showWeather");
     g_s.showShelf = flag(L"showShelf");
     g_s.quickLook = flag(L"quickLook");
     g_s.showDownloads = flag(L"showDownloads");
@@ -1243,17 +1172,8 @@ static void LoadSettings() {
         g_s.liveRate = std::clamp(_wtoi(Ovr(L"liveRate", StrSetting(L"liveRate")).c_str()), 1, 5);
         g_s.netBits = Ovr(L"netUnit", StrSetting(L"netUnit")) == L"bits";
         g_s.wxF = Ovr(L"weatherUnit", StrSetting(L"weatherUnit")) == L"f";
-        g_s.wxCity = StrSetting(L"weatherCity");
         g_s.launchPath = StrSetting(L"launchPath");
         if (g_s.launchPath.empty()) g_s.launchPath = L"calc.exe";
-    }
-    g_s.gestOn = Wh_GetIntSetting(L"gestOn") != 0;
-    g_s.gestWin = Wh_GetIntSetting(L"gestWin") != 0;
-    {
-        std::wstring gs = StrSetting(L"gestSens");
-        g_s.gestSwipe = gs == L"low" ? .3f : gs == L"high" ? .12f : .2f;
-        static const PCWSTR kG[2][5] = {{L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down"}, {L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"}};
-        for (int i = 0; i < 2; i++) for (int j = 0; j < 5; j++) g_s.gestAct[i][j] = StrSetting(kG[i][j]);
     }
     {
         std::wstring st = StrSetting(L"swStyle"), sp = StrSetting(L"swSpeed"), sw = StrSetting(L"swWins");
@@ -1262,9 +1182,8 @@ static void LoadSettings() {
             for (int i = 0; i < (int)ARRAYSIZE(kN); i++) if (s == kN[i]) return i;
             return 0;
         };
-        g_s.swStyle = styleOf(st);
-        g_s.swAltStyle = styleOf(StrSetting(L"swAltStyle"));
-        g_s.swAltSame = Wh_GetIntSetting(L"swAltSame") != 0;
+        // up to 2.1.21 Alt+Tab could have a style of its own: keep the one Alt+Tab showed
+        g_s.swStyle = styleOf(StrSetting(L"swAltSame") == L"false" ? StrSetting(L"swAltStyle") : st);
         g_s.swSpeed = sp == L"slow" ? 0 : sp == L"fast" ? 2 : sp == L"instant" ? 3 : 1;
         g_s.swWins = sw == L"app" ? 1 : sw == L"desktop" ? 2 : 0;
         g_s.swThumbs = Wh_GetIntSetting(L"swThumbs") != 0;
@@ -1320,13 +1239,13 @@ static void LoadSettings() {
     g_s.wallShuffle = Wh_GetIntSetting(L"wallpaperShuffle") != 0;
     g_s.showMedia = Wh_GetIntSetting(L"showMedia") != 0;
     g_s.showTray = Wh_GetIntSetting(L"showTray") != 0;
-    g_s.calFeeds = StrSetting(L"calendarFeeds");
     g_s.meetNotify = Wh_GetIntSetting(L"meetingNotify") != 0;
     g_s.showMeet = Wh_GetIntSetting(L"showMeeting") != 0;
     LoadMeets();
     g_s.meetLead = std::clamp((int)Wh_GetIntSetting(L"meetingLeadMin"), 1, 120);
     g_s.showPomo = Wh_GetIntSetting(L"showPomodoro") != 0;
     g_s.showDnd = Wh_GetIntSetting(L"showDoNotDisturb") != 0;
+    g_s.clickRipple = Wh_GetIntSetting(L"clickRipple") != 0;
     g_s.pomoDnd = Wh_GetIntSetting(L"pomodoroDnd") != 0;
     g_s.breakRemind = Wh_GetIntSetting(L"breakRemind") != 0;
     g_s.breakMinutes = std::clamp(Wh_GetIntSetting(L"breakMinutes"), 1, 240);
@@ -1360,14 +1279,10 @@ static void LoadSettings() {
     g_s.spotQuiet = Wh_GetIntSetting(L"spotlightHideSystem") != 0;
     g_s.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar") != 0;
     g_s.copilotCtrl = Wh_GetIntSetting(L"copilotRightCtrl") != 0;
-    g_s.clipHistory = Wh_GetIntSetting(L"clipHistory") != 0;
     { std::wstring st = StrSetting(L"soundTheme"); g_s.soundTheme = st == L"soft" ? 1 : st == L"glass" ? 2 : st == L"retro" ? 3 : 0; }
     g_s.soundVolume = std::clamp((int)Wh_GetIntSetting(L"soundVolume"), 0, 100);
     g_s.typeSound = Wh_GetIntSetting(L"typeSound") != 0;
     g_s.snippets = Wh_GetIntSetting(L"snippets") != 0;
-    g_s.clipKeep = std::clamp((int)Wh_GetIntSetting(L"clipKeep"), 5, 200);
-    g_s.meetingCal = StrSetting(L"meetingCalendar");
-    g_s.researchUrl = StrSetting(L"researchUrl");
     g_s.wheelCycle = Wh_GetIntSetting(L"wheelCycle") != 0;
     g_s.wheelSkipMin = Wh_GetIntSetting(L"wheelSkipMinimized") != 0;
     g_s.wheelWrap = Wh_GetIntSetting(L"wheelWrapAround") != 0;
@@ -1406,7 +1321,6 @@ static void LoadSettings() {
         g_s.wgPins = Wh_GetIntSetting(L"widgetPins") != 0;
         g_s.wgStat = Wh_GetIntSetting(L"widgetStatus") != 0;
         g_s.wgSec = Wh_GetIntSetting(L"widgetSeconds") != 0;
-        g_s.wgWx = Wh_GetIntSetting(L"widgetWeather") != 0;
         { std::wstring c = StrSetting(L"widgetColors"); g_s.wgCol = c == L"accent" ? 1 : c == L"plain" ? 2 : 0; }
         g_s.wgOut = Wh_GetIntSetting(L"widgetOutline") != 0;
         g_s.visW = Wh_GetIntSetting(L"visWidget") != 0;
@@ -2033,7 +1947,6 @@ static std::wstring g_mTitle, g_mArtist;
 static double g_mPos, g_mDur;  // seconds: where the song was at g_mPosAt, and how long it is (0 when the app does not say)
 static ULONGLONG g_mPosAt;
 static LONG g_mCmd;  // 1 previous, 2 play/pause, 3 next
-static CRITICAL_SECTION g_calCs;  // the calendar events, below
 
 // After a play/pause press the button flips at once (the app takes a moment to confirm); the worker keeps that
 // guess until the session reports the new state or this deadline passes.
@@ -2130,7 +2043,6 @@ static DWORD WINAPI MediaThread(void*) {
 }
 static void StartMedia() {
     InitializeCriticalSection(&g_mCs);
-    InitializeCriticalSection(&g_calCs);
     g_mEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_mThread = CreateThread(nullptr, 0, MediaThread, nullptr, 0, nullptr);
 }
@@ -2270,12 +2182,6 @@ static void PomoTick() {  // a finished phase rolls into the next one
 // Fetched only while the clock flyout is open (at most every 10 minutes), on a short-lived thread. Recurring events
 // are expanded for -2..+12 months. shortcut: a TZID other than the PC's is read as local time, BYDAY with an
 // ordinal ("2nd Tuesday") repeats on the same date instead; upgrade with a tz database if that ever matters.
-struct CalEv { long long s, e; bool allDay; std::wstring title, link; };  // minutes since 1601, local time; link = how to join, if the event has one
-static std::vector<CalEv> g_evs;
-static volatile LONG g_calBusy;
-static ULONGLONG g_calLast;
-static bool g_calLoaded;
-static int g_calFail;
 static int g_calY, g_calM, g_calSel;  // month on show, selected day (0 none)
 
 static long long MinOf(const SYSTEMTIME& st) {
@@ -2298,237 +2204,6 @@ static long long DayMin(int y, int m, int d) {
     return MinOf(st);
 }
 
-// 20261203T101500Z, 20261203T101500 or 20261203 -> local minutes
-static bool ParseDt(const std::wstring& v, bool& allDay, long long& out) {
-    if (v.size() < 8) return false;
-    auto num = [&](size_t p, size_t n) { return _wtoi(v.substr(p, n).c_str()); };
-    SYSTEMTIME st{};
-    st.wYear = (WORD)num(0, 4); st.wMonth = (WORD)num(4, 2); st.wDay = (WORD)num(6, 2);
-    allDay = v.size() < 15;
-    if (!allDay) { st.wHour = (WORD)num(9, 2); st.wMinute = (WORD)num(11, 2); st.wSecond = (WORD)num(13, 2); }
-    if (!allDay && v.back() == L'Z') {
-        SYSTEMTIME loc;
-        if (SystemTimeToTzSpecificLocalTime(nullptr, &st, &loc)) st = loc;
-    }
-    out = MinOf(st);
-    return out >= 0;
-}
-
-struct RawEv {
-    std::wstring uid, title, rrule, conf, loc, desc, link;
-    long long s = 0, e = 0, recId = -1;
-    bool has = false, allDay = false, cancelled = false, hasEnd = false;
-    std::vector<long long> ex;
-};
-
-static std::wstring IcsUnescape(const std::wstring& v) {
-    std::wstring r;
-    for (size_t i = 0; i < v.size(); i++) {
-        if (v[i] == L'\\' && i + 1 < v.size()) {
-            i++;
-            r += (v[i] == L'n' || v[i] == L'N') ? L' ' : v[i];
-        } else r += v[i];
-    }
-    return r;
-}
-
-// How to join an event: the conference field Google and Outlook write, a web address in the location, or a Zoom / Meet / Teams / Webex
-// address inside the description. The caller still checks the scheme (MeetLink) before anything opens it.
-static std::wstring IcsJoinLink(const RawEv& r) {
-    if (!r.conf.empty()) return r.conf;
-    if (r.loc.rfind(L"http", 0) == 0) return r.loc;
-    static const PCWSTR hosts[] = {L"zoom.us", L"meet.google.com", L"teams.microsoft.com", L"teams.live.com", L"webex.com", L"whereby.com", L"meet.jit.si", L"gotomeeting.com"};
-    for (size_t p = r.desc.find(L"https://"); p != std::wstring::npos; p = r.desc.find(L"https://", p + 8)) {
-        size_t e = r.desc.find_first_of(L" <>\"'", p);
-        std::wstring u = r.desc.substr(p, e == std::wstring::npos ? e : e - p);
-        for (PCWSTR h : hosts) if (u.find(h) != std::wstring::npos) return u;
-    }
-    return L"";
-}
-
-static void ParseIcs(const std::wstring& text, std::vector<RawEv>& raw) {
-    // unfold: a line starting with a space or tab continues the previous one
-    std::vector<std::wstring> lines;
-    size_t i = 0;
-    while (i < text.size()) {
-        size_t e = text.find(L'\n', i);
-        if (e == std::wstring::npos) e = text.size();
-        std::wstring ln = text.substr(i, e - i);
-        if (!ln.empty() && ln.back() == L'\r') ln.pop_back();
-        if (!ln.empty() && (ln[0] == L' ' || ln[0] == L'\t') && !lines.empty()) lines.back() += ln.substr(1);
-        else lines.push_back(ln);
-        i = e + 1;
-    }
-    RawEv cur;
-    bool in = false;
-    for (auto& ln : lines) {
-        if (ln == L"BEGIN:VEVENT") { cur = RawEv(); in = true; continue; }
-        if (ln == L"END:VEVENT") {
-            if (in && cur.has) { cur.link = IcsJoinLink(cur); raw.push_back(cur); }
-            in = false;
-            continue;
-        }
-        if (!in) continue;
-        size_t colon = ln.find(L':');
-        if (colon == std::wstring::npos) continue;
-        std::wstring key = ln.substr(0, colon), val = ln.substr(colon + 1);
-        size_t semi = key.find(L';');
-        if (semi != std::wstring::npos) key = key.substr(0, semi);
-        bool ad;
-        long long t;
-        if (key == L"DTSTART") { if (ParseDt(val, ad, t)) { cur.s = t; cur.allDay = ad; cur.has = true; } }
-        else if (key == L"DTEND") { if (ParseDt(val, ad, t)) { cur.e = t; cur.hasEnd = true; } }
-        else if (key == L"SUMMARY") cur.title = IcsUnescape(val);
-        else if (key == L"X-GOOGLE-CONFERENCE" || key == L"X-MICROSOFT-SKYPETEAMSMEETINGURL") cur.conf = val;
-        else if (key == L"LOCATION") cur.loc = IcsUnescape(val);
-        else if (key == L"DESCRIPTION") cur.desc = IcsUnescape(val);
-        else if (key == L"UID") cur.uid = val;
-        else if (key == L"RRULE") cur.rrule = val;
-        else if (key == L"STATUS") cur.cancelled = val == L"CANCELLED";
-        else if (key == L"RECURRENCE-ID") { if (ParseDt(val, ad, t)) cur.recId = t; }
-        else if (key == L"EXDATE") {
-            size_t p = 0;
-            while (p <= val.size()) {
-                size_t c = val.find(L',', p);
-                if (c == std::wstring::npos) c = val.size();
-                if (ParseDt(val.substr(p, c - p), ad, t)) cur.ex.push_back(t);
-                p = c + 1;
-            }
-        }
-    }
-}
-
-static void ExpandEv(const RawEv& r, long long w0, long long w1, std::vector<CalEv>& out,
-                     const std::vector<std::pair<std::wstring, long long>>& overridden) {
-    long long len = r.hasEnd ? std::max(0LL, r.e - r.s) : (r.allDay ? 1440 : 0);
-    auto emit = [&](long long occ) {
-        if (occ + len < w0 || occ >= w1) return;
-        for (long long x : r.ex) if (x == occ || (r.allDay && x / 1440 == occ / 1440)) return;
-        for (auto& o : overridden) if (o.second == occ && o.first == r.uid) return;
-        out.push_back({occ, occ + len, r.allDay, r.title, r.link});
-    };
-    if (r.rrule.empty()) { emit(r.s); return; }
-    std::wstring freq;
-    int interval = 1, count = 0, mask = 0;
-    long long until = -1;
-    size_t p = 0;
-    while (p <= r.rrule.size()) {
-        size_t sc = r.rrule.find(L';', p);
-        if (sc == std::wstring::npos) sc = r.rrule.size();
-        std::wstring kv = r.rrule.substr(p, sc - p);
-        size_t eq = kv.find(L'=');
-        if (eq != std::wstring::npos) {
-            std::wstring k = kv.substr(0, eq), v = kv.substr(eq + 1);
-            bool ad;
-            long long t;
-            if (k == L"FREQ") freq = v;
-            else if (k == L"INTERVAL") interval = std::max(1, _wtoi(v.c_str()));
-            else if (k == L"COUNT") count = _wtoi(v.c_str());
-            else if (k == L"UNTIL") { if (ParseDt(v, ad, t)) until = ad ? t + 1439 : t; }
-            else if (k == L"BYDAY") {
-                static const WCHAR* names[7] = {L"MO", L"TU", L"WE", L"TH", L"FR", L"SA", L"SU"};
-                for (int d = 0; d < 7; d++) if (v.find(names[d]) != std::wstring::npos) mask |= 1 << d;
-            }
-        }
-        p = sc + 1;
-    }
-    long long startDay = r.s / 1440, tod = r.s % 1440;
-    int n = 0;
-    auto take = [&](long long day) {  // false once the rule is exhausted
-        long long occ = day * 1440 + tod;
-        if ((count && ++n > count) || (until >= 0 && occ > until)) return false;
-        emit(occ);
-        return true;
-    };
-    if (freq == L"DAILY") {
-        for (long long d = startDay; d * 1440 < w1; d += interval) if (!take(d)) break;
-    } else if (freq == L"WEEKLY") {
-        if (!mask) mask = 1 << (startDay % 7);  // days since 1601-01-01 count from a Monday
-        for (long long d = startDay; d * 1440 < w1; d++)
-            if ((mask >> (d % 7) & 1) && ((d / 7 - startDay / 7) % interval == 0) && !take(d)) break;
-    } else if (freq == L"MONTHLY" || freq == L"YEARLY") {
-        SYSTEMTIME ss = StOf(r.s);
-        bool yearly = freq == L"YEARLY";
-        for (int k = 0; k < 4000; k += interval) {
-            int y = ss.wYear, m = ss.wMonth - 1;
-            if (yearly) y += k; else { m += k; y += m / 12; m %= 12; }
-            long long dm = DayMin(y, m + 1, ss.wDay);
-            if (dm < 0) continue;  // the 31st in a short month: skipped
-            if (dm >= w1) break;
-            if (!take(dm / 1440)) break;
-        }
-    } else emit(r.s);
-}
-
-static std::string HttpGet(std::wstring url) {
-    std::string body;
-    if (url.rfind(L"webcal://", 0) == 0) url = L"https://" + url.substr(9);
-    URL_COMPONENTSW uc{};
-    uc.dwStructSize = sizeof(uc);
-    uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = (DWORD)-1;
-    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc) || !uc.lpszHostName) return body;
-    std::wstring host(uc.lpszHostName, uc.dwHostNameLength), path(uc.lpszUrlPath, uc.dwUrlPathLength + uc.dwExtraInfoLength);
-    HINTERNET s = WinHttpOpen(L"Mozilla/5.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
-    if (!s) return body;
-    WinHttpSetTimeouts(s, 5000, 5000, 10000, 20000);
-    if (HINTERNET c = WinHttpConnect(s, host.c_str(), uc.nPort, 0)) {
-        DWORD fl = uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-        if (HINTERNET rq = WinHttpOpenRequest(c, L"GET", path.c_str(), nullptr, nullptr, nullptr, fl)) {
-            DWORD status = 0, sz = sizeof(status);
-            if (WinHttpSendRequest(rq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(rq, nullptr) &&
-                WinHttpQueryHeaders(rq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr) &&
-                status == 200) {
-                char buf[8192];
-                DWORD got;
-                while (WinHttpReadData(rq, buf, sizeof(buf), &got) && got && body.size() < (16u << 20)) body.append(buf, got);
-            }
-            WinHttpCloseHandle(rq);
-        }
-        WinHttpCloseHandle(c);
-    }
-    WinHttpCloseHandle(s);
-    return body;
-}
-
-static DWORD WINAPI CalThread(void* arg) {
-    std::wstring* feeds = (std::wstring*)arg;
-    std::vector<RawEv> raw;
-    int fail = 0;
-    size_t p = 0;
-    while (p < feeds->size()) {  // links are split on whitespace, commas and semicolons
-        size_t e = feeds->find_first_of(L" \t\r\n,;", p);
-        if (e == std::wstring::npos) e = feeds->size();
-        std::wstring url = feeds->substr(p, e - p);
-        p = e + 1;
-        if (url.empty()) continue;
-        std::string body = HttpGet(url);
-        if (body.find("BEGIN:VCALENDAR") == std::string::npos) { fail++; continue; }
-        int n = MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), nullptr, 0);
-        std::wstring w(n, L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, body.data(), (int)body.size(), w.data(), n);
-        ParseIcs(w, raw);
-    }
-    delete feeds;
-    SYSTEMTIME now;
-    GetLocalTime(&now);
-    long long m = MinOf(now), w0 = m - 62 * 1440, w1 = m + 366 * 1440;
-    std::vector<std::pair<std::wstring, long long>> overridden;  // single instances moved or edited: hide the rule's own
-    for (auto& r : raw) if (r.recId >= 0) overridden.push_back({r.uid, r.recId});
-    std::vector<CalEv> out;
-    for (auto& r : raw) if (!r.cancelled) ExpandEv(r, w0, w1, out, overridden);
-    std::sort(out.begin(), out.end(), [](const CalEv& a, const CalEv& b) { return a.s < b.s; });
-    EnterCriticalSection(&g_calCs);
-    g_evs.swap(out);
-    g_calFail = fail;
-    g_calLoaded = true;
-    g_calLast = GetTickCount64();
-    LeaveCriticalSection(&g_calCs);
-    InterlockedExchange(&g_calBusy, 0);
-    return 0;
-}
-
-static void CalRefresh() { return; /* CalThread disabled */ }
-
 static void CalReset() {
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -2543,20 +2218,6 @@ static int CalFirstDay() {
 }
 
 static const float kCalH = 244, kCalHead = 36, kCalWk = 24, kCalRow = 30;
-
-// which days of the month on show have events
-static void CalDays(bool has[32]) {
-    memset(has, 0, 32);
-    long long a = DayMin(g_calY, g_calM, 1), b = DayMin(g_calM == 12 ? g_calY + 1 : g_calY, g_calM == 12 ? 1 : g_calM + 1, 1);
-    EnterCriticalSection(&g_calCs);
-    for (auto& e : g_evs) {
-        if (e.e < a && e.s < a) continue;
-        if (e.s >= b) break;
-        long long lastMin = e.allDay || e.e > e.s ? e.e - 1 : e.s;
-        for (long long d = std::max(e.s, a) / 1440; d <= std::min(lastMin, b - 1) / 1440; d++) has[d - a / 1440 + 1] = true;
-    }
-    LeaveCriticalSection(&g_calCs);
-}
 
 static void CalClick(float x, float y, float W) {
     if (y < kCalHead) {
@@ -4116,55 +3777,6 @@ static void FmtSpeed(double bps, WCHAR* out, size_t n, bool compact) {
     else swprintf_s(out, n, v < 10 ? L"%.2f %c%s" : L"%.1f %c%s", v, u[ui], g_s.netBits ? L"bps" : L"B/s");
 }
 
-// ---- weather: Open-Meteo (no key). The place comes from the typed city, else from the IP address (ipwho.is).
-struct Wx {
-    bool ok = false, failed = false;
-    float t = 0, feels = 0, wind = 0, dmax[3] = {}, dmin[3] = {};
-    int code = 0, hum = 0, dcode[3] = {};
-    std::wstring place;
-    ULONGLONG at = 0;
-};
-static Wx g_wx;
-static std::mutex g_wxMu;
-static bool g_wxBusy;
-static ULONGLONG g_wxTry;
-
-static bool JNum(const std::string& s, const char* key, size_t from, double& out) {
-    std::string k = std::string("\"") + key + "\":";
-    for (size_t p = s.find(k, from); p != std::string::npos; p = s.find(k, p + 1)) {
-        size_t q = p + k.size();
-        while (q < s.size() && s[q] == ' ') q++;  // ipwho.is pretty-prints
-        if (q < s.size() && (isdigit((unsigned char)s[q]) || s[q] == '-')) { out = atof(s.c_str() + q); return true; }
-    }
-    return false;
-}
-static bool JArr(const std::string& s, const char* key, size_t from, double* out, int n) {
-    std::string k = std::string("\"") + key + "\":[";
-    size_t p = s.find(k, from);
-    if (p == std::string::npos) return false;
-    const char* c = s.c_str() + p + k.size();
-    for (int i = 0; i < n; i++) {
-        out[i] = atof(c);
-        while (*c && *c != ',' && *c != ']') c++;
-        if (*c == ',') c++;
-    }
-    return true;
-}
-static std::wstring JStr(const std::string& s, const char* key) {
-    std::string k = std::string("\"") + key + "\":";
-    size_t p = s.find(k);
-    if (p == std::string::npos) return L"";
-    p += k.size();
-    while (p < s.size() && s[p] == ' ') p++;
-    if (p >= s.size() || s[p] != '"') return L"";
-    p++;
-    size_t e = s.find('"', p);
-    if (e == std::string::npos) return L"";
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data() + p, (int)(e - p), nullptr, 0);
-    std::wstring r(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.data() + p, (int)(e - p), &r[0], n);
-    return r;
-}
 static std::string UrlEnc(const std::wstring& w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
     std::string u(n, 0), o;
@@ -4176,75 +3788,6 @@ static std::string UrlEnc(const std::wstring& w) {
     return o;
 }
 
-static DWORD WINAPI WxThread(void* arg) {
-    std::wstring* city = (std::wstring*)arg;
-    Wx w;
-    double lat = 0, lon = 0;
-    bool got = false;
-    std::string g;
-    if (!city->empty()) {
-        std::string u = "https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + UrlEnc(*city);
-        g = HttpGet(std::wstring(u.begin(), u.end()));
-        got = JNum(g, "latitude", 0, lat) && JNum(g, "longitude", 0, lon);
-        if (got) w.place = JStr(g, "name");
-    } else {
-        g = HttpGet(L"https://ipwho.is/");
-        got = JNum(g, "latitude", 0, lat) && JNum(g, "longitude", 0, lon);
-        if (got) w.place = JStr(g, "city");
-    }
-    if (got) {
-        char u[400];
-        sprintf_s(u, "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=auto", lat, lon);
-        std::string r = HttpGet(std::wstring(u, u + strlen(u)));
-        size_t cur = r.find("\"current\":{");
-        double v;
-        if (cur != std::string::npos && JNum(r, "temperature_2m", cur, v)) {
-            w.t = (float)v;
-            if (JNum(r, "apparent_temperature", cur, v)) w.feels = (float)v;
-            if (JNum(r, "relative_humidity_2m", cur, v)) w.hum = (int)v;
-            if (JNum(r, "weather_code", cur, v)) w.code = (int)v;
-            if (JNum(r, "wind_speed_10m", cur, v)) w.wind = (float)v;
-            double a[3] = {};
-            size_t dly = r.find("\"daily\":{");
-            if (dly != std::string::npos) {
-                if (JArr(r, "temperature_2m_max", dly, a, 3)) for (int i = 0; i < 3; i++) w.dmax[i] = (float)a[i];
-                if (JArr(r, "temperature_2m_min", dly, a, 3)) for (int i = 0; i < 3; i++) w.dmin[i] = (float)a[i];
-                if (JArr(r, "weather_code", dly, a, 3)) for (int i = 0; i < 3; i++) w.dcode[i] = (int)a[i];
-            }
-            w.ok = true;
-        }
-    }
-    w.failed = !w.ok;
-    w.at = GetTickCount64();
-    {
-        std::lock_guard<std::mutex> lk(g_wxMu);
-        if (w.ok || !g_wx.ok) g_wx = w;  // a failed refresh keeps the last good reading
-        else g_wx.failed = true;
-    }
-    delete city;
-    g_wxBusy = false;
-    return 0;
-}
-
-// Fetch when first needed, then every 30 minutes (a failed try is repeated after 2 minutes)
-static void WxTick(bool force = false) { (void)force; return; /* WxThread disabled */ }
-
-static Wx WxGet() { std::lock_guard<std::mutex> lk(g_wxMu); return g_wx; }
-// 0 sun, 1 partly cloudy, 2 cloud, 3 fog, 4 rain, 5 snow, 6 storm
-static int WxKind(int c) {
-    if (c == 0) return 0;
-    if (c <= 2) return 1;
-    if (c == 3) return 2;
-    if (c == 45 || c == 48) return 3;
-    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 4;
-    if ((c >= 71 && c <= 77) || c == 85 || c == 86) return 5;
-    if (c >= 95) return 6;
-    return 2;
-}
-static PCWSTR WxName(int c) {
-    static const PCWSTR n[] = {L"Clear", L"Partly cloudy", L"Cloudy", L"Fog", L"Rain", L"Snow", L"Thunderstorm"};
-    return n[WxKind(c)];
-}
 static float WxTemp(float c) { return g_s.wxF ? c * 9 / 5 + 32 : c; }
 
 // A plain toast through the PowerShell app id, which Windows always allows to notify. The text goes inside a PowerShell string:
@@ -4323,19 +3866,13 @@ static std::wstring MeetLink(std::wstring l) {
 }
 
 struct MeetItem { long long s; std::wstring title, link; };
-// meetings from your own list and from the calendar links, now to the next `days` days (one that began in the last 30 minutes still counts)
+// meetings from your own list, now to the next `days` days (one that began in the last 30 minutes still counts)
 static std::vector<MeetItem> MeetUpcoming(int days, size_t max) {
     SYSTEMTIME now;
     GetLocalTime(&now);
     const long long m = MinOf(now), to = m + (long long)days * 1440;
     std::vector<MeetItem> v;
     for (auto& x : g_meets) if (x.s >= m - 30 && x.s < to) v.push_back({x.s, x.title, x.link});
-    EnterCriticalSection(&g_calCs);
-    for (auto& e : g_evs) {
-        if (e.s >= to) break;
-        if (!e.allDay && e.e > m && e.s >= m - 30) v.push_back({e.s, e.title, MeetLink(e.link)});
-    }
-    LeaveCriticalSection(&g_calCs);
     std::sort(v.begin(), v.end(), [](const MeetItem& a, const MeetItem& b) { return a.s < b.s; });
     if (v.size() > max) v.resize(max);
     return v;
@@ -4371,12 +3908,6 @@ static bool LiveLabel(Kind k, WCHAR* b, size_t n) {
         return true;
     }
     if (k == K_NET) { FmtSpeed(g_netDn, b, n, true); return true; }
-    if (k == K_WEATHER) {
-        Wx w = WxGet();
-        if (!w.ok) return false;
-        swprintf_s(b, n, L"%d\xB0", (int)lroundf(WxTemp(w.t)));
-        return true;
-    }
     return false;
 }
 // 0..1 fill of the ring style
@@ -4386,7 +3917,6 @@ static float LiveFrac(Kind k) {
     if (k == K_TEMP) return std::clamp(g_tempC / 100, 0.f, 1.f);
     if (k == K_WATT) return std::clamp(g_watt / 65, 0.f, 1.f);  // a full ring is what a laptop charger gives
     if (k == K_NET) return std::clamp((float)(log10(1 + g_netDn + g_netUp) / 8), 0.f, 1.f);
-    if (k == K_WEATHER) return std::clamp((WxTemp(WxGet().t) - (g_s.wxF ? 14.f : -10.f)) / (g_s.wxF ? 90.f : 50.f), 0.f, 1.f);
     return 0;
 }
 static float LiveEased(Kind k);  // LiveFrac, gliding there on a spring
@@ -4400,16 +3930,9 @@ static D2D1_COLOR_F LiveTint(Kind k) {
     }
     if (k == K_NET) return g_netDn + g_netUp > 10240 ? g_s.accent : g_s.text;
     if (k == K_WATT) return D2D1::ColorF(1.f, 0.78f, 0.28f);
-    Wx w = WxGet();
-    switch (WxKind(w.code)) {
-        case 0: case 1: return D2D1::ColorF(1.f, 0.78f, 0.28f);
-        case 4: return D2D1::ColorF(0.40f, 0.65f, 1.f);
-        case 5: return D2D1::ColorF(0.85f, 0.93f, 1.f);
-        case 6: return D2D1::ColorF(0.72f, 0.58f, 1.f);
-        default: return g_s.text;
-    }
+    return g_s.text;
 }
-static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_RAM || k == K_DISK || k == K_TEMP || k == K_WATT || k == K_NET || k == K_WEATHER; }
+static bool IsLiveKind(Kind k) { return k == K_CPU || k == K_RAM || k == K_DISK || k == K_TEMP || k == K_WATT || k == K_NET; }
 // small bold digits for inside icons
 static IDWriteTextFormat *g_numFmt, *g_ckFmt[3], *g_dayFmt;  // made when first drawn
 static IDWriteTextFormat* NumFmt() {
@@ -4425,7 +3948,7 @@ static IDWriteTextFormat* NumFmt() {
 
 // ---- the icon sets: paths made by tools/icons.mjs, drawn around a centre
 enum Ico { IC_MIC, IC_MICOFF, IC_VOL, IC_VOLLOW, IC_MUTE, IC_CAF, IC_WIFI, IC_BT, IC_BRI, IC_PLAY, IC_PAUSE, IC_PREV, IC_NEXT, IC_TIMER, IC_DND, IC_TRAY, IC_CPU, IC_NET,
-           IC_LAUNCH, IC_AI, IC_MEET, IC_WALL, IC_GAME, IC_SEARCH, IC_POWER, IC_RAM, IC_DISK, IC_TEMP, IC_WATT, IC_WX /* seven, in the order of WxKind */, IC_N = IC_WX + 7 };
+           IC_LAUNCH, IC_AI, IC_MEET, IC_WALL, IC_GAME, IC_SEARCH, IC_POWER, IC_RAM, IC_DISK, IC_TEMP, IC_WATT, IC_N };
 struct IcoDef { float w; bool evenOdd; const char* d; };  // w: line width, 0 for a filled icon
 static const IcoDef kIcons[kWinGlyphs][IC_N] = {
 #include "icons.inc"
@@ -4705,7 +4228,6 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
         case K_VOL: DrawIco(rt, muted ? IC_MUTE : g_vol[0] < 0.5f ? IC_VOLLOW : IC_VOL, P(0, 0), br); break;
         case K_MIC: DrawIco(rt, muted ? IC_MICOFF : IC_MIC, P(0, 0), br); break;
         case K_MEDIA: DrawIco(rt, g_mPlaying || mp::Playing() ? IC_PAUSE : IC_PLAY, P(0, 0), br); break;
-        case K_WEATHER: DrawIco(rt, IC_WX + std::clamp(WxKind(WxGet().code), 0, 6), P(0, 0), br); break;
         default:
             static const struct { Kind k; Ico i; } kMap[] = {{K_WIFI, IC_WIFI}, {K_BT, IC_BT}, {K_BRI, IC_BRI}, {K_CAF, IC_CAF}, {K_DND, IC_DND}, {K_TRAY, IC_TRAY}, {K_MEDPREV, IC_PREV},
                 {K_MEDNEXT, IC_NEXT}, {K_CPU, IC_CPU}, {K_RAM, IC_RAM}, {K_DISK, IC_DISK}, {K_TEMP, IC_TEMP}, {K_WATT, IC_WATT}, {K_NET, IC_NET}, {K_LAUNCH, IC_LAUNCH}, {K_MEET, IC_MEET}, {K_WALL, IC_WALL}, {K_GAME, IC_GAME}};
@@ -5132,7 +4654,7 @@ static std::wstring g_gapKey;  // the app whose name gap is open
 
 static bool InOrder(Kind k) { return std::find(g_btnOrder.begin(), g_btnOrder.end(), k) != g_btnOrder.end(); }  // a name left out of the order hides the button
 static bool QsFolds(Kind k) {  // the buttons a squeezed side bar keeps in its flyout
-    return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_WEATHER || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
+    return k == K_LAUNCH || k == K_WALL || k == K_GAME || k == K_MEDNEXT || k == K_MEDIA || k == K_MEDPREV || k == K_DND || k == K_CAF || k == K_MIC ||
            k == K_VOL || k == K_BRI || k == K_BT || k == K_WIFI || k == K_BAT || (k == K_POMO && g_phase == PH_IDLE);
 }
 // The island: one pill beside the clock for the job that matters most now, filling from one end as the job gets on.
@@ -5449,7 +4971,6 @@ static void DrawStrip(Strip& st) {
             {K_BUDDY, 0, L"", g_glyphFmt, false, false, g_s.showBuddy && !mini, nullptr, ac},
             {K_VIS, 0, L"", g_glyphFmt, false, false, visLen > .5f, nullptr, ac},
             {K_PRIV, 0, L"", g_glyphFmt, false, false, g_s.showPriv && g_priv && !mini, nullptr, ac},
-            {K_WEATHER, 0, L"", g_glyphFmt, false, false, g_s.showWeather, num(K_WEATHER, 1), ac},
             {K_NET, 0, L"", g_glyphFmt, false, false, g_s.showNet, num(K_NET, 2), ac},
             {K_CPU, 0, L"", g_glyphFmt, false, false, g_s.showCpu && !hy, num(K_CPU, 3), ac},
             {K_RAM, 0, L"", g_glyphFmt, false, false, g_s.showRam && !hy, num(K_RAM, 4), ac},
@@ -6618,7 +6139,7 @@ static void SendWinKey(WORD vk);
 enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR, R_TILES, R_CHARGE };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
-          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
+          A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
 struct Row {
     RowType type = R_LABEL;
     std::wstring text, sub, url, exe;  // exe: draw this app's icon in front of the text
@@ -6634,6 +6155,7 @@ struct BtDev { std::wstring name; bool connected; };
 
 struct QsTile { Kind k; std::wstring text; bool on, more; };  // more: an arrow opens the button's own flyout
 static std::vector<QsTile> g_qs;  // two to a row
+static void RingStart();
 static int g_qsHot = -1;          // the tile under the pointer, twice its number, plus one on its arrow
 static std::vector<Row> g_rows;
 static bool g_panelDetail;  // the open flyout is the right-click details version
@@ -8120,11 +7642,6 @@ static std::vector<Row> BuildRows() {
             tile(InQs(g_s.showPomo, K_POMO), K_POMO, L"Timer", g_phase != PH_IDLE && g_pRun);
             tile(InQs(g_s.showGame, K_GAME), K_GAME, L"Gaming mode", g_game, false);
             tile(InQs(g_s.showWall, K_WALL), K_WALL, L"Wallpapers", false, false);
-            if (InQs(g_s.showWeather, K_WEATHER)) {
-                const Wx w = WxGet();
-                swprintf_s(b, w.ok ? L"%d\xB0 outside" : L"Weather", (int)lroundf(WxTemp(w.t)));
-                tile(true, K_WEATHER, b, false);
-            }
             tile(InQs(g_s.showLaunch, K_LAUNCH), K_LAUNCH, L"Quick launch", false);
             for (size_t i = 0; i < g_qs.size(); i += 2) add(R_TILES, L"").arg = (int)i;
             if (InQs(g_s.showVol, K_VOL)) { Row& s = add(R_SLIDER, L""); s.glyph = g_mute[0] ? L"\xE74F" : L"\xE767"; s.val = std::max(g_vol[0], 0.f); s.act = A_VOL; }
@@ -8246,7 +7763,7 @@ static std::vector<Row> BuildRows() {
             mediaCard();
             break;
         }
-        case K_CPU: case K_DISK: case K_TEMP: case K_WATT: case K_NET: case K_WEATHER: case K_LAUNCH: {
+        case K_CPU: case K_DISK: case K_TEMP: case K_WATT: case K_NET: case K_LAUNCH: {
             // "Button options" rows shared by the details flyouts of the live buttons
             auto options = [&](bool rate, int unit /*0 none, 1 network, 2 temperature*/, Kind hide) {
                 add(R_LABEL, L"Button options");
@@ -8334,33 +7851,6 @@ static std::vector<Row> BuildRows() {
                 link(L"Network settings\x2026", L"ms-settings:network");
                 link(L"Network connections\x2026", L"ncpa.cpl");
                 options(true, 1, K_NET);
-            } else if (g_panelKind == K_WEATHER) {
-                Wx w = WxGet();
-                add(R_TITLE, L"Weather", w.place);
-                if (!w.ok) add(R_LABEL, g_wxBusy || !w.failed ? L"Loading\x2026" : L"Could not load the weather (offline?)");
-                else {
-                    swprintf_s(b, L"%d\xB0%s   %s", (int)lroundf(WxTemp(w.t)), g_s.wxF ? L"F" : L"C", WxName(w.code));
-                    add(R_LABEL, b);
-                    swprintf_s(b, L"Feels %d\xB0  \xB7  Humidity %d%%  \xB7  Wind %.0f %s", (int)lroundf(WxTemp(w.feels)), w.hum, g_s.wxF ? w.wind * 0.621f : w.wind, g_s.wxF ? L"mph" : L"km/h");
-                    add(R_LABEL, b);
-                    if (!g_panelDetail) {
-                        swprintf_s(b, L"Today  %d\xB0 / %d\xB0", (int)lroundf(WxTemp(w.dmax[0])), (int)lroundf(WxTemp(w.dmin[0])));
-                        add(R_LABEL, b);
-                    }
-                }
-                if (!g_panelDetail) { add(R_ITEM, L"Refresh now").act = A_WXREFRESH; break; }
-                if (w.ok) {
-                    add(R_LABEL, L"Forecast");
-                    const PCWSTR days[] = {L"Today", L"Tomorrow", L"In 2 days"};
-                    for (int i = 0; i < 3; i++) {
-                        Row& r = add(R_ITEM, std::wstring(days[i]) + L"  \xB7  " + WxName(w.dcode[i]));
-                        swprintf_s(b, L"%d\xB0 / %d\xB0", (int)lroundf(WxTemp(w.dmax[i])), (int)lroundf(WxTemp(w.dmin[i])));
-                        r.sub = b;
-                    }
-                }
-                add(R_ITEM, L"Refresh now").act = A_WXREFRESH;
-                add(R_ITEM, L"Change city\x2026").act = A_SETTINGS;
-                options(false, 2, K_WEATHER);
             } else {  // quick launch
                 const std::wstring& p = g_s.launchPath;
                 size_t sl = p.find_last_of(L"\\/");
@@ -8532,34 +8022,6 @@ static std::vector<Row> BuildRows() {
             GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &t, nullptr, b, ARRAYSIZE(b));
             add(R_TITLE, L"Calendar", b);
             add(R_CAL, L"");
-            if (g_s.calFeeds.empty()) {
-                add(R_LABEL, L"Add calendar links in settings to see events");
-            } else {
-                long long a = DayMin(g_calY, g_calM, std::max(g_calSel, 1));
-                SYSTEMTIME sd = StOf(a);
-                WCHAR day[48];
-                GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &sd, L"dddd d MMMM", day, ARRAYSIZE(day), nullptr);
-                add(R_LABEL, day);
-                int shown = 0, more = 0;
-                EnterCriticalSection(&g_calCs);
-                for (auto& e : g_evs) {
-                    if (e.s >= a + 1440) break;
-                    if (std::max(e.e, e.s + 1) <= a) continue;
-                    if (shown >= 5) { more++; continue; }
-                    shown++;
-                    WCHAR line[96];
-                    if (e.allDay) swprintf_s(line, L"All day  %.40s", e.title.c_str());
-                    else {
-                        SYSTEMTIME st = StOf(e.s);
-                        swprintf_s(line, L"%02d:%02d  %.40s", st.wHour, st.wMinute, e.title.c_str());
-                    }
-                    add(R_ITEM, line);
-                }
-                LeaveCriticalSection(&g_calCs);
-                if (more) { swprintf_s(day, L"+%d more", more); add(R_LABEL, day); }
-                if (!shown) add(R_LABEL, g_calBusy && !g_calLoaded ? L"Loading calendars\x2026" : L"No events");
-                if (g_calFail) { swprintf_s(day, L"%d calendar link(s) could not be loaded", g_calFail); add(R_LABEL, day); }
-            }
             link(L"Date & time settings\x2026", L"ms-settings:dateandtime");
         }
     }
@@ -9069,8 +8531,6 @@ static void DrawPanel() {
                 float cw = (W - 32) / 7;
                 for (int c = 0; c < 7; c++)
                     Text(rt, g_smallFmt, wk[(c + fd) % 7], D2D1::RectF(16 + c * cw, r.y + kCalHead, 16 + (c + 1) * cw, r.y + kCalHead + kCalWk), dim);
-                bool has[32];
-                CalDays(has);
                 int lead = (int)((DayMin(g_calY, g_calM, 1) / 1440 % 7 - fd + 7) % 7);
                 for (int d = 1; d <= 31 && DayMin(g_calY, g_calM, d) >= 0; d++) {
                     int idx = lead + d - 1, row = idx / 7, col = idx % 7;
@@ -9088,7 +8548,6 @@ static void DrawPanel() {
                         dayFmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                     }
                     Text(rt, dayFmt ? dayFmt : g_panelFmt, n, cell, today ? bg : tx);
-                    if (has[d]) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, y0 + kCalRow - 3), 2, 2), today ? bg : ac);
                 }
                 break;
             }
@@ -9226,10 +8685,8 @@ static void RefreshPanelData(bool opening) {
         case K_TRAY: ReadTray(); ReadDrives(); break;
         case K_WORK: if (opening) WsLoad(); break;
         case K_CPU: if (g_panelDetail && (opening || g_tick % 4 == 0)) ProcSample(); break;
-        case K_WEATHER: if (opening) WxTick(); break;
         case K_CLOCK:
-            if (opening) { CalReset(); }
-            CalRefresh();
+            if (opening) CalReset();
             break;
     }
 }
@@ -9311,7 +8768,7 @@ static void LaunchShowDir() {
 }
 
 // Meeting reminders: a toast once per meeting, `lead` minutes before it starts: your own list (its own lead) and the calendar links
-// (g_s.meetLead). The links are fetched on their own thread at most every 10 minutes (CalRefresh). shortcut: remembered in memory
+// (g_s.meetLead). shortcut: remembered in memory
 // only, a restart inside the lead time notifies again; all-day events never notify.
 // ---------------------------------------------------------------- the shelf: files held on the bar, sent to the phone with LocalSend
 // Only paths are kept; nothing is copied or moved. LocalSend does the transfer: its app takes files on its command line, and
@@ -10437,8 +9894,6 @@ static void MeetingTick() {
     ULONGLONG now = GetTickCount64();
     if (last && now - last < 20000) return;
     last = now;
-    const bool feeds = !g_s.calFeeds.empty();
-    if (feeds) CalRefresh();
     SYSTEMTIME st;
     GetLocalTime(&st);
     const long long m = MinOf(st);
@@ -10461,14 +9916,6 @@ static void MeetingTick() {
         toasts.push_back({text, link});
     };
     for (auto& x : g_meets) consider(x.title, x.s, x.lead, x.link);
-    if (feeds) {
-        EnterCriticalSection(&g_calCs);
-        for (auto& e : g_evs) {
-            if (e.s > m + g_s.meetLead) break;  // sorted by start
-            if (!e.allDay) consider(e.title, e.s, g_s.meetLead, MeetLink(e.link));
-        }
-        LeaveCriticalSection(&g_calCs);
-    }
     if (done.size() > 200) done.erase(done.begin(), done.begin() + 100);
     for (auto& t : toasts) ToastText(t.text, t.url);
 }
@@ -10478,7 +9925,6 @@ static void LiveTick() {
     static int n;
     const bool panel = g_panelKind == K_CPU || g_panelKind == K_NET || g_panelKind == K_TEMP || g_panelKind == K_WATT;
     if ((g_s.showCpu || g_s.showRam || g_s.showNet || SensUsed() || g_s.hypr || panel) && n++ % (panel ? 2 : g_s.liveRate * 2) == 0) LiveSample();
-    WxTick();
     MeetingTick();
     ShelfTick();
     LocalSendIdle(GetTickCount64());
@@ -10524,7 +9970,7 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             const struct { Kind k; PCWSTR key; bool* on; } all[] = {
                 {K_CPU, g ? L"hyprCpu" : L"showCpu", g ? &g_s.hyprCpu : &g_s.showCpu}, {K_RAM, g ? L"hyprRam" : L"showRam", g ? &g_s.hyprRam : &g_s.showRam},
                 {K_DISK, g ? L"hyprDisk" : L"showDisk", g ? &g_s.hyprDisk : &g_s.showDisk}, {K_TEMP, L"showTemp", &g_s.showTemp}, {K_WATT, L"showWatt", &g_s.showWatt},
-                {K_NET, L"showNet", &g_s.showNet}, {K_WEATHER, L"showWeather", &g_s.showWeather}, {K_LAUNCH, L"showLaunch", &g_s.showLaunch}};
+                {K_NET, L"showNet", &g_s.showNet}, {K_LAUNCH, L"showLaunch", &g_s.showLaunch}};
             auto it = std::find_if(std::begin(all), std::end(all), [&](auto& x) { return x.k == k; });
             if (it == std::end(all)) return;
             PCWSTR key = it->key;
@@ -10534,7 +9980,6 @@ static void RowClick(Row r) {  // by value: some actions close the panel
             Redraw();
             return;
         }
-        case A_WXREFRESH: WxTick(true); break;
         case A_MEETJOIN: ShellExecuteW(nullptr, L"open", r.url.c_str(), nullptr, nullptr, SW_SHOWNORMAL); HidePanel(); return;
         case A_MEETEDIT: HidePanel(); MeetDialog(1, nullptr); return;
         case A_WSOPEN: {
@@ -10675,7 +10120,7 @@ static void SubPanel(int kind) {  // a button's menu opens in the quick settings
 }
 static void QsClick(int hot) {
     const QsTile q = g_qs[hot / 2];
-    if (hot % 2 || q.k == K_WEATHER) { SubPanel(q.k); return; }
+    if (hot % 2) { SubPanel(q.k); return; }
     switch (q.k) {
         case K_WIFI: ToggleWifi(); break;
         case K_BT: ToggleBluetooth(); break;
@@ -10701,12 +10146,17 @@ static void PanelMouse(HWND h, UINT m, float x, float y) {
             DrawPanel();
         } else if (g_rows[i].type == R_MEDIA) {
             int b = MediaBtnAt(x, y - g_rows[i].y);
+            if (b != 9 && g_s.clickRipple) RingStart();
             if (b != 9) { Row r = g_rows[i]; r.act = b < 0 ? A_MEDPREV : b > 0 ? A_MEDNEXT : A_MEDPLAY; RowClick(r); }
         } else if (g_rows[i].type == R_CAL) {
             CalClick(x, y - g_rows[i].y, kPanelW);
             DrawPanel();
         } else if (g_rows[i].type == R_TILES) {
-            if (const int t = QsAt(g_rows[i], x); t >= 0) QsClick(t);
+            if (const int t = QsAt(g_rows[i], x); t >= 0) {
+                const bool wall = g_qs[t / 2].k == K_WALL;
+                QsClick(t);
+                if (g_s.clickRipple && t % 2 == 0 && !wall) RingStart();  // after the action, so a slow one does not eat the ripple
+            }
         } else if (g_rows[i].type == R_SLIDER) {
             g_drag = i;
             SetCapture(h);
@@ -12996,7 +12446,7 @@ static void WgRow(ID2D1RenderTarget* rt, float cx, float cy, D2D1_COLOR_F c1, ID
 
 // The music disc: a ring of bars that dance to the sound, round glass with the clock, the weather, the song and three buttons.
 static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLOR_F c1, D2D1_COLOR_F c2, D2D1_COLOR_F outline, bool vis,
-                   const WCHAR* tm, const WCHAR* sec, const WCHAR* day, const WCHAR* date, const std::wstring& wx) {
+                   const WCHAR* tm, const WCHAR* sec, const WCHAR* day, const WCHAR* date) {
     const float cx = ox + S / 2, cy = oy + S / 2, DR = 160.f, R0 = DR + 12.f, BL = 44.f;
     ID2D1SolidColorBrush *sb = nullptr, *ob = nullptr;
     rt->CreateSolidColorBrush(c1, &sb);
@@ -13101,9 +12551,8 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     WCHAR dd[96];
     swprintf_s(dd, L"%s  \x2022  %s", day, date);
     const bool song = g_s.wgSong;
-    const float hT = 70, hD = 22, hW = 20, hGap = 10, hTi = song ? 28 : 0, hAr = song ? 22 : 0, hBt = 48;
-    const bool wxOn = !wx.empty();
-    float total = hT + hD + (wxOn ? hW : 0) + hGap + hTi + hAr + 8 + hBt + (WgRowOn() ? 36.f : 0);
+    const float hT = 70, hD = 22, hGap = 10, hTi = song ? 28 : 0, hAr = song ? 22 : 0, hBt = 48;
+    float total = hT + hD + hGap + hTi + hAr + 8 + hBt + (WgRowOn() ? 36.f : 0);
     float y = cy - total / 2 + 4;
     const float tw = 250, x0 = cx - tw / 2;
     // the clock: the digits, with the seconds small beside them, the pair centred
@@ -13127,7 +12576,6 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
     y += hT;
     put(dd, fd, x0, y, tw, hD, fill, true);
     y += hD;
-    if (wxOn) { put(wx.c_str(), fd, x0, y, tw, hW, ib, false); y += hW; }
     y += hGap / 2;
     sb->SetColor(Alpha(ink, 0.18f));
     rt->DrawLine(D2D1::Point2F(cx - 60, y), D2D1::Point2F(cx + 60, y), sb, 1.f);
@@ -13166,7 +12614,7 @@ static void WgDisc(ID2D1RenderTarget* rt, float ox, float oy, float S, D2D1_COLO
 // The date poster: a tall day number, the month across it, the day name running up its side, the time under the month,
 // and above them a sound wave that is there only while something plays
 static void WgPoster(ID2D1RenderTarget* rt, float ox, float oy, float W, D2D1_COLOR_F c1, D2D1_COLOR_F c2, D2D1_COLOR_F outline, float waveRoom, float wave,
-                     const SYSTEMTIME& t, const WCHAR* tm, const WCHAR* sec, const WCHAR* day, const std::wstring& wx) {
+                     const SYSTEMTIME& t, const WCHAR* tm, const WCHAR* sec, const WCHAR* day) {
     ID2D1SolidColorBrush *ink = nullptr, *ol = nullptr;
     rt->CreateSolidColorBrush(c1, &ink);
     rt->CreateSolidColorBrush(outline, &ol);
@@ -13242,13 +12690,6 @@ static void WgPoster(ID2D1RenderTarget* rt, float ox, float oy, float W, D2D1_CO
     Rel(n); Rel(m); Rel(tl); Rel(d);
     float y = top + capN + 12;
     ink->SetOpacity(1.f);
-    if (!wx.empty()) {
-        float wW, bW;
-        IDWriteTextLayout* l = make(wx, 20, DWRITE_FONT_WEIGHT_SEMI_BOLD, wW, bW);
-        put(l, ox + (W - wW) / 2, y, .9f);
-        Rel(l);
-        y += 30;
-    }
     ink->SetOpacity(1.f);
     if (WgRowOn()) WgRow(rt, ox + W / 2, y + 26, c1, ink);
     Rel(ink); Rel(ol);
@@ -13269,18 +12710,9 @@ static void WidgetDraw(bool force) {
     swprintf_s(sec, g_s.wgSec ? L":%02d" : L"", t.wSecond);
     GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"dddd", day, ARRAYSIZE(day));
     GetDateFormatW(LOCALE_USER_DEFAULT, 0, &t, L"d MMMM yyyy", date, ARRAYSIZE(date));
-    std::wstring wx;
-    if (g_s.wgWx) {
-        Wx w = WxGet();
-        if (w.ok) {
-            WCHAR b[96];
-            swprintf_s(b, L"%d\xB0%s%s", (int)lroundf(WxTemp(w.t)), g_s.wxF ? L"F" : L"C", w.place.empty() ? L"" : (L"   " + w.place).c_str());
-            wx = b;
-        }
-    }
     const bool vis = g_s.wgOn && g_s.visW;
     const bool live = vis && GetTickCount64() - g_visAt < 1500;
-    std::wstring key = std::wstring(tm) + sec + day + date + wx;
+    std::wstring key = std::wstring(tm) + sec + day + date;
     const bool poster = !card && !discStyle;
     static float wave;  // the poster's sound wave: fades in with sound and out again in silence
     const float waveTo = poster && live ? 1.f : 0.f;
@@ -13301,12 +12733,12 @@ static void WidgetDraw(bool force) {
     // sizes
     const float pad = card ? 26.f : 8.f;
     float W = card ? 420.f : 560.f;
-    const float fTime = card ? 76.f : 112.f, fDay = card ? 28.f : 38.f, fDate = card ? 18.f : 24.f, fWx = card ? 16.f : 22.f;
-    const float hTime = fTime * 1.18f, hDay = fDay * 1.3f, hDate = fDate * 1.35f, hWx = fWx * 1.4f, hVis = card ? 54.f : 72.f;
-    float H = pad + hTime + hDay + hDate + (wx.empty() ? 0 : hWx) + (vis ? hVis + 14 : 0) + (WgRowOn() ? 48.f : 0) + pad;
+    const float fTime = card ? 76.f : 112.f, fDay = card ? 28.f : 38.f, fDate = card ? 18.f : 24.f;
+    const float hTime = fTime * 1.18f, hDay = fDay * 1.3f, hDate = fDate * 1.35f, hVis = card ? 54.f : 72.f;
+    float H = pad + hTime + hDay + hDate + (vis ? hVis + 14 : 0) + (WgRowOn() ? 48.f : 0) + pad;
     if (discStyle) W = H = 2 * (160.f + 12.f + 44.f);
     const float waveRoom = vis ? 66.f : 0.f;
-    if (poster) H = 8 + waveRoom + 250 * .71f + 12 + (wx.empty() ? 0 : 30) + (WgRowOn() ? 52.f : 0) + 8;
+    if (poster) H = 8 + waveRoom + 250 * .71f + 12 + (WgRowOn() ? 52.f : 0) + 8;
     const int sw = (int)W + 6, sh = (int)H + 6;
     if (g_wgCenter) {
         g_wgPos = {(g_mon.left + g_mon.right) / 2 - (int)W / 2, (g_mon.top + g_mon.bottom) / 2 - (int)H / 2};
@@ -13367,9 +12799,9 @@ static void WidgetDraw(bool force) {
     const float ox = 3, oy = 3;  // room for the outline
     memset(g_wgBtn, 0, sizeof(g_wgBtn));
     if (discStyle) {
-        WgDisc(rt, ox, oy, W, c1, c2, outline, vis, tm, sec, day, date, wx);
+        WgDisc(rt, ox, oy, W, c1, c2, outline, vis, tm, sec, day, date);
     } else if (poster) {
-        WgPoster(rt, ox, oy, W, c1, c2, outline, waveRoom, wave, t, tm, sec, day, wx);
+        WgPoster(rt, ox, oy, W, c1, c2, outline, waveRoom, wave, t, tm, sec, day);
         rt->EndDraw();
     } else {
     if (card) {
@@ -13404,7 +12836,7 @@ static void WidgetDraw(bool force) {
         rt->DrawText(txt, (UINT32)wcslen(txt), f, r, fill);
     };
     IDWriteTextFormat *ft = fmt(fTime, DWRITE_FONT_WEIGHT_LIGHT), *fs = fmt(fTime * 0.34f, DWRITE_FONT_WEIGHT_LIGHT), *fd = fmt(fDay, DWRITE_FONT_WEIGHT_BOLD),
-                      *fa = fmt(fDate, DWRITE_FONT_WEIGHT_SEMI_BOLD), *fw = fmt(fWx, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+                      *fa = fmt(fDate, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     float y = oy + pad, x = ox + pad, tw = 0;
     if (ft) {
         IDWriteTextLayout* tl = nullptr;
@@ -13435,10 +12867,9 @@ static void WidgetDraw(bool force) {
     y += hDay;
     put(date, fa, x, y, W - 2 * pad, hDate);
     y += hDate;
-    if (!wx.empty()) { put(wx.c_str(), fw, x, y, W - 2 * pad, hWx); y += hWx; }
     if (vis) DrawVis(rt, D2D1::RectF(x, y + 14, ox + W - pad, y + 14 + hVis), c1, c2, 0.92f);
     WgRow(rt, ox + W / 2, oy + H - pad - 20, c1, fill);
-    Rel(ft); Rel(fs); Rel(fd); Rel(fa); Rel(fw); Rel(fill); Rel(ol);
+    Rel(ft); Rel(fs); Rel(fd); Rel(fa); Rel(fill); Rel(ol);
     rt->EndDraw();
     }
 
@@ -13537,7 +12968,6 @@ static void WidgetApply() {
     ShowWindow(g_wg, SW_SHOWNOACTIVATE);
     SetWindowPos(g_wg, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     g_wgPalKey.clear();
-    WxTick();
     static int style = -1;
     if (style != g_s.wgStyle) { style = g_s.wgStyle; g_wgFade = NowMs(); }
     WidgetDraw(true);
@@ -14916,6 +14346,86 @@ static bool SamePlace() {
     return o.size() == g_more.size() && std::equal(o.begin(), o.end(), g_more.begin(), [](auto& a, auto& b) { return a.first == b->mon && EqualRect(&a.second, &b->rc); });
 }
 
+// ---- the screen ripple: a soft ring of the accent colour from the pointer to the far corner. The ring is drawn once and
+// Windows' compositor grows and fades it, so it costs the bar nothing while it runs. Clicks pass straight through.
+static HWND g_ringWnd;
+static ID3D11Device* g_ringD3d;
+static ID3D11DeviceContext* g_ringCtx;
+static IDCompositionDevice* g_ringDc;
+static IDCompositionTarget* g_ringTgt;
+static void RingDrop() {
+    Rel(g_ringTgt);
+    if (g_ringWnd) DestroyWindow(g_ringWnd);
+    g_ringWnd = nullptr;
+}
+static LRESULT CALLBACK RingProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { RingDrop(); return 0; }
+    return DefWindowProcW(h, m, w, l);
+}
+static void RingStart() {
+    static const ATOM cls = [] { WNDCLASSW wc{}; wc.lpfnWndProc = RingProc; wc.hInstance = GetModuleHandle(nullptr); wc.lpszClassName = L"WhRing"; return RegisterClassW(&wc); }();
+    static const int N = 512;
+    static const float T = .6f, kAt = .82f;  // seconds; where the ring sits in its picture, 1 being the edge
+    RingDrop();
+    if (g_ringD3d && g_ringD3d->GetDeviceRemovedReason() != S_OK) { Rel(g_ringDc); Rel(g_ringCtx); Rel(g_ringD3d); }  // the graphics driver restarted
+    if (!g_ringDc) {
+        IDXGIDevice* dx = nullptr;
+        const bool made = GpuMake(&g_ringD3d, &g_ringCtx, &dx, &g_ringDc);
+        Rel(dx);
+        if (!made) { Rel(g_ringDc); Rel(g_ringCtx); Rel(g_ringD3d); return; }
+    }
+    POINT p;
+    MONITORINFO mi{sizeof(mi)};
+    if (!cls || !GetCursorPos(&p) || !GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    const RECT a = mi.rcMonitor;
+    g_ringWnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP, L"WhRing", L"", WS_POPUP,
+                                a.left, a.top, a.right - a.left, a.bottom - a.top, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+    std::vector<UINT32> px(N * N);
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {
+            const float r = hypotf(x + .5f - N / 2, y + .5f - N / 2) / (N / 2), d = (r - kAt) / .08f;
+            const float al = r < 1 ? .5f * expf(-d * d) : 0;  // premultiplied
+            px[y * N + x] = (UINT32)(al * 255) << 24 | (UINT32)(g_s.accent.r * al * 255) << 16 | (UINT32)(g_s.accent.g * al * 255) << 8 | (UINT32)(g_s.accent.b * al * 255);
+        }
+    const float far_ = hypotf((float)std::max(p.x - a.left, a.right - p.x), (float)std::max(p.y - a.top, a.bottom - p.y));
+    const float s0 = .02f, ds = 2 * far_ / (N * kAt) - s0;
+    IDCompositionVisual* v = nullptr;
+    IDCompositionSurface* s = nullptr;
+    IDCompositionScaleTransform* sc = nullptr;
+    IDCompositionEffectGroup* fx = nullptr;
+    IDCompositionAnimation *grow = nullptr, *fade = nullptr;
+    ID3D11Texture2D* tex = nullptr;
+    POINT o;
+    bool ok = g_ringWnd && SetLayeredWindowAttributes(g_ringWnd, 0, 255, LWA_ALPHA) && SUCCEEDED(g_ringDc->CreateTargetForHwnd(g_ringWnd, TRUE, &g_ringTgt)) &&
+              SUCCEEDED(g_ringDc->CreateVisual(&v)) && SUCCEEDED(g_ringDc->CreateSurface(N, N, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &s)) &&
+              SUCCEEDED(g_ringDc->CreateScaleTransform(&sc)) && SUCCEEDED(g_ringDc->CreateEffectGroup(&fx)) && SUCCEEDED(g_ringDc->CreateAnimation(&grow)) &&
+              SUCCEEDED(g_ringDc->CreateAnimation(&fade)) && SUCCEEDED(s->BeginDraw(nullptr, IID_PPV_ARGS(&tex), &o));
+    if (ok) {
+        const D3D11_BOX box{(UINT)o.x, (UINT)o.y, 0, (UINT)o.x + N, (UINT)o.y + N, 1};
+        g_ringCtx->UpdateSubresource(tex, 0, &box, px.data(), N * 4, 0);
+        s->EndDraw();
+        grow->AddCubic(0, s0, 3 * ds / T, -3 * ds / (T * T), ds / (T * T * T));  // fast first, then settling
+        grow->End(T, s0 + ds);
+        fade->AddCubic(0, 1, 0, -1 / (T * T), 0);
+        fade->End(T, 0);
+        sc->SetCenterX((float)N / 2);
+        sc->SetCenterY((float)N / 2);
+        sc->SetScaleX(grow);
+        sc->SetScaleY(grow);
+        fx->SetOpacity(fade);
+        v->SetContent(s);
+        v->SetOffsetX((float)(p.x - a.left - N / 2));
+        v->SetOffsetY((float)(p.y - a.top - N / 2));
+        v->SetTransform(sc);
+        v->SetEffect(fx);
+        v->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR);
+        ok = SUCCEEDED(g_ringTgt->SetRoot(v)) && SUCCEEDED(g_ringDc->Commit()) && SetTimer(g_ringWnd, 1, (UINT)(T * 1000) + 40, nullptr);
+    }
+    Rel(tex); Rel(fade); Rel(grow); Rel(fx); Rel(sc); Rel(s); Rel(v);
+    if (ok) ShowWindow(g_ringWnd, SW_SHOWNOACTIVATE);
+    else { RingDrop(); Rel(g_ringDc); Rel(g_ringCtx); Rel(g_ringD3d); }
+}
+
 static void Reload() {
     if (g_mpWnd) { g_mpAgain = true; return; }
     const bool soft = MorphStart();
@@ -15582,8 +15092,7 @@ static float g_swPos, g_swVel, g_swTarget, g_swOpen, g_swOpenV, g_swBg;
 static float g_swMorph, g_swMorphV;  // 0..1: the picked card growing into its real window
 static int g_swPick = -1;
 static RECT g_swTo;  // that window's visible rect, relative to the overlay
-static bool g_swClosing, g_swScrub;
-static bool g_swGestDone;  // this swipe has picked or cancelled already: fingers still on the pad must not open the switcher again
+static bool g_swClosing;
 static ULONGLONG g_swCloseUs;  // when the pick was made, from the performance counter (GetTickCount64 moves in 15 ms steps)
 static bool g_swViaAlt;  // opened by Alt+Tab: it may have a style of its own
 static int g_swStyleNow;  // the style of the switcher that is up
@@ -15880,7 +15389,7 @@ static void SwFinish() {
     if (g_swBmp) { DeleteObject(g_swBmp); g_swBmp = nullptr; }
     if (g_swFont) { DeleteObject(g_swFont); g_swFont = nullptr; }
     if (g_swBold) { DeleteObject(g_swBold); g_swBold = nullptr; }
-    g_swClosing = g_swScrub = g_swPump = false;
+    g_swClosing = g_swPump = false;
     if (g_ovNoMinAnim) { OvMinAnim(true); g_ovNoMinAnim = false; }
     timeEndPeriod(1);
 }
@@ -16015,7 +15524,7 @@ static void SwTick() {
         float c = 2 * sqrtf(kk) * zeta;
         for (int i = 0; i < steps; i++) { v += (-kk * (x - target) - c * v) * h; x += v * h; }
     };
-    spring(g_swPos, g_swVel, g_swTarget, g_swScrub ? .9f : .72f, k);
+    spring(g_swPos, g_swVel, g_swTarget, .72f, k);
     bool morphing = g_swClosing && g_swPick >= 0 && !SwIcons() && g_s.swThumbs;
     spring(g_swOpen, g_swOpenV, g_swClosing && !morphing ? 0.f : 1.f, .85f, k * 1.2f);
     if (morphing) {  // critically damped: the window must not overshoot its real size
@@ -16119,7 +15628,7 @@ static bool SwOpen() {
     g_sw = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE, L"WhSwitcher", L"", WS_POPUP,
                            g_mon.left, g_mon.top, g_swW, g_swH, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
     if (!g_sw) return false;
-    g_swStyleNow = g_swViaAlt && !g_s.swAltSame ? g_s.swAltStyle : g_s.swStyle;
+    g_swStyleNow = g_s.swStyle;
     g_swAlpha = -1;
     SetLayeredWindowAttributes(g_sw, 0, 1, LWA_ALPHA);
     g_swFont = CreateFontW(-18, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, g_font);
@@ -16145,7 +15654,7 @@ static bool SwOpen() {
     }
     g_swPos = g_swVel = g_swTarget = g_swOpen = g_swOpenV = g_swBg = g_swMorph = g_swMorphV = 0;
     g_swPick = -1;
-    g_swClosing = g_swScrub = g_swPump = false;
+    g_swClosing = g_swPump = false;
     g_swLastUs = 0;
     RegisterHotKey(g_sw, 1, MOD_NOREPEAT, VK_ESCAPE);
     SwRestack(0);
@@ -16163,8 +15672,6 @@ static bool SwOpen() {
 static void SwCommit() {
     if (!g_sw || g_swClosing) return;
     KillTimer(g_sw, 2);
-    if (g_swScrub) g_swGestDone = true;
-    g_swScrub = false;
     SetWindowLongPtrW(g_sw, GWL_EXSTYLE, GetWindowLongPtrW(g_sw, GWL_EXSTYLE) | WS_EX_TRANSPARENT);  // it is on its way out: clicks belong to the window below
     int i = SwIdx(g_swTarget);
     g_swTarget = (float)lroundf(g_swTarget);
@@ -16188,28 +15695,11 @@ static void SwCommit() {
     g_swCloseUs = (ULONGLONG)(qc.QuadPart * 1000000.0 / qf.QuadPart);
 }
 
-// Live: the cards follow the fingers. `cards` is how far they have gone, in cards (positive = further back in the list)
-static void SwScrub(float cards) {
-    if (!g_sw || g_swClosing) g_swViaAlt = false;
-    if (!SwOpen()) return;
-    const bool first = !g_swScrub;
-    g_swScrub = true;
-    int n = (int)g_swc.size();
-    const float to = n > 2 ? cards : std::clamp(fabsf(cards), 0.f, 1.f);
-    // fingers that rest pick the card after 2 seconds; a pad reports resting fingers too, so only real movement restarts the wait
-    static float still;
-    if (first || fabsf(to - still) > .06f) { still = to; SetTimer(g_sw, 2, 2000, nullptr); }
-    g_swTarget = to;
-    static int lastCard = -1;
-    if (SwIdx(g_swTarget) != lastCard) { lastCard = SwIdx(g_swTarget); Sound(SND_TICK); }  // a tick as each card passes the middle
-}
-
-// One step (a tap, a four-finger swipe): moves a card and picks it after a short pause, like holding Alt and tapping Tab
+// One step: moves a card and picks it after a short pause, like holding Alt and tapping Tab
 static void SwStep(int dir, bool alt = false) {
     bool fresh = !g_sw || g_swClosing;
     if (fresh) g_swViaAlt = alt;
     if (!SwOpen()) return;
-    g_swScrub = false;
     int n = (int)g_swc.size();
     float t = fresh ? 0.f : (float)lroundf(g_swTarget);
     g_swTarget = n > 2 ? t + dir : (t > .5f ? 0.f : 1.f);
@@ -16220,20 +15710,16 @@ static void SwStep(int dir, bool alt = false) {
 // ---------------------------------------------------------------- quick tools: notes, clipboard history, screenshot text, ask AI
 // Small windows opened by touchpad gestures. The clipboard history lives in memory only (never written to disk) and skips what
 // password managers mark as private. shortcut: text only, no images; the AI answer is one non-streamed reply of up to 1024 tokens.
-enum { QT_NOTES = 1, QT_CLIP, QT_ANSWER, QT_SAVE };  // QT_SAVE: name a workspace
+enum { QT_SAVE = 1 };  // the one small window left: name a workspace
 static const WCHAR kQtClass[] = L"FsQuickTool";
-static const UINT WM_QT_OCR = WM_APP + 42, WM_QT_KEY = WM_APP + 43;
-static HWND g_qtWnd, g_qtEdit, g_qtList, g_qtHub, g_qtPrev;
+static const UINT WM_QT_KEY = WM_APP + 43;
+static HWND g_qtWnd, g_qtEdit, g_qtList, g_qtHub;
 static int g_qtKind;
 static std::wstring g_qtTitle;
 static HFONT g_qtFont, g_qtFontB, g_qtFontS;
 static HBRUSH g_qtBg, g_qtField;
 static WNDPROC g_qtEditProc;
-static std::vector<std::wstring> g_clips;  // newest first
 static std::vector<WsWin> g_wsNew;         // the windows the workspace being saved will hold
-static std::vector<int> g_clipShown;       // the entries of g_clips the search lets through
-static ULONGLONG g_ocrWait, g_clipSelf;
-static DWORD WINAPI QtOcrThread(LPVOID);
 
 // a colour part way from a to b: the same card, edge and field tints the bar's own flyouts use
 static COLORREF QtMixC(const D2D1_COLOR_F& a, const D2D1_COLOR_F& b, float t) {
@@ -16264,21 +15750,6 @@ static std::wstring QtReadNotes() {
     }
     return r;
 }
-static void QtSaveNotes() {
-    if (g_qtKind != QT_NOTES || !g_qtEdit) return;
-    int n = GetWindowTextLengthW(g_qtEdit);
-    std::wstring t(n + 1, 0);
-    GetWindowTextW(g_qtEdit, t.data(), n + 1);
-    t.resize(n);
-    int u = WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, nullptr, 0, nullptr, nullptr);
-    std::string b(u, 0);
-    WideCharToMultiByte(CP_UTF8, 0, t.c_str(), n, b.data(), u, nullptr, nullptr);
-    HANDLE h = CreateFileW(QtNotesPath().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w;
-    WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr);
-    CloseHandle(h);
-}
 // "note …" in Spotlight: adds a line to the quick notes. When a notes editor is open the line goes into it (and is saved), so
 // that editor does not later save over the file without it.
 static void NoteAppend(const std::wstring& line) {
@@ -16297,66 +15768,12 @@ static void NoteAppend(const std::wstring& line) {
 }
 static void QtClose() {
     if (!g_qtWnd) return;
-    QtSaveNotes();
     HWND w = g_qtWnd;
     g_qtWnd = g_qtEdit = g_qtList = nullptr;
     g_qtKind = 0;
     DestroyWindow(w);
 }
 
-static void QtSetClipboard(const std::wstring& t) {
-    g_clipSelf = GetTickCount64();
-    for (int i = 0; i < 10; i++) {
-        if (!OpenClipboard(g_qtHub)) { Sleep(15); continue; }
-        EmptyClipboard();
-        size_t bytes = (t.size() + 1) * sizeof(WCHAR);
-        if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
-            memcpy(GlobalLock(g), t.c_str(), bytes);
-            GlobalUnlock(g);
-            if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
-        }
-        CloseClipboard();
-        return;
-    }
-}
-static std::wstring QtGetClipboardText() {
-    std::wstring r;
-    for (int i = 0; i < 10; i++) {
-        if (!OpenClipboard(nullptr)) { Sleep(15); continue; }
-        if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const WCHAR*)GlobalLock(h)) { r = p; GlobalUnlock(h); }
-        CloseClipboard();
-        break;
-    }
-    return r;
-}
-
-static void QtClipFill() {
-    WCHAR q[256] = L"";
-    GetWindowTextW(g_qtEdit, q, 256);
-    std::wstring ql = Lower(q);
-    SendMessageW(g_qtList, LB_RESETCONTENT, 0, 0);
-    g_clipShown.clear();
-    for (size_t i = 0; i < g_clips.size(); i++) {
-        if (!ql.empty() && Lower(g_clips[i]).find(ql) == std::wstring::npos) continue;
-        std::wstring line = g_clips[i].substr(0, 140);
-        for (auto& c : line) if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
-        SendMessageW(g_qtList, LB_ADDSTRING, 0, (LPARAM)line.c_str());
-        g_clipShown.push_back((int)i);
-    }
-    if (g_clipShown.empty()) SendMessageW(g_qtList, LB_ADDSTRING, 0, (LPARAM)(g_s.clipHistory ? L"Nothing copied yet" : L"Clipboard history is off: turn it on in settings (Focus and modes)"));
-    else SendMessageW(g_qtList, LB_SETCURSEL, 0, 0);
-}
-static void QtClipPick() {
-    int sel = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
-    if (sel < 0 || sel >= (int)g_clipShown.size()) return;
-    std::wstring t = g_clips[g_clipShown[sel]];
-    HWND prev = g_qtPrev;
-    QtClose();
-    QtSetClipboard(t);
-    if (prev && IsWindow(prev)) { Focus(prev); Sleep(120); SendChord({VK_CONTROL, 'V'}); }
-}
-
-static bool QtField() { return g_qtKind == QT_CLIP || g_qtKind == QT_SAVE; }  // a one-line field over a list
 static RECT QtSaveBtn(HWND h) { RECT rc; GetClientRect(h, &rc); return {rc.right - 104, 40, rc.right - 12, 76}; }
 static std::wstring QtName() {
     WCHAR b[64] = L"";
@@ -16392,20 +15809,17 @@ static void QtLayout() {
     GetClientRect(g_qtWnd, &rc);
     int w = rc.right, h = rc.bottom;
     SetWindowRgn(g_qtWnd, CreateRoundRectRgn(0, 0, w + 1, h + 1, 40, 40), TRUE);  // the flyouts' 20 px corners
-    if (QtField()) {
-        MoveWindow(g_qtEdit, 28, 47, w - (g_qtKind == QT_SAVE ? 152 : 56), 22, TRUE);
-        MoveWindow(g_qtList, 10, 82, w - 20, h - 94, TRUE);
-    } else MoveWindow(g_qtEdit, 22, 54, w - 44, h - 74, TRUE);
+    MoveWindow(g_qtEdit, 28, 47, w - 152, 22, TRUE);
+    MoveWindow(g_qtList, 10, 82, w - 20, h - 94, TRUE);
 }
 
 static LRESULT CALLBACK QtEditProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_KEYDOWN) {
         if (w == VK_ESCAPE) { PostMessageW(g_qtWnd, WM_CLOSE, 0, 0); return 0; }
         if (w == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
-        if (g_qtKind == QT_SAVE && w == VK_RETURN) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
-        if (g_qtKind == QT_CLIP && (w == VK_UP || w == VK_DOWN || w == VK_RETURN)) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
+        if (w == VK_RETURN) { PostMessageW(g_qtWnd, WM_QT_KEY, w, 0); return 0; }
     }
-    if (m == WM_CHAR && QtField() && w == VK_RETURN) return 0;
+    if (m == WM_CHAR && w == VK_RETURN) return 0;
     return CallWindowProcW(g_qtEditProc, h, m, w, l);
 }
 
@@ -16422,36 +15836,32 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             HPEN edge = CreatePen(PS_SOLID, 1, QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .16f));
             HGDIOBJ op = SelectObject(dc, edge), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
             RoundRect(dc, 0, 0, rc.right, rc.bottom, 40, 40);
-            if (QtField()) {  // the text field, a lighter rounded track like the flyout sliders
-                SelectObject(dc, GetStockObject(NULL_PEN));
-                SelectObject(dc, g_qtField);
-                RoundRect(dc, 12, 40, rc.right - (g_qtKind == QT_SAVE ? 112 : 12), 76, 18, 18);
-            }
-            if (g_qtKind == QT_SAVE) {
-                RECT b = QtSaveBtn(h);
-                HBRUSH ab = CreateSolidBrush(QtRgb(g_s.accent));
-                SelectObject(dc, ab);
-                RoundRect(dc, b.left, b.top, b.right, b.bottom, 18, 18);
-                SelectObject(dc, GetStockObject(NULL_BRUSH));
-                DeleteObject(ab);
-                SetBkMode(dc, TRANSPARENT);
-                SelectObject(dc, g_qtFontB);
-                SetTextColor(dc, g_s.accent.r * .299f + g_s.accent.g * .587f + g_s.accent.b * .114f > .55f ? RGB(20, 20, 24) : RGB(255, 255, 255));
-                WsLoad();
-                DrawTextW(dc, WsFind(QtName()) >= 0 ? L"Replace" : L"Save", -1, &b, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
-            }
+            SelectObject(dc, GetStockObject(NULL_PEN));  // the text field, a lighter rounded track like the flyout sliders
+            SelectObject(dc, g_qtField);
+            RoundRect(dc, 12, 40, rc.right - 112, 76, 18, 18);
+            RECT b = QtSaveBtn(h);
+            HBRUSH ab = CreateSolidBrush(QtRgb(g_s.accent));
+            SelectObject(dc, ab);
+            RoundRect(dc, b.left, b.top, b.right, b.bottom, 18, 18);
+            SelectObject(dc, GetStockObject(NULL_BRUSH));
+            DeleteObject(ab);
+            SetBkMode(dc, TRANSPARENT);
+            SelectObject(dc, g_qtFontB);
+            SetTextColor(dc, g_s.accent.r * .299f + g_s.accent.g * .587f + g_s.accent.b * .114f > .55f ? RGB(20, 20, 24) : RGB(255, 255, 255));
+            WsLoad();
+            DrawTextW(dc, WsFind(QtName()) >= 0 ? L"Replace" : L"Save", -1, &b, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
             SelectObject(dc, op);
             SelectObject(dc, ob);
             DeleteObject(edge);
             SetBkMode(dc, TRANSPARENT);
             SelectObject(dc, g_qtFontB);
             SetTextColor(dc, QtRgb(g_s.text));
-            RECT t{20, 12, rc.right - (g_qtKind == QT_SAVE ? 220 : 110), 38};
+            RECT t{20, 12, rc.right - 220, 38};
             DrawTextW(dc, g_qtTitle.c_str(), -1, &t, DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
             SelectObject(dc, g_qtFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
             RECT e{0, 14, rc.right - 20, 38};
-            DrawTextW(dc, g_qtKind == QT_SAVE ? L"Click \x2715 to leave a window out" : L"Esc to close", -1, &e, DT_SINGLELINE | DT_RIGHT);
+            DrawTextW(dc, L"Click \x2715 to leave a window out", -1, &e, DT_SINGLELINE | DT_RIGHT);
             EndPaint(h, &ps);
             return 0;
         }
@@ -16477,11 +15887,9 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetTextColor(d->hDC, QtRgb(g_s.text));
             r.left += 12;
             r.right -= 8;
-            if (g_qtKind == QT_SAVE) {
-                RECT x{r.right - 24, r.top, r.right, r.bottom};
-                DrawTextW(d->hDC, L"\x2715", -1, &x, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-                r.right -= 32;
-            }
+            RECT x{r.right - 24, r.top, r.right, r.bottom};
+            DrawTextW(d->hDC, L"\x2715", -1, &x, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+            r.right -= 32;
             DrawTextW(d->hDC, buf, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
             return TRUE;
         }
@@ -16492,17 +15900,16 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         }
         case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
-            bool field = (HWND)l == g_qtEdit && QtField();
+            bool field = (HWND)l == g_qtEdit;
             SetTextColor((HDC)w, QtRgb(g_s.text));
             SetBkColor((HDC)w, field ? QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f) : QtRgb(g_s.bg));
             return (LRESULT)(field ? g_qtField : g_qtBg);
         }
         case WM_COMMAND:
             if ((HWND)l == g_qtEdit && HIWORD(w) == EN_CHANGE) {
-                if (g_qtKind == QT_NOTES) SetTimer(h, 1, 800, nullptr);
-                else if (g_qtKind == QT_CLIP) QtClipFill();
-                else if (g_qtKind == QT_SAVE) { RECT b = QtSaveBtn(h); InvalidateRect(h, &b, FALSE); }
-            } else if ((HWND)l == g_qtList && g_qtKind == QT_SAVE) {
+                RECT b = QtSaveBtn(h);
+                InvalidateRect(h, &b, FALSE);
+            } else if ((HWND)l == g_qtList) {
                 if (HIWORD(w) != LBN_SELCHANGE) return 0;
                 const int i = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
                 POINT p;
@@ -16513,36 +15920,23 @@ static LRESULT CALLBACK QtProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 SendMessageW(g_qtList, LB_SETCURSEL, (WPARAM)-1, 0);  // so the next click on the same row counts again
                 if (i >= 0 && i < (int)g_wsNew.size() && p.x > rc.right - 42) { g_wsNew.erase(g_wsNew.begin() + i); QtSaveFill(); }
                 SetFocus(g_qtEdit);
-            } else if ((HWND)l == g_qtList && HIWORD(w) == LBN_DBLCLK) QtClipPick();
-            return 0;
-        case WM_TIMER:
-            KillTimer(h, 1);
-            QtSaveNotes();
+            }
             return 0;
         case WM_QT_KEY:
-            if (g_qtKind == QT_SAVE) QtSaveDone();
-            else if (w == VK_RETURN) QtClipPick();
-            else if (g_qtList) {
-                int n = (int)SendMessageW(g_qtList, LB_GETCOUNT, 0, 0), s = (int)SendMessageW(g_qtList, LB_GETCURSEL, 0, 0);
-                if (n > 0) SendMessageW(g_qtList, LB_SETCURSEL, std::clamp(s + (w == VK_DOWN ? 1 : -1), 0, n - 1), 0);
-            }
+            QtSaveDone();
             return 0;
         case WM_LBUTTONUP: {
             RECT b = QtSaveBtn(h);
-            if (g_qtKind == QT_SAVE && PtInRect(&b, {(short)LOWORD(l), (short)HIWORD(l)})) QtSaveDone();
+            if (PtInRect(&b, {(short)LOWORD(l), (short)HIWORD(l)})) QtSaveDone();
             return 0;
         }
-        case WM_ACTIVATE:
-            if (LOWORD(w) == WA_INACTIVE && g_qtKind == QT_CLIP) PostMessageW(h, WM_CLOSE, 0, 0);
-            return 0;
         case WM_CLOSE: QtClose(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
 
-static void QtOpen(int kind, const std::wstring& title, const std::wstring& body = L"") {
-    if (g_qtWnd && g_qtKind == kind && kind != QT_ANSWER) { QtClose(); return; }
-    HWND prev = GetForegroundWindow();
+static void QtOpen(int kind, const std::wstring& title, const std::wstring& body) {
+    if (g_qtWnd && g_qtKind == kind) { QtClose(); return; }
     QtClose();
     static bool reg;
     if (!reg) {
@@ -16563,35 +15957,30 @@ static void QtOpen(int kind, const std::wstring& title, const std::wstring& body
     g_qtField = CreateSolidBrush(QtMixC(g_s.bg, D2D1::ColorF(1, 1, 1), .10f));
     if (g_qtBg) DeleteObject(g_qtBg);
     g_qtBg = CreateSolidBrush(QtRgb(g_s.bg));
-    const bool list = kind == QT_CLIP || kind == QT_SAVE;
-    int w = list ? 520 : 580, h = list ? 440 : 420;
+    const int w = 520, h = 440;
     int x = (g_mon.left + g_mon.right - w) / 2, y = (g_mon.top + g_mon.bottom - h) / 2 - 40;
     g_qtKind = kind;
     g_qtTitle = title;
-    g_qtPrev = prev;
     g_qtWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kQtClass, title.c_str(), WS_POPUP, x, y, w, h, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!g_qtWnd) { g_qtKind = 0; return; }
     int dark = 1, round = 2;
     DwmSetWindowAttribute(g_qtWnd, 20, &dark, sizeof(dark));
     DwmSetWindowAttribute(g_qtWnd, 33, &round, sizeof(round));
-    DWORD es = WS_CHILD | WS_VISIBLE | (list ? ES_AUTOHSCROLL : WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) | (kind == QT_ANSWER ? ES_READONLY : 0);
+    const DWORD es = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL;
     g_qtEdit = CreateWindowExW(0, L"EDIT", L"", es, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(g_qtEdit, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
     g_qtEditProc = (WNDPROC)SetWindowLongPtrW(g_qtEdit, GWLP_WNDPROC, (LONG_PTR)QtEditProc);
-    if (list) {
-        g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
-        SendMessageW(g_qtList, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
-        if (kind == QT_CLIP) QtClipFill();
-        else { SendMessageW(g_qtEdit, EM_SETLIMITTEXT, 28, 0); QtSaveFill(); }
-    } else SetWindowTextW(g_qtEdit, kind == QT_NOTES ? QtReadNotes().c_str() : body.c_str());
+    g_qtList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 0, 0, 10, 10, g_qtWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(g_qtList, WM_SETFONT, (WPARAM)g_qtFont, TRUE);
+    SendMessageW(g_qtEdit, EM_SETLIMITTEXT, 28, 0);
+    QtSaveFill();
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
         for (HWND c : {g_qtEdit, g_qtList}) if (c) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     QtLayout();
-    if (kind == QT_SAVE) { SetWindowTextW(g_qtEdit, body.c_str()); SendMessageW(g_qtEdit, EM_SETSEL, 0, -1); }  // once the field has its width, or it stays scrolled
+    { SetWindowTextW(g_qtEdit, body.c_str()); SendMessageW(g_qtEdit, EM_SETSEL, 0, -1); }  // once the field has its width, or it stays scrolled
     ShowWindow(g_qtWnd, SW_SHOW);
     Focus(g_qtWnd);
     SetFocus(g_qtEdit);
-    if (kind == QT_NOTES) SendMessageW(g_qtEdit, EM_SETSEL, -1, -1);
 }
 
 static void WsSaveBox() {
@@ -16602,61 +15991,7 @@ static void WsSaveBox() {
     QtOpen(QT_SAVE, L"Save workspace", L"Workspace " + std::to_wstring(n));
 }
 
-// ---- the clipboard watcher (also how a screenshot is noticed for the text reader)
-static void QtClipChanged() {
-    if (GetTickCount64() - g_clipSelf < 600) return;
-    static const UINT fmtPrivate = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
-    if (g_ocrWait && GetTickCount64() < g_ocrWait && IsClipboardFormatAvailable(CF_DIB)) {
-        g_ocrWait = 0;
-        auto* dib = new std::vector<BYTE>;
-        for (int i = 0; i < 10 && dib->empty(); i++) {
-            if (!OpenClipboard(g_qtHub)) { Sleep(20); continue; }
-            if (HANDLE h = GetClipboardData(CF_DIB)) if (auto* p = (const BYTE*)GlobalLock(h)) { dib->assign(p, p + GlobalSize(h)); GlobalUnlock(h); }
-            CloseClipboard();
-            break;
-        }
-        if (dib->size() < sizeof(BITMAPINFOHEADER) || !CreateThread(nullptr, 0, QtOcrThread, dib, 0, nullptr)) { delete dib; PostMessageW(g_qtHub, WM_QT_OCR, 0, (LPARAM) new std::wstring()); }
-        return;
-    }
-    if (!g_s.clipHistory || !IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(fmtPrivate)) return;
-    std::wstring t = QtGetClipboardText();
-    if (t.empty() || t.size() > 200000) return;
-    g_clips.erase(std::remove(g_clips.begin(), g_clips.end(), t), g_clips.end());
-    g_clips.insert(g_clips.begin(), t);
-    if ((int)g_clips.size() > g_s.clipKeep) g_clips.resize(g_s.clipKeep);
-}
 
-static DWORD WINAPI QtOcrThread(LPVOID p) {
-    auto* dib = (std::vector<BYTE>*)p;
-    std::wstring out;
-    try {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
-        using namespace winrt::Windows::Storage::Streams;
-        using namespace winrt::Windows::Graphics::Imaging;
-        BITMAPINFOHEADER bi;
-        memcpy(&bi, dib->data(), sizeof(bi));
-        DWORD colors = bi.biBitCount <= 8 ? (bi.biClrUsed ? bi.biClrUsed : 1u << bi.biBitCount) : bi.biClrUsed;
-        DWORD offs = 14 + bi.biSize + (bi.biCompression == BI_BITFIELDS && bi.biSize == 40 ? 12 : 0) + colors * 4;
-        std::vector<BYTE> bmp(14 + dib->size());
-        bmp[0] = 'B'; bmp[1] = 'M';
-        *(DWORD*)&bmp[2] = (DWORD)bmp.size();
-        *(DWORD*)&bmp[10] = offs;
-        memcpy(&bmp[14], dib->data(), dib->size());
-        InMemoryRandomAccessStream st;
-        DataWriter dw(st);
-        dw.WriteBytes(winrt::array_view<const uint8_t>(bmp.data(), bmp.data() + bmp.size()));
-        dw.StoreAsync().get();
-        dw.DetachStream();
-        st.Seek(0);
-        auto dec = BitmapDecoder::CreateAsync(st).get();
-        auto sb = dec.GetSoftwareBitmapAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied).get();
-        auto eng = winrt::Windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages();
-        if (eng) out = eng.RecognizeAsync(sb).get().Text().c_str();
-    } catch (...) {}
-    delete dib;
-    PostMessageW(g_qtHub, WM_QT_OCR, 0, (LPARAM) new std::wstring(out));
-    return 0;
-}
 
 // Alt+Tab opens the window switcher instead of Windows' own. A keyboard hook swallows Tab while Alt is down and posts to the hub
 // (the hook itself must return fast); letting go of Alt picks the card, Esc cancels.
@@ -16716,7 +16051,6 @@ static void HooksRefresh() {
 }
 
 static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == WM_CLIPBOARDUPDATE) { QtClipChanged(); return 0; }
     if (m == WM_AT_STEP) {
         SwStep((int)w, true);
         if (g_sw) SetTimer(g_sw, 2, 8000, nullptr);  // Alt is held: the release picks; this only rescues a lost key-up
@@ -16724,12 +16058,6 @@ static LRESULT CALLBACK QtHubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_AT_PICK) {
         if (w) SwCancel(); else SwCommit();  // Esc: back to the window you were on
-        return 0;
-    }
-    if (m == WM_QT_OCR) {
-        std::unique_ptr<std::wstring> t((std::wstring*)l);
-        if (t->empty()) QtOpen(QT_ANSWER, L"Screenshot text", L"No text found in the screenshot.");
-        else { QtSetClipboard(*t); QtOpen(QT_ANSWER, L"Text from the screenshot (copied)", *t); }
         return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -16742,37 +16070,11 @@ static void QtHub() {
     wc.lpszClassName = L"FsQuickHub";
     RegisterClassW(&wc);
     g_qtHub = CreateWindowExW(0, L"FsQuickHub", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
-    if (g_qtHub) AddClipboardFormatListener(g_qtHub);
 }
 
-static void QtFocus() {  // one gesture starts a focus session with notifications silenced, the next ends it
-    if (g_phase == PH_IDLE) { PomoEnter(PH_WORK); if (!g_s.pomoDnd) SetDnd(true); }
-    else { PomoEnter(PH_IDLE); if (!g_s.pomoDnd) SetDnd(false); }
-    Redraw();
-}
 // Meeting mode and Research mode: open the notepad with a dated heading, plus the calendar or the browser with an AI page.
-static void QtMeeting() {
-    ShellExecuteW(nullptr, L"open", g_s.meetingCal.empty() ? L"outlookcal:" : g_s.meetingCal.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    MeetDialog(0, L"Meeting");
-}
-static void QtResearch() {
-    ShellExecuteW(nullptr, L"open", g_s.researchUrl.empty() ? L"https://www.google.com" : g_s.researchUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    MeetDialog(0, L"Research");
-}
-static void QtOcr() {
-    QtHub();
-    g_ocrWait = GetTickCount64() + 60000;  // the next picture copied within a minute is the one to read
-    SendChord({VK_LWIN, VK_SHIFT, 'S'});
-}
 
-// c = the corner the action comes from (anchors the pinned lists), or -1 when a touchpad gesture runs it
 // Next (dir 1) or previous (dir -1) window in most-recently-used order, switched directly: no overlay, so nothing can be left on screen.
-static void CycleWin(int dir) {
-    std::vector<HWND> w = SwWindows();
-    if (w.size() < 2) return;
-    HWND to = dir > 0 ? w[1] : w.back();
-    FocusSoon(to);
-}
 static void WsPanel(int c) {  // beside its button on the bar, or in the corner it was called from
     if (g_panelKind == K_WORK) { HidePanel(); return; }
     const Hit* b = nullptr;
@@ -16781,12 +16083,6 @@ static void WsPanel(int c) {  // beside its button on the bar, or in the corner 
     else if (b) TogglePanel(K_WORK, HitAnchor(b->r));
     else CornerPanel(K_WORK, (g_s.barRight ? 1 : 0) + (g_s.barSide == 3 ? 2 : 0));
     g_panelKeep = true;
-}
-static void VolKeys(BYTE vk, int n) {  // each press is two percent, and Windows shows its own slider
-    for (; n > 0; n--) {
-        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0);
-        keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-    }
 }
 static void FireAction(const std::wstring& a, int c) {
     if (a == L"taskview") SendWinKey(VK_TAB);
@@ -16797,50 +16093,14 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"lock") LockWorkStation();
     else if (a == L"displayoff") SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2, SMTO_ABORTIFHUNG, 200, nullptr);
     else if (a == L"prevapp") PrevApp();
-    else if (a == L"nextwin") CycleWin(1);
-    else if (a == L"prevwin") CycleWin(-1);
     else if (a == L"screenshot") SendChord({VK_LWIN, VK_SHIFT, 'S'});
     else if (a == L"pinnedapps" && c >= 0) CornerPanel(K_PINAPPS, c);
     else if (a == L"pinnedfiles" && c >= 0) CornerPanel(K_PINFILES, c);
     else if (a == L"nextwall") WallNext();
     else if (a == L"gaming") GameToggle();
     else if (a == L"workspaces") WsPanel(c);
-    else if (a == L"switcher") SwStep(1);
-    else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
     else if (a == L"meetings") MeetDialog(1, nullptr);
-    else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
-    else if (a == L"ocr") QtOcr();
-    else if (a == L"meeting") QtMeeting();
-    else if (a == L"research") QtResearch();
-    else if (a == L"middleclick") {  // the middle mouse button where the pointer is (a click on a link opens a new tab, on a tab closes it)
-        INPUT in[2] = {};
-        in[0].type = in[1].type = INPUT_MOUSE;
-        in[0].mi.dwFlags = MOUSEEVENTF_MIDDLEDOWN;
-        in[1].mi.dwFlags = MOUSEEVENTF_MIDDLEUP;
-        SendInput(2, in, sizeof(INPUT));
-    }
-    else if (a == L"playpause") {
-        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, 0);
-        keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-    }
-    else if (a == L"desknext" || a == L"deskprev") SendChord({VK_LWIN, VK_CONTROL, (WORD)(a == L"desknext" ? VK_RIGHT : VK_LEFT)});  // Windows' own shortcut and animation
-    else if (a == L"alttab") SendChord({VK_MENU, VK_TAB});
-    else if (a == L"alttabprev") SendChord({VK_MENU, VK_SHIFT, VK_TAB});
-    else if (a == L"volup" || a == L"voldown" || a == L"mute") {  // the volume keys, so Windows shows its own slider
-        if (a == L"mute") VolKeys(VK_VOLUME_MUTE, 1);
-        else VolKeys(a == L"volup" ? VK_VOLUME_UP : VK_VOLUME_DOWN, 5);  // a tap or a sideways swipe: ten percent
-    }
-    else if (a == L"briup" || a == L"bridown") {
-        int cur = Brightness(0), up = a == L"briup" ? 1 : -1;
-        if (cur >= 0) {  // five points a swipe; a panel whose levels are further apart moves one level
-            int got = Brightness(0, std::clamp(cur + 5 * up, 0, 100));
-            if (got == cur) got = Brightness(up);
-            g_bri = got;
-            OsdShow(got);
-            Redraw();
-        }
-    }
 }
 static void FireHotCorner(int c) {
     Wh_Log(L"Hot corner %d: %s", c, g_s.corner[c].c_str());
@@ -17209,6 +16469,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         case WM_MBUTTONUP: {
             const App* a = At(Along(l));
             if (!a) return 0;
+            if (g_s.clickRipple) RingStart();
             if (msg == WM_MBUTTONUP) { for (HWND x : a->wins) PostMessageW(x, WM_CLOSE, 0, 0); return 0; }
             if (g_s.dockBounce) launched[a->key] = GetTickCount64();
             const App copy = *a;
@@ -17838,6 +17099,7 @@ static void Click(int x, int y) {
     for (int i = 0; i < 3; i++) {
         const RECT b = Btn(i);
         if (!PtInRect(&b, p)) continue;
+        if (g_s.clickRipple) RingStart();
         if (loaded) Cmd(i + 1);
         else MediaCmd(i + 1);
         Repaint();
@@ -18972,6 +18234,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 int id = HitTest({(short)LOWORD(l), (short)HIWORD(l)});
                 if (id < 0) return 0;
                 Hit hit = g_hits[id];
+                if (g_s.clickRipple && hit.kind != K_WALL) RingStart();
                 if (hit.kind == K_APP) {
                     if (hit.idx < (int)g_apps.size()) {
                         if (m == WM_MBUTTONUP) { for (HWND w : g_apps[hit.idx].wins) PostMessage(w, WM_CLOSE, 0, 0); }  // middle click closes

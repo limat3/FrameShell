@@ -33,21 +33,6 @@ static const Opt kIconStyle[] = {{L"macos", L"macOS"}, {L"hyprland", L"Hyprland"
 static const Opt kLiveStyle[] = {{L"number", L"Icon with the live number"}, {L"icon", L"Icon only, tinted by load"}, {L"ring", L"Ring gauge with the number inside"}};
 static const Opt kNameSpeed[] = {{L"slow", L"Slow"}, {L"medium", L"Medium"}, {L"fast", L"Fast"}};
 static const Opt kLiveRate[] = {{L"1", L"1 second"}, {L"2", L"2 seconds"}, {L"5", L"5 seconds"}};
-#define GEST_COMMON \
-    {L"none", L"Nothing"}, {L"windows", L"Windows default (app switcher; Windows takes all swipes of these fingers)"}, {L"activities", L"Activities overview"}, {L"spotlight", L"Spotlight search"}, \
-    {L"taskview", L"Task View"}, {L"desktop", L"Show desktop"}, {L"start", L"Start menu"}, {L"lock", L"Lock the PC"}, \
-    {L"displayoff", L"Turn the display off"}, {L"prevapp", L"Previous app"}, {L"screenshot", L"Screenshot"}, \
-    {L"nextwall", L"Next wallpaper"}, \
-    {L"switcher", L"Window switcher (follows your fingers)"}, {L"nextwin", L"Next window (switches straight away)"}, {L"prevwin", L"Previous window (switches straight away)"}, \
-    {L"volup", L"Volume up (Windows volume)"}, {L"voldown", L"Volume down (Windows volume)"}, {L"mute", L"Mute or unmute"}, \
-    {L"desknext", L"Next virtual desktop"}, {L"deskprev", L"Previous virtual desktop"}, \
-    {L"middleclick", L"Middle mouse button click"}, {L"playpause", L"Play or pause media"}, \
-    {L"focus", L"Focus mode (silence notifications and start the timer)"}, {L"notes", L"Quick notes (the notes tab)"}, {L"meetings", L"Meetings (the meetings tab)"}, {L"clipboard", L"Clipboard history"}, \
-    {L"ocr", L"Screenshot and read its text"}, \
-    {L"meeting", L"Meeting mode (calendar and notes)"}, {L"research", L"Research mode (browser and notes)"}, {L"workspaces", L"Workspaces (saved sets of windows)"}
-
-static const Opt kGest3[] = {GEST_COMMON, {L"alttab", L"Alt+Tab (the Windhawk Alt+Tab mod)"}, {L"alttabprev", L"Alt+Shift+Tab (the same, backwards)"}};
-static const Opt kGest4[] = {GEST_COMMON, {L"briup", L"Brightness up"}, {L"bridown", L"Brightness down"}};
 static const Opt kSwStyle[] = {{L"carousel", L"Card carousel"}, {L"coverflow", L"Coverflow"}, {L"strip", L"Icon strip"}, {L"deck", L"Stacked deck"},
     {L"flip3d", L"Flip 3D"}, {L"fan", L"Fan"}, {L"filmstrip", L"Filmstrip"},
     {L"tunnel", L"Time tunnel"}, {L"orbit", L"Orbit"}, {L"wheel", L"Vertical wheel"}, {L"stairs", L"Staircase"}, {L"spotlight", L"Spotlight stage"}, {L"sidestage", L"Side stage"}, {L"cinema", L"Cinema"}, {L"duo", L"Then and now"}, {L"grid", L"Grid"}, {L"mosaic", L"Mosaic"}, {L"list", L"Title list"}, {L"dock", L"Magnifying dock"}};
@@ -65,7 +50,6 @@ static const Opt kTrailStyle[] = {{L"neon", L"Neon glow"}, {L"rainbow", L"Rainbo
 static const Opt kTrailLen[] = {{L"short", L"Short"}, {L"medium", L"Medium"}, {L"long", L"Long"}};
 static const Opt kDlLayout[] = {{L"datesite", L"Date, then website"}, {L"sitedate", L"Website, then date"}};
 static const Opt kSwWins[] = {{L"all", L"Every window"}, {L"app", L"One per app"}, {L"desktop", L"This virtual desktop only"}};
-static const Opt kGestSens[] = {{L"low", L"Low (long swipe)"}, {L"medium", L"Medium"}, {L"high", L"High (short swipe)"}};
 static const Opt kNetUnit[] = {{L"bytes", L"Bytes per second (MB/s)"}, {L"bits", L"Bits per second (Mbps)"}};
 static const Opt kWxUnit[] = {{L"c", L"Celsius"}, {L"f", L"Fahrenheit"}};
 
@@ -119,7 +103,6 @@ static Field g_fields[] = {
     {L"hyprBattery", L"Battery gauge", T_CHK, nullptr, 0, 11},
     {L"hyprDisk", L"Disk gauge", T_CHK, nullptr, 0, 11},
     {L"showNet", L"Network speed button", T_CHK, nullptr, 0, 14},
-    {L"showWeather", L"Weather button", T_CHK, nullptr, 0, 14},
     {L"dock", L"Dock for your apps (the bar moves to the top)", T_CMB, OPTS(kDock), 0},
     {L"dockStyle", L"Dock shape", T_CMB, OPTS(kDockShape), 0},
     {L"dockSize", L"Icon size", T_NUM, nullptr, 0, 0, 24, 64},
@@ -139,26 +122,9 @@ static Field g_fields[] = {
     {L"liveRate", L"Refresh every", T_CMB, OPTS(kLiveRate), 11},
     {L"netUnit", L"Network speed units", T_CMB, OPTS(kNetUnit), 11},
     {L"weatherUnit", L"Temperature unit", T_CMB, OPTS(kWxUnit), 11},
-    {L"weatherCity", L"Weather city (empty = automatic)", T_TXT, nullptr, 0, 11},
     {L"launchPath", L"Quick-launch app (name or path)", T_TXT, nullptr, 0, 11},
-    {L"gestOn", L"Use touchpad gestures", T_CHK, nullptr, 0, 12},
-    {L"gestWin", L"Turn off Windows gestures for these", T_CHK, nullptr, 0, 12},
-    {L"gestSens", L"Swipe sensitivity", T_CMB, OPTS(kGestSens), 12},
-    {L"gestReload", L"Make Windows use the change now", T_BTN, nullptr, 0, 12, 0, 0, L"Restart Explorer"},
-    {L"g3Tap", L"Three-finger tap", T_CMB, OPTS(kGest3), 12},
-    {L"g3Left", L"Three-finger swipe left", T_CMB, OPTS(kGest3), 12},
-    {L"g3Right", L"Three-finger swipe right", T_CMB, OPTS(kGest3), 12},
-    {L"g3Up", L"Three-finger swipe up", T_CMB, OPTS(kGest3), 12},
-    {L"g3Down", L"Three-finger swipe down", T_CMB, OPTS(kGest3), 12},
-    {L"g4Tap", L"Four-finger tap", T_CMB, OPTS(kGest4), 12},
-    {L"g4Left", L"Four-finger swipe left", T_CMB, OPTS(kGest4), 12},
-    {L"g4Right", L"Four-finger swipe right", T_CMB, OPTS(kGest4), 12},
-    {L"g4Up", L"Four-finger swipe up", T_CMB, OPTS(kGest4), 12},
-    {L"g4Down", L"Four-finger swipe down", T_CMB, OPTS(kGest4), 12},
     {L"swAltTab", L"Use this switcher for Alt+Tab", T_CHK, nullptr, 0, 12},
-    {L"swStyle", L"Switcher style (touchpad gestures)", T_CMB, OPTS(kSwStyle), 12},
-    {L"swAltSame", L"Alt+Tab uses the same style as the gestures", T_CHK, nullptr, 0, 12},
-    {L"swAltStyle", L"Alt+Tab switcher style", T_CMB, OPTS(kSwStyle), 12},
+    {L"swStyle", L"Switcher style", T_CMB, OPTS(kSwStyle), 15},
     {L"swSpeed", L"Switcher animation speed", T_CMB, OPTS(kSwSpeed), 12},
     {L"swThumbs", L"Live window previews", T_CHK, nullptr, 0, 12},
     {L"swWins", L"Windows to switch between", T_CMB, OPTS(kSwWins), 12},
@@ -178,7 +144,6 @@ static Field g_fields[] = {
     {L"widgetSong", L"Show the song and artist in the disc", T_CHK, nullptr, 0, 16},
     {L"widgetPins", L"Pinned apps button (folder icon)", T_CHK, nullptr, 0, 16},
     {L"widgetStatus", L"Battery percentage and volume button", T_CHK, nullptr, 0, 16},
-    {L"widgetWeather", L"Show the weather", T_CHK, nullptr, 0, 16},
     {L"widgetColors", L"Widget colours", T_CMB, OPTS(kWgColors), 16},
     {L"widgetFont", L"Widget font", T_CMB, nullptr, 0, 16},
     {L"widgetOutline", L"Outline the text", T_CHK, nullptr, 0, 16},
@@ -247,19 +212,15 @@ static Field g_fields[] = {
     {L"breakRemind", L"Remind me to drink water and stand up", T_CHK, nullptr, 0, 13},
     {L"breakMinutes", L"Minutes of use between reminders", T_NUM, nullptr, 0, 13, 1, 240},
     {L"showDoNotDisturb", L"Do Not Disturb button", T_CHK, nullptr, 0, 14},
+    {L"clickRipple", L"Screen ripple when you click a button", T_CHK, nullptr, 0, 1},
     {L"showMeeting", L"Show the Meetings button", T_CHK, nullptr, 0, 17},
-    {L"calendarFeeds", L"Calendar links (.ics), separated by spaces", T_TXT, nullptr, 0, 17},
     {L"meetingNotify", L"Remind me before a meeting", T_CHK, nullptr, 0, 17},
     {L"meetingLeadMin", L"Minutes before, for calendar meetings", T_NUM, nullptr, 0, 17, 1, 120},
-    {L"clipHistory", L"Remember what I copy (for the Clipboard history gesture)", T_CHK, nullptr, 0, 13},
     {L"snippets", L"Text snippets: type a key such as ;sig and it becomes your text", T_CHK, nullptr, 0, 13},
     {L"editSnippets", L"The list of snippets (one \"key = text\" a line)", T_BTN, nullptr, 0, 13, 0, 0, L"Edit snippets"},
     {L"soundTheme", L"Sounds for the switcher, overview and focus timer", T_CMB, OPTS(kSoundTheme), 10},
     {L"soundVolume", L"Sound volume", T_NUM, nullptr, 0, 10, 0, 100},
     {L"typeSound", L"Typing sounds (a click for every key)", T_CHK, nullptr, 0, 10},
-    {L"clipKeep", L"Clipboard entries to keep", T_NUM, nullptr, 0, 13, 5, 200},
-    {L"meetingCalendar", L"Meeting mode calendar page (empty = Calendar app)", T_TXT, nullptr, 0, 13},
-    {L"researchUrl", L"Page Research mode opens", T_TXT, nullptr, 0, 13},
     {L"spotlightEngine", L"Spotlight engine", T_CMB, OPTS(kEngine), 5},
     {L"spotlightHotkey", L"Alt+Space opens Spotlight", T_CHK, nullptr, 0, 5},
     {L"spotlightEverything", L"Spotlight lists files from anywhere", T_CHK, nullptr, 0, 5},
@@ -308,7 +269,7 @@ static Field g_fields[] = {
     {L"combine", L"Combined button (like Ubuntu): one capsule on every bar", T_LAY, nullptr, 0, 14},  // its switch, and the rows' Combine
     {L"layoutReset", L"Put everything back where the theme had it", T_BTN, nullptr, 0, 21, 0, 0, L"Reset"},
 };
-static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and island", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"Touchpad", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
+static PCWSTR kPages[] = {L"Colours and font", L"Layout and clock", L"Buttons", L"Bar and frame", L"Mouse and corners", L"Search and files", L"Pinned apps", L"Icons and island", L"Wallpaper", L"General", L"Glass and trail", L"Live buttons", L"", L"Focus and modes", L"Hidden from search", L"Window switcher", L"Desktop widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
 static const int kPageCount = 22, kPinsPage = 6, kHidePage = 14, kMeetingsPage = 17;
 
 // ---- design tokens, after macOS System Settings: neutral greys, white cards, and blue only for what is on or chosen.
@@ -349,12 +310,6 @@ static const int kSideW = 240, kHeadH = 48, kL = 264, kR = 964, kWinW = 988, kWi
 enum { ID_PINS = 300, ID_HIDE = 301, ID_FIND = 302, ID_EDIT0 = 400 };
 static HWND g_setWin, g_pinsEdit, g_hideEdit, g_drop, g_focusEdit;
 static HFONT g_font, g_fontB, g_fontT, g_fontS, g_fontI;
-// The Alt+Tab style only matters when Alt+Tab is set to differ from the gestures: otherwise its row is greyed out and cannot be opened
-static bool Locked(const Field& f) {
-    if (wcscmp(f.key, L"swAltStyle")) return false;
-    for (auto& o : g_fields) if (!wcscmp(o.key, L"swAltSame")) return o.val == L"true";
-    return false;
-}
 static HICON g_logo;  // the app icon, drawn in the page list header
 static int g_hoverCard = -1;  // on the Themes page
 static int g_page, g_hoverRow = -1, g_hoverNav = -1, g_hoverBtn, g_dragField = -1, g_dropField = -1, g_dropHover = -1;
@@ -414,7 +369,7 @@ static std::wstring Unquote(std::wstring v) {
 // Design units (96 dpi): window 940 x 736. Each page is a list of items: small group headings and 40 high setting cards.
 // A page is an ordered list: "#TITLE" is a heading, anything else the key of a setting. Search walks the same lists.
 static const PCWSTR kR0[] = {L"#SETTINGS WINDOW", L"settingsDark", L"#COLOURS", L"theme", L"backgroundColor", L"accentColor", L"textColor", L"vividText", L"autoColors", L"#FONT", L"fontName"};
-static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
+static const PCWSTR kR1[] = {L"#BAR ITEMS", L"searchButton", L"#BEHAVIOUR", L"clickRipple", L"autoHide", L"smartHide", L"hideOnDesktop", L"hideTaskbar",
     L"#CLOCK", L"showClock", L"clock24h", L"clockAmPm", L"clockSeconds", L"clockShowDay", L"clockShowDate", L"clockDateFormat"};
 static const PCWSTR kR2[] = {L"#WORKSPACES", L"workspaceHotkey", L"#INDICATORS", L"showPrivacy", L"showNotices", L"#BUDDY", L"showBuddy", L"buddyStyle", L"buddyEffect", L"buddyTalk", L"#MUSIC", L"showMedia", L"musicPlayer", L"#LOCALSEND", L"localSendButton", L"localSendStart", L"localSendAutoClose", L"#GAMING MODE", L"gameApps", L"gameAuto", L"gamePower", L"gameDnd"};
 static const PCWSTR kRDock[] = {L"#DOCK", L"dock", L"dockStyle", L"#ICONS", L"dockSize", L"dockSpacing", L"#EFFECTS", L"dockZoom", L"dockBounce"};
@@ -432,20 +387,17 @@ static const PCWSTR kR10[] = {L"#BAR GLASS", L"glassEffect", L"barOpacity", L"ba
     L"#SOUNDS", L"soundTheme", L"soundVolume", L"typeSound",
     L"#MOUSE POINTER", L"cursorTrail", L"trailStyle", L"trailLength"};
 static const PCWSTR kR11[] = {L"#HYPRLAND BAR", L"hyprCpu", L"hyprRam", L"hyprBattery", L"hyprDisk", L"#LOOK AND UNITS", L"liveStyle", L"liveRate", L"netUnit", L"weatherUnit",
-    L"#WEATHER AND LAUNCH", L"weatherCity", L"launchPath"};
-static const PCWSTR kR12[] = {L"#TOUCHPAD GESTURES", L"gestOn", L"gestWin", L"gestSens", L"gestReload", L"#THREE FINGERS", L"g3Tap", L"g3Left", L"g3Right", L"g3Up", L"g3Down",
-    L"#FOUR FINGERS", L"g4Tap", L"g4Left", L"g4Right", L"g4Up", L"g4Down"};
-static const PCWSTR kR13[] = {L"#FOCUS TIMER", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#BREAK REMINDER", L"breakRemind", L"breakMinutes", L"#MODES", L"meetingCalendar", L"researchUrl",
-    L"#QUICK TOOLS", L"clipHistory", L"clipKeep", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
-static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"swAltSame", L"swAltStyle", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
+    L"#LAUNCH", L"launchPath"};
+static const PCWSTR kR13[] = {L"#FOCUS TIMER", L"pomodoroWork", L"pomodoroBreak", L"pomodoroDnd", L"#BREAK REMINDER", L"breakRemind", L"breakMinutes", L"#TEXT SNIPPETS", L"snippets", L"editSnippets"};
+static const PCWSTR kR15[] = {L"#ALT+TAB", L"swAltTab", L"#LOOK AND FEEL", L"swStyle", L"swSpeed", L"swThumbs", L"swWins"};
 static const PCWSTR kR18[] = {L"#START AGAIN", L"layoutReset"};
 struct PageRows { int page; const PCWSTR* rows; int n; };
 #define PR(p, a) {p, a, (int)ARRAYSIZE(a)}
-static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetWeather", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
+static const PCWSTR kR16[] = {L"#DESKTOP WIDGET", L"widgetOn", L"widgetStyle", L"widgetSeconds", L"widgetSong", L"widgetPins", L"widgetStatus", L"#WIDGET COLOURS", L"widgetColors", L"widgetFont", L"widgetOutline",
     L"#MUSIC VISUALIZER", L"showVisualizer", L"visColor", L"visWidget", L"visGain"};
-static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin", L"#CALENDAR LINKS", L"calendarFeeds"};
+static const PCWSTR kR17[] = {L"#BUTTON", L"showMeeting", L"#REMINDERS", L"meetingNotify", L"meetingLeadMin"};
 static const PageRows kLay[] = {PR(0, kR0), PR(3, kR3), PR(7, kR7), PR(10, kR10), PR(8, kR8), PR(1, kR1), PR(2, kR2), PR(11, kR11), PR(21, kR18),
-                                PR(12, kR12), PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
+                                PR(15, kR15), PR(4, kR4), PR(5, kR5), PR(13, kR13), PR(9, kR9), PR(16, kR16), PR(17, kR17), PR(20, kRDock)};
 static PCWSTR kPageDesc[] = {
     L"Theme, the three colours and the font", L"Where the apps, quick settings and clock sit, hiding, and the clock",
     L"Settings for the buddy, music, LocalSend, gaming mode and the indicators", L"Which edge the bar is on, how thick it is, and the look of the bar",
@@ -453,13 +405,13 @@ static PCWSTR kPageDesc[] = {
     L"Programs pinned to the bar", L"Icon look, the active app, and the island beside the clock",
     L"Wallpaper engine, transitions and the overview backdrop", L"Startup, updates and maintenance",
     L"Glass for the bar and panels, the see-through bar, and the cursor trail",
-    L"CPU and memory, network speed, weather and a quick-launch button (right-click each for details)",
-    L"Swipes and taps on a Precision Touchpad", L"The focus timer, breaks, Do Not Disturb, modes and quick tools",
-    L"Files and folders that never show up in Spotlight file search", L"Alt+Tab and the three-finger window switcher",
+    L"CPU and memory, network speed and a quick-launch button (right-click each for details)",
+    L"", L"The focus timer, breaks, Do Not Disturb and text snippets",
+    L"Files and folders that never show up in Spotlight file search", L"The Alt+Tab window switcher",
     L"A clock, day and date on the desktop that follows the wallpaper, and a music visualizer",
-    L"The camera button: where it sits, reminders before each meeting, and calendar links that feed it",
+    L"The camera button: where it sits, reminders before each meeting",
     L"Every release and what it added, newest first",
-    L"One click changes the bar, frame, icons and colours together. Only LiMaT favorite also sets buttons, gestures and the widget",
+    L"One click changes the bar, frame, icons and colours together. Only LiMaT favorite also sets buttons and the widget",
     L"Your apps in a dock of their own, at the left or the bottom",
     L"Where each item sits. Arrows change the order. On a side bar, Left is the top and Right the bottom"};
 // One plain glyph for each page, as in Ubuntu's sidebar.
@@ -509,7 +461,7 @@ static const LayName kLayNames[] = {  // the buttons first, in the bar's own ord
     {L"volume", L"Volume", L"showVolume"}, {L"mic", L"Microphone", L"showMic"}, {L"caffeine", L"Caffeine", L"showCaffeine"}, {L"dnd", L"Do Not Disturb", L"showDoNotDisturb"},
     {L"pomodoro", L"Focus timer", L"showPomodoro"}, {L"media", L"Music buttons", L"showMedia"}, {L"tray", L"Tray apps", L"showTray"}, {L"cpu", L"CPU", L"showCpu"},
     {L"ram", L"Memory", L"showRam"}, {L"disk", L"Disk", L"showDisk"}, {L"temp", L"Temperature", L"showTemp"}, {L"power", L"Power used", L"showWatt"},
-    {L"net", L"Network speed", L"showNet"}, {L"weather", L"Weather", L"showWeather"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
+    {L"net", L"Network speed", L"showNet"}, {L"launch", L"Quick launch", L"showLaunch"}, {L"meeting", L"Meetings", L"showMeeting"},
     {L"wallpaper", L"Wallpaper", L"showWallpaper"}, {L"gaming", L"Gaming mode", L"showGaming"}, {L"localsend", L"LocalSend", L"localSendButton"}, {L"buddy", L"Buddy (eyes)", L"showBuddy"},
     {L"visualizer", L"Music visualizer", L"showVisualizer"}, {L"privacy", L"Mic / camera dot", L"showPrivacy"},
     {L"search", L"Search button", L"searchButton"}, {L"apps", L"Apps", nullptr}, {L"workspaces", L"Workspace dots", L"showWorkspaces"}, {L"clock", L"Clock and date", L"showClock"}};
@@ -756,12 +708,12 @@ static const Sect kSects[] = {
     {L"Bar and Dock", 0xE7F4, RGB(0, 122, 255), 4, {3, 20, 1, 6}},
     {L"Buttons", 0xE8A9, RGB(255, 149, 0), 4, {21, 2, 11, 17}},
     {L"Desktop", 0xE8B9, RGB(48, 176, 80), 2, {8, 16}},
-    {L"Mouse and Touch", 0xE8B0, RGB(99, 99, 102), 3, {12, 15, 4}},
+    {L"Mouse and windows", 0xE8B0, RGB(99, 99, 102), 2, {15, 4}},
     {L"Search", 0xE721, RGB(0, 150, 200), 2, {5, 14}},
     {L"Focus", 0xE708, RGB(88, 86, 214), 1, {13}},
     {L"General", 0xE713, RGB(142, 142, 147), 2, {9, 18}}};
 static PCWSTR kTabName[] = {L"Colours", L"Clock and layout", L"Button options", L"Bar and frame", L"Mouse and corners", L"Search", L"Pinned apps", L"Icons",
-    L"Wallpaper", L"General", L"Effects", L"Live buttons", L"Touchpad", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
+    L"Wallpaper", L"General", L"Effects", L"Live buttons", L"", L"Focus", L"Hidden", L"Window switcher", L"Widget", L"Meetings", L"What's new", L"Themes", L"Dock", L"Positions"};
 static const int kSectCount = (int)ARRAYSIZE(kSects), kNavTop = 96, kNavItem = 36, kTabTop = 50;
 static int g_last[kSectCount], g_hoverTab = -1;  // the tab each section was left on
 static int SectOf(int page) {
@@ -1007,8 +959,7 @@ static void Paint(HDC dc, int W, int H) {
         SelectObject(dc, g_font);
         GetTextExtentPoint32W(dc, lbl, lstrlenW(lbl), &ls);
         lab.right = f.type == T_CMB ? lab.left + ls.cx + Sc(4) : c.left - Sc(12);
-        const bool lock = Locked(f);
-        Txt(dc, lbl, lab, lock ? kOff : kText, g_font);
+        Txt(dc, lbl, lab, kText, g_font);
         if (f.type == T_CHK) {
             const bool on = f.val == L"true";
             RRX(dc, c, 13, on ? kAccent : (hot ? kOffHi : kOff));
@@ -1018,8 +969,8 @@ static void Paint(HDC dc, int W, int H) {
             RECT t = c, ar{c.right - Sc(20), c.top, c.right, c.bottom};
             t.left = lab.right + Sc(12);
             t.right -= Sc(28);
-            Txt(dc, f.nopts ? f.opts[OptIndex(f)].label : f.val.c_str(), t, lock ? kOff : kDim, g_font, DT_RIGHT);
-            glyph(0xE70D, ar, lock ? kOff : kText);
+            Txt(dc, f.nopts ? f.opts[OptIndex(f)].label : f.val.c_str(), t, kDim, g_font, DT_RIGHT);
+            glyph(0xE70D, ar, kText);
         } else if (f.type == T_NUM) {
             const bool act = g_dragField == it.f;
             const int v = std::clamp(_wtoi(f.val.c_str()), f.lo, f.hi), my = (c.top + c.bottom) / 2;
@@ -1178,17 +1129,6 @@ static void IndexHelper(PCWSTR arg) {
     ShellExecuteW(nullptr, L"runas", exe.c_str(), arg, nullptr, SW_HIDE);
 }
 
-// Windows keeps the touchpad gesture settings in Explorer; it reads them again when Explorer starts. Windows restarts the shell by itself after it is ended.
-static void RestartExplorer(HWND owner) {
-    if (MessageBoxW(owner, L"Windows applies the touchpad gesture settings when Explorer starts.\n\nRestart Explorer now? Open File Explorer windows will close.",
-                    L"Restart Explorer", MB_YESNO | MB_ICONQUESTION) != IDYES)
-        return;
-    ShellExecuteW(nullptr, L"open", L"taskkill", L"/f /im explorer.exe", nullptr, SW_HIDE);
-    // Windows does not always bring the shell back by itself: wait for the taskbar window to go and return, else start Explorer
-    for (int i = 0; i < 20 && FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(150);
-    for (int i = 0; i < 20 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(150);
-    if (!FindWindowW(L"Shell_TrayWnd", nullptr)) ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
-}
 // Asks the running sidebar to do something (restart, check for an update); starts it if it is not running.
 // Opens snippets.txt in Notepad, first writing a short example when there is none yet
 static void EditSnippets() {
@@ -1288,6 +1228,7 @@ static void FillSettings() {
     for (auto& f : g_fields) {
         if (f.type == T_BTN) continue;
         f.val = Unquote(ShimGet(f.key));
+        if (!wcscmp(f.key, L"swStyle") && Unquote(ShimGet(L"swAltSame")) == L"false") f.val = Unquote(ShimGet(L"swAltStyle"));  // up to 2.1.21 Alt+Tab had its own
         if (!wcscmp(f.key, L"autostart")) f.val = AutostartOn() ? L"true" : L"false";
         else if (!wcscmp(f.key, L"overviewBackground") && f.val == L"acrylic") f.val = L"wallpaper";  // the live-desktop blur is gone
         else if (!wcscmp(f.key, L"iconStyle") && f.val == L"glyphbold") f.val = L"glyph";  // the heavy glyphs of older versions
@@ -1349,6 +1290,7 @@ static void ExportImport(HWND owner, bool imp) {
 
 static void SaveSettings() {
     std::wstring ini = ShimIni();
+    for (PCWSTR old : {L"swAltSame", L"swAltStyle"}) WritePrivateProfileStringW(L"settings", old, nullptr, ini.c_str());
     for (auto& f : g_fields) {
         if (f.edit) {
             WCHAR b[512];
@@ -1413,13 +1355,13 @@ static const Theme kThemes[] = {
     {L"LiMaT favorite", L"Full setup",  // the maker's own: also the buttons, positions, gestures, switcher and widget; nothing private, no files or folders
      L"theme=custom;backgroundColor=#1E1E22;accentColor=#E8E8EA;textColor=#FFFFFF;barSide=top;barWidth=28;otherScreens=true;otherStyle=same;otherDots=true;"
      L"otherApps=true;otherClock=true;frameWidth=7;cornerRadius=8;iconSize=18;iconStyle=macos;showCpu=false;showRam=false;showDisk=false;showTemp=true;"
-     L"showWatt=true;hyprCpu=false;hyprRam=false;hyprBattery=false;hyprDisk=false;showNet=true;showWeather=false;dock=off;dockStyle=plank;dockSize=24;"
+     L"showWatt=true;hyprCpu=false;hyprRam=false;hyprBattery=false;hyprDisk=false;showNet=true;dock=off;dockStyle=plank;dockSize=24;"
      L"dockSpacing=10;dockZoom=31;dockBounce=true;localSendButton=true;localSendStart=true;musicPlayer=true;quickLook=true;showDownloads=true;showShelf=true;"
-     L"showLaunch=true;liveStyle=number;liveRate=1;netUnit=bytes;weatherUnit=c;gestOn=true;gestWin=true;gestSens=medium;g3Tap=middleclick;g3Left=switcher;"
-     L"g3Right=switcher;g3Up=activities;g3Down=desktop;g4Tap=playpause;g4Left=meeting;g4Right=focus;g4Up=volup;g4Down=voldown;swAltTab=true;swStyle=spotlight;"
-     L"swAltSame=true;swAltStyle=carousel;swSpeed=normal;swThumbs=true;swWins=all;autoHide=false;smartHide=false;hideOnDesktop=false;buttonSize=24;"
+     L"showLaunch=true;liveStyle=number;liveRate=1;netUnit=bytes;weatherUnit=c;"
+     L"swAltTab=true;swStyle=spotlight;"
+     L"swSpeed=normal;swThumbs=true;swWins=all;autoHide=false;smartHide=false;hideOnDesktop=false;buttonSize=24;"
      L"barOpacity=100;fontName=match;hideTaskbar=true;showClock=true;clockPos=end;barStyle=solid;widgetOn=true;widgetStyle=bigclock;widgetSeconds=false;"
-     L"widgetSong=false;widgetPins=true;widgetStatus=true;widgetWeather=true;widgetColors=wallpaper;widgetFont=;widgetOutline=true;visWidget=true;visGain=100;"
+     L"widgetSong=false;widgetPins=true;widgetStatus=true;widgetColors=wallpaper;widgetFont=;widgetOutline=true;visWidget=true;visGain=100;"
      L"showVisualizer=true;visColor=rainbow;showPrivacy=true;showNotices=true;islandAccent=true;islandFloat=false;hyprApps=true;appsPos=start;qsPos=end;"
      L"squeezeBar=false;meetingPos=center;searchButton=icon;clock24h=false;clockAmPm=false;clockSeconds=false;clockShowDay=true;clockShowDate=true;"
      L"clockDateFormat=dd_mm;showMedia=true;showCaffeine=false;showMic=true;showVolume=true;showBrightness=true;showBluetooth=false;showWifi=true;"
@@ -2050,14 +1992,13 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     }
                     else if (!wcscmp(f.key, L"exportSettings")) ExportImport(h, false);
                     else if (!wcscmp(f.key, L"importSettings")) ExportImport(h, true);
-                    else if (!wcscmp(f.key, L"gestReload")) RestartExplorer(h);
                     else if (!wcscmp(f.key, L"editSnippets")) EditSnippets();
                     else if (!wcscmp(f.key, L"heliumSetup") || !wcscmp(f.key, L"edgeSetup")) TabSteps(h, f.key[0] == L'e');
                     else if (!wcscmp(f.key, L"setupIndex")) IndexHelper(L"/install");
                     else if (!wcscmp(f.key, L"removeIndex")) IndexHelper(L"/remove");
                     else TellSidebar(!wcscmp(f.key, L"restartNow") ? WM_APP + 23 : WM_APP + 24);
                 }
-                else if (f.type == T_CMB && !Locked(f)) OpenDrop(it.f, it.y);
+                else if (f.type == T_CMB) OpenDrop(it.f, it.y);
                 else if (f.type == T_NUM && In(CtlRect(f, it.y), x, y)) { g_dragField = it.f; SetCapture(h); SetNum(f, x, it.y); }
                 else if (f.type == T_CLR && In(SwatchRect(it.y), x, y)) PickColour(f);
                 InvalidateRect(h, nullptr, FALSE);
@@ -2076,7 +2017,7 @@ static LRESULT CALLBACK SettingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& it : g_items) {
                 if (it.f < 0 || hand || cp.y < Sc(kViewTop) || !In(RowRect(it.y), cp.x, cp.y)) continue;
                 int t = it.kind == 6 ? (int)T_CHK : g_fields[it.f].type;
-                hand = t == T_CHK || (t == T_CMB && !Locked(g_fields[it.f])) || ((t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
+                hand = t == T_CHK || t == T_CMB || ((t == T_BTN || t == T_NUM) && In(CtlRect(g_fields[it.f], it.y), cp.x, cp.y)) ||
                        (t == T_CLR && In(SwatchRect(it.y), cp.x, cp.y));
             }
             if (LOWORD(l) == HTCLIENT && hand) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }

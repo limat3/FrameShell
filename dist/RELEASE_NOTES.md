@@ -1,3 +1,16 @@
+# FrameShell v2.1.22
+
+## New
+- **Screen ripple.** Click a bar button, app icon, the clock, a music button or a quick settings tile and a soft ring in your accent colour spreads from that point across the screen. The wallpaper button stays quiet. Switch it off under **Screen ripple when you click a button** in Settings.
+
+## Changed
+- Alt+Tab has one switcher style, on the Window switcher page.
+- The Touchpad page and the other switches that no longer did anything are gone from Settings.
+- If your three or four finger gestures still do nothing after upgrading from an older version, sign out of Windows once.
+
+## Removed
+- **Clipboard history, focus mode, meeting mode, research mode** and **screenshot to text**. Only the old gestures could open them. The focus timer, break reminder, Do Not Disturb, notes and text snippets stay.
+
 # FrameShell v2.1.21
 
 ## New

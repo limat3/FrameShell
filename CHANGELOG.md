@@ -1,3 +1,20 @@
+# FrameShell v2.1.21
+
+## New
+- **Charging at a glance.** While the battery fills, a green level rises inside its icon. On the charger but holding, it is green with a small plug. The Battery page shows the same.
+- **Your buddy charges the battery.** On a top or bottom bar it holds a small orb while the charger is in, and fires a soft beam into the battery while it fills. The beam passes behind everything in between, wherever you put the buddy.
+
+## Changed
+- The battery percentage now sits to the right of its icon.
+- The file search helper and the bar were reworked to use less memory, and the bar may now be drawn by the graphics card.
+
+## Removed
+- **Rewrite** and its offline AI model. If you downloaded the model, you can delete the folder %APPDATA%\FrameShell\ai to free about 1.1 GB.
+- **Three and four finger touchpad gestures.** Windows gets its own gestures back. Alt+Tab with FrameShell's switcher still works.
+- **All sounds**, the typing sound included.
+- **Weather and calendar links.** Meetings you add yourself and their reminders still work.
+- Settings still lists some of these; those switches no longer do anything.
+
 # FrameShell v2.1.20
 
 ## Changed

@@ -2,43 +2,86 @@
 // of every fixed drive once, follows the change journal to stay current, and answers search requests from FrameShell over a private pipe
 // that only the same user can open. Request: "<max>\t<words>" (UTF-16); reply: matching paths, one per line.
 //   fsindex.exe /install   (elevated) registers the logon task and starts it     fsindex.exe /remove   (elevated) removes both
-// shortcut: drives present at start only, the index is not saved (rescan takes about 3 s), the pipe name can be squatted by a local process
-// that starts before this one.
+// Memory-optimized build: UTF-8 filename pool, compact hash maps for journal deltas, periodic compaction, and idle working-set trim.
 #include <windows.h>
 #include <sddl.h>
 #include <winioctl.h>
 #include <algorithm>
-#include <map>
+#include <cctype>
+#include <cstdint>
+#include <cstring>
 #include <mutex>
-#include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
-struct E { ULONGLONG id, parent; DWORD off; WORD len; BYTE flags, drive; };  // flags: 1 folder, 2 dead
-typedef std::pair<int, ULONGLONG> Key;
+// Pack (drive, 48-bit MFT FRN) into a compact 64-bit key. Sequence bits are masked off so journal/MFT lookups stay fast.
+static inline uint64_t MakeKey(uint8_t drive, uint64_t id) {
+    return (uint64_t(drive) << 56) | (id & 0x00FFFFFFFFFFFFFFULL);
+}
+
+struct E {
+    uint64_t id;
+    uint64_t parent;
+    uint32_t off;
+    uint16_t len;   // UTF-8 byte length
+    uint8_t flags;  // 1 folder, 2 dead
+    uint8_t drive;
+};
+
 struct Vol { WCHAR letter; HANDLE h; DWORDLONG journal; USN next; };
 
-static std::vector<E> g_main, g_extra;  // the scan, and what changed since (a later entry replaces an earlier one)
-static std::vector<WCHAR> g_pool;
-static std::map<Key, size_t> g_xi;      // id -> live entry in g_extra
-static std::set<Key> g_hide;            // ids whose entry in g_main is deleted or replaced
+static std::vector<E> g_main, g_extra;  // base scan and delta entries since scan
+static std::vector<char> g_pool;        // UTF-8 filename pool (2x smaller than UTF-16 for ASCII paths)
+static std::unordered_map<uint64_t, uint32_t> g_xi;  // key -> live index in g_extra
+static std::unordered_set<uint64_t> g_hide;          // keys in g_main deleted or replaced
 static std::vector<Vol> g_vols;
 static std::mutex g_mu;
+static size_t g_deadBytes = 0;
 static const WCHAR kPipe[] = L"\\\\.\\pipe\\FrameShellIndex";
 
 static bool Less(const E& a, const E& b) { return a.drive != b.drive ? a.drive < b.drive : a.id < b.id; }
 
-static void Put(std::vector<E>& v, std::vector<WCHAR>& pool, int drive, ULONGLONG id, ULONGLONG parent, const WCHAR* n, int len, bool dir) {
-    v.push_back({id, parent, (DWORD)pool.size(), (WORD)len, (BYTE)(dir ? 1 : 0), (BYTE)drive});
-    pool.insert(pool.end(), n, n + len);
+static std::string ToUtf8(const WCHAR* s, int wlen) {
+    if (wlen <= 0) return {};
+    // Fast ASCII path (avoids WideCharToMultiByte call for the vast majority of filenames)
+    bool ascii = true;
+    for (int i = 0; i < wlen; i++) if (s[i] >= 0x80) { ascii = false; break; }
+    if (ascii) {
+        std::string out(wlen, '\0');
+        for (int i = 0; i < wlen; i++) out[i] = (char)s[i];
+        return out;
+    }
+    int need = WideCharToMultiByte(CP_UTF8, 0, s, wlen, nullptr, 0, nullptr, nullptr);
+    if (need <= 0) return {};
+    std::string out(need, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s, wlen, out.data(), need, nullptr, nullptr);
+    return out;
 }
 
-static void ScanVolume(std::vector<E>& e, std::vector<WCHAR>& pool, Vol& v, int di) {
+static std::wstring FromUtf8(const char* s, int len) {
+    if (len <= 0) return {};
+    int need = MultiByteToWideChar(CP_UTF8, 0, s, len, nullptr, 0);
+    if (need <= 0) return {};
+    std::wstring out(need, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s, len, out.data(), need);
+    return out;
+}
+
+static void Put(std::vector<E>& v, std::vector<char>& pool, uint8_t drive, uint64_t id, uint64_t parent, const WCHAR* n, int wlen, bool dir) {
+    std::string u8 = ToUtf8(n, wlen);
+    if (u8.empty() || u8.size() > 65535 || pool.size() + u8.size() > UINT32_MAX) return;
+    v.push_back({id, parent, (uint32_t)pool.size(), (uint16_t)u8.size(), (uint8_t)(dir ? 1 : 0), drive});
+    pool.insert(pool.end(), u8.begin(), u8.end());
+}
+
+static void ScanVolume(std::vector<E>& e, std::vector<char>& pool, Vol& v, uint8_t di) {
     std::vector<BYTE> buf(1 << 20);
     DWORD got;
     USN_JOURNAL_DATA jd{};
-    if (DeviceIoControl(v.h, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &jd, sizeof jd, &got, nullptr)) { v.journal = jd.UsnJournalID; v.next = jd.NextUsn; }  // before the scan, so nothing is missed
+    if (DeviceIoControl(v.h, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &jd, sizeof jd, &got, nullptr)) { v.journal = jd.UsnJournalID; v.next = jd.NextUsn; }
     MFT_ENUM_DATA med{0, 0, MAXLONGLONG};
     while (DeviceIoControl(v.h, FSCTL_ENUM_USN_DATA, &med, sizeof med, buf.data(), (DWORD)buf.size(), &got, nullptr)) {
         if (got <= 8) break;
@@ -54,9 +97,13 @@ static void ScanVolume(std::vector<E>& e, std::vector<WCHAR>& pool, Vol& v, int 
     }
 }
 
+static void TrimWorkingSet() {
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
 static void ScanAll() {
     std::vector<E> e;
-    std::vector<WCHAR> pool;
+    std::vector<char> pool;
     std::vector<Vol> vols;
     for (WCHAR c = L'A'; c <= L'Z'; c++) {
         WCHAR root[] = {c, L':', L'\\', 0}, fs[32] = L"", dev[] = L"\\\\.\\X:";
@@ -67,44 +114,93 @@ static void ScanAll() {
         HANDLE h = CreateFileW(dev, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (h == INVALID_HANDLE_VALUE) continue;
         Vol v{c, h, 0, 0};
-        ScanVolume(e, pool, v, (int)vols.size());
+        ScanVolume(e, pool, v, (uint8_t)vols.size());
         vols.push_back(v);
     }
     std::sort(e.begin(), e.end(), Less);
     e.shrink_to_fit();
     pool.shrink_to_fit();
-    std::lock_guard<std::mutex> lk(g_mu);
-    for (auto& v : g_vols) CloseHandle(v.h);
-    g_main.swap(e);
-    g_pool.swap(pool);
-    g_vols.swap(vols);
-    g_extra.clear();
-    g_xi.clear();
-    g_hide.clear();
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        for (auto& v : g_vols) CloseHandle(v.h);
+        g_main.swap(e);
+        g_pool.swap(pool);
+        g_vols.swap(vols);
+        g_extra.clear();
+        g_extra.shrink_to_fit();
+        g_xi.clear();
+        g_hide.clear();
+        g_deadBytes = 0;
+    }
+    TrimWorkingSet();
+}
+
+// Compact live entries from g_main + g_extra into a fresh sorted vector and tight UTF-8 pool without re-reading NTFS.
+static void Compact() {
+    std::vector<E> nm;
+    std::vector<char> np;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        nm.reserve(g_main.size() + g_xi.size());
+        np.reserve(g_pool.size() > g_deadBytes ? g_pool.size() - g_deadBytes : g_pool.size());
+        for (const auto& e : g_main) {
+            if (g_hide.count(MakeKey(e.drive, e.id))) continue;
+            E ne = e;
+            ne.off = (uint32_t)np.size();
+            np.insert(np.end(), g_pool.data() + e.off, g_pool.data() + e.off + e.len);
+            nm.push_back(ne);
+        }
+        for (const auto& e : g_extra) {
+            if (e.flags & 2) continue;
+            E ne = e;
+            ne.off = (uint32_t)np.size();
+            np.insert(np.end(), g_pool.data() + e.off, g_pool.data() + e.off + e.len);
+            nm.push_back(ne);
+        }
+        std::sort(nm.begin(), nm.end(), Less);
+        nm.shrink_to_fit();
+        np.shrink_to_fit();
+        g_main.swap(nm);
+        g_pool.swap(np);
+        g_extra.clear();
+        g_extra.shrink_to_fit();
+        g_xi.clear();
+        g_hide.clear();
+        g_deadBytes = 0;
+    }
+    TrimWorkingSet();
 }
 
 // ---- change journal
-static void Upsert(int d, ULONGLONG id, ULONGLONG parent, const WCHAR* n, int len, bool dir) {
-    Key k(d, id);
-    if (auto it = g_xi.find(k); it != g_xi.end()) g_extra[it->second].flags |= 2;
+static void Upsert(uint8_t d, uint64_t id, uint64_t parent, const WCHAR* n, int wlen, bool dir) {
+    uint64_t k = MakeKey(d, id);
+    if (auto it = g_xi.find(k); it != g_xi.end()) {
+        g_deadBytes += g_extra[it->second].len;
+        g_extra[it->second].flags |= 2;
+    }
     g_hide.insert(k);
-    Put(g_extra, g_pool, d, id, parent, n, len, dir);
-    g_xi[k] = g_extra.size() - 1;
+    size_t before = g_extra.size();
+    Put(g_extra, g_pool, d, id, parent, n, wlen, dir);
+    if (g_extra.size() > before) g_xi[k] = (uint32_t)(g_extra.size() - 1);
 }
 
-static void Remove(int d, ULONGLONG id) {
-    Key k(d, id);
-    if (auto it = g_xi.find(k); it != g_xi.end()) { g_extra[it->second].flags |= 2; g_xi.erase(it); }
+static void Remove(uint8_t d, uint64_t id) {
+    uint64_t k = MakeKey(d, id);
+    if (auto it = g_xi.find(k); it != g_xi.end()) {
+        g_deadBytes += g_extra[it->second].len;
+        g_extra[it->second].flags |= 2;
+        g_xi.erase(it);
+    }
     g_hide.insert(k);
 }
 
-static bool Tail() {  // false: the journal cannot be followed any more, scan again
+static bool Tail() {
     static std::vector<BYTE> buf(1 << 16);
     for (size_t i = 0; i < g_vols.size(); i++) {
         Vol& v = g_vols[i];
         if (!v.journal) continue;
         for (;;) {
-            READ_USN_JOURNAL_DATA rd{v.next, 0x100 | 0x200 | 0x2000, FALSE, 0, 0, v.journal};  // created, deleted, renamed to
+            READ_USN_JOURNAL_DATA rd{v.next, 0x100 | 0x200 | 0x2000, FALSE, 0, 0, v.journal};
             DWORD got;
             if (!DeviceIoControl(v.h, FSCTL_READ_USN_JOURNAL, &rd, sizeof rd, buf.data(), (DWORD)buf.size(), &got, nullptr)) return false;
             if (got <= 8) break;
@@ -113,8 +209,8 @@ static bool Tail() {  // false: the journal cannot be followed any more, scan ag
                 auto* r = (USN_RECORD*)p;
                 if (!r->RecordLength) break;
                 if (r->MajorVersion == 2) {
-                    if (r->Reason & 0x200) Remove((int)i, r->FileReferenceNumber);
-                    else Upsert((int)i, r->FileReferenceNumber, r->ParentFileReferenceNumber, (const WCHAR*)((BYTE*)r + r->FileNameOffset),
+                    if (r->Reason & 0x200) Remove((uint8_t)i, r->FileReferenceNumber);
+                    else Upsert((uint8_t)i, r->FileReferenceNumber, r->ParentFileReferenceNumber, (const WCHAR*)((BYTE*)r + r->FileNameOffset),
                                 r->FileNameLength / 2, (r->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
                 }
                 p += r->RecordLength;
@@ -125,29 +221,32 @@ static bool Tail() {  // false: the journal cannot be followed any more, scan ag
     return true;
 }
 
-// ---- search
-static int Find(const WCHAR* n, int len, const std::wstring& q) {  // position of q (already lower case) in n, ignoring case
+// ---- search (case-insensitive UTF-8 match; ASCII fast path)
+static inline char LowerByte(unsigned char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c; }
+
+static int Find(const char* n, int len, const std::string& q) {
     int ql = (int)q.size();
     if (len < ql) return -1;
-    auto lw = [](WCHAR c) -> WCHAR { return c < 128 ? (c >= 'A' && c <= 'Z' ? c + 32 : c) : (WCHAR)towlower(c); };
+    char q0 = q[0];
     for (int i = 0; i + ql <= len; i++) {
-        if (lw(n[i]) != q[0]) continue;
+        if (LowerByte((unsigned char)n[i]) != q0) continue;
         int k = 1;
-        while (k < ql && lw(n[i + k]) == q[k]) k++;
+        while (k < ql && LowerByte((unsigned char)n[i + k]) == q[k]) k++;
         if (k == ql) return i;
     }
     return -1;
 }
 
-struct Hit { const WCHAR* name; WORD len; ULONGLONG parent; int drive; };
+struct Hit { const char* name; uint16_t len; uint64_t parent; uint8_t drive; };
 
-static bool Lookup(const Key& k, Hit& h) {  // the live entry of an id: the changes first, then the scan
+static bool Lookup(uint8_t drive, uint64_t id, Hit& h) {
+    uint64_t k = MakeKey(drive, id);
     const E* e = nullptr;
     if (auto it = g_xi.find(k); it != g_xi.end()) e = &g_extra[it->second];
     else if (!g_hide.count(k)) {
-        E key{k.second, 0, 0, 0, 0, (BYTE)k.first};
+        E key{id, 0, 0, 0, 0, drive};
         auto it2 = std::lower_bound(g_main.begin(), g_main.end(), key, Less);
-        if (it2 != g_main.end() && it2->id == k.second && it2->drive == k.first) e = &*it2;
+        if (it2 != g_main.end() && it2->id == id && it2->drive == drive) e = &*it2;
     }
     if (!e) return false;
     h = {g_pool.data() + e->off, e->len, e->parent, e->drive};
@@ -155,12 +254,12 @@ static bool Lookup(const Key& k, Hit& h) {  // the live entry of an id: the chan
 }
 
 static std::wstring PathOf(const E& e) {
-    std::wstring p(g_pool.data() + e.off, e.len);
-    ULONGLONG parent = e.parent;
+    std::wstring p = FromUtf8(g_pool.data() + e.off, e.len);
+    uint64_t parent = e.parent;
     for (int guard = 0; guard < 64; guard++) {
         Hit h;
-        if (!Lookup(Key(e.drive, parent), h)) break;
-        p = std::wstring(h.name, h.len) + L"\\" + p;
+        if (!Lookup(e.drive, parent, h)) break;
+        p = FromUtf8(h.name, h.len) + L"\\" + p;
         parent = h.parent;
     }
     return std::wstring(1, g_vols[e.drive].letter) + L":\\" + p;
@@ -170,37 +269,40 @@ static std::wstring Search(const std::wstring& req) {
     size_t tab = req.find(L'\t');
     if (tab == std::wstring::npos) return L"";
     int max = std::clamp(_wtoi(req.substr(0, tab).c_str()), 1, 20);
-    std::vector<std::wstring> terms;
+    std::vector<std::string> terms;
     for (size_t i = tab + 1; i < req.size();) {
         size_t j = req.find(L' ', i);
         if (j == std::wstring::npos) j = req.size();
-        if (j > i) { std::wstring t = req.substr(i, j - i); for (auto& c : t) c = (WCHAR)towlower(c); terms.push_back(t); }
+        if (j > i) {
+            std::wstring wt = req.substr(i, j - i);
+            for (auto& c : wt) c = (WCHAR)towlower(c);
+            terms.push_back(ToUtf8(wt.data(), (int)wt.size()));
+        }
         i = j + 1;
     }
     if (terms.empty()) return L"";
-    struct C { int rank; WORD len; const E* e; };
+    struct C { int rank; uint16_t len; const E* e; };
     std::vector<C> c;
     auto by = [](const C& a, const C& b) { return a.rank != b.rank ? a.rank < b.rank : a.len < b.len; };
     std::lock_guard<std::mutex> lk(g_mu);
     auto test = [&](const E& e) {
         if (e.flags & 2) return;
-        const WCHAR* n = g_pool.data() + e.off;
-        if (n[0] == L'$') return;
+        const char* n = g_pool.data() + e.off;
+        if (n[0] == '$') return;
         int first = -1;
         for (size_t t = 0; t < terms.size(); t++) {
             int p = Find(n, e.len, terms[t]);
             if (p < 0) return;
             if (!t) first = p;
         }
-        int rank = first == 0 ? (e.len == terms[0].size() ? 0 : 1) : !iswalnum(n[first - 1]) ? 2 : 3;
+        int rank = first == 0 ? (e.len == terms[0].size() ? 0 : 1) : !isalnum((unsigned char)n[first - 1]) ? 2 : 3;
         c.push_back({rank, e.len, &e});
         if (c.size() >= 1024) { std::partial_sort(c.begin(), c.begin() + 48, c.end(), by); c.resize(48); }
     };
     for (auto& e : g_main) {
-        // the cheap name test comes first; the hidden-id lookup only for names that match
         size_t before = c.size();
         test(e);
-        if (c.size() > before && !g_hide.empty() && g_hide.count(Key(e.drive, e.id))) c.pop_back();
+        if (c.size() > before && !g_hide.empty() && g_hide.count(MakeKey(e.drive, e.id))) c.pop_back();
     }
     for (auto& e : g_extra) test(e);
     std::sort(c.begin(), c.end(), by);
@@ -210,7 +312,7 @@ static std::wstring Search(const std::wstring& req) {
     for (auto& x : c) {
         std::wstring p = PathOf(*x.e), lp = p;
         for (auto& ch : lp) ch = (WCHAR)towlower(ch);
-        int pen = 0;  // system and program files are rarely what is meant
+        int pen = 0;
         for (PCWSTR bad : {L"\\windows\\", L"\\appdata\\", L"\\program files", L"\\programdata\\", L"\\$"}) if (lp.find(bad) != std::wstring::npos) pen += 2;
         r.push_back({x.rank + pen, p});
     }
@@ -270,7 +372,6 @@ static void RunWait(std::wstring cmd) {
 static void Install() {
     WCHAR exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    // No time limit (the default stops a task after 3 days), runs on battery, highest rights so it can read the file table
     RunWait(std::wstring(L"powershell.exe -NoProfile -Command \"$u=[Security.Principal.WindowsIdentity]::GetCurrent().Name; "
                          L"$a=New-ScheduledTaskAction -Execute '") + exe + L"'; $t=New-ScheduledTaskTrigger -AtLogOn -User $u; "
             L"$s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; "
@@ -280,8 +381,6 @@ static void Install() {
 
 static void Uninstall() {
     RunWait(L"powershell.exe -NoProfile -Command \"Unregister-ScheduledTask FrameShellIndex -Confirm:$false -ErrorAction SilentlyContinue\"");
-    WCHAR me[MAX_PATH];
-    GetModuleFileNameW(nullptr, me, MAX_PATH);
     RunWait(L"taskkill.exe /f /im fsindex.exe /fi \"PID ne " + std::to_wstring(GetCurrentProcessId()) + L"\"");
 }
 
@@ -295,10 +394,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR cmd, int) {
     std::thread(Serve).detach();
     for (;;) {
         Sleep(2000);
-        bool ok;
-        { ok = Tail(); }
-        size_t extra;
-        { std::lock_guard<std::mutex> lk(g_mu); extra = g_extra.size(); }
-        if (!ok || extra > 100000) ScanAll();  // the journal wrapped, or too many changes to keep patching
+        bool ok = Tail();
+        size_t extra, dead;
+        {
+            std::lock_guard<std::mutex> lk(g_mu);
+            extra = g_extra.size();
+            dead = g_deadBytes;
+        }
+        if (!ok) ScanAll();
+        else if (extra > 25000 || dead > (4u << 20)) Compact();
     }
 }

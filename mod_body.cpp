@@ -641,7 +641,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - pinnedfiles: Pinned files and folders list
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
-  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
 - hotCornerTopRight: spotlight
@@ -662,7 +661,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - pinnedfiles: Pinned files and folders list
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
-  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
 - hotCornerBottomLeft: pinnedapps
@@ -683,7 +681,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - pinnedfiles: Pinned files and folders list
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
-  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
 - hotCornerBottomRight: taskview
@@ -704,7 +701,6 @@ pin it as an app, add its path to "Pinned apps" in the settings.
   - pinnedfiles: Pinned files and folders list
   - notes: Meeting and notes window (Notes tab)
   - meetings: Meeting and notes window (Meetings tab)
-  - rewrite: Meeting and notes window (Rewrite tab, offline AI)
   - gaming: Gaming mode (freeze the apps in the list)
   - workspaces: Workspaces (saved sets of windows)
 - overviewBackground: wallpaper
@@ -1454,7 +1450,7 @@ static void LoadSettings() {
 }
 
 // ---------------------------------------------------------------- globals
-enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12, ID_APP = 14, ID_SAY = 16 };
+enum { ID_REFRESH = 1, ID_HOT = 2, ID_PANELCLICK = 6, ID_TIP = 8, ID_ACT = 9, ID_VIS = 10, ID_BUD = 12, ID_APP = 14, ID_SAY = 16, ID_CHG = 18 };
 
 struct Hit { RECT r; Kind kind; int idx; };
 struct App {
@@ -1571,12 +1567,36 @@ static ULONGLONG g_wakeAt;    // when the PC last woke or its displays changed
 
 template <class T> static void Rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
+static void TrimIdleMemory() {
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
 static void ClearIcons() {
     for (auto& [k, b] : g_bmp) b->Release();
     g_bmp.clear();
     for (auto& [k, b] : g_tabBmp) Rel(b);
     g_tabBmp.clear();
     g_iconCol.clear();
+    TrimIdleMemory();
+}
+
+static void TrimIconCaches() {
+    constexpr size_t kMaxIcons = 96;
+    constexpr size_t kMaxTabIcons = 48;
+    constexpr size_t kMaxPanelIcons = 64;
+    if (g_bmp.size() > kMaxIcons) {
+        for (auto& [k, b] : g_bmp) b->Release();
+        g_bmp.clear();
+        g_iconCol.clear();
+    }
+    if (g_tabBmp.size() > kMaxTabIcons) {
+        for (auto& [k, b] : g_tabBmp) Rel(b);
+        g_tabBmp.clear();
+    }
+    if (g_panelBmp.size() > kMaxPanelIcons) {
+        for (auto& [k, b] : g_panelBmp) b->Release();
+        g_panelBmp.clear();
+    }
 }
 
 // ---------------------------------------------------------------- audio
@@ -1785,6 +1805,29 @@ static void OpenBatteryDevice() {
                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     }
     SetupDiDestroyDeviceInfoList(set);
+}
+
+// While the battery fills, its green rises from empty to the level, holds a moment, and starts again
+static float ChargeRise() { return std::min(1.f, (float)(GetTickCount64() % 1800) / 1500.f); }
+
+// Up to 2.1.20 FrameShell set Windows' own three and four finger gestures to "Nothing" while using them, and kept the old value.
+// The gestures are gone: give the old values back once, in case that version did not close cleanly.
+static void RestoreWindowsGestures() {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad", 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) return;
+    bool changed = false;
+    for (PCWSTR name : {L"ThreeFingerSlideEnabled", L"ThreeFingerTapEnabled", L"FourFingerSlideEnabled", L"FourFingerTapEnabled"}) {
+        WCHAR bk[64], old[32] = L"";
+        swprintf_s(bk, L"gestBak_%s", name);
+        Wh_GetStringValue(bk, old, 32);
+        if (!old[0]) continue;
+        if (!wcscmp(old, L"-")) RegDeleteValueW(k, name);
+        else { const DWORD v = (DWORD)_wtoi(old); RegSetValueExW(k, name, 0, REG_DWORD, (const BYTE*)&v, sizeof(v)); }
+        Wh_SetStringValue(bk, L"");
+        changed = true;
+    }
+    RegCloseKey(k);
+    if (changed) SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 200, nullptr);
 }
 
 // The cheap fields always; power draw, health and cycles (an IOCTL to the battery driver) only with detail
@@ -2484,14 +2527,7 @@ static DWORD WINAPI CalThread(void* arg) {
     return 0;
 }
 
-static void CalRefresh() {
-    if (g_s.calFeeds.empty() || g_calBusy) return;
-    if (g_calLoaded && GetTickCount64() - g_calLast < 600000) return;
-    if (InterlockedCompareExchange(&g_calBusy, 1, 0)) return;
-    HANDLE t = CreateThread(nullptr, 0, CalThread, new std::wstring(g_s.calFeeds), 0, nullptr);
-    if (t) CloseHandle(t);
-    else InterlockedExchange(&g_calBusy, 0);
-}
+static void CalRefresh() { return; /* CalThread disabled */ }
 
 static void CalReset() {
     SYSTEMTIME t;
@@ -3329,6 +3365,7 @@ static bool IsTabApp(const App& a) {  // the browser whose tabs the bar shows
 }
 static ID2D1Bitmap* TabBitmap(ID2D1RenderTarget* rt, int icon) {
     if (auto it = g_tabBmp.find(icon); it != g_tabBmp.end()) return it->second;
+    TrimIconCaches();
     auto& all = g_feeds[g_tabFrom].png;
     auto png = all.find(icon);
     if (png == all.end()) return nullptr;
@@ -4190,18 +4227,7 @@ static DWORD WINAPI WxThread(void* arg) {
 }
 
 // Fetch when first needed, then every 30 minutes (a failed try is repeated after 2 minutes)
-static void WxTick(bool force = false) {
-    if (g_wxBusy || (!InQs(g_s.showWeather, K_WEATHER) && !(g_s.wgOn && g_s.wgWx) && !force)) return;
-    ULONGLONG now = GetTickCount64();
-    bool stale = !g_wx.at || now - g_wx.at > 30ull * 60000;
-    if (g_wx.failed && now - g_wxTry < 120000) stale = false;
-    if (!force && !stale) return;
-    if (force && now - g_wxTry < 5000) return;
-    g_wxBusy = true;
-    g_wxTry = now;
-    if (HANDLE t = CreateThread(nullptr, 0, WxThread, new std::wstring(g_s.wxCity), 0, nullptr)) CloseHandle(t);
-    else g_wxBusy = false;
-}
+static void WxTick(bool force = false) { (void)force; return; /* WxThread disabled */ }
 
 static Wx WxGet() { std::lock_guard<std::mutex> lk(g_wxMu); return g_wx; }
 // 0 sun, 1 partly cloudy, 2 cloud, 3 fog, 4 rain, 5 snow, 6 storm
@@ -4437,6 +4463,23 @@ static ID2D1StrokeStyle* RoundStroke() {
     if (!ss) g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &ss);
     return ss;
 }
+// The battery's standing symbol: a bolt while it fills, a plug when it only sits on the charger. About 10 x 19 at scale 1.
+static ID2D1PathGeometry* BatSymbol(bool plug, D2D1_POINT_2F c, float z) {
+    static const D2D1_POINT_2F kBolt[] = {{2.4f, -9.6f}, {-4.8f, 1.6f}, {-.6f, 1.6f}, {-2.4f, 9.6f}, {4.8f, -1.6f}, {.6f, -1.6f}};
+    static const D2D1_POINT_2F kPlug[] = {{-3, -8.5f}, {-1.4f, -8.5f}, {-1.4f, -4}, {1.4f, -4}, {1.4f, -8.5f}, {3, -8.5f}, {3, -4}, {4.8f, -4}, {4.8f, 0},
+                                          {2.2f, 3.6f}, {1.1f, 3.6f}, {1.1f, 8.5f}, {-1.1f, 8.5f}, {-1.1f, 3.6f}, {-2.2f, 3.6f}, {-4.8f, 0}, {-4.8f, -4}, {-3, -4}};
+    const D2D1_POINT_2F* q = plug ? kPlug : kBolt;
+    const size_t n = plug ? ARRAYSIZE(kPlug) : ARRAYSIZE(kBolt);
+    ID2D1PathGeometry* g = nullptr;
+    ID2D1GeometrySink* sk = nullptr;
+    if (FAILED(g_d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&sk))) { Rel(g); return nullptr; }
+    sk->BeginFigure(D2D1::Point2F(c.x + q[0].x * z, c.y + q[0].y * z), D2D1_FIGURE_BEGIN_FILLED);
+    for (size_t i = 1; i < n; i++) sk->AddLine(D2D1::Point2F(c.x + q[i].x * z, c.y + q[i].y * z));
+    sk->EndFigure(D2D1_FIGURE_END_CLOSED);
+    sk->Close();
+    Rel(sk);
+    return g;
+}
 static void DrawIco(ID2D1RenderTarget* rt, int i, D2D1_POINT_2F c, ID2D1Brush* br, float scale = 1) {
     const int set = g_s.iconSet == kWinGlyphs ? 5 : g_s.iconSet;  // what Windows has no glyph for takes the thin lines of Lucide
     ID2D1PathGeometry* g = IcoGeo(set, i);
@@ -4512,6 +4555,42 @@ static void DrawBuddy(ID2D1RenderTarget* rt, D2D1_RECT_F rf, D2D1_COLOR_F body, 
     Rel(b); Rel(k); Rel(w);
 }
 
+// The buddy charging the battery, on a bar at the top or bottom. Filling: a soft pulsing beam runs from it to the battery, drawn
+// before the icons so it passes behind them. On the charger, the buddy holds a small orb on the battery's side.
+static D2D1_COLOR_F BeamBlue() { return D2D1::ColorF(LinLum(g_s.text) > .18f ? 0x64D2FF : 0x0A72C4); }  // darker on a light bar
+static void DrawBeam(ID2D1RenderTarget* rt, float from, float cy, float to) {
+    ID2D1SolidColorBrush* br = nullptr;
+    rt->CreateSolidColorBrush(BeamBlue(), &br);
+    if (!br) return;
+    const float t = (float)(GetTickCount64() % 900) / 900.f, pulse = sinf(t * 6.2832f);
+    const auto a = D2D1::Point2F(from, cy), b = D2D1::Point2F(to, cy);
+    br->SetOpacity(.16f);
+    rt->DrawLine(a, b, br, 9.f + 2.f * pulse, RoundStroke());
+    br->SetOpacity(.45f);
+    rt->DrawLine(a, b, br, 2.4f, RoundStroke());
+    br->SetOpacity(.9f);
+    for (int i = 0; i < 3; i++) {  // sparks running into the battery
+        const float u = fmodf(t + i / 3.f, 1.f);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(from + (to - from) * u, cy), 2.f, 2.f), br);
+    }
+    Rel(br);
+}
+static void DrawOrb(ID2D1RenderTarget* rt, float x, float cy, bool filling) {
+    ID2D1SolidColorBrush *glow = nullptr, *core = nullptr;
+    rt->CreateSolidColorBrush(BeamBlue(), &glow);
+    rt->CreateSolidColorBrush(D2D1::ColorF(0xFFFFFF), &core);
+    if (glow && core) {
+        const float r = 3.2f + (filling ? .5f * sinf((float)(GetTickCount64() % 900) / 900.f * 6.2832f) : 0.f);
+        glow->SetOpacity(.4f);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), r + 1.8f, r + 1.8f), glow);
+        glow->SetOpacity(1);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), r, r), glow);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), r * .45f, r * .45f), core);
+    }
+    Rel(glow);
+    Rel(core);
+}
+
 static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* br, bool muted, int pct, bool charging) {
     ID2D1StrokeStyle* ss = RoundStroke();
     const float w = 1.7f, cx = (rf.left + rf.right) / 2, cy = (rf.top + rf.bottom) / 2;
@@ -4571,7 +4650,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             const bool lightInk = LinLum(g_s.text) > .18f;  // the same colours, darker on a light bar
             const bool low = !g_bat.ac && pct <= 20;
             ID2D1SolidColorBrush* st = nullptr;
-            rt->CreateSolidColorBrush(charging ? D2D1::ColorF(lightInk ? 0x30D158 : 0x1B8A36) : low ? D2D1::ColorF(lightInk ? 0xFF453A : 0xC8231A) : g_bat.saver ? D2D1::ColorF(lightInk ? 0xFFD60A : 0x9A6B00)
+            rt->CreateSolidColorBrush(charging || g_bat.ac ? D2D1::ColorF(lightInk ? 0x30D158 : 0x1B8A36) : low ? D2D1::ColorF(lightInk ? 0xFF453A : 0xC8231A) : g_bat.saver ? D2D1::ColorF(lightInk ? 0xFFD60A : 0x9A6B00)
                                       : ((ID2D1SolidColorBrush*)br)->GetColor(), &st);
             // drawn lying down around (0, 0); a vertical bar turns it so the tip points up, the bolt always stands
             D2D1_MATRIX_3X2_F old;
@@ -4582,15 +4661,10 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             auto turn = g_s.barHz ? D2D1::Matrix3x2F::Identity() : D2D1::Matrix3x2F::Rotation(-90);
             const D2D1_POINT_2F bc = g_s.barHz ? D2D1::Point2F(-1.2f, 0) : D2D1::Point2F(0, 1.2f);
             const float bs = g_s.barHz ? 1.f : .78f;  // smaller when upright: the charge must stay visible beside it
-            if (charging && SUCCEEDED(g_d2d->CreatePathGeometry(&bolt)) && SUCCEEDED(bolt->Open(&sk))) {
-                sk->BeginFigure(D2D1::Point2F(bc.x + 2.4f * bs, bc.y - 9.6f * bs), D2D1_FIGURE_BEGIN_FILLED);
-                for (auto q : {D2D1::Point2F(-4.8f, 1.6f), D2D1::Point2F(-.6f, 1.6f), D2D1::Point2F(-2.4f, 9.6f), D2D1::Point2F(4.8f, -1.6f), D2D1::Point2F(.6f, -1.6f)}) sk->AddLine(D2D1::Point2F(bc.x + q.x * bs, bc.y + q.y * bs));
-                sk->EndFigure(D2D1_FIGURE_END_CLOSED);
-                sk->Close();
-                Rel(sk);
+            if ((charging || g_bat.ac) && (bolt = BatSymbol(!charging, bc, charging ? bs : bs * .72f))) {
                 // everything but the bolt and a gap around it
                 ID2D1RectangleGeometry* all = nullptr;
-                if (SUCCEEDED(g_d2d->CreatePathGeometry(&wide)) && SUCCEEDED(wide->Open(&sk))) { bolt->Widen(3.f * bs, ss, nullptr, .1f, sk); sk->Close(); Rel(sk); }
+                if (SUCCEEDED(g_d2d->CreatePathGeometry(&wide)) && SUCCEEDED(wide->Open(&sk))) { bolt->Widen((charging ? 3.f : 2.2f) * bs, ss, nullptr, .1f, sk); sk->Close(); Rel(sk); }
                 if (SUCCEEDED(g_d2d->CreateRectangleGeometry(D2D1::RectF(-20, -20, 20, 20), &all)) && SUCCEEDED(g_d2d->CreatePathGeometry(&mask)) && SUCCEEDED(mask->Open(&sk))) {
                     all->CombineWithGeometry(wide, D2D1_COMBINE_MODE_EXCLUDE, nullptr, .1f, sk);
                     sk->Close();
@@ -4605,7 +4679,7 @@ static void MacIcon(ID2D1RenderTarget* rt, Kind k, D2D1_RECT_F rf, ID2D1Brush* b
             rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-13.3f, -6.3f, 10.9f, 6.3f), 4, 4), br, 1.4f);
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(12.8f, -2.4f, 14.7f, 2.4f), 1, 1), br);
             br->SetOpacity(1);
-            if (st && pct > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-11.2f, -4.2f, -11.2f + std::max(2.4f, 20 * std::min(pct, 100) / 100.f), 4.2f), 2.2f, 2.2f), st);
+            if (st && pct > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-11.2f, -4.2f, -11.2f + std::max(2.4f, 20 * std::min(pct, 100) / 100.f * (charging ? ChargeRise() : 1.f)), 4.2f), 2.2f, 2.2f), st);
             rt->SetTransform(mid);
             if (mask) rt->PopLayer();
             if (bolt) rt->FillGeometry(bolt, br);
@@ -5548,6 +5622,10 @@ static void DrawStrip(Strip& st) {
                 rest.insert(rest.begin() + first, in.begin(), in.end());
                 seq[r] = std::move(rest);
             }
+        Blk *budSlot = nullptr, *batSlot = nullptr;  // the buddy charges the battery from wherever the settings put it
+        for (auto& o : slots)
+            if (o.what == W_BTN && o.b) { if (o.b->k == K_BUDDY) budSlot = &o; else if (o.b->k == K_BAT && o.b->label) batSlot = &o; }
+        if (!hz || !budSlot) batSlot = nullptr;
         auto gapBetween = [](const Blk& from, const Blk& to) {
             if (from.t == 'S' && to.t == 'A') return 0.f;  // the search button's room already holds its gap
             if ((from.t == 'Q' && (to.t == 'Q' || to.t == 'C')) || (from.t == 'L' && to.t == 'L')) return 0.f;  // so does a button's
@@ -5657,6 +5735,12 @@ static void DrawStrip(Strip& st) {
                 pg->Release();
             }
             Rel(accFill);
+        }
+        float orbX = 0;
+        if (batSlot) {
+            const float me = budSlot->at + budSlot->lead + btn / 2, bat = batSlot->at + batSlot->lead + btn / 2, k = std::min(1.f, btn / 28.f);
+            orbX = me + (bat > me ? 13.f : -13.f);
+            if (g_bat.charging) DrawBeam(rt, orbX, cx, bat + (bat > me ? -12.8f : 14.7f) * k);
         }
         for (auto sl = slots.rbegin(); sl != slots.rend(); ++sl) {  // tray apps pinned to the bar: their own icon
             if (sl->what != W_PIN) continue;
@@ -5779,7 +5863,6 @@ static void DrawStrip(Strip& st) {
             if (sl->what != W_BTN) continue;
             Btn b = *sl->b;
             const float bh = btnLen(b);
-            const bool batPc = b.k == K_BAT;
             const float tl = bh - btn;
             if (tl <= 0) b.label = nullptr;
             y = sl->at + sl->lead;
@@ -5815,7 +5898,9 @@ static void DrawStrip(Strip& st) {
             if (b.k == K_BUDDY) {
                 g_budAt = {(LONG)rf.left + st.rc.left, (LONG)rf.top + st.rc.top, (LONG)rf.right + st.rc.left, (LONG)rf.bottom + st.rc.top};
                 if (g_hover == id) Tint(rt, rf, g_s.text, 0.1f, 10);
-                DrawBuddy(rt, rf, onAcc ? g_s.text : g_s.accent, g_s.bg, g_s.text);
+                const D2D1_COLOR_F body = onAcc ? g_s.text : g_s.accent;
+                DrawBuddy(rt, rf, body, g_s.bg, g_s.text);
+                if (batSlot && (g_bat.ac || g_bat.charging)) DrawOrb(rt, orbX, cx, g_bat.charging);
                 continue;
             }
             // Accent buttons: a toggle that is on gets a filled accent disc (a pill when it carries a label); one that is
@@ -5856,11 +5941,10 @@ static void DrawStrip(Strip& st) {
                 rt->SetTransform(old);
             };
             if (b.label) {
-                const float ti = hz && batPc ? tl : 0;  // the battery has its percent on the left
-                const D2D1_RECT_F ir = Rc(y + ti, cx - btn / 2, y + ti + btn, cx + btn / 2);
+                const D2D1_RECT_F ir = Rc(y, cx - btn / 2, y + btn, cx + btn / 2);
                 if (mac) icon(ir);
                 else Text(rt, b.fmt, b.glyph, ir, col);
-                Text(rt, g_smallFmt, b.label, ti ? Rc(y, 0, y + tl - textGap + 5, B) : hz ? Rc(y + btn + textGap - 5, 0, y + bh - 3, B) : Rc(y + btn - 2, 0, y + bh, B), col);
+                Text(rt, g_smallFmt, b.label, hz ? Rc(y + btn + textGap - 5, 0, y + bh - 3, B) : Rc(y + btn - 2, 0, y + bh, B), col);
             } else {
                 if (mac) icon(rf);
                 else Text(rt, b.fmt, b.glyph, rf, col);
@@ -6346,7 +6430,7 @@ static void CreateBuffers(Strip& st) {
     st.old = (HBITMAP)SelectObject(st.mdc, st.dib);
     ReleaseDC(nullptr, sdc);
     D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
         0, 0, D2D1_RENDER_TARGET_USAGE_GDI_COMPATIBLE);
     g_d2d->CreateDCRenderTarget(&p, &st.rt);
 }
@@ -6531,7 +6615,7 @@ static void TrayMenu(HWND owner, std::wstring exe) {  // by value: the list it c
 // A panel is a list of rows (title, slider, switch, item, label) rebuilt from live state on every draw.
 static void SendWinKey(WORD vk);
 
-enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR, R_TILES };
+enum RowType { R_TITLE, R_SLIDER, R_TOGGLE, R_ITEM, R_LABEL, R_CAL, R_MEDIA, R_CLOCK, R_GRAPH, R_BAR, R_TILES, R_CHARGE };
 enum Act { A_NONE, A_VOL, A_VOLMUTE, A_MIC, A_MICMUTE, A_BRI, A_CAFTOG, A_CAFDUR, A_WIFITOG, A_NET, A_BTQS, A_URL,
           A_LAUNCH, A_OPENFILE, A_APPPIN, A_APPNEW, A_APPADMIN, A_APPFOLDER, A_APPCLOSE, A_APPKILL, A_MEDPREV, A_MEDPLAY, A_MEDNEXT, A_POMOGO, A_POMOSKIP, A_POMORESET, A_DNDTOG, A_TRAYOPEN, A_EJECT, A_WMIN, A_WMAX, A_WTOP, A_BARSET, A_AUDDEV,
           A_OPTRATE, A_OPTUNIT, A_HIDEBTN, A_WXREFRESH, A_LAUNCHRUN, A_LAUNCHADMIN, A_LAUNCHDIR, A_SETTINGS, A_MEETJOIN, A_MEETEDIT, A_MEETSET, A_WSOPEN, A_WSSAVE, A_PANEL };
@@ -7132,361 +7216,9 @@ static void MdPaintNote(const DRAWITEMSTRUCT* d) {
     SetTextColor(d->hDC, QtMixC(g_s.bg, g_s.text, .65f));
     DrawTextW(d->hDC, sub.c_str(), -1, &t2, DT_SINGLELINE | DT_TOP | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
-// ---------------------------------------------------------------- Rewrite tab: offline AI writing help
-// Uses llama.cpp (a small program that runs a language model on the CPU) and Qwen2.5 1.5B Instruct, both downloaded once from
-// the Rewrite tab on a click. The runtime is the native build of the PC: ARM64 on a Snapdragon PC, x64 on Intel and AMD.
-// Without the model the tab still does a quick rule-based polish. shortcut: CPU only, the NPU is not used (llama.cpp has no NPU
-// backend for Windows on Arm); a Rewrite is one run of the program, so the model loads again each time (a second or two).
 #include <atomic>
-enum { MD_RWIN = 120, MD_RWOUT, MD_RWGO, MD_RWTONE, MD_RWCOPY, MD_RWUSE, MD_RWDL, MD_RWSTAT, MD_RWL1, MD_RWL2 };
-static bool MdIsRw(int id) { return id >= MD_RWIN && id <= MD_RWL2; }
-static const PCWSTR kRwTones[] = {L"Professional", L"Friendly", L"Concise", L"Fix grammar only"};
-static const char* kRwSys[] = {
-    "You are a writing assistant. Rewrite the user's text so it is clear, polished and professional, in a courteous business tone. "
-    "Keep the meaning, every fact, name, number and date, and keep the same language. Do not add information, a greeting or a sign-off that is not there. "
-    "Reply with the rewritten text only.",
-    "You are a writing assistant. Rewrite the user's text so it is warm, friendly and natural, but still clear and well written. "
-    "Keep the meaning, every fact, name, number and date, and keep the same language. Do not add information. Reply with the rewritten text only.",
-    "You are a writing assistant. Rewrite the user's text so it is short and direct: remove filler and repetition, keep every fact, name, number and date, "
-    "and keep the same language. Reply with the rewritten text only.",
-    "You are a proofreader. Correct the spelling, grammar and punctuation of the user's text and change nothing else: keep the wording, tone and language. "
-    "Reply with the corrected text only."};
-static const WCHAR* kRwModelFile = L"qwen2.5-1.5b-instruct-q4_k_m.gguf";
-static const long long kRwModelSize = 1117320736;
-static const WCHAR* kRwModelUrl = L"https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
-static int g_rwTone;
-static std::atomic<int> g_rwBusy;  // 0 idle, 1 downloading, 2 rewriting
-static std::atomic<long long> g_rwDone, g_rwTotal;
-static std::atomic<int> g_rwPhase;  // while downloading: 0 the program, 1 the model
-static std::atomic<HANDLE> g_rwProc;
-static std::atomic<bool> g_rwStop;
-
-static std::string RwU8(const std::wstring& w) {
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-    std::string s(n, 0);
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), s.data(), n, nullptr, nullptr);
-    return s;
-}
-static std::wstring RwW(const std::string& s) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
-    std::wstring w(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), w.data(), n);
-    return w;
-}
-static std::wstring RwDir() {
-    WCHAR p[MAX_PATH];
-    if (!GetEnvironmentVariableW(L"APPDATA", p, MAX_PATH)) return L"";
-    std::wstring d = std::wstring(p) + L"\\FrameShell";
-    CreateDirectoryW(d.c_str(), nullptr);
-    d += L"\\ai";
-    CreateDirectoryW(d.c_str(), nullptr);
-    return d;
-}
-static bool RwNativeArm() {  // the machine, not this program: an x64 build on a Snapdragon PC still wants the ARM64 runtime
-    typedef BOOL(WINAPI * F)(HANDLE, USHORT*, USHORT*);
-    USHORT proc = 0, nat = 0;
-    if (auto fn = (F)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2"); fn && fn(GetCurrentProcess(), &proc, &nat)) return nat == IMAGE_FILE_MACHINE_ARM64;
-#ifdef _M_ARM64
-    return true;
-#else
-    return false;
-#endif
-}
-static std::wstring RwRtDir() { return RwDir() + (RwNativeArm() ? L"\\runtime-arm64" : L"\\runtime-x64"); }
-static std::wstring RwRtUrl() {
-    return std::wstring(L"https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-") + (RwNativeArm() ? L"arm64" : L"x64") + L".zip";
-}
-static long long RwFileSize(const std::wstring& p) {
-    WIN32_FILE_ATTRIBUTE_DATA a;
-    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) return -1;
-    return ((long long)a.nFileSizeHigh << 32) | a.nFileSizeLow;
-}
-static bool RwReady() { return RwFileSize(RwRtDir() + L"\\llama-completion.exe") > 0 && RwFileSize(RwDir() + L"\\" + kRwModelFile) == kRwModelSize; }
-
-// downloads url to file (resuming a .part left by an earlier try); false on any failure or when stopped
-static bool RwGet(const std::wstring& url, const std::wstring& file) {
-    URL_COMPONENTS uc{};
-    WCHAR host[256], path[2048];
-    uc.dwStructSize = sizeof(uc);
-    uc.lpszHostName = host; uc.dwHostNameLength = ARRAYSIZE(host);
-    uc.lpszUrlPath = path; uc.dwUrlPathLength = ARRAYSIZE(path);
-    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) return false;
-    std::wstring part = file + L".part";
-    long long have = std::max(0LL, RwFileSize(part));
-    bool ok = false;
-    HINTERNET s = WinHttpOpen(L"FrameShell", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
-    HINTERNET c = s ? WinHttpConnect(s, host, uc.nPort, 0) : nullptr;
-    HINTERNET rq = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, nullptr, nullptr, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
-    if (rq) {
-        if (have > 0) { std::wstring r = L"Range: bytes=" + std::to_wstring(have) + L"-"; WinHttpAddRequestHeaders(rq, r.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD); }
-        if (WinHttpSendRequest(rq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(rq, nullptr)) {
-            DWORD code = 0, sz = sizeof(code);
-            WinHttpQueryHeaders(rq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &sz, nullptr);
-            if (code == 200) have = 0;  // the server ignored the range: start over
-            if (code == 200 || code == 206) {
-                wchar_t len[32] = L"";
-                DWORD ls = sizeof(len);
-                long long total = 0;
-                if (WinHttpQueryHeaders(rq, WINHTTP_QUERY_CONTENT_LENGTH, nullptr, len, &ls, nullptr)) total = _wtoi64(len);
-                g_rwTotal = have + total;
-                g_rwDone = have;
-                HANDLE fh = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, have ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-                if (fh != INVALID_HANDLE_VALUE) {
-                    if (have) SetFilePointer(fh, 0, nullptr, FILE_END);
-                    std::vector<char> buf(1 << 16);
-                    bool fail = false;
-                    for (;;) {
-                        DWORD got = 0;
-                        if (g_rwStop || !WinHttpReadData(rq, buf.data(), (DWORD)buf.size(), &got)) { fail = true; break; }
-                        if (!got) break;
-                        DWORD w = 0;
-                        if (!WriteFile(fh, buf.data(), got, &w, nullptr) || w != got) { fail = true; break; }
-                        g_rwDone += got;
-                    }
-                    CloseHandle(fh);
-                    ok = !fail && (g_rwTotal == 0 || g_rwDone >= g_rwTotal);
-                }
-            }
-        }
-    }
-    if (rq) WinHttpCloseHandle(rq);
-    if (c) WinHttpCloseHandle(c);
-    if (s) WinHttpCloseHandle(s);
-    if (ok) { DeleteFileW(file.c_str()); ok = MoveFileW(part.c_str(), file.c_str()) != 0; }
-    return ok;
-}
-static DWORD RunHidden(const std::wstring& cmd, HANDLE out, DWORD waitMs, HANDLE* procOut = nullptr) {
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW | (out ? STARTF_USESTDHANDLES : 0);
-    si.wShowWindow = SW_HIDE;
-    if (out) { si.hStdOutput = out; si.hStdError = nullptr; si.hStdInput = nullptr; }
-    PROCESS_INFORMATION pi{};
-    std::wstring c = cmd;
-    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return (DWORD)-1;
-    if (procOut) *procOut = pi.hProcess;
-    DWORD code = (DWORD)-1;
-    if (WaitForSingleObject(pi.hProcess, waitMs) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
-    else GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hThread);
-    if (!procOut) CloseHandle(pi.hProcess);
-    return code;
-}
-static DWORD WINAPI RwDownloadThread(LPVOID p) {
-    HWND h = (HWND)p;
-    bool ok = true;
-    std::wstring dir = RwDir(), rt = RwRtDir();
-    if (RwFileSize(rt + L"\\llama-completion.exe") <= 0) {
-        g_rwPhase = 0;
-        std::wstring zip = dir + L"\\runtime.zip";
-        ok = RwGet(RwRtUrl(), zip);
-        if (ok) {
-            CreateDirectoryW(rt.c_str(), nullptr);
-            WCHAR sys[MAX_PATH];
-            GetSystemDirectoryW(sys, MAX_PATH);
-            RunHidden(L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + zip + L"\" -C \"" + rt + L"\"", nullptr, 120000);
-            DeleteFileW(zip.c_str());
-            ok = RwFileSize(rt + L"\\llama-completion.exe") > 0;
-        }
-    }
-    if (ok && RwFileSize(dir + L"\\" + kRwModelFile) != kRwModelSize) {
-        g_rwPhase = 1;
-        ok = RwGet(kRwModelUrl, dir + L"\\" + kRwModelFile) && RwFileSize(dir + L"\\" + kRwModelFile) == kRwModelSize;
-    }
-    g_rwBusy = 0;
-    PostMessageW(h, WM_APP + 60, ok, 0);
-    return 0;
-}
-
-// the quick rule-based polish used until the model is there: spacing, capitals, "i", a few casual words, a final full stop
-static std::wstring RwPolish(const std::wstring& in, int tone) {
-    static const struct { PCWSTR a, b; } kSwap[] = {{L"gonna", L"going to"}, {L"wanna", L"want to"}, {L"gotta", L"have to"}, {L"thx", L"thank you"},
-        {L"thanks", L"thank you"}, {L"pls", L"please"}, {L"plz", L"please"}, {L"btw", L"by the way"}, {L"u", L"you"}, {L"ur", L"your"},
-        {L"cant", L"cannot"}, {L"dont", L"do not"}, {L"wont", L"will not"}, {L"im", L"I am"}, {L"ive", L"I have"}, {L"hey", L"Hello"}, {L"hi", L"Hello"},
-        {L"ok", L"okay"}, {L"asap", L"as soon as possible"}, {L"lemme", L"let me"}, {L"gimme", L"give me"}, {L"kinda", L"somewhat"}, {L"info", L"information"}};
-    std::wstring o;
-    std::wstring w;
-    auto flush = [&] {
-        if (w.empty()) return;
-        std::wstring lw = w;
-        for (auto& ch : lw) ch = towlower(ch);
-        std::wstring r = w;
-        if (lw == L"i") r = L"I";
-        else if (tone != 3) for (auto& s : kSwap) if (lw == s.a) { r = s.b; if (iswupper(w[0]) && !iswupper(r[0])) r[0] = towupper(r[0]); break; }
-        o += r;
-        w.clear();
-    };
-    for (wchar_t ch : in) {
-        if (iswalpha(ch) || ch == L'\'') w += ch;
-        else { flush(); o += ch; }
-    }
-    flush();
-    std::wstring t;  // collapse spaces, trim line ends, capitalise after . ! ? and at the start
-    bool cap = true, sp = false;
-    for (wchar_t ch : o) {
-        if (ch == L' ' || ch == L'\t') { sp = true; continue; }
-        if (ch == L'\r') continue;
-        if (ch == L'\n') { while (!t.empty() && t.back() == L' ') t.pop_back(); t += L'\n'; sp = false; cap = true; continue; }
-        if (ch == L',' || ch == L'.' || ch == L'!' || ch == L'?' || ch == L';' || ch == L':') sp = false;
-        if (sp && !t.empty() && t.back() != L'\n') t += L' ';
-        sp = false;
-        if (cap && iswalpha(ch)) { ch = towupper(ch); cap = false; }
-        t += ch;
-        if (ch == L'.' || ch == L'!' || ch == L'?') cap = true;
-    }
-    while (!t.empty() && (t.back() == L' ' || t.back() == L'\n')) t.pop_back();
-    if (!t.empty() && iswalnum(t.back())) t += L'.';
-    return t;
-}
-
-struct RwJob { HWND h; std::wstring text; int tone; };
-static void WriteAll(const std::wstring& p, const std::string& s) {
-    HANDLE f = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
-    DWORD w;
-    WriteFile(f, s.data(), (DWORD)s.size(), &w, nullptr);
-    CloseHandle(f);
-}
-// One run of the model: the prompt goes in a file, what it prints comes back. "rewrite": the Rewrite tab's Stop button ends it.
-static std::string RwComplete(const std::string& prompt, PCWSTR file, PCWSTR opts, bool rewrite) {
-    std::wstring dir = RwDir(), inf = dir + L"\\" + file;
-    WriteAll(inf, prompt);
-    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-    HANDLE rd = nullptr, wr = nullptr;
-    std::string out;
-    bool ran = false;
-    if (CreatePipe(&rd, &wr, &sa, 0)) {
-        SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-        std::wstring cmd = L"\"" + RwRtDir() + L"\\llama-completion.exe\" -m \"" + dir + L"\\" + kRwModelFile + L"\" -f \"" + inf +
-                           L"\" -no-cnv --simple-io --no-display-prompt " + opts;
-        HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
-        HANDLE nulw = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);  // the program logs to stderr: not wanted
-        HANDLE proc = nullptr;
-        STARTUPINFOW si{};
-        si.cb = sizeof(si);
-        si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
-        si.wShowWindow = SW_HIDE;
-        si.hStdOutput = wr;
-        si.hStdError = nulw;
-        si.hStdInput = nul;
-        PROCESS_INFORMATION pi{};
-        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) {
-            proc = pi.hProcess;
-            if (rewrite) g_rwProc = proc;
-            ran = true;
-            CloseHandle(wr);
-            wr = nullptr;
-            ULONGLONG t0 = GetTickCount64();
-            for (;;) {  // collect what it prints until it ends (or is stopped, or takes over four minutes)
-                DWORD avail = 0, n = 0;
-                char b[4096];
-                bool alive = WaitForSingleObject(proc, 0) == WAIT_TIMEOUT;
-                if (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail && ReadFile(rd, b, sizeof(b), &n, nullptr) && n) { out.append(b, n); continue; }
-                if (!alive) break;
-                if ((rewrite && g_rwStop) || GetTickCount64() - t0 > 240000) { TerminateProcess(proc, 1); break; }
-                Sleep(25);
-            }
-            if (rewrite) g_rwProc = nullptr;
-            CloseHandle(pi.hThread);
-            CloseHandle(proc);
-        }
-        if (wr) CloseHandle(wr);
-        if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
-        if (nulw != INVALID_HANDLE_VALUE) CloseHandle(nulw);
-        CloseHandle(rd);
-    }
-    DeleteFileW(inf.c_str());
-    if (size_t e = out.rfind("[end of text]"); e != std::string::npos) out.resize(e);
-    for (size_t p = 0; (p = out.find("\x1b[", p)) != std::string::npos;) {  // colour codes the program prints
-        size_t q = p + 2;
-        while (q < out.size() && (isdigit((unsigned char)out[q]) || out[q] == ';')) q++;
-        out.erase(p, q < out.size() ? q - p + 1 : q - p);
-    }
-    return ran ? out : std::string();
-}
-static DWORD WINAPI RwRunThread(LPVOID p) {
-    std::unique_ptr<RwJob> j((RwJob*)p);
-    std::wstring clean = j->text;  // the model's own chat markers must not come from the text
-    for (size_t p; (p = clean.find(L"<|")) != std::wstring::npos;) clean.erase(p, 2);
-    const std::string out = RwComplete(std::string("<|im_start|>system\n") + kRwSys[j->tone] + "<|im_end|>\n<|im_start|>user\n" + RwU8(clean) + "<|im_end|>\n<|im_start|>assistant\n",
-                                       L"prompt.txt", L"--temp 0.3 -c 4096 -n 1024", true);
-    std::wstring res = !g_rwStop ? RwW(out) : L"";
-    g_rwBusy = 0;
-    auto* r = new std::wstring(std::move(res));
-    if (!PostMessageW(j->h, WM_APP + 61, g_rwStop ? 1 : 0, (LPARAM)r)) delete r;
-    return 0;
-}
-
-// ---- the tab's own controls
-static void RwSet(int id, const std::wstring& t) { if (g_meetDlg) SetDlgItemTextW(g_meetDlg, id, t.c_str()); }
-static void RwRefresh() {  // status line, the download button and what the Rewrite button says
-    if (!g_meetDlg) return;
-    const int busy = g_rwBusy;
-    const bool ready = RwReady();
-    const bool arm = RwNativeArm();
-    std::wstring st;
-    if (busy == 1) {
-        long long d = g_rwDone, t = g_rwTotal;
-        WCHAR b[160];
-        if (t > 0) swprintf_s(b, L"Downloading the %s... %d%%  (%lld of %lld MB)", g_rwPhase ? L"AI model" : L"AI program", (int)(d * 100 / t), d >> 20, t >> 20);
-        else swprintf_s(b, L"Downloading the %s...", g_rwPhase ? L"AI model" : L"AI program");
-        st = b;
-    } else if (busy == 2) st = L"Rewriting on the CPU... this takes a few seconds. Press Stop to cancel.";
-    else if (ready) st = std::wstring(L"Ready: Qwen2.5 1.5B on the CPU (") + (arm ? L"ARM64" : L"x64") + L" build). Nothing leaves this PC.";
-    else st = L"Quick polish only. For a full rewrite, download the offline AI model (1.1 GB, one time).";
-    RwSet(MD_RWSTAT, st);
-    RwSet(MD_RWGO, busy == 2 ? L"Stop" : L"Rewrite");
-    RwSet(MD_RWTONE, std::wstring(L"Tone: ") + kRwTones[g_rwTone]);
-    EnableWindow(GetDlgItem(g_meetDlg, MD_RWGO), busy != 1);
-    HWND dl = GetDlgItem(g_meetDlg, MD_RWDL);
-    ShowWindow(dl, g_mdTab == 2 && !ready && busy != 2 ? SW_SHOW : SW_HIDE);
-    RwSet(MD_RWDL, busy == 1 ? L"Stop download" : L"Download model (1.1 GB)");
-    if (busy) SetTimer(g_meetDlg, 2, 400, nullptr); else KillTimer(g_meetDlg, 2);
-    InvalidateRect(g_meetDlg, nullptr, TRUE);
-}
-static std::wstring RwGetText(int id) {
-    HWND e = GetDlgItem(g_meetDlg, id);
-    int n = GetWindowTextLengthW(e);
-    std::wstring t(n + 1, 0);
-    GetWindowTextW(e, t.data(), n + 1);
-    t.resize(n);
-    return t;
-}
-static void RwStart() {
-    if (g_rwBusy == 2) { g_rwStop = true; if (HANDLE p = g_rwProc) TerminateProcess(p, 1); return; }
-    if (g_rwBusy) return;
-    std::wstring t = RwGetText(MD_RWIN);
-    while (!t.empty() && iswspace(t.back())) t.pop_back();
-    if (t.empty()) { MessageBeep(MB_ICONWARNING); SetFocus(GetDlgItem(g_meetDlg, MD_RWIN)); return; }
-    if (t.size() > 6000) t.resize(6000);
-    if (!RwReady()) { RwSet(MD_RWOUT, RwPolish(t, g_rwTone)); return; }
-    g_rwStop = false;
-    g_rwBusy = 2;
-    RwSet(MD_RWOUT, L"");
-    RwRefresh();
-    HANDLE th = CreateThread(nullptr, 0, RwRunThread, new RwJob{g_meetDlg, t, g_rwTone}, 0, nullptr);
-    if (th) CloseHandle(th); else { g_rwBusy = 0; RwRefresh(); }
-}
-static void RwDownload() {
-    if (g_rwBusy == 1) { g_rwStop = true; return; }
-    if (g_rwBusy) return;
-    g_rwStop = false;
-    g_rwBusy = 1;
-    g_rwDone = g_rwTotal = 0;
-    RwRefresh();
-    HANDLE th = CreateThread(nullptr, 0, RwDownloadThread, g_meetDlg, 0, nullptr);
-    if (th) CloseHandle(th); else { g_rwBusy = 0; RwRefresh(); }
-}
-static void RwCopy() {
-    std::wstring t = RwGetText(MD_RWOUT);
-    if (t.empty() || !OpenClipboard(g_meetDlg)) return;
-    EmptyClipboard();
-    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (t.size() + 1) * sizeof(WCHAR));
-    if (g) { memcpy(GlobalLock(g), t.c_str(), (t.size() + 1) * sizeof(WCHAR)); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); }
-    CloseClipboard();
-}
 static void MdBars() {  // a text box shows its scroll bar only when the text is longer than the box
-    for (int id : {(int)MD_NOTES, (int)MD_RWIN, (int)MD_RWOUT}) {
+    for (int id : {(int)MD_NOTES}) {
         HWND e = GetDlgItem(g_meetDlg, id);
         RECT r;
         GetClientRect(e, &r);
@@ -7498,11 +7230,10 @@ static void MdTab(int t) {
     if (g_mdTab == 0 && t != 0) MdSaveNotes();
     g_mdTab = t;
     for (HWND c = GetWindow(g_meetDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
-        { int id = GetDlgCtrlID(c); ShowWindow(c, (MdIsNote(id) ? 0 : MdIsRw(id) ? 2 : 1) == t ? SW_SHOW : SW_HIDE); }
+        { int id = GetDlgCtrlID(c); ShowWindow(c, (MdIsNote(id) ? 0 : 1) == t ? SW_SHOW : SW_HIDE); }
     if (t == 1) MdEnable();
-    if (t == 2) RwRefresh();  // the empty-list hint follows the list
     InvalidateRect(g_meetDlg, nullptr, TRUE);
-    HWND f = GetDlgItem(g_meetDlg, t == 0 ? MD_NOTES : t == 2 ? MD_RWIN : MD_TITLE);
+    HWND f = GetDlgItem(g_meetDlg, t == 0 ? MD_NOTES : MD_TITLE);
     SetFocus(f);
     if (t == 0) { int n = GetWindowTextLengthW(f); SendMessageW(f, EM_SETSEL, n, n); }
 }
@@ -7512,7 +7243,6 @@ static void MdStamp(PCWSTR what) {  // Meeting mode and Research mode: a new not
 static bool g_mdXHot;
 // The sheet's grouped cards, in the units the controls are placed in: a list card on the left, the content on the right
 static std::vector<RECT> MdCards() {
-    if (g_mdTab == 2) return {{20, 58, 580, 148}, {20, 210, 580, 300}};
     if (g_mdTab == 0) return {{12, 48, 206, 320}, {212, 48, 590, 284}};
     return {{12, 48, 228, 320}, {240, 48, 588, 124}, {240, 134, 588, 248}};
 }
@@ -7534,9 +7264,9 @@ static void MdRound(HDC dc, const RECT& r, COLORREF fill, int d) {
     DeleteObject(b);
 }
 static RECT MdCloseRect(int right) { return {right - MdS(36), MdS(6), right - MdS(8), MdS(34)}; }
-static RECT MdTabRect(int i) { return {MdS(156 + i * 96), MdS(9), MdS(252 + i * 96), MdS(35)}; }  // one segmented control, in the middle
+static RECT MdTabRect(int i) { return {MdS(204 + i * 96), MdS(9), MdS(300 + i * 96), MdS(35)}; }  // one segmented control, in the middle
 static void MdPaintButton(const DRAWITEMSTRUCT* d) {
-    const bool primary = d->CtlID == MD_SAVE || d->CtlID == MD_RWGO, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
+    const bool primary = d->CtlID == MD_SAVE, off = d->itemState & ODS_DISABLED, down = d->itemState & ODS_SELECTED;
     const bool card = MdOnCard(d->hwndItem);
     FillRect(d->hDC, &d->rcItem, card ? g_mdCard : g_mdBg);
     COLORREF fill = primary ? QtRgb(g_s.accent) : MdMix((card ? .13f : .09f) + (down ? .08f : 0.f));
@@ -7821,15 +7551,15 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DeleteObject(edge);
             MdPanels(dc);
             SetBkMode(dc, TRANSPARENT);
-            MdRound(dc, {MdTabRect(0).left - MdS(3), MdTabRect(0).top - MdS(3), MdTabRect(2).right + MdS(3), MdTabRect(2).bottom + MdS(3)}, MdMix(.07f), MdS(32));
-            for (int i = 0; i < 3; i++) {  // the three tabs, the chosen one on a soft pill
+            MdRound(dc, {MdTabRect(0).left - MdS(3), MdTabRect(0).top - MdS(3), MdTabRect(1).right + MdS(3), MdTabRect(1).bottom + MdS(3)}, MdMix(.07f), MdS(32));
+            for (int i = 0; i < 2; i++) {  // the two tabs, the chosen one on a soft pill
                 RECT t = MdTabRect(i);
                 if (i == g_mdTab) {
                     MdRound(dc, t, MdMix(.2f), MdS(26));
                 }
                 SelectObject(dc, i == g_mdTab ? g_mdFontB : g_mdFont);
                 SetTextColor(dc, i == g_mdTab ? QtRgb(g_s.text) : QtMixC(g_s.bg, g_s.text, .6f));
-                DrawTextW(dc, i == 0 ? L"Notes" : i == 1 ? L"Meetings" : L"Rewrite", -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                DrawTextW(dc, i == 0 ? L"Notes" : L"Meetings", -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
             }
             SelectObject(dc, g_mdFontS);
             SetTextColor(dc, QtMixC(g_s.bg, g_s.text, .6f));
@@ -7892,7 +7622,7 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
                 if (PtInRect(&xr, p)) { DestroyWindow(h); return 0; }
             }
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 2; i++) {
                 RECT t = MdTabRect(i);
                 POINT p{(short)LOWORD(l), (short)HIWORD(l)};
                 if (PtInRect(&t, p) && i != g_mdTab) {
@@ -7901,28 +7631,11 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_TIMER:
-            if (w == 2) { RwRefresh(); return 0; }
             KillTimer(h, 1);
             MdSaveNotes();
             return 0;
-        case WM_APP + 60:  // the downloads ended
-            RwRefresh();
-            if (!w) RwSet(MD_RWSTAT, g_rwStop ? L"Download stopped. Press Download again to continue where it left off." : L"The download failed. Check the connection and press Download again to continue.");
-            return 0;
-        case WM_APP + 61: {  // a rewrite ended: l is a new std::wstring
-            std::unique_ptr<std::wstring> r((std::wstring*)l);
-            std::wstring t = *r;
-            while (!t.empty() && iswspace(t.back())) t.pop_back();
-            while (!t.empty() && iswspace(t.front())) t.erase(t.begin());
-            for (size_t p = 0; (p = t.find(L"\n", p)) != std::wstring::npos;) { if (p && t[p - 1] == L'\r') { p++; continue; } t.replace(p, 1, L"\r\n"); p += 2; }
-            if (w) t = L"";
-            else if (t.empty()) t = L"The AI could not run on this PC. Try again, or check the model in the folder %APPDATA%\\FrameShell\\ai.";
-            RwSet(MD_RWOUT, t);
-            RwRefresh();
-            return 0;
-        }
         case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: {
-            const bool edit = m == WM_CTLCOLOREDIT || (m == WM_CTLCOLORSTATIC && (HWND)l == GetDlgItem(h, MD_RWOUT));  // the read-only result looks like a field
+            const bool edit = m == WM_CTLCOLOREDIT;
             const bool label = m == WM_CTLCOLORSTATIC && !edit;
             SetTextColor((HDC)w, label ? QtMixC(g_s.bg, g_s.text, .6f) : QtRgb(g_s.text));
             const bool card = GetDlgCtrlID((HWND)l) != MD_NFIND && MdOnCard((HWND)l);
@@ -7948,11 +7661,6 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case MD_NEW: g_mdSel = -1; SendDlgItemMessageW(h, MD_LIST, LB_SETCURSEL, (WPARAM)-1, 0); MdFields(); MdEnable(); SetFocus(GetDlgItem(h, MD_TITLE)); break;
                 case MD_SAVE: MdSave(); MdEnable(); break;
                 case MD_LMINUS: case MD_LPLUS: SetDlgItemInt(h, MD_LEAD, std::clamp((int)GetDlgItemInt(h, MD_LEAD, nullptr, FALSE) + (LOWORD(w) == MD_LPLUS ? 5 : -5), 0, 720), FALSE); break;
-                case MD_RWGO: RwStart(); break;
-                case MD_RWTONE: g_rwTone = (g_rwTone + 1) % 4; RwRefresh(); break;
-                case MD_RWCOPY: RwCopy(); break;
-                case MD_RWUSE: { std::wstring t = RwGetText(MD_RWOUT); if (!t.empty()) { SetDlgItemTextW(h, MD_RWIN, t.c_str()); SetDlgItemTextW(h, MD_RWOUT, L""); SetFocus(GetDlgItem(h, MD_RWIN)); } break; }
-                case MD_RWDL: RwDownload(); break;
                 case MD_DPK: PkOpen(0); break;
                 case MD_TPK: PkOpen(1); break;
                 case MD_DEL:
@@ -7982,16 +7690,13 @@ static LRESULT CALLBACK MeetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_CLOSE: DestroyWindow(h); return 0;
         case WM_DESTROY:
             KillTimer(h, 1);
-            KillTimer(h, 2);
             MdSaveNotes();
-            g_rwStop = true;  // a running rewrite or download ends with the window
-            if (HANDLE p = g_rwProc) TerminateProcess(p, 1);
             g_meetDlg = nullptr;
             return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
-// tab 0 = notes, 1 = meetings, 2 = rewrite; stamp adds a dated heading to the notes (Meeting mode, Research mode).
+// tab 0 = notes, 1 = meetings; stamp adds a dated heading to the notes (Meeting mode, Research mode).
 // Asking for the tab that is already showing closes the window, the way the clipboard window toggles.
 static void MeetDialog(int tab, PCWSTR stamp) {
     if (g_meetDlg) {
@@ -8057,17 +7762,6 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"BUTTON", L"Save", WS_TABSTOP | BS_OWNERDRAW, 494, 332, 94, 34, MD_SAVE);
     SendDlgItemMessageW(g_meetDlg, MD_TITLE, 0x1501, TRUE, (LPARAM)L"Title");
     SendDlgItemMessageW(g_meetDlg, MD_LINK, 0x1501, TRUE, (LPARAM)L"Meeting link (Zoom, Meet, Teams\x2026)");
-    // the Rewrite tab: your text, a tone, the rewritten text, and the model's status
-    mk(L"STATIC", L"Your text", 0, 30, 40, 200, 16, MD_RWL1, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 30, 66, 540, 76, MD_RWIN);
-    mk(L"BUTTON", L"Tone: Professional", WS_TABSTOP | BS_OWNERDRAW, 24, 152, 200, 32, MD_RWTONE);
-    mk(L"BUTTON", L"Rewrite", WS_TABSTOP | BS_OWNERDRAW, 232, 152, 110, 32, MD_RWGO);
-    mk(L"STATIC", L"Rewritten (Ctrl+Enter rewrites)", 0, 30, 192, 300, 16, MD_RWL2, g_mdFontS);
-    mk(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY, 30, 218, 540, 76, MD_RWOUT);
-    mk(L"STATIC", L"", 0, 30, 304, 540, 18, MD_RWSTAT, g_mdFontS);
-    mk(L"BUTTON", L"Copy", WS_TABSTOP | BS_OWNERDRAW, 24, 332, 100, 34, MD_RWCOPY);
-    mk(L"BUTTON", L"Use as input", WS_TABSTOP | BS_OWNERDRAW, 132, 332, 130, 34, MD_RWUSE);
-    mk(L"BUTTON", L"Download model (1.1 GB)", WS_TABSTOP | BS_OWNERDRAW, 392, 332, 184, 34, MD_RWDL);
     mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 30, 58, 154, 20, MD_NFIND);
     SendDlgItemMessageW(g_meetDlg, MD_NFIND, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search notes");
     mk(L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 18, 90, 182, 224, MD_NLIST);
@@ -8085,7 +7779,7 @@ static void MeetDialog(int tab, PCWSTR stamp) {
     mk(L"BUTTON", L"Checklist", WS_TABSTOP | BS_OWNERDRAW, 404, 332, 110, 34, MD_NCHK);
     NotesLoad();
     if (auto st = (HRESULT(WINAPI*)(HWND, PCWSTR, PCWSTR))GetProcAddress(LoadLibraryW(L"uxtheme.dll"), "SetWindowTheme"))
-        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), GetDlgItem(g_meetDlg, MD_NLIST), notes, GetDlgItem(g_meetDlg, MD_RWIN), GetDlgItem(g_meetDlg, MD_RWOUT)}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
+        for (HWND c : {GetDlgItem(g_meetDlg, MD_LIST), GetDlgItem(g_meetDlg, MD_NLIST), notes}) st(c, L"DarkMode_Explorer", nullptr);  // dark scroll bars
     MdList(g_meets.empty() ? -1 : 0);
     MdFields();
     NoteOpenFirst();
@@ -8105,9 +7799,8 @@ static void MeetDialog(int tab, PCWSTR stamp) {
             const bool edit = !_wcsicmp(cls, L"Edit");
             if (msg.wParam == 'A') { if (edit && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(msg.hwnd, EM_SETSEL, 0, -1); continue; } }
             else if (msg.wParam == VK_ESCAPE) { DestroyWindow(g_meetDlg); continue; }
-            else if (edit && GetDlgCtrlID(msg.hwnd) == MD_RWIN) { if (GetKeyState(VK_CONTROL) & 0x8000) { RwStart(); continue; } }  // Ctrl+Enter rewrites; Enter is a new line
             else if (edit && (GetDlgCtrlID(msg.hwnd) == MD_NDATE || GetDlgCtrlID(msg.hwnd) == MD_NTIME)) { NoteChange(MD_NSET); continue; }
-            else if (edit && !MdIsNote(GetDlgCtrlID(msg.hwnd)) && !MdIsRw(GetDlgCtrlID(msg.hwnd))) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
+            else if (edit && !MdIsNote(GetDlgCtrlID(msg.hwnd))) { MdSave(); MdEnable(); continue; }  // Enter in a meeting field saves; in the notes it is a new line
         }
         if (IsDialogMessageW(g_meetDlg, &msg)) continue;
         TranslateMessage(&msg);
@@ -8733,6 +8426,7 @@ static std::vector<Row> BuildRows() {
             const Bat& s = g_bat;
             swprintf_s(b, L"%d%%  %s", s.pct, s.charging ? L"charging" : s.ac ? L"plugged in" : L"on battery");
             add(R_TITLE, L"Battery", b);
+            if (s.charging || s.ac) add(R_CHARGE, L"").val = s.pct / 100.f;
             if (s.detail && s.rateW != 0) swprintf_s(b, L"%.1f W  %s", fabs(s.rateW), s.rateW > 0 ? L"in" : L"out");
             else wcscpy_s(b, L"n/a");
             add(R_ITEM, L"Power draw", b);
@@ -9070,6 +8764,7 @@ static float RowHeight(RowType t) {
         case R_GRAPH: return 82;
         case R_BAR: return 66;
         case R_TILES: return 48;
+        case R_CHARGE: return 36;
         default: return 26;
     }
 }
@@ -9408,6 +9103,16 @@ static void DrawPanel() {
                 if (fb && r.val > 0.005f) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, by, 16 + (W - 32) * std::clamp(r.val, 0.f, 1.f), by + 8), 4, 4), fb);
                 Rel(fb);
                 Text(rt, g_panelSmallFmt, r.url.c_str(), D2D1::RectF(16, by + 12, W - 16, by + 34), dim);
+                break;
+            }
+            case R_CHARGE: {  // on the charger: rising with a bolt while filling, still with a plug otherwise
+                const float top = r.y + 8, bot = r.y + r.h - 6, fill = (W - 32) * std::clamp(r.val, 0.f, 1.f) * (g_bat.charging ? ChargeRise() : 1.f);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, top, W - 16, bot), 8, 8), track);
+                ID2D1SolidColorBrush* green = nullptr;
+                rt->CreateSolidColorBrush(D2D1::ColorF(0x30D158), &green);
+                if (green && fill > 1) rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, top, 16 + fill, bot), 8, 8), green);
+                if (ID2D1PathGeometry* sym = BatSymbol(!g_bat.charging, D2D1::Point2F(W / 2, (top + bot) / 2), .85f)) { rt->FillGeometry(sym, white); Rel(sym); }
+                Rel(green);
                 break;
             }
             case R_GRAPH: {  // the last minute of CPU, memory or network traffic
@@ -14950,17 +14655,7 @@ static DWORD WINAPI SndThread(void* ready) {
         }
     }
 }
-static void Sound(int id, int theme) {
-    if (!theme) theme = g_s.soundTheme;
-    if (!theme || g_s.soundVolume <= 0) return;
-    if (!g_sndTid) {
-        HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        if (HANDLE th = CreateThread(nullptr, 0, SndThread, ready, 0, &g_sndTid)) { CloseHandle(th); WaitForSingleObject(ready, 1000); }
-        CloseHandle(ready);
-        if (!g_sndTid) return;
-    }
-    PostThreadMessageW(g_sndTid, WM_APP, id, theme + std::min(g_s.soundVolume, 100) * 8);
-}
+static void Sound(int id, int theme) { (void)id; (void)theme; return; /* SndThread disabled */ }
 
 // ---------------------------------------------------------------- typing: typewriter sounds and text snippets
 // One low-level keyboard hook, installed only while typing sounds or snippets are on. Snippets live in snippets.txt
@@ -17114,7 +16809,6 @@ static void FireAction(const std::wstring& a, int c) {
     else if (a == L"focus") QtFocus();
     else if (a == L"notes") MeetDialog(0, nullptr);
     else if (a == L"meetings") MeetDialog(1, nullptr);
-    else if (a == L"rewrite") MeetDialog(2, nullptr);
     else if (a == L"clipboard") { QtHub(); QtOpen(QT_CLIP, L"Clipboard history"); }
     else if (a == L"ocr") QtOcr();
     else if (a == L"meeting") QtMeeting();
@@ -17459,267 +17153,7 @@ static void BarAutoHide() {
     }
 }
 
-// ---------------------------------------------------------------- touchpad gestures
-// Three and four finger swipes and taps on a Precision Touchpad, read from the raw touch data (Raw Input), so they can
-// run any hot-corner style action. Windows' own gestures for the same finger counts are switched off while ours are on
-// (GestHandOff) and put back afterwards, so a swipe is never handled twice.
-
-// ==gest-recogniser-begin
-struct GestTrack {
-    bool armed = true, active = false, fired = false;
-    int peak = 0, prevN = 0;
-    DWORD t0 = 0, tTouch = 0;
-    float sx = 0, sy = 0, cx = 0, cy = 0;  // where the gesture began and where it is, in pad widths
-    float px = 0, py = 0;                  // where the first fingers went down, to tell a scroll from a landing
-};
-// Feed one frame: n fingers down and their centre (in pad widths). Returns fingers * 10 + kind (1 tap, 2 left, 3 right, 4 up, 5 down),
-// or 0 while nothing is decided. A swipe fires as soon as it is long enough; a tap when the fingers lift quickly.
-static int GestFeed(GestTrack& g, int n, float cx, float cy, DWORD now, float swipe, float tall = 1.f) {
-    if (n > 0 && g.prevN == 0) g.tTouch = now;
-    if (n != g.prevN) { g.px = cx; g.py = cy; }  // the centre jumps when a finger lands or lifts: measure travel from there
-    g.prevN = n;
-    if (n == 0) g.armed = true;
-    bool three = n >= 3 && n <= 4;
-    // fingers that already travelled before the third one landed are a scroll or pinch, not a gesture
-    if (n > 0 && n < 3 && std::max(fabsf(cx - g.px), fabsf(cy - g.py)) > .06f) g.armed = false;
-    if (three && !g.active) {
-        if (g.armed && now - g.tTouch <= 600) {
-            g.active = true; g.fired = false; g.peak = n; g.t0 = now;
-            g.sx = g.cx = cx; g.sy = g.cy = cy;
-        }
-        g.armed = false;
-        return 0;
-    }
-    if (three) {
-        if (n > g.peak) { g.peak = n; g.sx = g.cx = cx; g.sy = g.cy = cy; return 0; }  // another finger landed: measure from here
-        if (n < g.peak) return 0;
-        g.cx = cx; g.cy = cy;
-        float dx = cx - g.sx, dy = cy - g.sy, ax = fabsf(dx), ay = fabsf(dy);
-        // the pad is shorter than it is wide (tall = height / width), so an up or down swipe needs less distance
-        float vs = swipe * tall * .75f;
-        if (!g.fired && ((ax >= swipe && ax >= 1.5f * ay) || (ay >= vs && ay >= 1.5f * ax))) {
-            g.fired = true;
-            return g.peak * 10 + (ax > ay ? (dx < 0 ? 2 : 3) : (dy < 0 ? 4 : 5));
-        }
-        return 0;
-    }
-    if (!g.active) return 0;
-    g.active = false;  // fewer than three (or five or more) fingers: the gesture is over
-    bool tap = !g.fired && n < 3 && now - g.t0 <= 350 && std::max(fabsf(g.cx - g.sx), fabsf(g.cy - g.sy)) < swipe * .4f;
-    return tap ? g.peak * 10 + 1 : 0;
-}
-// ==gest-recogniser-end
-
-struct TpInfo {
-    std::vector<BYTE> prep;
-    std::vector<USHORT> links, conf;  // the contact slots of a report, and those that carry a Confidence bit
-    LONG xl = 0, yl = 0;
-    float lx = 1, ly = 1, aspect = 1;
-    bool ok = false;
-};
-static std::map<HANDLE, TpInfo> g_tp;
-static GestTrack g_gt;
-static std::vector<std::pair<float, float>> g_gFrame;  // the fingers of the frame being collected
-static int g_gExpect, g_gSeen;
-
-static TpInfo* TpGet(HANDLE dev) {
-    auto it = g_tp.find(dev);
-    if (it != g_tp.end()) return it->second.ok ? &it->second : nullptr;
-    TpInfo& t = g_tp[dev];
-    UINT sz = 0;
-    GetRawInputDeviceInfoW(dev, RIDI_PREPARSEDDATA, nullptr, &sz);
-    if (!sz) return nullptr;
-    t.prep.resize(sz);
-    if (GetRawInputDeviceInfoW(dev, RIDI_PREPARSEDDATA, t.prep.data(), &sz) == (UINT)-1) return nullptr;
-    auto pp = (PHIDP_PREPARSED_DATA)t.prep.data();
-    HIDP_CAPS caps;
-    if (HidP_GetCaps(pp, &caps) != HIDP_STATUS_SUCCESS) return nullptr;
-    USHORT n = caps.NumberInputValueCaps;
-    std::vector<HIDP_VALUE_CAPS> vc(n);
-    if (!n || HidP_GetValueCaps(HidP_Input, vc.data(), &n, pp) != HIDP_STATUS_SUCCESS) return nullptr;
-    LONG xh = 0, yh = 0, xp = 0, yp = 0, yl = 0;
-    for (USHORT i = 0; i < n; i++) {
-        HIDP_VALUE_CAPS& c = vc[i];
-        if (c.IsRange || c.UsagePage != 0x01) continue;
-        if (c.NotRange.Usage == 0x30) { t.links.push_back(c.LinkCollection); t.xl = c.LogicalMin; xh = c.LogicalMax; xp = c.PhysicalMax - c.PhysicalMin; }
-        if (c.NotRange.Usage == 0x31) { yl = c.LogicalMin; yh = c.LogicalMax; yp = c.PhysicalMax - c.PhysicalMin; }
-    }
-    t.yl = yl;
-    if (t.links.empty() || xh <= t.xl || yh <= yl) return nullptr;
-    std::sort(t.links.begin(), t.links.end());
-    t.links.erase(std::unique(t.links.begin(), t.links.end()), t.links.end());
-    t.lx = (float)(xh - t.xl);
-    t.ly = (float)(yh - yl);
-    t.aspect = xp > 0 && yp > 0 ? (float)yp / xp : t.ly / t.lx;
-    USHORT bn = caps.NumberInputButtonCaps;
-    std::vector<HIDP_BUTTON_CAPS> bc(bn);
-    if (bn && HidP_GetButtonCaps(HidP_Input, bc.data(), &bn, pp) == HIDP_STATUS_SUCCESS)
-        for (USHORT i = 0; i < bn; i++)
-            if (!bc[i].IsRange && bc[i].UsagePage == 0x0D && bc[i].NotRange.Usage == 0x47) t.conf.push_back(bc[i].LinkCollection);
-    t.ok = true;
-    return &t;
-}
-
-// "windows" leaves a swipe to Windows' own gesture. Windows has one setting for all swipes of a finger count, so it takes all of them.
-static bool GestWindows(int f) {
-    for (int j = 1; j < 5; j++) if (g_s.gestAct[f - 3][j] == L"windows") return true;
-    return false;
-}
-
-static void GestRun(int code) {
-    int f = code / 10, k = code % 10;
-    if (f < 3 || f > 4 || k < 1 || k > 5) return;
-    const std::wstring& a = g_s.gestAct[f - 3][k - 1];
-    if (a == L"windows" || (k > 1 && GestWindows(f))) return;
-    if (a == L"switcher") { SwStep(k == 3 ? -1 : 1); return; }  // a flick too quick to follow: one card, right = back
-    if (!a.empty() && a != L"none") { Wh_Log(L"Gesture %d: %s", code, a.c_str()); FireAction(a, -1); }
-}
-
-// One frame of the pad: n fingers down and their centre, in pad widths
-static void GestFrame(int n, float cx, float cy, float aspect) {
-    const bool was = g_gt.active;
-    const DWORD now = GetTickCount();
-    int code = GestFeed(g_gt, n, cx, cy, now, g_s.gestSwipe, aspect);
-    // Three fingers moving sideways, with the switcher on a left or right swipe: the cards follow the fingers, lifting picks the middle one
-    static float ax, ay;  // where the last sideways movement ended: moving down from there cancels
-    if (!was && g_gt.active) { g_swGestDone = false; ax = cx; ay = cy; }
-    if (g_gt.active && g_gt.peak == 3 && n == 3 && !g_swGestDone && !GestWindows(3) && (g_s.gestAct[0][1] == L"switcher" || g_s.gestAct[0][2] == L"switcher")) {
-        const float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
-        if (g_swScrub || (!g_gt.fired && fabsf(dx) > g_s.gestSwipe * .2f && fabsf(dx) > 1.5f * fabsf(dy))) {
-            if (!g_swScrub || fabsf(cx - ax) > .03f) { ax = cx; ay = cy; }
-            if (g_swScrub && cy - ay > .07f) SwCancel();
-            else SwScrub(-dx / (g_s.gestSwipe * .9f));
-        }
-    }
-    // Volume on an up or down swipe follows the fingers, as Windows' own gesture does: two percent for each small movement,
-    // back again when they move back, and it starts after a much shorter travel than a swipe
-    static int vol;       // while following: +1 moving up is louder, -1 quieter, 0 not following
-    static float volAt;   // the height the last volume step was taken at
-    if (!was && g_gt.active) vol = 0;
-    if (g_gt.active && n == g_gt.peak && !g_swScrub && !g_swGestDone && !GestWindows(g_gt.peak)) {
-        const float dx = g_gt.cx - g_gt.sx, dy = g_gt.cy - g_gt.sy;
-        if (!vol && fabsf(dy) > g_s.gestSwipe * .15f && fabsf(dy) > 1.5f * fabsf(dx)) {
-            const std::wstring& a = g_s.gestAct[g_gt.peak - 3][dy < 0 ? 3 : 4];
-            if (a == L"volup" || a == L"voldown") {
-                vol = (a == L"volup") == (dy < 0) ? 1 : -1;
-                volAt = g_gt.sy;
-                g_gt.fired = true;  // not a swipe or a tap any more
-            }
-        }
-        const float step = g_s.gestSwipe * .08f;  // medium: the height of the pad is about three quarters of the volume
-        if (vol)
-            if (const int by = (int)((volAt - g_gt.cy) / step)) {
-                volAt -= by * step;
-                VolKeys(by * vol > 0 ? VK_VOLUME_UP : VK_VOLUME_DOWN, abs(by));
-            }
-    }
-    if (vol) code = 0;
-    if (g_swScrub || (g_swGestDone && (was || g_gt.active))) code = 0;  // the swipe is being followed, not fired
-    if (was && !g_gt.active && g_swScrub) SwCommit();
-    if (was && !g_gt.active)
-        Wh_Log(L"touchpad: gesture over, %d fingers, moved %.3f,%.3f pad widths in %lu ms, %s", g_gt.peak, g_gt.cx - g_gt.sx, g_gt.cy - g_gt.sy, now - g_gt.t0,
-               g_swGestDone ? L"window switcher" : code ? L"recognised as a tap" : g_gt.fired ? L"swipe already run" : L"too short or too slow for a swipe or tap");
-    GestRun(code);
-}
-
-static void GestReport(TpInfo& t, BYTE* rep, ULONG len) {
-    auto pp = (PHIDP_PREPARSED_DATA)t.prep.data();
-    ULONG cnt = 0;
-    bool haveCount = HidP_GetUsageValue(HidP_Input, 0x0D, 0, 0x54, &cnt, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS;
-    if (haveCount && cnt > 0) { g_gFrame.clear(); g_gExpect = (int)cnt; g_gSeen = 0; }  // the first report of a frame
-    else if (!haveCount) { g_gFrame.clear(); g_gExpect = (int)t.links.size(); g_gSeen = 0; }
-    if (g_gExpect <= 0) return;
-    int valid = std::min((int)t.links.size(), g_gExpect - g_gSeen);
-    ULONG maxU = HidP_MaxUsageListLength(HidP_Input, 0x0D, pp);
-    std::vector<USHORT> us(maxU ? maxU : 1);
-    for (int i = 0; i < valid; i++) {
-        USHORT link = t.links[i];
-        ULONG un = maxU;
-        bool tip = false, conf = std::find(t.conf.begin(), t.conf.end(), link) == t.conf.end();
-        if (HidP_GetUsages(HidP_Input, 0x0D, link, us.data(), &un, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS)
-            for (ULONG u = 0; u < un; u++) {
-                if (us[u] == 0x42) tip = true;
-                if (us[u] == 0x47) conf = true;
-            }
-        ULONG x = 0, y = 0;
-        if (tip && conf && HidP_GetUsageValue(HidP_Input, 0x01, link, 0x30, &x, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS &&
-            HidP_GetUsageValue(HidP_Input, 0x01, link, 0x31, &y, pp, (PCHAR)rep, len) == HIDP_STATUS_SUCCESS)
-            g_gFrame.push_back({((float)(LONG)x - t.xl) / t.lx, ((float)(LONG)y - t.yl) / t.ly * t.aspect});
-    }
-    g_gSeen += valid;
-    if (g_gSeen < g_gExpect) return;  // the rest comes in the next report
-    g_gExpect = 0;
-    float cx = 0, cy = 0;
-    for (auto& p : g_gFrame) { cx += p.first; cy += p.second; }
-    int n = (int)g_gFrame.size();
-    static int lastN = -1;
-    if (n != lastN) { Wh_Log(L"touchpad: %d finger(s) down", n); lastN = n; }
-    if (n) { cx /= n; cy /= n; }
-    GestFrame(n, cx, cy, t.aspect);
-}
-
-static void GestInput(HRAWINPUT h) {
-    UINT sz = 0;
-    if (GetRawInputData(h, RID_INPUT, nullptr, &sz, sizeof(RAWINPUTHEADER)) || !sz) return;
-    std::vector<BYTE> buf(sz);
-    if (GetRawInputData(h, RID_INPUT, buf.data(), &sz, sizeof(RAWINPUTHEADER)) != sz) return;
-    RAWINPUT* ri = (RAWINPUT*)buf.data();
-    if (ri->header.dwType != RIM_TYPEHID || !g_s.gestOn) return;
-    TpInfo* t = TpGet(ri->header.hDevice);
-    if (!t) return;
-    for (DWORD i = 0; i < ri->data.hid.dwCount; i++) GestReport(*t, ri->data.hid.bRawData + i * ri->data.hid.dwSizeHid, ri->data.hid.dwSizeHid);
-}
-
-static bool GestUses(int f, bool tap) {
-    if (!tap && GestWindows(f)) return false;
-    for (int j = 0; j < 5; j++) {
-        if ((j == 0) != tap) continue;
-        const std::wstring& a = g_s.gestAct[f - 3][j];
-        if (!a.empty() && a != L"none" && a != L"windows") return true;
-    }
-    return false;
-}
-
-// Windows' own gestures for a finger count are set to "Nothing" while ours use it; the old value is kept in state.ini
-// and written back when ours are off, when FrameShell quits, or on the next start after a crash.
-static void GestHandOff(bool quitting) {
-    struct W { PCWSTR name; int fingers; bool tap; };
-    static const W ws[] = {{L"ThreeFingerSlideEnabled", 3, false}, {L"ThreeFingerTapEnabled", 3, true},
-                           {L"FourFingerSlideEnabled", 4, false}, {L"FourFingerTapEnabled", 4, true}};
-    HKEY k;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad", 0, nullptr, 0, KEY_QUERY_VALUE | KEY_SET_VALUE,
-                        nullptr, &k, nullptr) != ERROR_SUCCESS)
-        return;
-    bool changed = false;
-    for (const W& w : ws) {
-        bool want = !quitting && g_s.gestOn && g_s.gestWin && GestUses(w.fingers, w.tap);
-        WCHAR bk[64], old[32] = L"";
-        swprintf_s(bk, L"gestBak_%s", w.name);
-        Wh_GetStringValue(bk, old, 32);
-        DWORD cur = 0, sz = sizeof(cur), ty = 0;
-        bool has = RegQueryValueExW(k, w.name, nullptr, &ty, (BYTE*)&cur, &sz) == ERROR_SUCCESS && ty == REG_DWORD;
-        if (want) {
-            if (!old[0]) Wh_SetStringValue(bk, has ? std::to_wstring(cur).c_str() : L"-");
-            if (!has || cur != 0) { DWORD z = 0; RegSetValueExW(k, w.name, 0, REG_DWORD, (BYTE*)&z, sizeof(z)); changed = true; }
-        } else if (old[0]) {
-            if (!wcscmp(old, L"-")) RegDeleteValueW(k, w.name);
-            else { DWORD v = (DWORD)_wtoi(old); RegSetValueExW(k, w.name, 0, REG_DWORD, (BYTE*)&v, sizeof(v)); }
-            Wh_SetStringValue(bk, L"");
-            changed = true;
-        }
-    }
-    RegCloseKey(k);
-    if (changed) SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 200, nullptr);
-}
-
-static void GestRegister(HWND h) {
-    RAWINPUTDEVICE d{0x0D, 0x05, h ? (DWORD)RIDEV_INPUTSINK : (DWORD)RIDEV_REMOVE, h};
-    RegisterRawInputDevices(&d, 1, sizeof(d));
-    g_gt = GestTrack();
-    g_gFrame.clear();
-    g_gExpect = 0;
-}
-
+// touchpad gestures removed to eliminate raw-input overhead, log spam, and unused RAM
 // ---------------------------------------------------------------- the dock
 // The apps in a dock of their own, at the left or bottom edge: a full-length strip that keeps its space, or a floating
 // plank that hides until the edge is touched. The bar goes to the top and keeps everything else.
@@ -18838,61 +18272,8 @@ static void NoticeTick(UINT tick) {
             if (h.kind == k) { ShowTip(h.r, 0, word); return; }
 }
 
-// ---- the buddy talks: a click types a line into a bubble beside it. The lines come from the Rewrite tab's offline model, a few
-// written ahead so a click answers at once; built-in ones fill in when there is no model or none is ready. Nothing leaves the PC.
-static std::mutex g_sayMx;
-static std::vector<std::wstring> g_sayQ;
-static std::atomic<bool> g_sayBusy;
-static ULONGLONG g_sayAsked;
-// What the model printed, as lines fit to show: list numbers, quotes and emoji off, introductions and long ones left out
-static std::vector<std::wstring> SayParse(const std::wstring& out) {
-    std::vector<std::wstring> v;
-    std::wstring line;
-    for (size_t i = 0; i <= out.size(); i++) {
-        const WCHAR c = i < out.size() ? out[i] : L'\n';
-        if (c != L'\n') { if (c >= 32 && !(c >= 0xD800 && c <= 0xDFFF) && !(c >= 0x2600 && c <= 0x27BF) && c != 0xFE0F) line += c; continue; }
-        size_t a = 0;
-        while (a < line.size() && (iswdigit(line[a]) || wcschr(L" .)-*\"\x201C\x2022", line[a]))) a++;
-        size_t b = line.size();
-        while (b > a && wcschr(L" \"\x201D", line[b - 1])) b--;
-        const std::wstring all = line.substr(a, b - a);
-        line.clear();
-        for (size_t from = 0, to = 0; from < all.size(); from = to) {  // now and then it writes them all on one line: then a sentence each
-            for (to = from; to < all.size() && !(all.size() > 70 && wcschr(L".!?", all[to]) && (to + 1 == all.size() || all[to + 1] == L' ')); to++) {}
-            const std::wstring t = all.substr(from, to - from + 1);
-            while (++to < all.size() && all[to] == L' ') {}
-            if (t.size() >= 6 && t.size() <= 70 && t.back() != L':' && std::find(v.begin(), v.end(), t) == v.end()) v.push_back(t);
-        }
-    }
-    return v;
-}
-static DWORD WINAPI SayThread(LPVOID) {
-    SYSTEMTIME n;
-    GetLocalTime(&n);
-    static const char* kDay[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    const std::string when = std::string(kDay[n.wDayOfWeek]) + (n.wHour < 5 ? " night" : n.wHour < 12 ? " morning" : n.wHour < 17 ? " afternoon" : n.wHour < 22 ? " evening" : " night");
-    const std::string out = RwComplete("<|im_start|>system\nYou are a tiny cheerful buddy that lives on the user's computer screen. You speak to the user in short, warm, playful lines."
-                                       "<|im_end|>\n<|im_start|>user\nIt is " + when + ". Write 8 different things you might say when the user taps you: a hello, a kind word, a tiny joke, a gentle reminder to "
-                                       "stretch or drink water. Each under 9 words, one per line, no numbering, no emoji.<|im_end|>\n<|im_start|>assistant\n",
-                                       L"buddy-prompt.txt", L"--temp 0.9 -c 1024 -n 160 -t 4", false);
-    const std::vector<std::wstring> lines = SayParse(RwW(out));
-    { std::lock_guard<std::mutex> l(g_sayMx); g_sayQ.insert(g_sayQ.end(), lines.begin(), lines.end()); }
-    g_sayBusy = false;
-    return 0;
-}
-// Running low: another handful, at most one run a minute, never beside a rewrite
-static void SayRefill() {
-    const ULONGLONG now = GetTickCount64();
-    { std::lock_guard<std::mutex> l(g_sayMx); if (g_sayQ.size() >= 3) return; }
-    if (!g_s.buddyTalk || g_sayBusy || g_rwBusy || (g_sayAsked && now - g_sayAsked < 60000) || !RwReady()) return;
-    g_sayAsked = now;
-    g_sayBusy = true;
-    if (HANDLE t = CreateThread(nullptr, 0, SayThread, nullptr, 0, nullptr)) CloseHandle(t);
-    else g_sayBusy = false;
-}
+// ---- the buddy talks: a click types a line into a bubble beside it, one of the built-in ones. Nothing leaves the PC.
 static std::wstring SayNext() {
-    { std::lock_guard<std::mutex> l(g_sayMx);
-      if (!g_sayQ.empty()) { std::wstring s = g_sayQ.front(); g_sayQ.erase(g_sayQ.begin()); return s; } }
     static const PCWSTR kLines[] = {L"Hi! Good to see you.", L"You are doing great.", L"Had some water lately?", L"Stretch a little, I will wait.", L"What shall we make today?",
         L"I was not sleeping. Just resting my eyes.", L"Tiny break? You earned it.", L"Hello, hello!", L"One thing at a time. You have got this.", L"Look far away for a moment.",
         L"I like it here on your bar.", L"Snacks count as a plan.", L"Shoulders down. There you go.", L"Psst. Save your work."};
@@ -18983,7 +18364,6 @@ static void SayTick() {
 
 static void BuddyStep() {
     static bool dl, charging, low;
-    if (static bool first = true; first && GetTickCount64() > 90000) { first = false; SayRefill(); }  // some ready for the first click
 
     static ActState dlSt[ACT_N];
     static ULONGLONG busySince;
@@ -19639,7 +19019,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     g_budHop = GetTickCount64();
                     if (m == WM_LBUTTONUP) {
                         fx::Start(g_s.buddyFx);
-                        if (g_s.buddyTalk) { ShowSay(hit.r, SayNext()); SayRefill(); }
+                        if (g_s.buddyTalk) { ShowSay(hit.r, SayNext()); }
                     } else if (m == WM_RBUTTONUP) { fx::Stop(); SayHide(); }
                 } else if (m == WM_LBUTTONUP && hit.kind == K_ISLAND) {  // the timer's controls, the song, the battery, or the Downloads folder
                     if (hit.idx == ACT_TIMER) { HidePanel(); g_subBack = true; TogglePanelD(K_POMO, HitAnchor(hit.r), false); }  // with the way back to quick settings
@@ -19851,7 +19231,6 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_INPUT:
-            GestInput((HRAWINPUT)l);
             return DefWindowProcW(h, m, w, l);
         case WM_POWERBROADCAST:
             if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) { g_hotBlock = true; g_wakeAt = GetTickCount64(); }
@@ -19917,6 +19296,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RefreshApps();
                 ScanKick(g_tick);
                 ReadBattery(false);
+                if (g_bat.present && g_bat.charging) SetTimer(h, ID_CHG, 33, nullptr);  // the rising fill; stops itself
                 LiveTick();
                 DeskRead();
                 if (g_tick++ % 4 == 0) ReadBluetooth();
@@ -19945,6 +19325,10 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 PollHotCorner();
             } else if (w == ID_VIS) {
                 VisTick();
+            } else if (w == ID_CHG) {
+                if (!g_bat.present || !g_bat.charging) KillTimer(h, ID_CHG);  // one last redraw puts the still icon back
+                Redraw();
+                if (g_panel.hwnd && g_panelKind == K_BAT) DrawPanel();
             }
             return 0;
     }
@@ -20122,6 +19506,7 @@ static void BuildStrips() {
     g_apps.clear();
     RefreshApps();
     ReadAudio();
+    RestoreWindowsGestures();
     ReadBattery(false);
     ReadWifi();
     ReadBluetooth();
@@ -20134,8 +19519,6 @@ static void BuildStrips() {
         Wh_Log(L"Alt+Space is taken by another program");
     if (g_s.workKey && !RegisterHotKey(nullptr, 2, MOD_WIN | MOD_CONTROL | MOD_NOREPEAT, 'W'))
         Wh_Log(L"Win+Ctrl+W is taken by another program");
-    GestHandOff(false);
-    GestRegister(g_s.gestOn ? g_strips[0].hwnd : nullptr);
     SetTimer(g_strips[0].hwnd, ID_REFRESH, 500, nullptr);
     SetTimer(g_strips[0].hwnd, ID_HOT, 40, nullptr);
     FullWatch(true);
@@ -20163,7 +19546,6 @@ static void DestroyStrips(bool keep, bool noTaskbar) {  // keep: the windows and
     FinishOverlay();
     UnregisterHotKey(nullptr, 1);
     UnregisterHotKey(nullptr, 2);
-    GestRegister(nullptr);
     for (auto& s : g_strips) {
         if (!s.hwnd) continue;
         KillTimer(s.hwnd, ID_REFRESH);
@@ -20272,7 +19654,6 @@ static DWORD WINAPI UiThread(void*) {
     MorphDrop();
     SnRestore();
     DestroyStrips();
-    GestHandOff(true);
     DropFonts();
     Rel(g_wbem);
     FreeBackgrounds();

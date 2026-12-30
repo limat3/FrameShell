@@ -1,10 +1,10 @@
 # FrameShell
 
-A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners, touchpad gestures, a window switcher with Alt+Tab, Spotlight search, a desktop clock with a music visualizer, and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
+A **tiling-desktop-style bar and thin screen frame for Windows 11** — rounded inner corners, apps, quick settings, flyout panels, hot corners, a window switcher with Alt+Tab, Spotlight search, a desktop clock with a music visualizer, and an animated activity glow. Made with Claude, inspired by the Windhawk mod *Mac Island & Dock* and the Hyprland / Caelestia desktops on Linux.
 
 Native and tiny (no Electron, no runtime): `frameshell.exe` draws the bar, `settings.exe` configures it, and `fsindex.exe` is the helper that indexes files for search. Works on **ARM64, x64 and x86**.
 
-> **v2.1.20** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
+> **v2.1.21** · Developer: **[Aurelia Business Solutions](https://limat3.github.io/aurelia-business-systems/)**
 
 **[Website](https://limat3.github.io/FrameShell/)** · every feature explained with screenshots.
 
@@ -49,12 +49,12 @@ Drawn by FrameShell itself, with made-up apps and wallpapers. The [website](http
 ### Get things done
 
 | Window switcher (19 styles) | Activities overview | Spotlight |
-|---|---|---|
+|---|---|
 | ![Window switcher (19 styles)](docs/img/switcher.webp) | ![Activities overview](docs/img/overview.webp) | ![Spotlight](docs/img/spotlight.webp) |
 
-| Quick settings in one button | Meetings | Rewrite, on your own PC |
+| Quick settings in one button | Meetings |
 |---|---|---|
-| ![Quick settings in one button](docs/img/quick.webp) | ![Meetings](docs/img/meeting-flyout.png) | ![Rewrite, on your own PC](docs/img/rewrite.webp) |
+| ![Quick settings in one button](docs/img/quick.webp) | ![Meetings](docs/img/meeting-flyout.png) |
 
 **Live buttons:**
 
@@ -162,16 +162,14 @@ Settings → **Glass**: choose **Frosted glass** (acrylic with grain), **Clear g
 ### Colours from the wallpaper
 Settings → **Wallpaper → Colours follow the wallpaper** (on by default) picks the background, accent and text colours from the picture. When the wallpaper changes, the three colours blend smoothly over the same time as the transition. It follows FrameShell's own wallpaper engine (and the wallpaper at start); the default transition is **grow from the pointer**.
 
-### Touchpad gestures
-On a Precision Touchpad, three-finger and four-finger taps and swipes can each run an action (settings → **Touchpad**). Pick from: Activities overview, Spotlight, Task View, Show desktop, Start menu, Lock, Display off, Previous app, Screenshot, Next wallpaper, Window switcher, Volume up, down (on up and down swipes it follows your fingers) and mute, the next or previous virtual desktop, Middle click, Play / pause, the quick tools below, and (four fingers) brightness. Swipe sensitivity is Low, Medium or High.
-
 ### Download sorting
 Settings → **Search and files → Downloads**. Turn on *Organise downloads* and each file that finishes in your Downloads folder moves into `Downloads\<date>\<website>` (or website first, your choice). The website comes from the page the browser says the file came from; files from Teams, Outlook, SharePoint, OneDrive and WhatsApp are filed under the app's name, and files called "WhatsApp Image / Video / Audio ..." under `WhatsApp`. More apps are recognised: Telegram, Discord, Slack, Zoom, Dropbox, Google Drive, Docs and Gmail, plus any Store app that Windows records as the file's writer (for example `WhatsApp`). Files with no known website or app go to a folder called `Other`, so nothing is left loose; turn off *Also file downloads with no known source* to leave them where they are. Only files that appear after FrameShell starts are moved. Off by default.
 
 ### Window switcher and Alt+Tab
-A full-screen overlay of your open windows with live previews. A three-finger swipe **follows your fingers** and lifting picks the card in the middle; the picked card then **morphs into its real window** while the rest fade away.
+
+A full-screen overlay of your open windows with live previews. The picked card **morphs into its real window** while the rest fade away.
 - **Nineteen styles:** Card carousel, Coverflow, Icon strip, Stacked deck, Flip 3D, Fan, Filmstrip, Time tunnel, Orbit, Vertical wheel, Staircase, Spotlight stage, Side stage, Cinema, Then and now, Grid, Mosaic, Title list and Magnifying dock.
-- **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It can use the **same style as the gestures** or **its own**: turn off *Alt+Tab uses the same style as the gestures* to choose a separate style (that row is greyed out while the two are the same). It works only while FrameShell runs, and not over elevated (admin) windows.
+- **Alt+Tab:** switch on *Use this switcher for Alt+Tab* (settings → Touchpad) — hold Alt, tap Tab (Shift+Tab goes back), let go to pick, Esc to cancel. It works only while FrameShell runs, and not over elevated (admin) windows.
 - Choose the animation speed, live previews or icons only, and which windows count (every window, one per app, or this virtual desktop only).
 
 ### Browser tabs on the bar
@@ -185,43 +183,41 @@ See the tabs of [Helium](https://helium.computer), Edge or Chrome beside the bro
 **Privacy.** The extension, *FrameShell tabs*, reads the titles and icons of the front window's tabs and passes them to FrameShell on the same PC, without a network port. Nothing is sent to the developer or anyone else, and nothing is stored. Web addresses are not passed on, and private windows are left out. Turning the setting off removes the extension's files and its link; remove the extension itself in the browser.
 
 ### Activities overview
-A live grid of your windows (hot corner or gesture). Pick one and its tile glides back onto the real window.
+A live grid of your windows (hot corner). Pick one and its tile glides back onto the real window.
 
 ### Spotlight search
-One box for apps, open windows, pinned files and quick maths. Open it from a hot corner, a gesture or **Alt+Space** (switch in settings → Search and files). File search uses `fsindex.exe`, which indexes your files once (it asks for administrator rights the first time; **Set up the index helper** in settings). Windows system folders are left out by default, and **Hidden from search** lists any files or folders you never want to see.
+One box for apps, open windows, pinned files and quick maths. Open it from a hot corner or **Alt+Space** (switch in settings → Search and files). File search uses `fsindex.exe`, which indexes your files once (it asks for administrator rights the first time; **Set up the index helper** in settings). Windows system folders are left out by default, and **Hidden from search** lists any files or folders you never want to see.
 
 ### Quick tools
-Each can be put on any gesture:
-- **Focus mode** — starts the Pomodoro timer and silences notifications; the next gesture ends it.
-- **Quick notes and meetings** — one window with three tabs. *Notes* is a list of notes with search, check boxes, pinning, colours and reminders, one file each in `%APPDATA%\FrameShell\notes`; *Meetings* is where you add meeting links and times. A touchpad gesture or hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
+Each can be put on any hot corner:
+- **Focus mode** — starts the Pomodoro timer and silences notifications; running it again ends it.
+- **Quick notes and meetings** — one window with two tabs. *Notes* is a list of notes with search, check boxes, pinning, colours and reminders, one file each in `%APPDATA%\FrameShell\notes`; *Meetings* is where you add meeting links and times. A hot corner can open either tab (*Quick notes* and *Meetings* in the action lists).
 - **Workspaces** — saved sets of windows. Arrange your windows, open the list (right-click the workspace dots on the bar, Win+Ctrl+W, or a swipe or screen corner set to *Workspaces*) and choose *Save open windows*. Picking a workspace puts its windows back in place, starts the programs that are closed and minimises the rest; nothing is closed. Right-click one to update or delete it. It remembers programs and positions, not the folders or web pages inside them. The dots and the shortcut can be turned off in Settings -> Buttons.
 - **Gaming mode** — a game-controller button (Settings → Buttons) or the *Gaming mode* hot-corner action. It **freezes** (suspends, never kills) the programs on a list (browsers, chat, Office, sync apps by default; you can edit it), so they use no CPU and their memory is trimmed for the game. They wake while you have one in front, and resume when the mode ends. It also raises the full-screen game's priority, asks Windows for its best-performance power mode and turns Do Not Disturb on, then puts everything back. Windows' own processes, security software and FrameShell are never frozen. *Start by itself in a full-screen game* is optional. If the bar is killed while the mode is on, the next start resumes everything.
 
-- **Rewrite (offline AI writing help)** — the third tab of that window. Paste text, pick a tone (Professional, Friendly, Concise, Fix grammar only) and press Rewrite or Ctrl+Enter. It runs Qwen2.5 1.5B on your CPU through llama.cpp, so nothing leaves the PC. The tab offers a one-click download of the model (1.1 GB) and the llama.cpp program for your PC (ARM64 on Snapdragon, x64 on Intel and AMD); until then it does a quick rule-based polish. Open it from a hot corner or gesture with the *Rewrite* action (the notes and meetings windows have corner actions too).
 
-  ![The Rewrite tab](docs/img/rewrite.webp)
 - **Clipboard history** — the last things you copied, kept in memory only (never written to disk; items that password managers mark private are skipped).
 - **Screenshot and read its text** — snip an area; its text is read with Windows OCR and copied.
-- **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a date and time (type them, or use the calendar and clock pickers) and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position, the reminders and your calendar links, which feed the same list; events from a Google, Outlook or other calendar get a Join link when they have a Meet, Teams, Zoom or Webex address. To put one of your meetings into Google Calendar, select it in the editor and press *Google Calendar*: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.
+- **Meetings button and reminders** — a small camera icon, by default beside the clock (or at the start, centre or end of the bar), lists your next meetings; **Add or edit meetings...** takes a title, a link, a date and time (type them, or use the calendar and clock pickers) and how many minutes before to be reminded (5 by default). Its own settings page, *Meetings*, holds the button position and the reminders. To put one of your meetings into Google Calendar, select it in the editor and press *Google Calendar*: Google opens with the event filled in, ready to save. The reminder toast opens the link when you click it.
 
   ![The meetings flyout beside the clock](docs/img/meeting-flyout.png)
   ![The Meetings tab](docs/img/meeting-editor.png)
-- **Meeting mode** — opens your calendar and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
+- **Meeting mode** — opens the calendar page and the notepad with a dated heading. **Research mode** — opens a page of your choice and the notepad.
 
 ### Desktop widget and music visualizer
 Settings → **Desktop widget**. All of it is off by default and each part has its own switch.
-- **Widget:** a clock, day and date on the desktop, behind your windows and centred on the screen at first. Styles: the **Date poster** (a tall day number with the month across it, and a sound wave while music plays), **Glass card** and the round **Music disc**. Colours follow the wallpaper (gradient, light or dark to suit it), your accent, or plain; text has an outline that contrasts with it. Optional seconds and weather, a font dropdown, and a small **folder button** that opens your pinned apps and pinned files in one menu. Right-click the widget to move it or centre it; it stays visible on Show desktop.
+- **Widget:** a clock, day and date on the desktop, behind your windows and centred on the screen at first. Styles: the **Date poster** (a tall day number with the month across it, and a sound wave while music plays), **Glass card** and the round **Music disc**. Colours follow the wallpaper (gradient, light or dark to suit it), your accent, or plain; text has an outline that contrasts with it. Optional seconds, a font dropdown, and a small **folder button** that opens your pinned apps and pinned files in one menu. Right-click the widget to move it or centre it; it stays visible on Show desktop.
 - **Music disc:** a ring of bars that moves with the sound, the song and artist (can be hidden), a progress arc round the rim and previous / play-pause / next buttons. They use the Windows media session, so Spotify, browsers and most players work; the media key is sent if an app has no session.
 - **Visualizer:** reacts to system audio. Rounded bars in the widget and in a spot of their own on the bar, in white, rainbow or the wallpaper colour, with a sensitivity setting.
 
 - **LocalSend drop:** drop files on the LocalSend button and the shelf opens with them, ready to send; a click without files opens LocalSend to receive.
 - **Screen effects:** click the buddy for snowflakes, rain, autumn leaves, spring petals, matrix, comets, lightning, soap bubbles (the pointer pops them) or fireflies over the main screen for 15 seconds; right-click stops it.
 - **Break reminder:** after 20 minutes of steady use (your number, in Settings) the screen dims and a card asks you to drink water and stand up, with **Done** and **Snooze 5 minutes**. Five minutes away or a sleeping laptop restarts the count; it waits while something is full screen.
-- **The buddy talks:** a click also types a short hello or kind word into a speech bubble. With the offline AI model (Rewrite tab) the lines are written on your PC, a few ahead; without it, built-in lines are used. Nothing is sent anywhere. A switch under Buddy in Settings turns it off.
+- **The buddy talks:** a click also types a short hello or kind word into a speech bubble. The lines are built in. Nothing is sent anywhere. A switch under Buddy in Settings turns it off.
 
 ### Look
 - **Battery and volume on the desktop widget**: click either for its panel.
-- **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget colours together, with a soft change and no blinking. Nine ready-made ones (LiMaT favorite, which also sets the buttons, gestures, window switcher and widget; macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
+- **Themes** (settings → Themes): one click changes the bar, frame, icons, colours, glass and widget colours together, with a soft change and no blinking. Nine ready-made ones (LiMaT favorite, which also sets the buttons, window switcher and widget; macOS, Ubuntu, Hyprland, Arch, Minimal, AMOLED, Pastel, Neon), and up to twelve looks of your own. Pinned apps, buttons and wallpaper stay as they are. A theme uses its own colours, so it switches *colours from the wallpaper* off.
 - **Dark mode for Settings** (settings → Colours and font → *Dark mode for this window*): pure black with electric purple.
 - **Nine icon styles** (settings → Icons and island → *Icon style*): macOS, Hyprland, Arch Linux, GNOME, Phosphor, Lucide, Material You, Pixel art and Windows.
 - **Hyprland look** (settings → Bar and frame → *Look of the bar*): workspace dots on the left, the clock in the middle, and a volume bar, plain icons, ring gauges (processor, memory, battery, disk) and a power button on the right. Point at a gauge to read it, click it for details, and switch each one on or off in settings → Live buttons. App icons are hidden unless you turn on *show the app icons too*.
@@ -229,7 +225,7 @@ Settings → **Desktop widget**. All of it is off by default and each part has i
 - **Workspace dots** (every look): one dot per Windows desktop, the current one filled. Click to switch, wheel to step, + for a new desktop, right-click for the saved workspaces.
 - **Floating islands** (settings → Bar and frame → *Look of the bar*): instead of one solid bar, each group (apps, quick settings, clock) gets its own capsule, filled with your accent colour (switch in the same page), hanging from the screen edge and flowing into the frame, with the wallpaper showing between them. Or let them float inside a frame that goes all the way round, as in the Pastel theme (*Islands float inside a full frame*, needs a frame).
 - **Place each group** (settings → Layout and clock): the apps, the quick-settings buttons and the clock can each sit at the start, centre or end of the bar.
-- **Live buttons as on a Mac** (settings → Live buttons): CPU, memory, disk, temperature, power in watts, network speed and weather, each an icon in your icon style with its number beside it. Click for the last minute as a graph (network speed also shows what this Wi-Fi connection has used); right-click to hide.
+- **Live buttons as on a Mac** (settings → Live buttons): CPU, memory, disk, temperature, power in watts and network speed, each an icon in your icon style with its number beside it. Click for the last minute as a graph (network speed also shows what this Wi-Fi connection has used); right-click to hide.
 - **Matching fonts** (settings → Colours and font → *Font* → Match the icons): each icon style brings its own font, Inter for macOS, JetBrains Mono for Hyprland and Pixel art, Fira Code for Arch Linux, Cantarell for GNOME, Nunito for Phosphor, Geist for Lucide, Roboto for Material You, Segoe UI for Windows.
 - **Bright or dark text** (settings → Colours and font): on a dark background the text goes nearly white, on a light one nearly black, in the bar, flyouts, Spotlight and both overlays. On by default.
 - **Bright by default**: the active app's capsule and the clock use a bright version of your accent colour.
